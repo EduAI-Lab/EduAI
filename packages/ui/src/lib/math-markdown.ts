@@ -310,6 +310,48 @@ function convertInlineDollarMathToDoubleDollarDelimiters(text: string): string {
   );
 }
 
+const CODE_FENCE_OPEN_RE = /^[ \t]*(`{3,}|~{3,})/;
+const CODE_FENCE_CLOSE_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
+const INLINE_CODE_RE = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
+const CODE_PLACEHOLDER_RE = /\uE000(\d+)\uE001/g;
+
+/**
+ * Swap fenced blocks and inline code spans for placeholders so the math passes
+ * never touch code (R's `df$col` was being rewritten to `df$$col`).
+ */
+function protectCode(text: string) {
+  const saved: string[] = [];
+  const stash = (code: string) => `\uE000${saved.push(code) - 1}\uE001`;
+  const out: string[] = [];
+  let fence: { marker: string; lines: string[] } | null = null;
+
+  for (const line of text.split("\n")) {
+    if (fence) {
+      fence.lines.push(line);
+      const close = CODE_FENCE_CLOSE_RE.exec(line)?.[1];
+      if (close && close[0] === fence.marker[0] && close.length >= fence.marker.length) {
+        out.push(stash(fence.lines.join("\n")));
+        fence = null;
+      }
+      continue;
+    }
+    const open = CODE_FENCE_OPEN_RE.exec(line)?.[1];
+    // A backtick fence's info string can't contain backticks (CommonMark).
+    if (open && !(open[0] === "`" && line.trimStart().slice(open.length).includes("`"))) {
+      fence = { marker: open, lines: [line] };
+      continue;
+    }
+    out.push(line.replace(INLINE_CODE_RE, (code) => stash(code)));
+  }
+  // Unclosed fence (mid-stream) is still code.
+  if (fence) out.push(stash(fence.lines.join("\n")));
+
+  return {
+    text: out.join("\n"),
+    restore: (result) => result.replace(CODE_PLACEHOLDER_RE, (_, i: string) => saved[Number(i)]),
+  };
+}
+
 function repairSpacedBoldMarkers(text: string): string {
   return text.replace(/^\*\s+\*\s+(.+?)\s+\*\s+\*$/gm, (match, inner: string) => {
     const parts = inner.trim().split(/\s+/);
@@ -322,7 +364,8 @@ function repairSpacedBoldMarkers(text: string): string {
 
 export function normalizeMathMarkdown(text: string): string {
   if (!text) return text;
-  return normalizeProseMath(text);
+  const code = protectCode(text);
+  return code.restore(normalizeProseMath(code.text));
 }
 
 function normalizeProseMath(text: string): string {
