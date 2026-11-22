@@ -350,7 +350,8 @@ function protectCode(text: string) {
 
   return {
     text: out.join("\n"),
-    restore: (result) => result.replace(CODE_PLACEHOLDER_RE, (_, i: string) => saved[Number(i)]),
+    restore: (result: string) =>
+      result.replace(CODE_PLACEHOLDER_RE, (_: string, i: string) => saved[Number(i)]),
   };
 }
 
