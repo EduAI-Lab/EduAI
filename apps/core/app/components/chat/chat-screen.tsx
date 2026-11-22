@@ -13,7 +13,6 @@ import {
 import { CoreAppShell } from "~/components/layout/core-app-shell";
 import type { ChatSubmitOptions } from "~/components/chat/chat-input";
 import { ChatCourseScopedView } from "~/components/chat/chat-course-scoped-view";
-import { ChatPrivacyNoticeDialog } from "~/components/chat/chat-privacy-notice-dialog";
 import { ChatTranscriptViewer } from "~/components/chat/chat-transcript-viewer";
 import type { ChatCourseOption, ChatModelOption } from "~/components/chat/chat-view-types";
 import { useApiKeys } from "~/hooks/use-api-keys";
@@ -37,10 +36,6 @@ import { describeStudentChatError } from "~/lib/chat-error-copy";
 import { useCourses } from "~/hooks/api/use-courses";
 import { useAssistiveReorientation } from "~/hooks/use-assistive-reorientation";
 import { postAssistiveClientEvent } from "~/lib/assistive-events.client";
-import {
-  acknowledgeChatPrivacyNotice,
-  hasAcknowledgedChatPrivacyNotice,
-} from "~/lib/chat/chat-privacy-notice";
 import { logChatApiResponse, logChatUseChatError } from "~/lib/chat-client-log";
 import { cancelChatRequest, fetchChatWithRequestId } from "./chat-request-cancellation";
 import { resolveCourseChangeAction } from "./chat-course-change";
@@ -173,7 +168,6 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     lastCourseCode,
   });
 
-  const isStudentWithCourseChat = user.role === "STUDENT";
   // An empty list only means "not enrolled" once the fetch has actually
   // resolved. Answering the first message on `/chat` replaces the route with
   // `/chat/:id`, which remounts this screen — without the loading gate the
@@ -329,7 +323,6 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   // repeatedly resetting the store until React trips its update-depth guard.
   const { getValidApiKeys } = useApiKeys(user.id);
   const prefsFetcher = useFetcher();
-  const [privacyNoticeOpen, setPrivacyNoticeOpen] = useState(false);
   const layoutHistory = useOutletContext<OwnChatHistory | undefined>();
   // Component tests and other isolated renders do not have the route layout.
   // Keep a disabled local hook for those renders so hook order stays stable.
@@ -368,19 +361,6 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     },
     [prefsFetcher],
   );
-
-  // Students see a first-visit privacy notice explaining course-chat visibility.
-  useEffect(() => {
-    if (!isStudentWithCourseChat) return;
-    if (!hasAcknowledgedChatPrivacyNotice(user.id)) {
-      setPrivacyNoticeOpen(true);
-    }
-  }, [isStudentWithCourseChat, user.id]);
-
-  const handlePrivacyNoticeAcknowledge = useCallback(() => {
-    acknowledgeChatPrivacyNotice(user.id);
-    setPrivacyNoticeOpen(false);
-  }, [user.id]);
 
   // Mirror the loaded chat's assist setting into the global assistive UI without
   // re-persisting it (silent). Runs once per mounted chat — the /chat/:chatId
@@ -1063,7 +1043,6 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     onSubmit,
     onStop: handleStop,
     onSelectPrompt: handlePromptSelect,
-    isStudentWithCourseChat,
     disabledReason,
     routedModelByMessageId,
     streamingRoutedRegistryId,
@@ -1135,12 +1114,6 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
           </div>
         </SheetContent>
       </Sheet>
-      {isStudentWithCourseChat && (
-        <ChatPrivacyNoticeDialog
-          open={privacyNoticeOpen}
-          onAcknowledge={handlePrivacyNoticeAcknowledge}
-        />
-      )}
     </CoreAppShell>
   );
 }

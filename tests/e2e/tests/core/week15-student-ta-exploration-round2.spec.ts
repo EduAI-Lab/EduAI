@@ -54,20 +54,6 @@ async function newAuthedContext(playwright: any, email: string) {
   return ctx;
 }
 
-// A student's first visit to a course-scoped chat shows a one-time "Your chat
-// may be reviewed" AlertDialog (localStorage-gated per user, so it fires on
-// every fresh Playwright context). While open, Radix marks the rest of the
-// page aria-hidden — dismiss it before touching anything else on the page,
-// same as chat-code-block.spec.ts does for the mocked-reply flow.
-async function dismissChatPrivacyNoticeIfPresent(page: Page): Promise<void> {
-  const understand = page.getByRole("button", { name: "I understand" });
-  await understand.waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
-  if (await understand.count()) {
-    await understand.click();
-    await understand.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => {});
-  }
-}
-
 // The dashboard's guided product tour auto-starts once per browser (plain
 // localStorage flag, not scoped per-user — apps/core/app/components/tour/tour-steps.ts
 // DASHBOARD_TOUR_STORAGE_KEY) and its full-screen overlay blocks/aria-hides
@@ -351,7 +337,6 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
       await injectSession(page, ctx);
       await page.goto(`${CORE_URL}/chat`);
       await page.waitForLoadState("networkidle");
-      await dismissChatPrivacyNoticeIfPresent(page);
 
       const historyRail = await openChatHistory(page);
       // >= 2, not just "not 0" — the test claims both chatIdA and chatIdB
@@ -401,7 +386,6 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
       await injectSession(page, ctx);
       await page.goto(`${CORE_URL}/chat/${chatId}`);
       await page.waitForLoadState("networkidle");
-      await dismissChatPrivacyNoticeIfPresent(page);
 
       const beforeRes = await ctx.get(`${CORE_URL}/api/chats?scope=own`);
       const beforeIds = ((await beforeRes.json()).chats ?? []).map((c: any) => c.id);
@@ -454,7 +438,6 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
       );
       await page.goto(`${CORE_URL}/chat/${chatId}`);
       await page.waitForLoadState("networkidle");
-      await dismissChatPrivacyNoticeIfPresent(page);
 
       await (await revealActiveDelete(await openChatHistory(page))).click();
       await page.getByRole("button", { name: "Delete", exact: true }).click();
@@ -862,12 +845,6 @@ test.describe("Course chat — mocked deterministic reply", () => {
 
         await injectSession(page, ctx);
         await page.goto(`${CORE_URL}/chat?courseCode=${encodeURIComponent("COSC 101")}`);
-        const understand = page.getByRole("button", { name: "I understand" });
-        await understand.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
-        if (await understand.count()) {
-          await understand.click();
-          await understand.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => {});
-        }
         const input = page.locator("#chat-message-input");
         await expect(input).toBeEnabled({ timeout: 15_000 });
         await input.fill("What is decomposition in computational thinking?");

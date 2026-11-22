@@ -36,9 +36,17 @@ const baseProps = {
   onSubmit: vi.fn(),
   onStop: vi.fn(),
   onSelectPrompt: vi.fn(),
-  isStudentWithCourseChat: false,
   disabledReason: undefined,
 };
+
+describe("ChatConversationLayout — chat notice (#2218)", () => {
+  it("shows only the one-line AI notice", () => {
+    render(<ChatConversationLayout {...baseProps} />);
+    expect(screen.getByRole("note")).toHaveTextContent(/^AI can make mistakes\.$/);
+    expect(screen.queryByText(/View full terms/)).toBeNull();
+    expect(screen.queryByText(/can view this course chat/)).toBeNull();
+  });
+});
 
 describe("ChatConversationLayout — empty state layout", () => {
   it("does not clip overflowing welcome content behind the input bar", () => {

@@ -115,9 +115,6 @@ test.describe("Chat file attachments (#1902)", () => {
     page,
   }) => {
     await injectSession(page, studentCtx);
-    await page.addInitScript((userId) => {
-      window.localStorage.setItem(`eduai:chat-privacy-notice:${userId}`, "1");
-    }, studentId);
 
     let sentMessages: ChatRequestMessage[] | null = null;
     await page.route("**/api/chat", async (route) => {

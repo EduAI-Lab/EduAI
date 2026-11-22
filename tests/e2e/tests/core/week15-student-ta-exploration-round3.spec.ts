@@ -51,18 +51,8 @@ function buildMockStreamBody(text: string): string {
   return `0:${JSON.stringify(text)}\nd:${JSON.stringify({ finishReason: "stop" })}\n`;
 }
 
-async function dismissChatPrivacyNoticeIfPresent(page: Page): Promise<void> {
-  const understand = page.getByRole("button", { name: "I understand" });
-  await understand.waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
-  if (await understand.count()) {
-    await understand.click();
-    await understand.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => {});
-  }
-}
-
 async function openCourseChat(page: Page): Promise<void> {
   await page.goto(`${CORE_URL}/chat?courseCode=${encodeURIComponent(COURSES.cosc101Code)}`);
-  await dismissChatPrivacyNoticeIfPresent(page);
   const input = page.locator("#chat-message-input");
   await expect(input).toBeEnabled({ timeout: 15_000 });
 }

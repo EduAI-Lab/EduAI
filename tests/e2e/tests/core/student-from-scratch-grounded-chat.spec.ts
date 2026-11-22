@@ -216,7 +216,6 @@ test.describe("Student from scratch → grounded course chat (#1786)", () => {
       await injectSession(page, studentCtx);
       await skipStudentIdOnboarding(page);
       await page.addInitScript((userId: string) => {
-        window.localStorage.setItem(`eduai:chat-privacy-notice:${userId}`, "1");
         window.localStorage.setItem("eduai:tour:dashboard:v1", "1");
       }, studentId);
 

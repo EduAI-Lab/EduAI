@@ -80,7 +80,6 @@ export type ChatViewSharedProps = {
   onSubmit: (e: React.FormEvent<HTMLFormElement>, options?: ChatSubmitOptions) => boolean | void;
   onStop?: () => void;
   onSelectPrompt: (prompt: string) => void;
-  isStudentWithCourseChat?: boolean;
   disabledReason?: string;
   cappedMessageIds?: Set<string>;
   onContinue?: (messageId: string) => void;

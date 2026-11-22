@@ -95,12 +95,6 @@ test.describe("Student (student1) — UI walkthrough", () => {
     try {
       await injectSession(page, ctx);
       await page.goto(`${CORE_URL}/chat?courseCode=${encodeURIComponent("COSC 101")}`);
-      const understand = page.getByRole("button", { name: "I understand" });
-      await understand.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
-      if (await understand.count()) {
-        await understand.click();
-        await understand.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => {});
-      }
       const input = page.locator("#chat-message-input");
       await expect(input).toBeEnabled({ timeout: 15_000 });
       await input.fill("What is decomposition in computational thinking?");
@@ -278,12 +272,6 @@ test.describe("TA (ta.cs) — UI walkthrough", () => {
     try {
       await injectSession(page, ctx);
       await page.goto(`${CORE_URL}/chat?courseCode=${encodeURIComponent("COSC 101")}`);
-      const understand = page.getByRole("button", { name: "I understand" });
-      await understand.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
-      if (await understand.count()) {
-        await understand.click();
-        await understand.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => {});
-      }
       const input = page.locator("#chat-message-input");
       await expect(input).toBeEnabled({ timeout: 15_000 });
       await input.fill(

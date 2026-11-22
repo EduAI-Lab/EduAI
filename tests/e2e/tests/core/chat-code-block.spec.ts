@@ -80,9 +80,6 @@ test.describe("Chat code-block toolbar (#667)", () => {
 
       await injectSession(page, studentCtx);
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-      await page.addInitScript((userId) => {
-        window.localStorage.setItem(`eduai:chat-privacy-notice:${userId}`, "1");
-      }, studentId);
 
       const streamBody = buildMockStreamBody(ASSISTANT_MARKDOWN);
       await page.route("**/api/chat", async (route) => {
