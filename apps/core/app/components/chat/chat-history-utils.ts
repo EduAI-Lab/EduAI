@@ -20,3 +20,20 @@ export function relativeChatTime(
 export function chatHistoryRowLabel(chat: ChatHistoryItem): string {
   return chat.preview || chat.title || "New conversation";
 }
+
+/**
+ * The open chat's count from the live transcript: the list is fetched before
+ * the latest turn is saved, so its server count trails the screen (#1943).
+ */
+export function withLiveMessageCount(
+  chats: ChatHistoryItem[],
+  activeChatId: string | null,
+  liveCount: number,
+): ChatHistoryItem[] {
+  if (!activeChatId) return chats;
+  return chats.map((chat) =>
+    chat.id === activeChatId && liveCount > chat.messageCount
+      ? { ...chat, messageCount: liveCount }
+      : chat,
+  );
+}

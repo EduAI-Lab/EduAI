@@ -58,8 +58,7 @@ describe("assistive-active-highlight.css", () => {
     expect(css).toContain("[data-assistive-focus-mode]");
     expect(css).toContain(`[data-sidebar="sidebar"]`);
     expect(css).toContain(`[data-slot="sidebar-gap"]`);
-    // Chat history now lives in the rail's History tray (#1996), so hiding the
-    // rail hides it; the old history column's rule is gone.
+    // The chat page drops its history column in focus mode itself (#2208).
     expect(css).not.toContain(".chat-history-rail");
     expect(css).not.toContain(`[data-sidebar="trigger"]`);
   });

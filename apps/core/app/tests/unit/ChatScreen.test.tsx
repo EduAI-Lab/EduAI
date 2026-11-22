@@ -88,7 +88,8 @@ vi.mock("~/hooks/api/use-courses", () => ({
   useCourses: () => coursesState,
 }));
 
-// The conversations the History tray lists; empty unless a test fills it.
+// The conversations the history column lists; empty unless a test fills it.
+const refreshHistoryMock = vi.hoisted(() => vi.fn());
 const historyState = vi.hoisted(() => ({
   chats: [] as Array<
     Record<"id" | "updatedAt" | "createdAt" | "userId", string> & {
@@ -109,7 +110,7 @@ vi.mock("~/hooks/api/use-chat-history", () => ({
     chats: historyState.chats,
     isLoading: false,
     error: null,
-    refresh: vi.fn(),
+    refresh: refreshHistoryMock,
   }),
 }));
 
@@ -202,6 +203,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetCoursesState();
   historyState.chats = [];
+  window.localStorage.clear();
   // append returns a Promise in the real AI SDK; the chip handler chains
   // .finally() on it to clear its in-flight guard, so the mock must resolve.
   appendMock.mockResolvedValue(undefined);
@@ -1433,42 +1435,150 @@ describe("ChatScreen — student course chat (#1963)", () => {
   });
 });
 
-describe("ChatScreen — inside the Course Chat app (#1996)", () => {
-  it("renders no history column or history sheet button", () => {
+function historyRow(overrides: Partial<(typeof historyState.chats)[number]> = {}) {
+  const now = new Date().toISOString();
+  return {
+    id: "chat-9",
+    title: "Recursion help",
+    preview: "Recursion help",
+    courseId: "c1",
+    courseCode: "COSC 101",
+    courseName: "Intro to CS",
+    userId: "user-1",
+    userName: "Test User",
+    userEmail: "test@eduai.test",
+    messageCount: 2,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+describe("ChatScreen — history inside the chat page (#2208)", () => {
+  it("renders a history column with New chat and no rail History tray", () => {
     renderChatScreen();
-    expect(screen.queryByRole("complementary", { name: "Chat history" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open chat history" })).toBeNull();
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    expect(within(column).getByRole("button", { name: "New chat" })).toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(within(rail).getByRole("button", { name: "History" })).toBeInTheDocument();
+    expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
   });
 
-  it("selecting a conversation from the History tray navigates to it", async () => {
-    const now = new Date().toISOString();
-    historyState.chats = [
-      {
-        id: "chat-9",
-        title: "Recursion help",
-        preview: "Recursion help",
-        courseId: "c1",
-        courseCode: "COSC 101",
-        courseName: "Intro to CS",
-        userId: "user-1",
-        userName: "Test User",
-        userEmail: "test@eduai.test",
-        messageCount: 2,
-        createdAt: now,
-        updatedAt: now,
-      },
-    ];
+  it("selecting a conversation from the column navigates to it", async () => {
+    historyState.chats = [historyRow()];
     const { router } = renderChatScreen();
-    const rail = screen.getByRole("navigation", { name: "Global" });
-    fireEvent.click(within(rail).getByRole("button", { name: "History" }));
-    const tray = await screen.findByRole("dialog", { name: "History" });
-    fireEvent.click(within(tray).getByText("Recursion help"));
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    fireEvent.click(within(column).getByText("Recursion help"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/chat/chat-9"));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "History" })).toBeNull());
   });
 
+  it("New chat starts a blank chat and carries the selected model", async () => {
+    const { router } = renderChatScreen(makePersistedTranscript(), autoRoutingData);
+    act(() => {
+      captureCourseViewProps.mock.lastCall?.[0].setSelectedModel("openai:gpt-4");
+    });
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    fireEvent.click(within(column).getByRole("button", { name: "New chat" }));
+    await waitFor(() =>
+      expect(router.state.location.state).toEqual({
+        focusMode: false,
+        selectedModel: "openai:gpt-4",
+      }),
+    );
+    expect(router.state.location.pathname).toBe("/chat");
+  });
+
+  it("New chat on /chat mid-first-turn clears the conversation in place", async () => {
+    renderChatScreen();
+    const options = captureUseChatOptions.mock.lastCall?.[0];
+    await act(async () => {
+      await options.onResponse(new Response(null, { headers: { "X-Chat-Id": "chat-new" } }));
+    });
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    fireEvent.click(within(column).getByRole("button", { name: "New chat" }));
+    expect(stopChat).toHaveBeenCalled();
+    expect(setChatMessages).toHaveBeenCalledWith([]);
+    await waitFor(() =>
+      expect(captureUseChatOptions.mock.lastCall?.[0].body).toEqual(
+        expect.objectContaining({ chatId: undefined }),
+      ),
+    );
+  });
+
+  it("the mobile History button opens the list in a sheet", async () => {
+    historyState.chats = [historyRow()];
+    const { router } = renderChatScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Open chat history" }));
+    const sheet = await screen.findByRole("dialog", { name: "Chat history" });
+    fireEvent.click(within(sheet).getByText("Recursion help"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/chat-9"));
+  });
+
+  it("focus mode hides the column but keeps the header buttons", () => {
+    renderChatScreen(null, baseData, { pathname: "/chat", state: { focusMode: true } });
+    expect(screen.queryByRole("complementary", { name: "Chat history" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open chat history" })).toBeInTheDocument();
+  });
+
+  it("shows the open chat's live message count over a stale server count (#1943)", () => {
+    historyState.chats = [historyRow({ id: "chat-1", preview: "Stored chat", messageCount: 1 })];
+    const transcript = makePersistedTranscript();
+    transcript.messages = [
+      { id: "u1", role: "user", content: "Q1" },
+      { id: "a1", role: "assistant", content: "A1" },
+      { id: "u2", role: "user", content: "Q2" },
+      { id: "a2", role: "assistant", content: "A2" },
+    ];
+    renderChatScreen(transcript);
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    expect(within(column).getByText("· 4 msgs")).toBeInTheDocument();
+  });
+
+  it("refreshes the history list when a turn finishes (#1943)", async () => {
+    renderChatScreen(makePersistedTranscript());
+    const options = captureUseChatOptions.mock.lastCall?.[0] as {
+      onFinish: (message: { id: string; role: string }) => void;
+    };
+    refreshHistoryMock.mockClear();
+    act(() => {
+      options.onFinish({ id: "assistant-2", role: "assistant" });
+    });
+    expect(refreshHistoryMock).toHaveBeenCalled();
+  });
+});
+
+describe("ChatScreen — model choice survives reloads (#2208)", () => {
+  const STORAGE_KEY = "eduai:chat-model:user-1";
+
+  it("restores the stored model after mount", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "openai:gpt-4");
+    renderChatScreen(null, autoRoutingData);
+    await waitFor(() =>
+      expect(captureCourseViewProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ selectedModel: "openai:gpt-4" }),
+      ),
+    );
+  });
+
+  it("falls back to the default when the stored model is no longer allowed", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "retired:model");
+    renderChatScreen(null, autoRoutingData);
+    await waitFor(() =>
+      expect(captureCourseViewProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ selectedModel: "auto" }),
+      ),
+    );
+  });
+
+  it("stores the user's pick", () => {
+    renderChatScreen(null, autoRoutingData);
+    act(() => {
+      captureCourseViewProps.mock.lastCall?.[0].setSelectedModel("openai:gpt-4");
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("openai:gpt-4");
+  });
+});
+
+describe("ChatScreen — inside the Course Chat app (#1996)", () => {
   it("applies a courseId that arrives after mount", async () => {
     const { router } = renderBlankChat();
     await waitFor(() =>
@@ -1578,6 +1688,5 @@ describe("ChatScreen — inside the Course Chat app (#1996)", () => {
     expect(
       within(rail).getByRole("link", { name: "Course Chat", hidden: true }),
     ).toBeInTheDocument();
-    expect(within(rail).getByRole("button", { name: "History", hidden: true })).toBeInTheDocument();
   });
 });
