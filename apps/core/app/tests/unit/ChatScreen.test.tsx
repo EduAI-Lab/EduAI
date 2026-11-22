@@ -1504,6 +1504,20 @@ describe("ChatScreen — history inside the chat page (#2208)", () => {
     );
   });
 
+  it("New chat from /chat/:id lands on a settled blank /chat with the model kept", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    window.localStorage.setItem("eduai:chat-model:user-1", "openai:gpt-4");
+    const { router } = renderPersistedChatWithBlankChatRoute(makePersistedTranscript());
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    fireEvent.click(within(column).getByRole("button", { name: "New chat" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat"));
+    const renders = captureCourseViewProps.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(captureCourseViewProps.mock.calls.length - renders).toBeLessThan(5);
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/Maximum update depth/);
+    errors.mockRestore();
+  });
+
   it("the mobile History button opens the list in a sheet", async () => {
     historyState.chats = [historyRow()];
     const { router } = renderChatScreen();

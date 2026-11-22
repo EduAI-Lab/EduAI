@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { isBrowser } from "@eduai/ui/runtime-env";
 
 import type { ChatModelOption } from "~/components/chat/chat-view-types";
@@ -40,9 +40,12 @@ export function resolveChatModel(
   return allowed ?? defaultChatModelId(chatModels, routerAutoEnabled);
 }
 
+const noopSubscribe = () => () => {};
+
 /**
  * Selected chat model, remembered per user across reloads and new chats (#2208).
- * Storage is read after mount so SSR and hydration agree.
+ * Hydration renders the default like the server did (a reload keeps the
+ * navigated model in history.state); storage and state are applied after mount.
  */
 export function usePersistedChatModel({
   userId,
@@ -55,8 +58,13 @@ export function usePersistedChatModel({
   routerAutoEnabled: boolean;
   navigatedModel?: string;
 }) {
+  const hydrating = useSyncExternalStore(
+    noopSubscribe,
+    () => false,
+    () => true,
+  );
   const [selectedModel, setSelectedModelState] = useState(() =>
-    resolveChatModel([navigatedModel], chatModels, routerAutoEnabled),
+    resolveChatModel(hydrating ? [] : [navigatedModel], chatModels, routerAutoEnabled),
   );
 
   useEffect(() => {
