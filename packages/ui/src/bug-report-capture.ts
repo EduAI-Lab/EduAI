@@ -15,7 +15,7 @@
  *   - Buffers are bounded: `MAX_CONSOLE_ENTRIES = 200`,
  *     `MAX_NETWORK_ENTRIES = 100`. Older entries fall off the front.
  *   - No screenshot is taken until `captureScreenshot()` is called (the dialog
- *     does so when the reporter opts in, and again on submit to wait for it).
+ *     does so on open for its preview, and on Retake after `clearScreenshot()`).
  *     Repeat calls join the capture in flight or return the cached shot.
  *     `clearScreenshot()` drops it and invalidates any capture still in flight.
  *   - `html2canvas-pro` (not `html2canvas`, which throws on our oklch colours) is
@@ -192,8 +192,7 @@ export function useBugReportCapture(enabled = true) {
   const captureScreenshot = useCallback(async (): Promise<string | null> => {
     if (!enabled || !isBrowser()) return null;
     if (capturePromiseRef.current) return capturePromiseRef.current;
-    // The dialog calls this again on submit to wait for the shot; a cached one
-    // answers that without a second html2canvas pass.
+    // A cached shot answers a repeat call without a second html2canvas pass.
     if (screenshotRef.current) return screenshotRef.current;
 
     const generation = captureGenerationRef.current;
