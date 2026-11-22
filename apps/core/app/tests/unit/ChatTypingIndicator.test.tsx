@@ -177,4 +177,32 @@ describe("ChatTypingIndicator — local timer (#1171 review)", () => {
     expect(container.querySelector('[data-chat-progress-stage="preparing_assist"]')).not.toBeNull();
     expect(screen.getAllByText(/Working on Assist reply/i).length).toBeGreaterThan(0);
   });
+
+  it("says the wait is taking longer than usual after 15s with no reply (#2212)", () => {
+    const startedAt = Date.now();
+    const { container } = render(
+      <ChatTypingIndicator
+        startedAt={startedAt}
+        deadlineMs={64_000}
+        typicalExpectedMs={64_000}
+        hasRoutedModel
+        adhdAssist
+      />,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(14_000);
+    });
+    expect(screen.queryByText(/taking longer than usual/i)).toBeNull();
+    expect(screen.getByText(/Usually ~/)).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getByText("This is taking longer than usual…")).toBeInTheDocument();
+    expect(screen.queryByText(/Usually ~/)).toBeNull();
+    expect(container.querySelector("[aria-live='polite']")?.textContent).toMatch(
+      /taking longer than usual/i,
+    );
+  });
 });
