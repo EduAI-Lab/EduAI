@@ -147,6 +147,15 @@ where \\(i\\) is the imaginary unit, satisfying \\(i^2 = -1\\).`;
     });
   });
 
+  it.each([
+    "- **MSE** = (1/n) sum (y_i - y_hat)^2",
+    "1. **Fit** y = x^2",
+    "- **R^2** = 1 - SSE/SST",
+    "- y = x^2 + 1",
+  ])("does not wrap bold or list lines in display maths (#2212): %j", (input) => {
+    expect(normalizeMathMarkdown(input)).toBe(input);
+  });
+
   describe("code is left untouched (#2212)", () => {
     it.each([
       ["R fence", "```r\nxy.df$ydf = xy.df$x\nfit <- lm(xy.df$ydf ~ xy.df$x)\n```"],

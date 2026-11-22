@@ -176,6 +176,8 @@ function looksLikeDisplayMathLine(line: string): boolean {
   const t = line.trim();
   if (!t || t.length > 800) return false;
   if (t.startsWith("$$")) return false;
+  // Bold or list lines aren't bare equations: wrapped whole, KaTeX shows the raw `**` and `-`.
+  if (/\*\*|__/.test(t) || /^(?:[-*+]|\d+[.)])\s/.test(t)) return false;
   if (lineHasMathDelimiters(t)) return false;
   if (looksLikeProseWithInlineMath(t)) return false;
   if (hasFragmentedEquationMath(t)) return true;
