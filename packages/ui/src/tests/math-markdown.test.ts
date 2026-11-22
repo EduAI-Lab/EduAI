@@ -115,4 +115,35 @@ where \\(i\\) is the imaginary unit, satisfying \\(i^2 = -1\\).`;
     expect(result).not.toContain("$$This identity");
     expect(result).not.toContain("$$where i");
   });
+
+  describe("inline $…$ maths (#2212)", () => {
+    it.each([
+      ["The slope $\\beta_1$ is estimated.", "The slope $$\\beta_1$$ is estimated."],
+      ["Minimise the $MSE$ on the test set.", "Minimise the $$MSE$$ on the test set."],
+      ["We report $R^2$ and $x_1$.", "We report $$R^2$$ and $$x_1$$."],
+      ["Reject when $p < 0.05$.", "Reject when $$p < 0.05$$."],
+      ["Use $\\hat{y}$ for predictions.", "Use $$\\hat{y}$$ for predictions."],
+      ["The $n$th term.", "The $$n$$th term."],
+    ])("renders %j", (input, expected) => {
+      expect(normalizeMathMarkdown(input)).toBe(expected);
+    });
+
+    it("keeps display $$…$$ and \\[…\\] as display maths", () => {
+      expect(normalizeMathMarkdown("$$\\hat{\\beta} = (X^TX)^{-1}X^Ty$$")).toBe(
+        "$$\\hat{\\beta} = (X^TX)^{-1}X^Ty$$",
+      );
+      expect(normalizeMathMarkdown("\\[\\sum_i x_i\\]")).toBe("$$\\sum_i x_i$$");
+    });
+
+    it.each([
+      "It costs $5 and $10 for the two plans.",
+      "Tickets are $5-$10 each.",
+      "Pay $5, $10, or $15.",
+      "Between $1,000 and $2,500 a year.",
+      "I paid $20 for it and he paid 15$ back.",
+      "A US$5 fee.",
+    ])("leaves currency unchanged: %j", (input) => {
+      expect(normalizeMathMarkdown(input)).toBe(input);
+    });
+  });
 });

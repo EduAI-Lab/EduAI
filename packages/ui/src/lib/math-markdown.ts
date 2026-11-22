@@ -13,7 +13,7 @@
  */
 
 const MATH_COMMAND =
-  /\\(?:frac|sqrt|sum|int|prod|lim|sin|cos|tan|log|ln|alpha|beta|gamma|delta|theta|pi|infty|cdot|times|div|pm|mp|leq|geq|neq|approx|left|right|text|vec|hat|bar|overline|underline|binom|displaystyle|quad|qquad|mathrm|mathbf|operatorname)\b/;
+  /\\(?:frac|sqrt|sum|int|prod|lim|sin|cos|tan|log|ln|alpha|beta|gamma|delta|theta|pi|infty|cdot|times|div|pm|mp|leq|geq|neq|approx|left|right|text|vec|hat|bar|overline|underline|binom|displaystyle|quad|qquad|mathrm|mathbf|operatorname)(?![A-Za-z])/;
 
 const DISPLAY_DELIM_RE = /\\\[([\s\S]*?)\\\]/g;
 const INLINE_DELIM_RE = /\\\(([\s\S]*?)\\\)/g;
@@ -275,35 +275,35 @@ function wrapBareDisplayMathLines(text: string): string {
 }
 
 function isCurrencyLikeInlineMath(body: string): boolean {
-  return /^\d+(?:\.\d{1,2})?$/.test(body.trim());
+  return /^\d+(?:[.,]\d+)*$/.test(body.trim());
 }
+
+const PROSE_WORD_RE =
+  /\b(per|month|year|day|week|costs|plan|price|fee|tax|and|the|for|premium|subscription)\b/i;
 
 function looksLikeInlineMathBody(body: string): boolean {
   const trimmed = body.trim();
   if (!trimmed || isCurrencyLikeInlineMath(trimmed)) return false;
+  if (MATH_COMMAND.test(trimmed) || /\\[A-Za-z]+/.test(trimmed)) return true;
 
   // Currency / prose accidentally bounded by two dollar signs in one sentence.
-  if (
-    /\b(per|month|year|day|week|costs|plan|price|fee|tax|and|the|for|premium|subscription)\b/i.test(
-      trimmed,
-    )
-  ) {
-    return false;
-  }
+  if (PROSE_WORD_RE.test(trimmed) || /[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(trimmed)) return false;
   if (/^\d/.test(trimmed) && /[a-zA-Z]{3,}/.test(trimmed)) return false;
 
-  return (
-    MATH_COMMAND.test(trimmed) ||
-    /[a-zA-Z]\^|[a-zA-Z]_\{/.test(trimmed) ||
-    (/=/.test(trimmed) && /[a-zA-Z\\]/.test(trimmed)) ||
-    /^[a-zA-Z]$/.test(trimmed)
-  );
+  // Symbols and short names: `$x_1$`, `$R^2$`, `$MSE$`, `$p < 0.05$`.
+  return /[A-Za-z]/.test(trimmed) && /^[\w\s{}^+\-*/=<>()[\]|,.:;'!]+$/.test(trimmed);
 }
+
+/**
+ * Pandoc-style `$…$`: no space inside either delimiter, and the closer is not
+ * followed by a digit, so "$5 and $10" or "$5-$10" never pair up as math.
+ */
+const INLINE_DOLLAR_MATH_RE = /(?<![\\\w$])\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<![\s\\])\$(?![\d$])/g;
 
 /** Map intentional `$...$` inline math to `$$...$$` for remark-math without singleDollarTextMath. */
 function convertInlineDollarMathToDoubleDollarDelimiters(text: string): string {
   return processOutsideDisplayBlocks(text, (plain) =>
-    plain.replace(INLINE_MATH_RE, (match, body: string) => {
+    plain.replace(INLINE_DOLLAR_MATH_RE, (match, body: string) => {
       if (!looksLikeInlineMathBody(body)) return match;
       return `$$${body.trim()}$$`;
     }),
@@ -322,7 +322,10 @@ function repairSpacedBoldMarkers(text: string): string {
 
 export function normalizeMathMarkdown(text: string): string {
   if (!text) return text;
+  return normalizeProseMath(text);
+}
 
+function normalizeProseMath(text: string): string {
   const mayContainMath = /\\|(?<!\\)\$|[a-zA-Z]\^|_\{|=/.test(text);
   if (!mayContainMath) {
     return repairSpacedBoldMarkers(text);
