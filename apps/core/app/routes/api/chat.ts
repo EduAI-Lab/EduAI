@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from "~/lib/json-value";
+import { parseJsonText } from "~/lib/json-value";
 import type { Prisma, User } from "@prisma/client";
 import { UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
@@ -145,6 +146,7 @@ import { isUbcEmail } from "~/lib/auth/ubc-email";
 import { parseMessageAttachments, toModelMessage } from "~/lib/chat/chat-attachments";
 import { CHAT_MAX_ATTACHMENT_CHARS_DEFAULT } from "~/lib/chat/attachment-types";
 import { withoutSourceCitations } from "~/lib/chat/revive-message.server";
+import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import {
@@ -841,10 +843,13 @@ export async function action({ request }: ActionFunctionArgs) {
         const courseCode = request_.courseCode;
         // #1246: re-generate the last turn's response under a different ADHD Assist
         // policy for in-place preview (toggling Assist swaps content, not just
-        // styling). Always non-streaming and never persists anything — it requires
+        // styling). Always non-streaming and adds no rows (with `persistVariant` it
+        // replaces the latest reply, #2212) — it requires
         // an existing owned chatId (validated below) and reuses that chat's normal
         // course/RAG/model context, just with `adhdAssist` overridden for this call.
         const regenerateOnly = body.regenerateOnly === true;
+        // #2212: a committed Assistive Mode toggle stores the variant over the latest reply.
+        const persistRegeneratedVariant = regenerateOnly && body.persistVariant === true;
         const streaming = regenerateOnly
           ? false
           : body.streaming === undefined
@@ -1906,11 +1911,14 @@ export async function action({ request }: ActionFunctionArgs) {
 
         const appendMessages = async (messages: ChatMessage[]) => {
           // Stateless callers never persist messages (no chat row / no real user).
-          // regenerateOnly is a read-only content preview (#1246) — never persists.
-          if (ephemeral || regenerateOnly || !chat?.id) return;
+          // regenerateOnly is a read-only content preview (#1246) — it never adds
+          // rows, and only replaces the latest reply when committed (#2212).
+          if (ephemeral || !chat?.id) return;
+          if (regenerateOnly && !persistRegeneratedVariant) return;
           if (!messages.length) return;
 
           const rows: Prisma.ChatMessageCreateManyInput[] = [];
+          const regeneratedReplies: JsonValue[] = [];
 
           for (const message of messages) {
             if (!isPresentText(message.role) || !isPresentText(message.id)) {
@@ -1938,6 +1946,12 @@ export async function action({ request }: ActionFunctionArgs) {
                 : withSources
               : message;
 
+            if (regenerateOnly) {
+              if (assistantMessage)
+                regeneratedReplies.push(parseJsonText(JSON.stringify(messageToPersist)) ?? null);
+              continue;
+            }
+
             rows.push({
               chatId: chat!.id,
               messageId: message.id,
@@ -1946,6 +1960,14 @@ export async function action({ request }: ActionFunctionArgs) {
             });
 
             existingMessageIds.add(message.id);
+          }
+
+          if (regeneratedReplies.length > 0) {
+            await storeRegeneratedAssistVariant({
+              chatId: chat.id,
+              regenerated: regeneratedReplies,
+              adhdAssist: effectiveAdhdAssist,
+            });
           }
 
           if (rows.length > 0) {

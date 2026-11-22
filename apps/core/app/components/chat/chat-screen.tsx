@@ -603,9 +603,9 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   // #1246: toggling Assist while the latest response is already on screen
   // re-generates that response's actual content (not just its display styling)
   // for the target mode — reusing the server's normal composeSystemPrompt/
-  // oversight pipeline via a read-only `regenerateOnly` request. In-memory
-  // only (no cross-reload persistence needed): both variants are cached per
-  // message id so flipping back and forth doesn't re-hit the model every time.
+  // oversight pipeline via a `regenerateOnly` request, which the server stores
+  // over the latest reply (#2212). Both variants are cached per message id so
+  // flipping back and forth doesn't re-hit the model every time.
   // Any other case (no messages yet, still streaming, or no chat saved yet)
   // falls back to the prior cosmetic-only toggle unchanged.
   const handleAssistiveChange = useCallback(
@@ -649,6 +649,8 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
                 systemPrompt: undefined,
                 adhdAssist: checked,
                 regenerateOnly: true,
+                // #2212: store this variant so a reopened chat keeps it.
+                persistVariant: true,
                 streaming: false,
                 // A fresh, preview-only id — the persisted id would collide with
                 // the already-stored user turn server-side, so mergeMessages
@@ -686,6 +688,15 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
               ...assistVariantCacheRef.current[lastMessage.id],
               [cacheKey]: content,
             };
+          }
+
+          if (cached !== undefined) {
+            // A cached flip skips the model; switch the stored reply to match (#2212).
+            void fetch(`/api/chats/${chatId}/messages`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ adhdAssist: checked }),
+            }).catch((error) => console.error("Failed to store Assistive Mode variant:", error));
           }
 
           if (content !== undefined) {

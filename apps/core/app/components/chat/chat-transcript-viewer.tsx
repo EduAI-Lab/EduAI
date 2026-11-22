@@ -84,6 +84,7 @@ export function ChatTranscriptViewer({
             <ChatMessage
               key={message.id || `msg-${index}`}
               message={message}
+              assistiveDisplay={message.metadata?.adhdAssist === true}
               materialSources={message.metadata?.ragSources}
               materialTopics={message.metadata?.ragTopics}
             />

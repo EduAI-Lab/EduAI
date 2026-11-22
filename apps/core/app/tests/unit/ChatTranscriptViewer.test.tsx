@@ -39,6 +39,24 @@ describe("ChatTranscriptViewer", () => {
     expect(link).toHaveAttribute("href", "/chat/chat-abc-123");
   });
 
+  it("shows a stored Assistive Mode reply in its Assist format (#2212)", async () => {
+    const content = "**Top summary**\n- Overfitting memorises noise.\n\n**Next?** Want an example?";
+    renderViewer({
+      messages: [
+        { id: "a1", role: "assistant", content, metadata: { adhdAssist: true } },
+        {
+          id: "a2",
+          role: "assistant",
+          content: content.replace("memorises", "fits"),
+          metadata: { adhdAssist: false },
+        },
+      ],
+    });
+    expect(await screen.findByText(/TLDR/)).toBeInTheDocument();
+    expect(screen.getByText(/Top summary/)).toBeInTheDocument();
+    expect(screen.getAllByText(/TLDR/)).toHaveLength(1);
+  });
+
   it("shows the loading spinner when isLoading is true", () => {
     const { container } = renderViewer({ messages: [], isLoading: true });
     // Spinner is an SVG with animate-spin class; check the container for it

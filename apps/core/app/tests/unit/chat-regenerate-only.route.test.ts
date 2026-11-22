@@ -78,6 +78,10 @@ vi.mock("~/lib/user-provider-settings.server", () => ({
   getUserProviderSettings: vi.fn().mockResolvedValue({}),
 }));
 
+vi.mock("~/lib/chat/assist-variant.server", () => ({
+  storeRegeneratedAssistVariant: vi.fn().mockResolvedValue(true),
+}));
+
 import { streamText } from "ai";
 import { action } from "~/routes/api/chat";
 import { auth } from "~/lib/auth/server";
@@ -90,6 +94,7 @@ import { persistAiInteractionTelemetry } from "~/lib/ai/routing/telemetry.server
 import { invalidatePolicyCache } from "~/lib/policy.server";
 import { resetRateLimitsForTests } from "~/lib/auth/rate-limit.server";
 import prisma from "~/lib/prisma.server";
+import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 
 const CHAT_ID = "cjld2cjxh0000qzrmn831i7rn";
 const USER_ID = "user-1";
@@ -211,6 +216,31 @@ describe("POST /api/chat — regenerateOnly content preview (#1246)", () => {
     expect(prisma.chatMessage.createMany).not.toHaveBeenCalled();
     expect(persistAiInteractionTelemetry).not.toHaveBeenCalled();
     expect(recordResponseComplianceEvent).not.toHaveBeenCalled();
+    expect(storeRegeneratedAssistVariant).not.toHaveBeenCalled();
+  });
+
+  it("stores a committed variant over the latest reply without adding rows (#2212)", async () => {
+    mockStreamResult(BASELINE_DRAFT);
+    mockAuditResult();
+
+    const res = await action(
+      makeArgs(baseBody({ regenerateOnly: true, persistVariant: true, adhdAssist: true })),
+    );
+    expect(res.status).toBe(200);
+
+    expect(storeRegeneratedAssistVariant).toHaveBeenCalledWith({
+      chatId: CHAT_ID,
+      adhdAssist: true,
+      regenerated: [
+        expect.objectContaining({
+          role: "assistant",
+          content: OVERSEEN,
+          metadata: expect.objectContaining({ adhdAssist: true }),
+        }),
+      ],
+    });
+    expect(prisma.chatMessage.createMany).not.toHaveBeenCalled();
+    expect(persistAiInteractionTelemetry).not.toHaveBeenCalled();
   });
 
   it("never persists a systemPrompt change sent alongside regenerateOnly (#1365 review)", async () => {
