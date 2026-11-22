@@ -261,7 +261,7 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
     });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
+      within(rail).getByRole("button", { name: "Switch app, current app: EduAI" }),
     ).toBeInTheDocument();
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
     expect(within(rail).queryByRole("link", { name: "New chat" })).toBeNull();
@@ -293,7 +293,7 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
     renderShell({ path: "/dashboard" });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
+      within(rail).getByRole("button", { name: "Switch app, current app: EduAI" }),
     ).toBeInTheDocument();
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
   });

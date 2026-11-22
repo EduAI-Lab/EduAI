@@ -353,7 +353,7 @@ function Layout({ user, children }: { user: any; children: React.ReactNode }) {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to="/dashboard">Core</Link>
+                <Link to="/dashboard">EduAI</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />

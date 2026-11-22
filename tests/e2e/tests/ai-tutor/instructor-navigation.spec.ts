@@ -156,7 +156,7 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
 
     const apps = await openAppSwitcher(page);
-    await expect(apps.getByRole("link", { name: /EduAI Core/ })).toBeVisible();
+    await expect(apps.getByRole("link", { name: /^EduAI/ })).toBeVisible();
     await expect(apps.getByRole("link", { name: /Question Maker/ })).toBeVisible();
     // AI Tutor marks itself as the current app rather than offering a no-op
     // jump: listed, marked "Current", and not a link.
@@ -166,7 +166,7 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     // The Account tray no longer carries the switcher.
     await page.keyboard.press("Escape");
     const account = await openRailTray(page, "Account");
-    await expect(account.getByRole("link", { name: /EduAI Core/ })).toHaveCount(0);
+    await expect(account.getByRole("link", { name: /^EduAI/ })).toHaveCount(0);
   });
 
   test("the header reports AI service availability", async ({ page }) => {

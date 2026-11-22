@@ -140,7 +140,7 @@ test.describe("AI Tutor ADMIN — suite switcher and chrome", () => {
     await loginAsAdmin(page, "at-admin-launcher");
     const menu = await openAppSwitcher(page);
     // Core and QM are links out; the current app carries no href.
-    await expect(menu.getByRole("link", { name: /EduAI Core/ })).toHaveAttribute(
+    await expect(menu.getByRole("link", { name: /^EduAI/ })).toHaveAttribute(
       "href",
       /localhost:3000/,
     );
