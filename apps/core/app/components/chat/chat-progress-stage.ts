@@ -54,7 +54,7 @@ const STAGE_LABEL = {
   working: "Working…",
   generating: "Generating…",
   // Covers both slow TTFT and oversight buffering — not oversight-only.
-  preparing_assist: "Working on Assist reply…",
+  preparing_assist: "Working on Assistive Mode reply…",
 } satisfies Record<ChatProgressStageId, string>;
 
 /** Brief window before we assume the request has left the client. */

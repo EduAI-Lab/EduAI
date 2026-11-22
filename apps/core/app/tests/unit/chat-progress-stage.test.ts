@@ -168,7 +168,7 @@ describe("resolveChatProgressStage — #1171", () => {
       adhdAssist: true,
     });
     expect(stage.id).toBe("preparing_assist");
-    expect(stage.label).toMatch(/Working on Assist reply/i);
+    expect(stage.label).toMatch(/Working on Assistive Mode reply/i);
   });
 });
 

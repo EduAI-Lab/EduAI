@@ -343,7 +343,7 @@ export function ChatInput({
                           disabled={controlsDisabled || assistBusy || isLoading}
                           aria-pressed={adhdAssist}
                           aria-busy={assistBusy}
-                          aria-label="Assistive mode"
+                          aria-label="Assistive Mode"
                           onClick={() => onAdhdAssistChange(!adhdAssist)}
                           className={cn(
                             TOOLBAR_CHIP,
@@ -356,7 +356,7 @@ export function ChatInput({
                           ) : (
                             <IconBrain size={12} stroke={2} />
                           )}
-                          <span className="hidden sm:inline">Assist</span>
+                          <span className="hidden sm:inline">Assistive Mode</span>
                         </button>
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[220px]">

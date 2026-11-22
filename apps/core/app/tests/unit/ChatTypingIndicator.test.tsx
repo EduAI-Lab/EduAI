@@ -175,7 +175,7 @@ describe("ChatTypingIndicator — local timer (#1171 review)", () => {
     });
 
     expect(container.querySelector('[data-chat-progress-stage="preparing_assist"]')).not.toBeNull();
-    expect(screen.getAllByText(/Working on Assist reply/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Working on Assistive Mode reply/i).length).toBeGreaterThan(0);
   });
 
   it("says the wait is taking longer than usual after 15s with no reply (#2212)", () => {
