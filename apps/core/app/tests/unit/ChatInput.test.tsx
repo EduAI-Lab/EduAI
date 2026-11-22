@@ -331,6 +331,28 @@ describe("ChatInput — attachments (#1902)", () => {
     await waitFor(() => expect(screen.queryByText("notes.md")).toBeNull());
   });
 
+  it("explains why Enter does nothing while an image is uploading (#2212)", async () => {
+    const release = stubUploadPending();
+    const onSubmit = vi.fn();
+    render(<ChatInput {...makeProps({ input: "what is this?", onSubmit })} />);
+
+    pick([new File(["x"], "graph.png", { type: "image/png" })]);
+    expect(screen.queryByText(/finish uploading/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /send message/i })).toHaveAttribute(
+      "title",
+      "Wait for the file to finish uploading before sending.",
+    );
+
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Wait for the file to finish uploading before sending.",
+    );
+
+    release("a chart", false);
+    await waitFor(() => expect(screen.queryByText(/finish uploading/i)).toBeNull());
+  });
+
   it("keeps send disabled with attachments but no typed text", async () => {
     stubUploadOk("body", false);
     render(<ChatInput {...makeProps({ input: "" })} />);
