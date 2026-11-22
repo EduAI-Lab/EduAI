@@ -7,6 +7,7 @@ import {
   AIServiceHistoryPanel,
   AIServiceIndicators,
   BugReportDialog,
+  BugReportTriggerButton,
   CommandSearchButton,
   NavShell,
   ThemeToggle,
@@ -227,7 +228,7 @@ function AppLayoutInner() {
       description: data.description,
       bugType: data.bugType,
       isAnonymous: data.isAnonymous,
-      // The dialog fills these only after the reporter opts in; otherwise they stay null.
+      // The dialog fills these only when their toggles are on; otherwise they stay null.
       consoleLogs: data.consoleLogs ?? null,
       networkLogs: data.networkLogs ?? null,
       screenshot: data.screenshot ?? null,
@@ -325,8 +326,8 @@ function AppLayoutInner() {
             navigate={navigate}
           />
           <PageTourButton platform="ai-tutor" pathname={pathname} role={user.role} />
-          {/* Last, so it sits in the header's top-right corner (#1754). The
-              bug report moved into the rail's Help tray. */}
+          <BugReportTriggerButton onClick={handleOpenBugReport} />
+          {/* Last, so it sits in the header's top-right corner (#1754). */}
           <AiTutorPageHelp role={user.role} />
         </>
       }
@@ -338,6 +339,7 @@ function AppLayoutInner() {
             onOpenChange={handleBugReportOpenChange}
             onSubmit={handleSubmitBugReport}
             captureScreenshot={captureScreenshot}
+            clearScreenshot={clearScreenshot}
             getCapturedData={getCapturedData}
           />
         </>
