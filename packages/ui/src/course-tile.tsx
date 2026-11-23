@@ -22,6 +22,12 @@ export type CourseTileLink = {
   external?: boolean;
   /** Shown instead of a link when the destination can't open yet. */
   disabledReason?: string;
+  /**
+   * A study tool's own colour (`COURSE_CHAT_TOOL`, `AI_TUTOR_TOOL`). A card
+   * draws such a link as a larger labelled button in that colour, since it is
+   * what a student came to click (#2206); other links stay icon buttons.
+   */
+  color?: string;
 };
 
 /**
@@ -53,6 +59,47 @@ function TileLink({
 }) {
   if (external || !LinkComponent) return <a href={href} {...anchorProps} />;
   return <LinkComponent to={href} {...anchorProps} />;
+}
+
+/** Tinted from the tool's `--tool-color`, mixed toward the theme so it keeps contrast in both. */
+const TOOL_BUTTON = cn(
+  "h-9 border px-3 text-sm",
+  "border-[color-mix(in_oklch,var(--tool-color)_35%,transparent)]",
+  "bg-[color-mix(in_oklch,var(--tool-color)_12%,transparent)]",
+  "text-[color-mix(in_oklch,var(--tool-color)_70%,var(--foreground))]",
+  "hover:bg-[color-mix(in_oklch,var(--tool-color)_20%,transparent)]",
+);
+
+/** A study tool's labelled, tinted button on a card (#2206). */
+function ToolLinkButton({
+  link,
+  href,
+  color,
+  LinkComponent,
+}: {
+  link: CourseTileLink;
+  href: string;
+  color: string;
+  LinkComponent?: CourseTileLinkComponent;
+}) {
+  // SAFETY: React's CSSProperties lists no custom properties; `--tool-color` is one, read by TOOL_BUTTON.
+  const style = { "--tool-color": color } as React.CSSProperties;
+  return (
+    <TileLink
+      href={href}
+      external={link.external}
+      LinkComponent={LinkComponent}
+      style={style}
+      className={cn(
+        "relative z-10 inline-flex items-center gap-1.5 rounded-md font-medium transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        TOOL_BUTTON,
+      )}
+    >
+      <link.icon className="size-4 shrink-0" aria-hidden="true" />
+      <span>{link.label}</span>
+    </TileLink>
+  );
 }
 
 /** Cards show icon buttons (Canvas-style) named by a tooltip; list rows also show the label. */
@@ -193,16 +240,26 @@ export function CourseTile({
       {links.length > 0 && (
         <nav
           aria-label={`${code || title} sections`}
-          className="flex items-center gap-1 border-t border-border px-2 py-1"
+          className="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1.5"
         >
-          {links.map((link) => (
-            <CourseTileLinkButton
-              key={link.key}
-              link={link}
-              iconOnly
-              LinkComponent={LinkComponent}
-            />
-          ))}
+          {links.map((link) =>
+            link.color && link.href ? (
+              <ToolLinkButton
+                key={link.key}
+                link={link}
+                href={link.href}
+                color={link.color}
+                LinkComponent={LinkComponent}
+              />
+            ) : (
+              <CourseTileLinkButton
+                key={link.key}
+                link={link}
+                iconOnly
+                LinkComponent={LinkComponent}
+              />
+            ),
+          )}
         </nav>
       )}
     </article>
