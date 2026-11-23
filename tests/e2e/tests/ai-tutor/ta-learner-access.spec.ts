@@ -170,7 +170,10 @@ test.describe("AI Tutor TA — learner surface", () => {
       // attempt, even though the account's global effective role is "TA".
       await gotoAiTutor(page, `/student/lesson/${studentCourse.lessonId}`);
       await expect(page.getByText(studentCourse.question)).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByRole("note")).toHaveCount(0);
+      // Scope to the answer card: the study buddy may add its own note here (e.g. no AI models on the stack, #2201).
+      await expect(page.locator('[data-tour="student-answer-card"]').getByRole("note")).toHaveCount(
+        0,
+      );
       await page.getByRole("radio", { name: "Option A" }).click();
       const submit = page.getByRole("button", { name: /submit answer/i });
       await expect(submit).toBeEnabled();
