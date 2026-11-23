@@ -103,6 +103,24 @@ describe("SettingsView — Providers tab (#2062)", () => {
       PROVIDER_KEY_GUIDE_URL,
     );
   });
+
+  // #2205: the server setup note names env vars and repo paths, so only admins see it.
+  it.each(["STUDENT", "TA", "INSTRUCTOR", "UNIT_ADMIN"])(
+    "hides the server setup note from %s",
+    async (role) => {
+      renderView({ role });
+      clickTab(/providers/i);
+      await screen.findByText(/You need an account with the provider first/i);
+      expect(screen.queryByText(/OLLAMA_BASE_URL/)).toBeNull();
+      expect(screen.queryByText(/apps\/core\/\.env/)).toBeNull();
+    },
+  );
+
+  it("shows the server setup note to an admin", async () => {
+    renderView({ role: "ADMIN" });
+    clickTab(/providers/i);
+    expect(await screen.findByText("OLLAMA_BASE_URL")).toBeInTheDocument();
+  });
 });
 
 describe("SettingsView — tab visibility by role", () => {

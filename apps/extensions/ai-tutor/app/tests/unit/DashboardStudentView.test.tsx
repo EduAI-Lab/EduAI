@@ -42,3 +42,13 @@ describe("DashboardStudentView progress panel", () => {
     expect(screen.getByText("No activities available yet.")).toBeInTheDocument();
   });
 });
+
+describe("DashboardStudentView quick actions", () => {
+  // #2205: students use the campus models, so the dashboard doesn't send them to manage providers.
+  it("offers no AI providers settings card", () => {
+    renderView([]);
+    expect(screen.getByText("View courses")).toBeInTheDocument();
+    expect(screen.queryByText("Open settings")).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI providers/i)).not.toBeInTheDocument();
+  });
+});
