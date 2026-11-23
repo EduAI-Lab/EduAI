@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
-import { CourseDashboard, courseLinks } from "~/components/dashboard/course-dashboard";
+import {
+  CourseDashboard,
+  courseCardExtensions,
+  courseLinks,
+} from "~/components/dashboard/course-dashboard";
 import type { DashboardCourse } from "~/components/dashboard/dashboard-view";
 import { PolicyProvider } from "~/components/policy/policy-gate";
 import type { DashboardData } from "~/lib/dashboard/dashboard-data.server";
@@ -19,6 +23,26 @@ const course = (overrides: Partial<DashboardCourse> = {}): DashboardCourse => ({
 });
 
 const TUTOR = { id: "ai-tutor", name: "AI Tutor", url: "https://tutor.test/?courseId=c1" };
+
+function extensionIds(kind: Parameters<typeof courseCardExtensions>[1]) {
+  vi.stubEnv("VITE_AI_TUTOR_URL", "https://tutor.test");
+  vi.stubEnv("VITE_QUESTION_MAKER_URL", "https://qm.test");
+  return courseCardExtensions("c1", kind).map((app) => app.id);
+}
+
+describe("courseCardExtensions", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // #2203: a student who TAs another course must not get Question Maker on a course they take.
+  it("keeps Question Maker off a course the viewer takes", () => {
+    expect(extensionIds("taking")).toEqual(["ai-tutor"]);
+  });
+
+  it("offers Question Maker on a course the viewer teaches or assists", () => {
+    expect(extensionIds("teaching")).toContain("question-maker");
+    expect(extensionIds("assisting")).toContain("question-maker");
+  });
+});
 
 describe("courseLinks", () => {
   it("gives a learner the course's chat, then the extensions", () => {
@@ -81,7 +105,6 @@ function renderDashboard(
             <CourseDashboard
               role="STUDENT"
               userRole="STUDENT"
-              launcherRole="STUDENT"
               stats={[{ label: "Chats", value: 3 }]}
               {...props}
             />
@@ -116,7 +139,6 @@ describe("CourseDashboard", () => {
     renderDashboard({
       role: "INSTRUCTOR",
       userRole: "INSTRUCTOR",
-      launcherRole: "INSTRUCTOR",
       data: data([
         course({ id: "s", code: "STAT 100", callerEnrollmentRole: "STUDENT" }),
         course({
