@@ -402,6 +402,34 @@ describe("student.lesson — pre-chat knowledge-level modal", () => {
     await waitFor(() => expect(mockLessonBreadcrumb).toHaveBeenCalledWith(10));
   });
 
+  it("links the last question to the next lesson (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: 11,
+    });
+    wrap();
+    const link = await screen.findByRole("link", { name: /next lesson/i });
+    expect(link).toHaveAttribute("href", "/student/lesson/11");
+  });
+
+  it("links the last question back to the module when there is no next lesson (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: null,
+    });
+    wrap();
+    const link = await screen.findByRole("link", { name: /back to module/i });
+    expect(link).toHaveAttribute("href", "/student/module/5");
+  });
+
   it("keeps skeleton placeholders when the breadcrumb fetch fails", async () => {
     mockLessonBreadcrumb.mockRejectedValueOnce(new Error("boom"));
     wrap();

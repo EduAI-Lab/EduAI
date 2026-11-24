@@ -190,6 +190,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   // the withheld note can say the right thing.
   const [crumbsReady, setCrumbsReady] = useState(false);
   const [breadcrumbFailed, setBreadcrumbFailed] = useState(false);
+  const [nextLessonId, setNextLessonId] = useState<number | null>(null);
   const [module, setModule] = useState<ModuleDetail | null>(null);
   const [orderText, setOrderText] = useState<string | undefined>();
   const accentColor = course ? accentForCourse(course) : undefined;
@@ -680,6 +681,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     setModule(null);
     setViewerEnrollmentRole(null);
     setOrderText(undefined);
+    setNextLessonId(null);
 
     const frameId = requestAnimationFrame(() => {
       api
@@ -690,6 +692,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
           setCourse(breadcrumb.course);
           setViewerEnrollmentRole(breadcrumb.viewerEnrollmentRole ?? null);
           setOrderText(`${breadcrumb.moduleOrdinal}.${breadcrumb.lessonOrdinal}`);
+          setNextLessonId(breadcrumb.nextLessonId);
           setCrumbsReady(true);
         })
         .catch(() => {
@@ -739,6 +742,13 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       questionChunks={questionChunks}
       questionNumber={idx + 1}
       questionCount={activitiesTotal}
+      lessonEnd={
+        !crumbsReady || breadcrumbFailed
+          ? undefined
+          : nextLessonId != null
+            ? { href: `/student/lesson/${nextLessonId}`, label: "Next lesson" }
+            : { href: `/student/module/${lesson.moduleId}`, label: "Back to module" }
+      }
       accentColor={accentColor}
       mcq={mcq}
       onSelectMcq={(i) => {
