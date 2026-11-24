@@ -13,6 +13,8 @@ import {
 import { CoreAppShell } from "~/components/layout/core-app-shell";
 import type { ChatSubmitOptions } from "~/components/chat/chat-input";
 import { ChatCourseScopedView } from "~/components/chat/chat-course-scoped-view";
+import { ChatHistoryColumn, ChatHistoryHeaderActions } from "~/components/chat/chat-history-panel";
+import { withLiveMessageCount } from "~/components/chat/chat-history-utils";
 import { ChatPrivacyNoticeDialog } from "~/components/chat/chat-privacy-notice-dialog";
 import { ChatTranscriptViewer } from "~/components/chat/chat-transcript-viewer";
 import type { ChatCourseOption, ChatModelOption } from "~/components/chat/chat-view-types";
@@ -44,7 +46,8 @@ import {
 import { logChatApiResponse, logChatUseChatError } from "~/lib/chat-client-log";
 import { cancelChatRequest, fetchChatWithRequestId } from "./chat-request-cancellation";
 import { resolveCourseChangeAction } from "./chat-course-change";
-import { defaultChatModelId, isAutoRoutingModelId } from "~/lib/chat-auto-model";
+import { isAutoRoutingModelId } from "~/lib/chat-auto-model";
+import { usePersistedChatModel } from "~/lib/chat/chat-model-preference";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
 import { asJsonObject, asPresentText, asText } from "~/lib/json-value";
 import type { OwnChatHistory } from "~/routes/chat-layout";
@@ -179,11 +182,11 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   // `/chat/:id`, which remounts this screen — without the loading gate the
   // fresh `useCourses` call restarted at `[]` and flashed the not-enrolled
   // overlay over the reply that was still streaming (#1517).
-  const [selectedModel, setSelectedModel] = useState(() => {
-    const navigatedModel = navigationState?.selectedModel;
-    return navigatedModel && chatModels.some((model) => model.id === navigatedModel)
-      ? navigatedModel
-      : defaultChatModelId(chatModels, routerAutoEnabled);
+  const [selectedModel, setSelectedModel] = usePersistedChatModel({
+    userId: user.id,
+    chatModels,
+    routerAutoEnabled,
+    navigatedModel: navigationState?.selectedModel,
   });
   const [chatId, setChatId] = useState<string | null>(editableTranscript?.chat.id ?? null);
   const [systemPrompt, setSystemPrompt] = useState<string | null>(
@@ -577,6 +580,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
       setStreamingRoutedRegistryId(null);
       setStreamingWasAutoRouted(false);
       setStreamingAdhdAssist(false);
+      void refreshHistory();
 
       const id = pendingNavigateChatId.current;
 
@@ -902,8 +906,26 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   const handleNewChat = useCallback(() => {
     stopActiveChatRequest();
     setDismissedError(chatRequestError);
-    navigate("/chat");
-  }, [chatRequestError, navigate, stopActiveChatRequest]);
+    // Already on /chat (first turn not yet routed): no remount, so clear in place.
+    if (location.pathname === "/chat") {
+      pendingNavigateChatId.current = null;
+      setChatId(null);
+      setSystemPrompt(null);
+      setMessages([]);
+      setInput("");
+      setRoutedModelByMessageId({});
+      setWebToolsEnabled(false);
+    }
+    navigate("/chat", { state: { focusMode: focusModeRef.current, selectedModel } });
+  }, [
+    chatRequestError,
+    location.pathname,
+    navigate,
+    selectedModel,
+    setInput,
+    setMessages,
+    stopActiveChatRequest,
+  ]);
 
   // The Course Chat rail's Courses tray hands a course over as `?courseId=`
   // while this page stays mounted; switch through the same rule as the
@@ -915,7 +937,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   }, [incomingCourseId, availableCourses, handleCourseChange]);
 
   const historyListProps = {
-    chats,
+    chats: withLiveMessageCount(chats, chatId, messages.length),
     isLoading: historyLoading,
     error: historyError,
     activeChatId: chatId,
@@ -1097,13 +1119,17 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
           </Breadcrumb>
         ) : undefined
       }
-      chatApp={{ history: historyListProps, onNewChat: handleNewChat }}
+      actions={<ChatHistoryHeaderActions {...historyListProps} alwaysVisible={focusMode} />}
+      chatApp={{ onNewChat: handleNewChat }}
       insetClassName="min-h-0 h-svh max-h-svh overflow-hidden"
       mainClassName="flex flex-1 min-h-0 flex-col overflow-hidden"
       providerClassName="h-svh max-h-svh overflow-hidden"
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <ChatCourseScopedView {...sharedViewProps} />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {!focusMode && <ChatHistoryColumn {...historyListProps} />}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <ChatCourseScopedView {...sharedViewProps} />
+        </div>
       </div>
       {/* Read-only view for non-owned chats (deep links, dashboard recent chats) */}
       <Sheet
