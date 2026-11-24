@@ -7,6 +7,7 @@ import { ContinueLearningPanel } from "./ContinueLearningPanel";
 import {
   aggregateProgress,
   completedCourses,
+  correctAnswerPercentage,
   findResumeCourse,
   inProgressCourses,
   notStartedCourses,
@@ -38,14 +39,7 @@ export function DashboardStudentView({
   const notStarted = notStartedCourses(courses);
   const resumeCourse = findResumeCourse(courses);
 
-  const gradedSubmissions = submissions.filter(
-    (s) => s.isCorrect !== null && s.isCorrect !== undefined,
-  );
-  const correctCount = gradedSubmissions.filter((s) => s.isCorrect).length;
-  const correctPct =
-    gradedSubmissions.length > 0
-      ? Math.round((correctCount / gradedSubmissions.length) * 100)
-      : null;
+  const correctPct = correctAnswerPercentage(submissions);
 
   const stats = [
     { label: "Courses enrolled", value: dashboardStats?.enrolledCourses ?? courses.length },
