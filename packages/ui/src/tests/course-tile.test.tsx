@@ -29,6 +29,13 @@ describe("CourseTile", () => {
     expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("COSC 111 · Programming I");
   });
 
+  it("mixes the title toward the foreground further in dark mode for contrast on the dark card", () => {
+    render(<CourseTile {...BASE} links={[]} />);
+    expect(screen.getByRole("link", { name: "COSC 111 · Programming I" }).className).toContain(
+      "dark:text-[color-mix(in_oklch,var(--course-accent)_50%,var(--foreground))]",
+    );
+  });
+
   it("falls back to the name alone when the course has no code", () => {
     render(<CourseTile {...BASE} code="" links={[]} />);
     expect(screen.getByRole("link", { name: "Programming I" })).toBeInTheDocument();
