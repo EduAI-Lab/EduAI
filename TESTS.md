@@ -2182,6 +2182,7 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`assessmentTopicScope.test.ts`](apps/extensions/question-maker/app/frontend/src/tests/unit/assessmentTopicScope.test.ts) | Client-side assessment topic scope (#1974): `getAssessmentTopicIds` returns the chosen topics and `[]` for a missing, null or malformed blueprint; `assessmentCoversTopic` admits only the chosen topics when limited, every topic when unrestricted, and rules nothing out before a topic is picked. |
 | [`QuestionComposerPage.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionComposerPage.test.tsx) | (#1974 review) Editing a question onto a new primary topic runs the topic-scope preflight before the variant write: a refused change leaves an approved variant untouched (no variant or question update) and shows the error, an allowed one checks first and then saves, and an unchanged topic skips the check. |
 | [`QmAppLayout.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/QmAppLayout.test.tsx) | (#2070) The header shows the real Getting started checklist button on a non-dashboard route (here `/courses`), and clicking it sends the user to `/dashboard`. |
+| [`QmAppLayout.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/QmAppLayout.test.tsx) | (#2214) The sonner toast mock now includes `dismiss`, which the shared Getting started checklist calls when it is reopened, so the header-button test keeps passing. |
 
 ---
 
