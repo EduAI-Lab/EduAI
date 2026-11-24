@@ -175,6 +175,45 @@ describe("student.lesson — answer submission", () => {
     expect(screen.getByRole("button", { name: /submit answer/i })).toBeEnabled();
   });
 
+  it("counts a restored ungraded short answer as awaiting review, not completed (#2213)", async () => {
+    wrap({
+      activities: [
+        makeActivity({
+          type: "SHORT_TEXT",
+          options: null,
+          answer: { text: "4" },
+          completionStatus: "incorrect",
+          lastSubmission: {
+            answer: { answerText: "four", answerOption: null },
+            isCorrect: null,
+            score: null,
+            aiFeedback: null,
+            createdAt: "2026-10-01T00:00:00.000Z",
+          },
+        }),
+      ],
+    });
+    expect(
+      await screen.findByText("0 of 1 activities completed · 1 awaiting review"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the awaiting-review count right after submitting a short answer (#2213)", async () => {
+    mockSubmitAnswer.mockResolvedValue({ isCorrect: null });
+    wrap({
+      activities: [makeActivity({ type: "SHORT_TEXT", options: null, answer: { text: "4" } })],
+    });
+    const input = await screen.findByPlaceholderText(/type your answer/i);
+    await waitFor(() => expect(input).toBeEnabled());
+    fireEvent.change(input, { target: { value: "four" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    });
+    expect(
+      await screen.findByText("0 of 1 activities completed · 1 awaiting review"),
+    ).toBeInTheDocument();
+  });
+
   it("shows an inline error when submitAnswer rejects", async () => {
     mockSubmitAnswer.mockRejectedValue(new Error("network down"));
     wrap();

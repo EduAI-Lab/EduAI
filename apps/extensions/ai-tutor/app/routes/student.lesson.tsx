@@ -832,6 +832,9 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
               ? {
                   completed: orderedActivities.filter((a) => a.completionStatus === "correct")
                     .length,
+                  pending: orderedActivities.filter(
+                    (a) => a.completionStatus !== "correct" && a.lastSubmission?.isCorrect === null,
+                  ).length,
                   total: activitiesTotal,
                 }
               : null
