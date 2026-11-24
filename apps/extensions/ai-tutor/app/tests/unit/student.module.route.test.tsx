@@ -179,7 +179,15 @@ describe("student.module — rendering", () => {
   });
 
   it("breadcrumb shows the module name, not the code, with the full title as tooltip (#2213)", () => {
-    wrap({ module: { id: 5, title: "Module 1 — Foundations", courseOfferingId: 1 } });
+    wrap({
+      module: {
+        id: 5,
+        title: "Module 1 — Foundations",
+        position: 0,
+        isPublished: true,
+        courseOfferingId: 1,
+      },
+    });
     expect(mockCrumbs).toHaveBeenLastCalledWith(
       expect.arrayContaining([
         expect.objectContaining({ label: "Foundations", title: "Module 1 — Foundations" }),

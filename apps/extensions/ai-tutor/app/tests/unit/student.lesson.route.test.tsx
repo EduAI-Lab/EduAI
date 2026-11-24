@@ -90,7 +90,14 @@ function makeActivity(overrides: Partial<Activity> = {}) {
   };
 }
 
-const lesson = { id: 10, title: "Lesson 1", moduleId: 5, isPublished: true, contentMd: "" };
+const lesson = {
+  id: 10,
+  title: "Lesson 1",
+  moduleId: 5,
+  position: 0,
+  isPublished: true,
+  contentMd: "",
+};
 
 function wrap(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
   const activities = (overrides.activities as unknown[]) ?? [makeActivity()];
