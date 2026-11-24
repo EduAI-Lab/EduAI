@@ -34,9 +34,9 @@ vi.mock("~/components/settings/providers-settings", () => ({
 
 import { SettingsView } from "~/components/settings/settings-view";
 
-function renderView() {
+function renderView(initialEntries: string[] = ["/settings"]) {
   const Wrapper = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter>
+    <MemoryRouter initialEntries={initialEntries}>
       <ThemeProvider>
         <UiPreferencesProvider>{children}</UiPreferencesProvider>
       </ThemeProvider>
@@ -89,6 +89,20 @@ describe("SettingsView", () => {
         "Personalize how AI Tutor looks and feels. These settings are optional for everyone.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("opens the tab named in ?tab=", () => {
+    renderView(["/settings?tab=accessibility"]);
+    expect(
+      screen.getByText(
+        "Personalize how AI Tutor looks and feels. These settings are optional for everyone.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("falls back to Account for an unknown ?tab=", () => {
+    renderView(["/settings?tab=bogus"]);
+    expect(screen.getByText("ada@example.com")).toBeInTheDocument();
   });
 
   it("renders the providers tab content via the ProvidersSettings stub", () => {

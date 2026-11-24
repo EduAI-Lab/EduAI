@@ -1,3 +1,4 @@
+import type { ShouldRevalidateFunctionArgs } from "react-router";
 import { SettingsView } from "~/components/settings/settings-view";
 import { useShellBreadcrumbs } from "~/components/layout/ShellBreadcrumbContext";
 import { requireClientUser } from "~/lib/client-auth";
@@ -10,6 +11,17 @@ export async function clientLoader(_: Route.ClientLoaderArgs) {
   // on the `/admin` console.
   await requireClientUser();
   return {};
+}
+
+/** Switching tab only changes `?tab=`; it must not re-run the auth check. */
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  if (!formMethod && currentUrl.pathname === nextUrl.pathname) return false;
+  return defaultShouldRevalidate;
 }
 
 export default function SettingsPage() {
