@@ -73,7 +73,7 @@ import { previewRole as resolvePreviewRole, STUDENT_ROUTE_ROLES } from "~/lib/rb
 import { useBugReport } from "~/components/bug-report/useBugReport";
 import { useShellBreadcrumbs } from "~/components/layout/ShellBreadcrumbContext";
 import { CourseSwitcher } from "~/components/layout/CourseSwitcher";
-import { splitTitle } from "~/lib/course-title";
+import { titleName } from "~/lib/course-title";
 import { accentForCourse } from "~/lib/course-display";
 import { KNOWLEDGE_LEVELS } from "~/lib/knowledge-levels";
 import { AI_TUTOR_HELP } from "~/lib/help/help-hints";
@@ -658,15 +658,13 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     ...(module && lesson
       ? [
           {
-            label: splitTitle(module.title).label,
+            label: titleName(module.title),
             title: module.title,
             href: `/student/module/${lesson.moduleId}`,
           },
         ]
       : [{ label: "Module" }]),
-    lesson?.title
-      ? { label: splitTitle(lesson.title).label, title: lesson.title }
-      : { label: "Lesson" },
+    lesson?.title ? { label: titleName(lesson.title), title: lesson.title } : { label: "Lesson" },
   ];
 
   // #1334: placeholder crumbs first; after paint fetch ancestry and upgrade.
@@ -717,9 +715,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     { label: "Courses", href: "/student" },
     { label: "…" },
     { label: "…" },
-    lesson?.title
-      ? { label: splitTitle(lesson.title).label, title: lesson.title }
-      : { label: "Lesson" },
+    lesson?.title ? { label: titleName(lesson.title), title: lesson.title } : { label: "Lesson" },
   ];
 
   useShellBreadcrumbs(crumbsReady ? breadcrumbItems : skeletonBreadcrumbItems);

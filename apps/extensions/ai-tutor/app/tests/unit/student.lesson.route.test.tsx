@@ -55,8 +55,9 @@ vi.mock("~/components/bug-report/useBugReport", () => ({
   }),
 }));
 
+const mockCrumbs = vi.fn();
 vi.mock("~/components/layout/ShellBreadcrumbContext", () => ({
-  useShellBreadcrumbs: () => {},
+  useShellBreadcrumbs: (items: Array<{ label: string; title?: string }>) => mockCrumbs(items),
   ShellBreadcrumbContext: {},
 }));
 vi.mock("~/components/layout/CourseSwitcher", () => ({ CourseSwitcher: () => null }));
@@ -428,6 +429,29 @@ describe("student.lesson — pre-chat knowledge-level modal", () => {
     wrap();
     const link = await screen.findByRole("link", { name: /back to module/i });
     expect(link).toHaveAttribute("href", "/student/module/5");
+  });
+
+  it("breadcrumb shows the module and lesson names, not the codes (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1 — Foundations", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: null,
+    });
+    wrap({ lesson: { ...lesson, title: "Lesson 1.1 — Thinking Computationally" } });
+    await waitFor(() =>
+      expect(mockCrumbs).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ label: "Foundations", title: "Module 1 — Foundations" }),
+          expect.objectContaining({
+            label: "Thinking Computationally",
+            title: "Lesson 1.1 — Thinking Computationally",
+          }),
+        ]),
+      ),
+    );
   });
 
   it("keeps skeleton placeholders when the breadcrumb fetch fails", async () => {

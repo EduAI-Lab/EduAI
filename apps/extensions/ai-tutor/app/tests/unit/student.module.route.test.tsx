@@ -30,8 +30,9 @@ vi.mock("~/hooks/useLocalUser", () => ({
   useLocalUser: () => ({ user: { id: "u1", name: "Student", role: "STUDENT" } }),
 }));
 
+const mockCrumbs = vi.fn();
 vi.mock("~/components/layout/ShellBreadcrumbContext", () => ({
-  useShellBreadcrumbs: () => {},
+  useShellBreadcrumbs: (items: Array<{ label: string; title?: string }>) => mockCrumbs(items),
   ShellBreadcrumbContext: {},
 }));
 vi.mock("~/components/layout/CourseSwitcher", () => ({ CourseSwitcher: () => null }));
@@ -175,5 +176,14 @@ describe("student.module — rendering", () => {
       },
     });
     expect(screen.getByRole("heading", { name: "Module" })).toBeInTheDocument();
+  });
+
+  it("breadcrumb shows the module name, not the code, with the full title as tooltip (#2213)", () => {
+    wrap({ module: { id: 5, title: "Module 1 — Foundations", courseOfferingId: 1 } });
+    expect(mockCrumbs).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Foundations", title: "Module 1 — Foundations" }),
+      ]),
+    );
   });
 });
