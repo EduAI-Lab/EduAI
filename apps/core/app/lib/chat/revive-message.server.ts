@@ -11,6 +11,7 @@ import {
 } from "~/lib/chat/chat-message-metadata";
 import { decodeTextDataUrl } from "~/lib/chat/chat-attachments";
 import { stripModelSourceCitations } from "~/lib/chat/material-citations";
+import { stripThinking } from "~/lib/ai/strip-thinking";
 import { asPresentText, asText, jsonObjectSchema, parseJsonText } from "~/lib/json-value";
 import type { JsonObject, JsonValue } from "~/lib/json-value";
 
@@ -226,6 +227,29 @@ export function withoutSourceCitations<M extends CitableMessage>(message: M): M 
           : part;
       }),
     };
+  }
+  return next;
+}
+
+/** An assistant turn without the model's `<think>` output (#2204), in content or parts. */
+export function withoutModelThinking<M extends CitableMessage>(message: M): M {
+  if (message.role !== "assistant") return message;
+  const stripParts = (parts: unknown[]) =>
+    parts.map((part) => {
+      const text = textPartSchema.safeParse(part);
+      return text.success ? { ...text.data, text: stripThinking(text.data.text) } : part;
+    });
+  let next = message;
+  const content = z.string().safeParse(message.content);
+  const contentParts = z.array(z.unknown()).safeParse(message.content);
+  if (content.success) {
+    next = { ...next, content: stripThinking(content.data) };
+  } else if (contentParts.success) {
+    next = { ...next, content: stripParts(contentParts.data) };
+  }
+  const parts = z.array(z.unknown()).safeParse(message.parts);
+  if (parts.success) {
+    next = { ...next, parts: stripParts(parts.data) };
   }
   return next;
 }

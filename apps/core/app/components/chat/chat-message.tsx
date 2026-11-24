@@ -23,6 +23,7 @@ import { EduaiDiagram } from "~/components/chat/diagrams/eduai-diagram";
 import { splitEduaiDiagrams } from "~/components/chat/diagrams/split-eduai-diagrams";
 import { cn } from "~/lib/utils";
 import { stripModelSourceCitations } from "~/lib/chat/material-citations";
+import { stripThinking } from "~/lib/ai/strip-thinking";
 import { ChatAttachmentChips } from "./chat-attachment-chips";
 // Streamdown CSS, scoped to this chunk instead of the global sheet (#1222).
 // Every Core surface that renders markdown reaches ChatMessage, so importing here
@@ -130,13 +131,14 @@ function ChatMessageBody({
 
   const handleCopy = async () => {
     // Extract text content from all text parts
-    const textContent =
+    const rawText =
       message.parts
         ?.filter((part) => part != null && part.type === "text")
         .map((part) => (part as any).text as string)
         .join("\n") ||
       coerceMessageContent(message.content) ||
       "";
+    const textContent = message.role === "assistant" ? stripThinking(rawText) : rawText;
 
     // Copy what the student sees: no invented citation on a course turn (#1936).
     await navigator.clipboard.writeText(
@@ -205,10 +207,12 @@ function ChatMessageBody({
   const rawTextContent = rawTextFromParts || coerceMessageContent(message.content);
   // #1936: a model's own "(Source: …)" can name a file that doesn't exist; the
   // retrieved materials are listed below the reply from metadata instead.
+  // #2204: hide reasoning while streaming (an orphan `</think>` arrives late) and in older replies.
+  const visibleTextContent = isUser ? rawTextContent : stripThinking(rawTextContent);
   const normalizedContent = isUser
     ? rawTextContent
     : normalizeMathMarkdown(
-        stripsCitations ? stripModelSourceCitations(rawTextContent) : rawTextContent,
+        stripsCitations ? stripModelSourceCitations(visibleTextContent) : visibleTextContent,
       );
   // #699: relabel Assistive policy headings at display time only (non-user).
   // #1171: progressive mid-stream relabel (Top summary → TLDR, Next? → Continue);
