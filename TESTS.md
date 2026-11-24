@@ -1307,6 +1307,9 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`tas.server.test.ts`](apps/core/app/tests/unit/tas.server.test.ts) | (#2112) `convertInstructorEnrollmentsToTA` turns a demoted user's active INSTRUCTOR enrollments into TA: a no-op with none, converts every row and hands the course head to the successor when another instructor remains, and returns `INSTRUCTOR_FLOOR_VIOLATION` with the blocked course IDs (writing nothing) when the user is a sole instructor. 3 cases. |
 | [`users.rbac.test.ts`](apps/core/app/tests/unit/users.rbac.test.ts) | (#2112) The TA reconciliation cases mock one more `enrollment.findMany` call: the PATCH now looks for INSTRUCTOR enrollments to convert before reconciling TA courses. 3 cases changed. |
 | [`course-description-settings.test.tsx`](apps/core/app/tests/unit/course-description-settings.test.tsx) | (#2136) The Settings tab's course description editor saves the trimmed text and shows it trimmed, sends `null` when cleared, calls `onSaved`, drops the "Saved." message as soon as the text is edited again, shows the server's reason (or a plain message) on a refused save and "Network error." when the request fails (keeping the text and an enabled button), and disables the button while a save is in flight. |
+| [`core-ai-service-indicators.test.tsx`](apps/core/app/tests/unit/core-ai-service-indicators.test.tsx) | (#2214) Without `showDetails` (students) the UBC-hosted AI indicator opens to a one-line status ("Operational: working normally.") with no server list, no history fetch and no full-status link; the detailed view is unchanged with `showDetails`. |
+| [`course-card-customize-popover.test.tsx`](apps/core/app/tests/unit/course-card-customize-popover.test.tsx) | (#2214) The custom colour field previews the card's current colour in its swatch and shows a plain hex placeholder (`Hex code, e.g. #1a76b8`). |
+| [`help-view.test.tsx`](apps/core/app/tests/unit/help-view.test.tsx) | (#2214) Role-aware Help wording: the STUDENT guide drops staff-only text (Enrollments, admin nav, admin chatbot) and links Course Chat to `/chat`; an INSTRUCTOR or TA sees the course menu wording; an ADMIN sees the admin nav and Admin text. |
 
 ## EduAI Integration Tests
 
@@ -1503,6 +1506,9 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`use-menu-tooltip.test.tsx`](packages/ui/src/tests/use-menu-tooltip.test.tsx) | (#2136) `useMenuTooltip` opens the tooltip on hover while its menu is closed; keeps it shut (and ignores open requests) while the menu is open; after the menu closes, ignores the focus Radix hands back to the trigger until a pointer event on the trigger ends the suppression. |
 | [`dropdown-menu-with-tooltip.test.tsx`](packages/ui/src/tests/dropdown-menu-with-tooltip.test.tsx) | `DropdownMenuWithTooltip` names an icon-only ⋯ trigger with a tooltip while keeping its own accessible name, opens its menu from that trigger, and hides the tooltip while the menu is open. |
 | [`prompt-input.test.tsx`](packages/ui/src/tests/prompt-input.test.tsx) | (#2186) `PromptInputTextarea` hydration: text typed into the server-rendered box before hydration is adopted into the controlled value and survives the next re-render (the chat screen re-renders right after load); an untouched box stays empty. 2 cases. |
+| [`course-tile.test.tsx`](packages/ui/src/tests/course-tile.test.tsx) | (#2214) The course title link mixes the course accent 50% toward the foreground in dark mode (`dark:text-[color-mix(...50%...)]`), so the title stays readable on the dark card. |
+| [`onboarding.test.tsx`](packages/ui/src/tests/onboarding.test.tsx) | (#2214) The "Bring it back anytime" toast is dismissed once the Getting started checklist reopens. |
+| [`tour-provider.test.tsx`](packages/ui/src/tests/tour-provider.test.tsx) | (#2214) The page tour counter counts only the steps actually shown ("2 of 2"). |
 
 ---
 
