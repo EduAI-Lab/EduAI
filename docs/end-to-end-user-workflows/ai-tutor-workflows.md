@@ -683,7 +683,7 @@ A **Student** is the default role of a self-registration (no promotion needed). 
 | Read the four-stat row (Courses enrolled / In progress / Completed / Correct answers) | Claude, Ye | Claude-tested, Manually-tested | Yes — counts come from Core's cross-course rollup, falling back to client-derived counts | — | — | [`student-dashboard.spec.ts`](../../tests/e2e/tests/ai-tutor/student-dashboard.spec.ts) |
 | Read the course-status donut and activities-completed meter, incl. the no-enrolment empty state | Claude, Ye | Claude-tested, Manually-tested | Yes — with no enrolments the donut collapses to "No enrolled courses yet." rather than a zero-slice chart | — | — | [`student-dashboard.spec.ts`](../../tests/e2e/tests/ai-tutor/student-dashboard.spec.ts) |
 | An enrolled course appears in "Your courses" and the "Continue learning" resume panel | Claude, Ye | Claude-tested, Manually-tested | Yes | Only the student's own enrolments are shown | — | [`student-dashboard.spec.ts`](../../tests/e2e/tests/ai-tutor/student-dashboard.spec.ts) |
-| Use each quick action: View courses / Open settings | Claude, Ye | Claude-tested, Manually-tested | Yes — "Continue learning" points at the resume course or the list when there is nothing to resume | — | — | [`student-dashboard.spec.ts`](../../tests/e2e/tests/ai-tutor/student-dashboard.spec.ts) |
+| Use each quick action: View courses (no AI providers card for students, #2205) | Claude, Ye | Claude-tested, Manually-tested | Yes — "Continue learning" points at the resume course or the list when there is nothing to resume | — | — | [`student-dashboard.spec.ts`](../../tests/e2e/tests/ai-tutor/student-dashboard.spec.ts) |
 
 ### Course list (`/student`)
 
