@@ -15,10 +15,10 @@ vi.mock("@eduai/ui", async (importOriginal) => ({
 
 import { HelpView } from "~/components/help/help-view";
 
-function renderHelp(role?: string) {
+function renderHelp(role?: string, extra: { isTA?: boolean } = {}) {
   return render(
     <MemoryRouter>
-      <HelpView role={role} />
+      <HelpView role={role} {...extra} />
     </MemoryRouter>,
   );
 }
@@ -30,7 +30,7 @@ describe("HelpView", () => {
     expect(screen.getByRole("heading", { name: "Getting started" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Command palette" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Courses" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "AI chatbot" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Course Chat" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Course materials" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Administration" })).not.toBeInTheDocument();
   });
@@ -128,6 +128,35 @@ describe("HelpView", () => {
       "href",
       "#administration",
     );
+  });
+
+  it("keeps staff-only wording out of the STUDENT guide", () => {
+    renderHelp("STUDENT");
+    expect(screen.queryByText(/Enrollments/)).toBeNull();
+    expect(screen.queryByText(/New chat, History/)).toBeNull();
+    expect(screen.queryByText(/Admin goes to the admin pages/)).toBeNull();
+    expect(screen.queryByText(/admin chatbot/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Chatbot" })).toBeNull();
+    const chatLink = screen
+      .getAllByRole("link", { name: "Course Chat" })
+      .find((el) => el.getAttribute("href") === "/chat");
+    expect(chatLink).toBeDefined();
+  });
+
+  it("shows the course menu wording to an INSTRUCTOR and a TA, not the admin nav text", () => {
+    const { unmount } = renderHelp("INSTRUCTOR");
+    expect(screen.getByText(/Enrollments/)).toBeInTheDocument();
+    expect(screen.queryByText(/New chat, History/)).toBeNull();
+    unmount();
+
+    renderHelp("STUDENT", { isTA: true });
+    expect(screen.getByText(/Enrollments/)).toBeInTheDocument();
+  });
+
+  it("shows the admin nav and Admin wording to an ADMIN", () => {
+    renderHelp("ADMIN");
+    expect(screen.getByText(/New chat, History/)).toBeInTheDocument();
+    expect(screen.getByText(/Admin goes to the admin pages/)).toBeInTheDocument();
   });
 
   it("replays the dashboard tour from the header button", () => {
