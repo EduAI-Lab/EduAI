@@ -98,6 +98,7 @@ export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }
             courseCode={course.code}
             preference={cardPreference}
             onApply={(update) => setCoursePreference(course.id, update)}
+            currentColor={accentColor}
           />
         }
       />
