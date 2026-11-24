@@ -1503,7 +1503,7 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`use-menu-tooltip.test.tsx`](packages/ui/src/tests/use-menu-tooltip.test.tsx) | (#2136) `useMenuTooltip` opens the tooltip on hover while its menu is closed; keeps it shut (and ignores open requests) while the menu is open; after the menu closes, ignores the focus Radix hands back to the trigger until a pointer event on the trigger ends the suppression. |
 | [`dropdown-menu-with-tooltip.test.tsx`](packages/ui/src/tests/dropdown-menu-with-tooltip.test.tsx) | `DropdownMenuWithTooltip` names an icon-only ⋯ trigger with a tooltip while keeping its own accessible name, opens its menu from that trigger, and hides the tooltip while the menu is open. |
 | [`prompt-input.test.tsx`](packages/ui/src/tests/prompt-input.test.tsx) | (#2186) `PromptInputTextarea` hydration: text typed into the server-rendered box before hydration is adopted into the controlled value and survives the next re-render (the chat screen re-renders right after load); an untouched box stays empty. 2 cases. |
-| [`settings-page-scaffold.test.tsx`](packages/ui/src/tests/settings-page-scaffold.test.tsx) | (#2213) The scaffold opens the tab named by its controlled tab value and reports tab changes through `onTabChange`. |
+| [`settings-page-scaffold.test.tsx`](packages/ui/src/tests/settings-page-scaffold.test.tsx) | (#2213) Clicking a tab reports the change through `onTabChange`. |
 
 ---
 
@@ -1644,7 +1644,7 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`LessonActivityView.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/LessonActivityView.test.tsx) | (#2213) On the last question the `lessonEnd` link replaces Next. |
 | [`student.lesson.route.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/student.lesson.route.test.tsx) | (#2213) A restored ungraded short answer counts as awaiting review (not completed) and the count shows right after submitting; the last question links to the next lesson, or back to the module when there is none; the breadcrumb shows module and lesson names, not codes. |
 | [`student.module.route.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/student.module.route.test.tsx) | (#2213) The breadcrumb shows the module name, not the code, with the full title as tooltip. |
-| [`settings-view.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/settings-view.test.tsx) | (#2213) The settings view opens the tab named in `?tab=`, falls back to Account for an unknown value, and reports a tab change through `onTabChange`. |
+| [`settings-view.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/settings-view.test.tsx) | (#2213) The settings view opens the tab named in `?tab=` and falls back to Account for an unknown value. |
 | [`RouteErrorState.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/RouteErrorState.test.tsx) | (#2213) The error page publishes a "Page not found" crumb so the trail does not end at a bare AI Tutor. |
 | [`not-found-route.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/not-found-route.test.tsx) | (#2213) The 404 route publishes a "Page not found" crumb so the trail does not end at a bare AI Tutor. |
 

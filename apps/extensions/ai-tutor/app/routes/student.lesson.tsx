@@ -249,6 +249,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     setPrevActivities(activities);
     setOrderedActivities(activities ?? []);
     setLoadedPage(1);
+    // The route stays mounted across lessons, so a stale index would land past the new lesson's end.
+    setIdx(0);
     // Orphan any in-flight fetch and release its latch, so the new lesson can
     // prefetch immediately instead of waiting on a response it will discard.
     lessonIdRef.current = lesson.id;

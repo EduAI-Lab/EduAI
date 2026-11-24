@@ -365,6 +365,36 @@ describe("student.lesson — navigation", () => {
     expect(screen.getByRole("button", { name: /previous/i })).not.toBeDisabled();
   });
 
+  it("starts at question 1 when the loader swaps in a shorter lesson (#2213)", async () => {
+    const old = [1, 2, 3].map((id) => makeActivity({ id, question: `Old${id}` }));
+    const fresh = [makeActivity({ id: 11, question: "New1" })];
+    const view = (activities: Activity[], lessonId: number) => (
+      <MemoryRouter>
+        <StudentLessonPlayer
+          {...({
+            loaderData: {
+              lesson: { ...lesson, id: lessonId },
+              activities,
+              activitiesTotal: activities.length,
+            },
+          } as unknown as Route.ComponentProps)}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view(old, 10));
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /^next/i }));
+      });
+    }
+    expect(screen.getByText("Old3")).toBeInTheDocument();
+
+    rerender(view(fresh, 20));
+
+    expect(screen.getByText("New1")).toBeInTheDocument();
+    expect(screen.getAllByText(/Question 1 of 1/).length).toBeGreaterThan(0);
+  });
+
   it("prefetches the next page as the student nears the loaded edge and appends it", async () => {
     const activities = Array.from({ length: 3 }, (_, i) =>
       makeActivity({ id: i + 1, question: `Q${i + 1}` }),
