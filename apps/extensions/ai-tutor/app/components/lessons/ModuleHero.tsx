@@ -58,7 +58,7 @@ export interface ModuleHeroProps {
   /** Summary counts shown as glass badges. */
   stats?: ModuleHeroStat[];
   /** Overall progress bar (student). Rendered only when total > 0. */
-  progress?: { completed: number; total: number } | null;
+  progress?: { completed: number; total: number; pending?: number } | null;
 }
 
 export function ModuleHero({
@@ -146,6 +146,7 @@ export function ModuleHero({
                 </div>
                 <p className="mt-1.5 text-[12px] opacity-80">
                   {progress.completed} of {progress.total} activities completed
+                  {progress.pending ? ` · ${progress.pending} awaiting review` : ""}
                 </p>
               </div>
             )}
