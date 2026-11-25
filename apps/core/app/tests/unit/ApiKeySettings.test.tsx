@@ -42,10 +42,11 @@ describe("ApiKeySettings — rendering", () => {
     expect(screen.queryByText("OpenAI API key")).not.toBeInTheDocument();
   });
 
-  it("shows preconfigured Ollama and vLLM note", () => {
+  // #2205: any user can open this dialog from chat, so it carries no server setup note.
+  it("leaves the server setup note out", () => {
     render(<ApiKeySettings {...makeProps()} />);
-    expect(screen.getByText(/Managed on the server via/)).toBeInTheDocument();
-    expect(screen.getByText(/docs\/rag-ai\/VLLM\.md/)).toBeInTheDocument();
+    expect(screen.queryByText(/OLLAMA_BASE_URL/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/docs\/rag-ai\/VLLM\.md/)).not.toBeInTheDocument();
   });
 
   it("renders nothing when closed", () => {

@@ -1,4 +1,4 @@
-import { IconBooks, IconMessageChatbot, IconSettings } from "@tabler/icons-react";
+import { IconBooks, IconMessageChatbot } from "@tabler/icons-react";
 import { DonutChart, MeterBar, PanelCard, type DonutSegment } from "@eduai/ui";
 import type { DashboardStats } from "~/lib/api";
 import type { Course, SubmissionRow } from "~/lib/types";
@@ -95,6 +95,7 @@ export function DashboardStudentView({
     </div>
   );
 
+  // #2205: students run on the campus models, so no "manage your AI providers" card.
   const quickActions: DashboardQuickAction[] = [
     {
       label: "View courses",
@@ -107,12 +108,6 @@ export function DashboardStudentView({
       description: resumeCourse ? `Pick up ${resumeCourse.title}.` : "Jump back into an activity.",
       href: resumeCourse ? `/student/courses/${resumeCourse.id}` : "/student",
       icon: <IconMessageChatbot size={16} stroke={1.75} />,
-    },
-    {
-      label: "Open settings",
-      description: "Manage your AI providers and accessibility.",
-      href: "/settings",
-      icon: <IconSettings size={16} stroke={1.75} />,
     },
   ];
 

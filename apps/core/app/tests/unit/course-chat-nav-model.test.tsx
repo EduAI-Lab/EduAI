@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
+import { render, waitFor } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
 
 import type { NavShellModel } from "@eduai/ui";
 import {
-  chatHistoryEntry,
   isCourseChatPath,
   useCourseChatNavModel,
   type CourseChatNavOptions,
@@ -21,17 +20,6 @@ const STUDENT = {
   createdAt: new Date(),
   updatedAt: new Date(),
 } as User;
-
-const HISTORY_LIST: NonNullable<CourseChatNavOptions["history"]> = {
-  chats: [],
-  isLoading: false,
-  error: null,
-  activeChatId: null,
-  onSelect: vi.fn(),
-  onNewChat: vi.fn(),
-  onRefresh: vi.fn().mockResolvedValue(undefined),
-};
-const HISTORY: CourseChatNavOptions["history"] = HISTORY_LIST;
 
 let courses: { id: string; code: string; name: string }[] = [];
 
@@ -104,52 +92,8 @@ describe("isCourseChatPath", () => {
   });
 });
 
-describe("chatHistoryEntry", () => {
-  it("is a History panel whose pick closes it before opening the chat", () => {
-    const onSelect = vi.fn();
-    const now = new Date().toISOString();
-    const entry = chatHistoryEntry({
-      ...HISTORY_LIST,
-      chats: [
-        {
-          id: "chat-1",
-          title: "Photosynthesis",
-          preview: null,
-          courseId: "c1",
-          courseCode: null,
-          courseName: null,
-          userId: "user-1",
-          userName: null,
-          userEmail: null,
-          messageCount: 2,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ],
-      onSelect,
-    });
-    if (entry.kind !== "panel") throw new Error("not a panel");
-    expect(entry).toMatchObject({ key: "history", label: "History" });
-
-    const close = vi.fn();
-    render(<MemoryRouter>{entry.render(close)}</MemoryRouter>);
-    fireEvent.click(screen.getByText("Photosynthesis"));
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(onSelect).toHaveBeenCalledWith("chat-1");
-  });
-});
-
 describe("useCourseChatNavModel", () => {
-  it("gives a student New chat, History, Courses and Help", () => {
-    expect(entryKeys(buildModel({ history: HISTORY }))).toEqual([
-      "new-chat",
-      "history",
-      "courses",
-      "help",
-    ]);
-  });
-
-  it("leaves History out when the page has no history to show", () => {
+  it("gives a student New chat, Courses and Help; history lives in the page (#2208)", () => {
     expect(entryKeys(buildModel({}))).toEqual(["new-chat", "courses", "help"]);
   });
 

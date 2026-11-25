@@ -23,7 +23,6 @@ import { CorePageHelp } from "~/components/help/core-page-help";
 import { AssistantHeaderButton, HelpAssistant } from "~/components/assistant/help-assistant";
 import { ADMIN_ROLES, useCoreNavModel } from "~/components/layout/core-nav-model";
 import {
-  chatHistoryEntry,
   isCourseChatPath,
   useCourseChatNavModel,
   type CourseChatNavOptions,
@@ -104,15 +103,12 @@ export function CoreHeaderActions({
 
 /**
  * #2105: on Course Chat pages a non-admin keeps Core's rail; the Course Chat
- * entry starts a new chat in place and History sits right after it.
+ * entry starts a new chat in place. History lives in the chat page (#2208).
  */
-function withChatEntries(
-  model: NavShellModel,
-  { history, onNewChat }: CourseChatNavOptions,
-): NavShellModel {
-  const entries = model.entries.flatMap((entry): NavShellEntry[] => {
-    if (entry.kind !== "link" || entry.link.key !== "chat") return [entry];
-    const chat: NavShellEntry = {
+function withChatEntries(model: NavShellModel, { onNewChat }: CourseChatNavOptions): NavShellModel {
+  const entries = model.entries.map((entry): NavShellEntry => {
+    if (entry.kind !== "link" || entry.link.key !== "chat") return entry;
+    return {
       kind: "link",
       link: {
         ...entry.link,
@@ -124,7 +120,6 @@ function withChatEntries(
           : undefined,
       },
     };
-    return history ? [chat, chatHistoryEntry(history)] : [chat];
   });
   return { ...model, entries };
 }
@@ -155,8 +150,8 @@ export interface CoreAppShellProps {
   mainClassName?: string;
   providerClassName?: string;
   /**
-   * Course Chat pages only: the page's history list and new-chat action, for
-   * the Course Chat rail (#1996).
+   * Course Chat pages only: the page's new-chat action, for the Course Chat
+   * rail (#1996).
    */
   chatApp?: CourseChatNavOptions;
   children: React.ReactNode;
