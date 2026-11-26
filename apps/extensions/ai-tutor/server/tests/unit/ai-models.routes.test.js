@@ -128,6 +128,22 @@ describe("GET /api/ai-models", () => {
     expect(res.status).toBe(500);
     expect(res.body.error).toBe("Failed to load AI models");
   });
+
+  // #2201: an unreachable catalog used to answer 200 [], which the study buddy
+  // read as "no models" and fell back to a Gemini key prompt.
+  it("returns 503 instead of an empty list when the catalog is unavailable", async () => {
+    mockGetAiModelPolicyState.mockResolvedValue({
+      policy: { allowedTutorModelIds: [] },
+      availableModels: [],
+      availableModelsError: "AI model catalog unavailable",
+    });
+    const app = buildApp({ role: "STUDENT" });
+
+    const res = await request(app).get("/api/ai-models");
+
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe("AI model catalog unavailable");
+  });
 });
 
 describe("POST /api/ai-models/validate-key", () => {

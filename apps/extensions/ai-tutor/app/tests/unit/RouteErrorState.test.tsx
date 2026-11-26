@@ -10,15 +10,30 @@
  * The rendering cases go through a real router so `useRouteError` receives what
  * it receives in the app, not a hand-mocked stand-in.
  */
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiHttpError } from "~/lib/api";
 import { RouteErrorState, isNotFoundStatus, statusOf } from "~/components/common/RouteErrorState";
+import {
+  ShellBreadcrumbProvider,
+  useShellBreadcrumbState,
+} from "~/components/layout/ShellBreadcrumbContext";
 
 const NOT_FOUND_TITLE = "404 — Page not found";
 const FAILURE_TITLE = "This page could not be loaded";
+
+/** Shows the trail the boundary published to the shell header. */
+function BreadcrumbProbe() {
+  return (
+    <p data-testid="crumbs">
+      {useShellBreadcrumbState()
+        .map((i) => i.label)
+        .join("|")}
+    </p>
+  );
+}
 
 /** Mount the boundary as the app does: a route whose loader throws. */
 function renderThrowing(cause: unknown) {
@@ -36,7 +51,12 @@ function renderThrowing(cause: unknown) {
     { initialEntries: ["/instructor/courses/1"] },
   );
 
-  return render(<RouterProvider router={router} />);
+  return render(
+    <ShellBreadcrumbProvider>
+      <RouterProvider router={router} />
+      <BreadcrumbProbe />
+    </ShellBreadcrumbProvider>,
+  );
 }
 
 // A thrown `Response` only becomes a route error response once the router has
@@ -75,6 +95,7 @@ describe("RouteErrorState", () => {
 
     expect(await screen.findByText(NOT_FOUND_TITLE)).toBeInTheDocument();
     expect(screen.queryByText(FAILURE_TITLE)).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("crumbs")).toHaveTextContent(/^Page not found$/));
   });
 
   it("shows the same 404 for a forbidden API error", async () => {
@@ -88,6 +109,9 @@ describe("RouteErrorState", () => {
 
     expect(await screen.findByText(FAILURE_TITLE)).toBeInTheDocument();
     expect(screen.queryByText(NOT_FOUND_TITLE)).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId("crumbs")).toHaveTextContent(/^Something went wrong$/),
+    );
   });
 
   it("shows a real failure for an error carrying no status", async () => {

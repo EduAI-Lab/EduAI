@@ -1,4 +1,4 @@
-import { IconBooks, IconMessageChatbot, IconSettings } from "@tabler/icons-react";
+import { IconBooks, IconMessageChatbot } from "@tabler/icons-react";
 import { DonutChart, MeterBar, PanelCard, type DonutSegment } from "@eduai/ui";
 import type { DashboardStats } from "~/lib/api";
 import type { Course, SubmissionRow } from "~/lib/types";
@@ -7,6 +7,7 @@ import { ContinueLearningPanel } from "./ContinueLearningPanel";
 import {
   aggregateProgress,
   completedCourses,
+  correctAnswerPercentage,
   findResumeCourse,
   inProgressCourses,
   notStartedCourses,
@@ -38,14 +39,7 @@ export function DashboardStudentView({
   const notStarted = notStartedCourses(courses);
   const resumeCourse = findResumeCourse(courses);
 
-  const gradedSubmissions = submissions.filter(
-    (s) => s.isCorrect !== null && s.isCorrect !== undefined,
-  );
-  const correctCount = gradedSubmissions.filter((s) => s.isCorrect).length;
-  const correctPct =
-    gradedSubmissions.length > 0
-      ? Math.round((correctCount / gradedSubmissions.length) * 100)
-      : null;
+  const correctPct = correctAnswerPercentage(submissions);
 
   const stats = [
     { label: "Courses enrolled", value: dashboardStats?.enrolledCourses ?? courses.length },
@@ -95,6 +89,7 @@ export function DashboardStudentView({
     </div>
   );
 
+  // #2205: students run on the campus models, so no "manage your AI providers" card.
   const quickActions: DashboardQuickAction[] = [
     {
       label: "View courses",
@@ -107,12 +102,6 @@ export function DashboardStudentView({
       description: resumeCourse ? `Pick up ${resumeCourse.title}.` : "Jump back into an activity.",
       href: resumeCourse ? `/student/courses/${resumeCourse.id}` : "/student",
       icon: <IconMessageChatbot size={16} stroke={1.75} />,
-    },
-    {
-      label: "Open settings",
-      description: "Manage your AI providers and accessibility.",
-      href: "/settings",
-      icon: <IconSettings size={16} stroke={1.75} />,
     },
   ];
 

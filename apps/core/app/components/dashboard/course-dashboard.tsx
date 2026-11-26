@@ -116,6 +116,22 @@ export function courseExtensions(courseId: string, launcherRole: string) {
   );
 }
 
+/**
+ * The role a card's own course grants. A card's extensions follow the viewer's
+ * enrollment in that course, not their best role anywhere, so a student who TAs
+ * one course doesn't get Question Maker on the courses they take (#2203).
+ */
+const KIND_LAUNCHER_ROLE = {
+  teaching: "INSTRUCTOR",
+  assisting: "TA",
+  taking: "STUDENT",
+} satisfies Record<CourseKind, string>;
+
+/** The extensions a viewer may open from a card of the given kind. */
+export function courseCardExtensions(courseId: string, kind: CourseKind) {
+  return courseExtensions(courseId, KIND_LAUNCHER_ROLE[kind]);
+}
+
 type CourseLink = CourseTileLink;
 
 /**
@@ -500,7 +516,6 @@ function AtAGlance({
 export function CourseDashboard({
   role,
   userRole,
-  launcherRole,
   data,
   stats,
   emptyMessage,
@@ -508,8 +523,6 @@ export function CourseDashboard({
   role: CourseDashboardRole;
   /** The platform role, for which extensions the viewer may open. */
   userRole: string | null | undefined;
-  /** The role the app switcher gates by ("TA" for a TA-enrolled student). */
-  launcherRole: string;
   data: DashboardData;
   stats: DashboardStatDef[];
   emptyMessage?: string;
@@ -517,8 +530,6 @@ export function CourseDashboard({
   const [view, setView] = useCourseView();
   const { isEnabled } = usePolicyGate();
   const canPublish = userRole === "INSTRUCTOR" && isEnabled("instructors.canPublishCourses");
-
-  const extensionsFor = (courseId: string) => courseExtensions(courseId, launcherRole);
 
   const order: CourseKind[] = ["teaching", "assisting", "taking"];
   const sections = order
@@ -606,7 +617,7 @@ export function CourseDashboard({
                       course={course}
                       kind={kind}
                       canPublish={canPublish}
-                      links={courseLinks(course, kind, extensionsFor(course.id))}
+                      links={courseLinks(course, kind, courseCardExtensions(course.id, kind))}
                     />
                   ))}
                 </div>
@@ -618,7 +629,7 @@ export function CourseDashboard({
                       course={course}
                       kind={kind}
                       canPublish={canPublish}
-                      links={courseLinks(course, kind, extensionsFor(course.id))}
+                      links={courseLinks(course, kind, courseCardExtensions(course.id, kind))}
                     />
                   ))}
                 </ul>
