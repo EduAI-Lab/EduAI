@@ -191,11 +191,12 @@ jobs:
           matrix+=']}'
           echo "unit_matrix=$matrix" >> "$GITHUB_OUTPUT"
 
-          # One runner per affected E2E suite, each with its own isolated stack,
-          # because CI runs Playwright with a single worker. AI Tutor holds about
-          # two thirds of all E2E time (482 of 740 tests, ~13 of ~18 minutes on
-          # one worker), so it is split further with Playwright's --shard.
-          ai_tutor_shards=3
+          # One runner per affected E2E suite, each with its own isolated stack
+          # and 3 Playwright workers (E2E_WORKERS below). AI Tutor holds about
+          # two thirds of all E2E tests (~5.5 min of test time at 3 workers), so
+          # it is split in two with Playwright's --shard. A third shard costs another
+          # ~2.5 min of image load and stack boot to save about a minute of wall time.
+          ai_tutor_shards=2
           e2e='{"include":['
           separator=''
           add_e2e() {
