@@ -151,7 +151,7 @@ export async function createUnitAdmin(
     const mirror = async (
       department: string,
       codePrefix: string,
-      name?: string,
+      label = "Unit Admin",
       topicName?: string,
       year = "2026",
     ): Promise<AtFixtureCourse> => {
@@ -160,7 +160,7 @@ export async function createUnitAdmin(
         form: {
           // Unique by default: specs run in parallel, and a unit admin sees
           // every course in its unit, so a shared name matches other fixtures.
-          name: name ?? `${department} Unit Admin E2E ${code}`,
+          name: `${department} ${label} E2E ${code}`,
           code,
           section: "001",
           term: "W1",
@@ -212,11 +212,7 @@ export async function createUnitAdmin(
     outOfUnit = await mirror(OUT_OF_UNIT_DEPARTMENT, "UAOUT");
 
     if (opts.secondCourse) {
-      second = await mirror(
-        units[0],
-        "UASRC",
-        `${units[0]} Import Source E2E ${RUN}-${Math.floor(Math.random() * 1e4)}`,
-      );
+      second = await mirror(units[0], "UASRC", "Import Source");
     }
 
     if (opts.contrastCourse) {
