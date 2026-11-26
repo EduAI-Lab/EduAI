@@ -159,6 +159,21 @@ describe("HelpView", () => {
     expect(screen.getByText(/Admin goes to the admin pages/)).toBeInTheDocument();
   });
 
+  it("does not point a UNIT_ADMIN at an Admin tile their navigation bar lacks", () => {
+    renderHelp("UNIT_ADMIN");
+    expect(screen.getByText(/New chat, History/)).toBeInTheDocument();
+    expect(screen.queryByText(/Admin goes to the admin pages/)).toBeNull();
+  });
+
+  it("mentions Course Assistant to instructors on the shared navigation bar, not students", () => {
+    const { unmount } = renderHelp("INSTRUCTOR");
+    expect(screen.getByText(/Course Assistant has its own entry/)).toBeInTheDocument();
+    unmount();
+
+    renderHelp("STUDENT");
+    expect(screen.queryByText(/Course Assistant has its own entry/)).toBeNull();
+  });
+
   it("replays the dashboard tour from the header button", () => {
     renderHelp("STUDENT");
 

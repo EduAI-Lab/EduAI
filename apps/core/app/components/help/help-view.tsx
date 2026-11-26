@@ -64,7 +64,7 @@ function helpTopics({
         "To jump between the EduAI apps you have access to, select the app icon at the top of the navigation bar to open Switch app, then choose an app. On a phone, tap the app icon in the top bar instead.",
         canReadHelpSlice(role, "admin")
           ? "Course Chat opens like an app of its own from Switch app. Its navigation bar has New chat, History, Courses (pick the course to chat about) and, for instructors, Course Assistant."
-          : "Course Chat has its own entry in the navigation bar. While you're in Course Chat, History sits right below it, and selecting Course Chat again starts a new chat.",
+          : `Course Chat has its own entry in the navigation bar. While you're in Course Chat, History sits right below it, and selecting Course Chat again starts a new chat.${seesStaffChats ? " If you teach a published course, Course Assistant has its own entry there too." : ""}`,
       ],
     },
     {
