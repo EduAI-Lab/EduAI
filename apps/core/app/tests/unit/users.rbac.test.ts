@@ -712,6 +712,42 @@ describe("PATCH /api/users/:id — TA course reconciliation (#967)", () => {
     );
   });
 
+  it("logs USER_DEACTIVATED, not a TA change, when only isActive is sent for a TA", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      role: "STUDENT",
+      isActive: true,
+    } as never);
+    vi.mocked(prisma.enrollment.findMany).mockResolvedValue([{ courseId: "course-1" }] as never);
+
+    const res = await action(makePatch("student-1", { isActive: false }));
+
+    expect(res.status).toBe(200);
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionCode: "USER_DEACTIVATED",
+        details: expect.objectContaining({
+          taCourseIdsAdded: undefined,
+          taCourseIdsRemoved: undefined,
+        }),
+      }),
+    );
+  });
+
+  it("logs USER_UPDATED for a name-only update of a TA without taCourseIds", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      role: "STUDENT",
+      isActive: true,
+    } as never);
+    vi.mocked(prisma.enrollment.findMany).mockResolvedValue([{ courseId: "course-1" }] as never);
+
+    const res = await action(makePatch("student-1", { name: "Renamed" }));
+
+    expect(res.status).toBe(200);
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({ actionCode: "USER_UPDATED" }),
+    );
+  });
+
   it("audit-logs the previous and new platform roles plus TA courses cleared by demotion", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ role: "STUDENT" } as never);
     vi.mocked(prisma.enrollment.findMany).mockResolvedValueOnce([
