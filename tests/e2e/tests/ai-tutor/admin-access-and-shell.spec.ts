@@ -294,7 +294,7 @@ test.describe("AI Tutor ADMIN — Settings", () => {
     // per-user BYOK keys, persisted account-scoped in Core rather than only in
     // this browser. The copy also says they leave the browser only to be
     // validated or used.
-    await expect(page.getByText(/stored securely in Core for this account/)).toBeVisible();
+    await expect(page.getByText(/stored securely in EduAI for this account/)).toBeVisible();
     await expect(page.getByText(/sent through EduAI services/)).toBeVisible();
     await expect(page.getByText("Gemini", { exact: true })).toBeVisible();
     await expect(page.getByText("OpenAI", { exact: true })).toBeVisible();

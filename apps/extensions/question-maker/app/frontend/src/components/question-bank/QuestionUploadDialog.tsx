@@ -507,7 +507,7 @@ export const QuestionUploadDialog = ({
       if (result.storedRemotely) setProviderApiKey("");
       toast("API key saved", {
         description: result.storedRemotely
-          ? "Stored securely in Core for your account."
+          ? "Stored securely in EduAI for your account."
           : "Core is unavailable; using an encrypted browser fallback until it reconnects.",
       });
     } catch {
@@ -1385,7 +1385,7 @@ export const QuestionUploadDialog = ({
                                   </div>
                                 )}
                                 <p className="text-xs text-muted-foreground">
-                                  Your key is stored securely in Core for your account and sent
+                                  Your key is stored securely in EduAI for your account and sent
                                   through EduAI services when you use AI.
                                 </p>
                               </div>
@@ -1769,7 +1769,7 @@ export const QuestionUploadDialog = ({
                             </div>
                           )}
                           <p className="text-xs text-muted-foreground">
-                            Your key is stored securely in Core for your account and sent through
+                            Your key is stored securely in EduAI for your account and sent through
                             EduAI services when you use AI.
                           </p>
                         </div>
