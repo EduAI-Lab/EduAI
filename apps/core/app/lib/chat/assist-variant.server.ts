@@ -1,12 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-
 import prisma from "~/lib/prisma.server";
 import {
   asBoolean,
   asJsonArray,
   asJsonObject,
   asPresentText,
+  jsonObjectSchema,
   type JsonObject,
   type JsonValue,
 } from "~/lib/json-value";
@@ -22,17 +22,40 @@ import { messageToText } from "~/lib/chat/revive-message.server";
  * from text the server produced, never from client-sent content.
  */
 
-const assistVariantsSchema = z
-  .object({ true: z.string().optional(), false: z.string().optional() })
-  .catch({});
+/** Reply metadata that belongs to one variant's generation, swapped with its text. */
+const VARIANT_METADATA_KEYS = ["ragSources", "ragTopics", "resolvedModelId", "wasAutoRouted"];
 
-type AssistVariants = z.infer<typeof assistVariantsSchema>;
+/** One stored variant; a bare string is the earlier text-only shape. */
+const storedVariantSchema = z.union([
+  z.string().transform((text) => ({ text, metadata: {} })),
+  z.object({ text: z.string(), metadata: jsonObjectSchema.catch({}) }),
+]);
+
+function readVariant(value: JsonValue | undefined): { text: string; metadata: JsonObject } | null {
+  const parsed = storedVariantSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 
 const variantKey = (adhdAssist: boolean) => (adhdAssist ? "true" : "false");
 
+function variantMetadata(metadata: JsonObject): JsonObject {
+  return Object.fromEntries(
+    VARIANT_METADATA_KEYS.filter((key) => metadata[key] !== undefined).map((key) => [
+      key,
+      metadata[key],
+    ]),
+  );
+}
+
+function withoutVariantMetadata(metadata: JsonObject): JsonObject {
+  return Object.fromEntries(
+    Object.entries(metadata).filter(([key]) => !VARIANT_METADATA_KEYS.includes(key)),
+  );
+}
+
 /** The chat's last stored message, when it is an assistant reply (the only one a toggle regenerates). */
-async function latestAssistantRow(chatId: string) {
-  const row = await prisma.chatMessage.findFirst({
+async function latestAssistantRow(chatId: string, client: Prisma.TransactionClient = prisma) {
+  const row = await client.chatMessage.findFirst({
     where: { chatId },
     orderBy: { position: "desc" },
     select: { id: true, role: true, content: true },
@@ -48,19 +71,29 @@ function withReplyText(stored: JsonObject, text: string, metadata: JsonObject): 
   return { ...stored, content: text, parts: [...otherParts, { type: "text", text }], metadata };
 }
 
-async function writeReply(
+type StoredRow = NonNullable<Awaited<ReturnType<typeof latestAssistantRow>>>;
+
+/**
+ * Rewrite the chat's latest reply inside one transaction, only while it is still
+ * the latest row (and `expectedRowId`, when given). Returns false when nothing was written.
+ */
+async function rewriteLatestReply(
   chatId: string,
-  rowId: string,
-  content: JsonObject,
-  adhdAssist: boolean,
-): Promise<void> {
-  // SAFETY: built from a stored JSON row plus JSON-safe strings and booleans.
-  const json = content as Prisma.InputJsonValue;
-  await prisma.$transaction([
-    prisma.chatMessage.update({ where: { id: rowId }, data: { content: json } }),
+  expectedRowId: string | null,
+  build: (row: StoredRow) => { content: JsonObject; adhdAssist: boolean } | null,
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const row = await latestAssistantRow(chatId, tx);
+    if (!row || (expectedRowId !== null && row.id !== expectedRowId)) return false;
+    const next = build(row);
+    if (!next) return false;
+    // SAFETY: built from a stored JSON row plus JSON-safe strings and booleans.
+    const json = next.content as Prisma.InputJsonValue;
+    await tx.chatMessage.update({ where: { id: row.id }, data: { content: json } });
     // The chat's mode follows its latest reply, so a reopen restores the toggle too.
-    prisma.chat.update({ where: { id: chatId }, data: { adhdAssist } }),
-  ]);
+    await tx.chat.update({ where: { id: chatId }, data: { adhdAssist: next.adhdAssist } });
+    return true;
+  });
 }
 
 /**
@@ -69,6 +102,8 @@ async function writeReply(
  */
 export async function storeRegeneratedAssistVariant(input: {
   chatId: string;
+  /** The reply row the regenerate started from; a newer reply is never overwritten. */
+  expectedRowId: string;
   /** The regenerated assistant messages as they would otherwise have been persisted. */
   regenerated: JsonValue[];
   adhdAssist: boolean;
@@ -82,32 +117,35 @@ export async function storeRegeneratedAssistVariant(input: {
   const reply = replies.at(-1);
   if (!reply) return false;
   const { text } = reply;
-  const row = await latestAssistantRow(input.chatId);
-  if (!row) return false;
+  const replyMetadata = asJsonObject(reply.message.metadata) ?? {};
 
-  const stored = asJsonObject(row.content as JsonValue) ?? {};
-  const storedMetadata = asJsonObject(stored.metadata) ?? {};
-  // Same precedence as reviveStoredMessage: a non-empty string content wins.
-  const previousText = messageToText(
-    asPresentText(stored.content) !== null
-      ? stored.content
-      : (stored.parts ?? stored.content ?? (row.content as JsonValue)),
-  );
-  const previousMode = asBoolean(storedMetadata.adhdAssist) ?? !input.adhdAssist;
-  const variants: AssistVariants = {
-    ...assistVariantsSchema.parse(storedMetadata.assistVariants),
-    [variantKey(previousMode)]: previousText,
-    [variantKey(input.adhdAssist)]: text,
-  };
-  const metadata: JsonObject = {
-    ...storedMetadata,
-    ...asJsonObject(reply.message.metadata),
-    adhdAssist: input.adhdAssist,
-    assistVariants: variants,
-  };
-
-  await writeReply(input.chatId, row.id, withReplyText(stored, text, metadata), input.adhdAssist);
-  return true;
+  return rewriteLatestReply(input.chatId, input.expectedRowId, (row) => {
+    const stored = asJsonObject(row.content as JsonValue) ?? {};
+    const storedMetadata = asJsonObject(stored.metadata) ?? {};
+    // Same precedence as reviveStoredMessage: a non-empty string content wins.
+    const previousText = messageToText(
+      asPresentText(stored.content) !== null
+        ? stored.content
+        : (stored.parts ?? stored.content ?? (row.content as JsonValue)),
+    );
+    const previousMode = asBoolean(storedMetadata.adhdAssist) ?? !input.adhdAssist;
+    const variants: JsonObject = {
+      ...asJsonObject(storedMetadata.assistVariants),
+      [variantKey(previousMode)]: {
+        text: previousText,
+        metadata: variantMetadata(storedMetadata),
+      },
+      [variantKey(input.adhdAssist)]: { text, metadata: variantMetadata(replyMetadata) },
+    };
+    const metadata: JsonObject = {
+      // The new reply's sources/model replace the old ones, even where it has none.
+      ...withoutVariantMetadata(storedMetadata),
+      ...replyMetadata,
+      adhdAssist: input.adhdAssist,
+      assistVariants: variants,
+    };
+    return { content: withReplyText(stored, text, metadata), adhdAssist: input.adhdAssist };
+  });
 }
 
 /** Switch the latest reply to an already-stored variant (a cached toggle flip). */
@@ -115,17 +153,22 @@ export async function applyStoredAssistVariant(input: {
   chatId: string;
   adhdAssist: boolean;
 }): Promise<boolean> {
-  const row = await latestAssistantRow(input.chatId);
-  if (!row) return false;
+  return rewriteLatestReply(input.chatId, null, (row) => {
+    const stored = asJsonObject(row.content as JsonValue) ?? {};
+    const storedMetadata = asJsonObject(stored.metadata) ?? {};
+    const variant = readVariant(
+      asJsonObject(storedMetadata.assistVariants)?.[variantKey(input.adhdAssist)],
+    );
+    if (!variant) return null;
 
-  const stored = asJsonObject(row.content as JsonValue) ?? {};
-  const storedMetadata = asJsonObject(stored.metadata) ?? {};
-  const text = assistVariantsSchema.parse(storedMetadata.assistVariants)[
-    variantKey(input.adhdAssist)
-  ];
-  if (text === undefined) return false;
-
-  const metadata: JsonObject = { ...storedMetadata, adhdAssist: input.adhdAssist };
-  await writeReply(input.chatId, row.id, withReplyText(stored, text, metadata), input.adhdAssist);
-  return true;
+    const metadata: JsonObject = {
+      ...withoutVariantMetadata(storedMetadata),
+      ...variant.metadata,
+      adhdAssist: input.adhdAssist,
+    };
+    return {
+      content: withReplyText(stored, variant.text, metadata),
+      adhdAssist: input.adhdAssist,
+    };
+  });
 }
