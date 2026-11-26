@@ -307,6 +307,84 @@ describe("StudentAiChat — admin default tutor vs. the student's pick (#2025)",
   });
 });
 
+// ── #2201 ─────────────────────────────────────────────────────────────────
+
+describe("StudentAiChat — campus models before a key prompt (#2201)", () => {
+  // With no admin default set, the server flags Gemini 2.5 Flash as the
+  // default tutor whenever it is allowed, even though it needs a student key.
+  const GEMINI_DEFAULT_AND_CAMPUS = [
+    {
+      id: "m1",
+      modelId: "google:gemini-2.5-flash",
+      modelName: "Gemini 2.5 Flash",
+      isDefaultTutor: true,
+    },
+    { id: "v1", modelId: "vllm:llama-3", modelName: "Llama 3 (UBC)" },
+  ];
+
+  async function sentModelId() {
+    sendGuideMessage.mockResolvedValue({ message: "Here is a hint.", chatId: null });
+    await waitFor(() => expect(screen.getByLabelText("Model")).not.toBeDisabled());
+    await typeAndSend("I need a hint");
+    await waitFor(() => expect(sendGuideMessage).toHaveBeenCalledTimes(1));
+    return sendGuideMessage.mock.calls[0][1].modelId;
+  }
+
+  it("opens on a campus model when the default tutor needs a key the student lacks", async () => {
+    mockKeysRef.current = {};
+    mockGetKey.mockReturnValue("");
+    listAiModels.mockResolvedValue(GEMINI_DEFAULT_AND_CAMPUS);
+    renderChat();
+
+    expect(await sentModelId()).toBe("vllm:llama-3");
+    expect(screen.queryByText("Connect an AI provider to start")).not.toBeInTheDocument();
+  });
+
+  it("keeps the default tutor when the student holds its key", async () => {
+    listAiModels.mockResolvedValue(GEMINI_DEFAULT_AND_CAMPUS);
+    renderChat();
+
+    expect(await sentModelId()).toBe("google:gemini-2.5-flash");
+  });
+
+  it("explains the key prompt when no campus model is available", async () => {
+    mockKeysRef.current = {};
+    mockGetKey.mockReturnValue("");
+    renderChat();
+
+    expect(await screen.findByText("Connect an AI provider to start")).toBeInTheDocument();
+    expect(screen.getByText(/No campus AI model is available right now/i)).toBeInTheDocument();
+  });
+
+  it("says no models are available instead of asking for a key when the list is empty", async () => {
+    mockKeysRef.current = {};
+    mockGetKey.mockReturnValue("");
+    listAiModels.mockResolvedValue([]);
+    renderChat();
+
+    expect(
+      await screen.findByText(/The study buddy has no AI models available right now/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Connect an AI provider to start")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add api key/i })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("The study buddy isn't available right now")).toBeDisabled();
+  });
+
+  it("says the models couldn't load instead of asking for a key when the list fails", async () => {
+    mockKeysRef.current = {};
+    mockGetKey.mockReturnValue("");
+    listAiModels.mockRejectedValue(new Error("503"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderChat();
+
+    expect(
+      await screen.findByText(/The study buddy couldn't load its AI models/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Connect an AI provider to start")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add api key/i })).not.toBeInTheDocument();
+  });
+});
+
 // ── #1645 — BYOK is a fallback, not a precondition ─────────────────────────
 
 describe("StudentAiChat — BYOK as fallback (#1645)", () => {

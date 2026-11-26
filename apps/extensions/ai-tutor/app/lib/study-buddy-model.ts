@@ -29,13 +29,22 @@ export function saveStudyBuddyModelId(userId: string | null | undefined, modelId
   }
 }
 
-/** The preferred model when still selectable, else the admin's default tutor, else the first model. */
+/**
+ * The preferred model when still selectable. Otherwise the admin's default
+ * tutor if the student can use it, then the first model they can use, so a
+ * student without a key lands on a campus model rather than a key prompt
+ * (#2201). Only when nothing is usable does it fall back to the default tutor,
+ * then the first model.
+ */
 export function resolveStudyBuddyModelId<T extends { modelId: string; isDefaultTutor?: boolean }>(
   models: readonly T[],
   preferredModelId: string | null,
+  isUsable: (model: T) => boolean = () => true,
 ): string | undefined {
   if (preferredModelId && models.some((model) => model.modelId === preferredModelId)) {
     return preferredModelId;
   }
-  return (models.find((model) => model.isDefaultTutor) ?? models[0])?.modelId;
+  const defaultTutor = models.find((model) => model.isDefaultTutor);
+  if (defaultTutor && isUsable(defaultTutor)) return defaultTutor.modelId;
+  return (models.find(isUsable) ?? defaultTutor ?? models[0])?.modelId;
 }

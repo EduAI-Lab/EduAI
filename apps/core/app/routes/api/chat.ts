@@ -144,7 +144,8 @@ import { enforceAdminIfApiKey, requireServiceKey } from "~/lib/auth/guards.serve
 import { isUbcEmail } from "~/lib/auth/ubc-email";
 import { parseMessageAttachments, toModelMessage } from "~/lib/chat/chat-attachments";
 import { CHAT_MAX_ATTACHMENT_CHARS_DEFAULT } from "~/lib/chat/attachment-types";
-import { withoutSourceCitations } from "~/lib/chat/revive-message.server";
+import { withoutModelThinking, withoutSourceCitations } from "~/lib/chat/revive-message.server";
+import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import {
@@ -183,6 +184,7 @@ import {
   extractMessageText,
   messageHasImageParts,
   LATEST_TURN_FOCUS_INSTRUCTION,
+  FINAL_ANSWER_ONLY_INSTRUCTION,
   prepareBoundedSessionContext,
   resolveMaxContextMessages,
   resolveMaxDigestSourceMessages,
@@ -1460,7 +1462,8 @@ export async function action({ request }: ActionFunctionArgs) {
               });
               // #1963: the digest must not hand a student's model a file name either.
               // Stripped before whitespace is collapsed: citations are line-shaped.
-              const message = isLearnerTurn ? withoutSourceCitations(revived) : revived;
+              const unthought = withoutModelThinking(revived);
+              const message = isLearnerTurn ? withoutSourceCitations(unthought) : unthought;
               return {
                 role: record.role,
                 text: extractMessageText(message).replace(/\s+/g, " ").trim(),
@@ -1483,8 +1486,8 @@ export async function action({ request }: ActionFunctionArgs) {
             : mergedMessages;
         // #1963: what the model is given back of this history on a student's turn.
         const modelHistory = isLearnerTurn
-          ? trimmedMessages.map(withoutSourceCitations)
-          : trimmedMessages;
+          ? trimmedMessages.map((message) => withoutSourceCitations(withoutModelThinking(message)))
+          : trimmedMessages.map(withoutModelThinking);
 
         // Older turns cut before the digest sees them as *content*: those beyond the
         // digest-source span (loaded above into priorOlderEntries) plus those the
@@ -1924,7 +1927,11 @@ export async function action({ request }: ActionFunctionArgs) {
             const assistantMessage =
               message.role === "assistant"
                 ? withAdhdAssistMetadata(
-                    withResolvedModelMetadata(message, resolvedModelId, wasAuto),
+                    withResolvedModelMetadata(
+                      withoutModelThinking(message),
+                      resolvedModelId,
+                      wasAuto,
+                    ),
                     effectiveAdhdAssist,
                   )
                 : null;
@@ -2481,6 +2488,8 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${LATEST_TURN_FOCUS_INSTRUCTION}
 
+    ${FINAL_ANSWER_ONLY_INSTRUCTION}
+
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
     Be helpful, conversational, and accurate. Use markdown for formatting. For mathematical expressions, use LaTeX delimiters: inline math with $$...$$ and display math with $$...$$ on its own line.`;
 
@@ -2648,7 +2657,9 @@ export async function action({ request }: ActionFunctionArgs) {
 
     IMPORTANT: You have access to the full conversation history in the messages array. When users ask about previous messages or context, refer to the conversation history provided to you. DO NOT claim you cannot remember past messages.
 
-    ${LATEST_TURN_FOCUS_INSTRUCTION}`;
+    ${LATEST_TURN_FOCUS_INSTRUCTION}
+
+    ${FINAL_ANSWER_ONLY_INSTRUCTION}`;
 
             const baseSystemPrompt = [
               appendCustomInstructions(
@@ -3186,6 +3197,7 @@ export async function action({ request }: ActionFunctionArgs) {
             // type cannot carry on its own.
             ...(streamConfig as Parameters<typeof streamText>[0]),
             experimental_output: structuredOutput,
+            experimental_transform: stripThinkingTransform(),
             providerOptions: usageProviderOptions(parsedModel.providerId),
             abortSignal: streamAbortController.signal,
             onChunk: probe
@@ -3439,7 +3451,7 @@ export async function action({ request }: ActionFunctionArgs) {
               ]),
               streamAbortController.signal,
             );
-            const text = consumed[0];
+            const text = stripThinking(consumed[0] ?? "");
             usage = consumed[1];
             finishReason = consumed[2];
             sources = consumed[3];
@@ -3640,7 +3652,7 @@ export async function action({ request }: ActionFunctionArgs) {
           try {
             await result.consumeStream?.();
             // These never settle after an abort (#2009); see untilAborted.
-            const [text, usage, finishReason, sources, reasoning, response] = await untilAborted(
+            const [rawText, usage, finishReason, sources, reasoning, response] = await untilAborted(
               raceStreamFailure(resultFailed, [
                 result.text,
                 result.usage,
@@ -3651,6 +3663,8 @@ export async function action({ request }: ActionFunctionArgs) {
               ]),
               streamAbortController.signal,
             );
+            // An orphan `</think>` survives the stream transform; see stripThinking.
+            const text = stripThinking(rawText ?? "");
             providerResultResolved = true;
 
             const renderedText = renderAdhdStructuredResponse({
@@ -3849,7 +3863,7 @@ export async function action({ request }: ActionFunctionArgs) {
             await result.consumeStream?.();
 
             // These never settle after an abort (#2009); see untilAborted.
-            const [text, usage, finishReason, sources, reasoning, response] = await untilAborted(
+            const [rawText, usage, finishReason, sources, reasoning, response] = await untilAborted(
               raceStreamFailure(resultFailed, [
                 result.text,
                 result.usage,
@@ -3860,6 +3874,8 @@ export async function action({ request }: ActionFunctionArgs) {
               ]),
               streamAbortController.signal,
             );
+            // An orphan `</think>` survives the stream transform; see stripThinking.
+            const text = stripThinking(rawText ?? "");
             providerResultResolved = true;
 
             if (response?.messages?.length) {

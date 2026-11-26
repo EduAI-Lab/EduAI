@@ -61,3 +61,20 @@ describe("ChatHistoryList deletion", () => {
     expect(screen.getByRole("button", { name: /Pilot conversation/ })).toBeInTheDocument();
   });
 });
+
+describe("ChatHistoryList refresh", () => {
+  it("keeps the rows on screen during a background refresh", () => {
+    render(
+      <ChatHistoryList
+        chats={[chat]}
+        isLoading
+        error={null}
+        activeChatId={null}
+        onSelect={vi.fn()}
+        onNewChat={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /Pilot conversation/ })).toBeInTheDocument();
+  });
+});

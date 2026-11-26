@@ -1,5 +1,6 @@
 import type { DashboardStats } from "~/lib/api";
 import type { Course, SubmissionRow } from "~/lib/types";
+import { correctAnswerPercentage } from "./dashboard-helpers";
 import { TeachingDashboard } from "./TeachingDashboard";
 
 type DashboardTaViewProps = {
@@ -26,11 +27,7 @@ export function DashboardTaView({
   const assistingCourses = courses.filter((c) => !c.progress);
   const takingCourses = courses.filter((c) => c.progress);
 
-  const graded = submissions.filter((s) => s.isCorrect !== null && s.isCorrect !== undefined);
-  const correctPct =
-    graded.length > 0
-      ? Math.round((graded.filter((s) => s.isCorrect).length / graded.length) * 100)
-      : null;
+  const correctPct = correctAnswerPercentage(submissions);
 
   // Grading-queue depth across the TA's assisted courses (#1626). Prefer the
   // server's rollup; fall back to the ungraded rows in the loaded page.

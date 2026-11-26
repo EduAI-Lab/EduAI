@@ -69,6 +69,62 @@ beforeEach(() => {
   mocks.tierFromLlmClassification.mockReturnValue(3);
 });
 
+describe("Auto never answers with the small 2B/tier-1 model (#2200)", () => {
+  const textContext = { courseId: null, imagesPresent: false };
+
+  it("raises a rules-mode tier-1 pick (the default rule) to tier 3 and flags it in telemetry", async () => {
+    // beforeEach already wires matchPhase1Rules to rule6_default_tier_1_energy.
+    const decision = await resolveRoutedModelRules("explain recursion", textContext);
+
+    expect(decision.tier).toBe(3);
+    expect(mocks.pickModelForSpec).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "exactTier", tier: 3 }),
+    );
+    expect(decision.features).toMatchObject({
+      rule: "rule6_default_tier_1_energy",
+      smallTierAnswerClamped: true,
+    });
+  });
+
+  it("leaves an existing tier-3 escalation pick untouched", async () => {
+    mocks.matchPhase1Rules.mockReturnValue({
+      rule: "rule2b_debug_tier_3",
+      pick: { kind: "exactTier", tier: 3, tieBreak: "carbon" },
+    });
+
+    const decision = await resolveRoutedModelRules("why does my loop crash", textContext);
+
+    expect(decision.tier).toBe(3);
+    expect(decision.features).toMatchObject({ smallTierAnswerClamped: false });
+  });
+
+  it("raises a kNN tier-1 vote to tier 3", async () => {
+    mocks.predictTierKnn.mockResolvedValue({
+      tier: 1,
+      confidence: 0.9,
+      neighbors: [],
+      exemplarCount: 1,
+    });
+
+    const decision = await resolveRoutedModelKnn("what is a variable", textContext);
+
+    expect(decision.tier).toBe(3);
+    expect(decision.features).toMatchObject({ smallTierAnswerClamped: true });
+  });
+
+  it("raises the LLM classifier's small-tier verdict to tier 3 (the 2B stays a router, not an answerer)", async () => {
+    mocks.tierFromLlmClassification.mockReturnValue(1);
+
+    const decision = await resolveRoutedModelLlm("what is a variable", textContext);
+
+    expect(decision.tier).toBe(3);
+    expect(decision.features).toMatchObject({
+      rule: "llm_classifier",
+      smallTierAnswerClamped: true,
+    });
+  });
+});
+
 describe("image inputs after retiring the dedicated image-routing rule (capability constraint still enforced centrally)", () => {
   it("lets kNN choose the tier for image inputs", async () => {
     const decision = await resolveRoutedModelKnn("describe this image", imageContext);

@@ -1,4 +1,4 @@
-import type { Course } from "~/lib/types";
+import type { Course, SubmissionRow } from "~/lib/types";
 import {
   accentForCourse,
   courseCode,
@@ -109,4 +109,20 @@ export function relativeTime(iso: string): string {
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/**
+ * Share of answered activities the student got right, sticky like progress
+ * (#1187): an activity counts once, as correct if any graded attempt was.
+ * Ungraded (awaiting review) attempts are ignored; null when nothing is graded.
+ */
+export function correctAnswerPercentage(submissions: SubmissionRow[]): number | null {
+  const graded = new Map<number, boolean>();
+  for (const s of submissions) {
+    if (s.isCorrect == null) continue;
+    graded.set(s.activityId, graded.get(s.activityId) === true || s.isCorrect);
+  }
+  if (graded.size === 0) return null;
+  const correct = [...graded.values()].filter(Boolean).length;
+  return Math.round((correct / graded.size) * 100);
 }

@@ -58,7 +58,8 @@ export function ChatHistoryList({
     }
   };
 
-  if (isLoading) {
+  // A background refresh keeps the current rows instead of flashing a spinner.
+  if (isLoading && chats.length === 0) {
     return (
       <div
         className={cn("flex items-center justify-center py-16 text-muted-foreground", className)}

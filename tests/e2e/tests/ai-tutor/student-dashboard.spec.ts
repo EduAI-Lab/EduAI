@@ -89,10 +89,7 @@ test.describe("AI Tutor STUDENT — dashboard overview", () => {
 });
 
 test.describe("AI Tutor STUDENT — dashboard quick actions", () => {
-  const actions: Array<[string, RegExp]> = [
-    ["View courses", /\/student$/],
-    ["Open settings", /\/settings$/],
-  ];
+  const actions: Array<[string, RegExp]> = [["View courses", /\/student$/]];
 
   for (const [label, url] of actions) {
     test(`"${label}" navigates to its destination`, async ({ page }) => {
@@ -105,4 +102,12 @@ test.describe("AI Tutor STUDENT — dashboard quick actions", () => {
       await expect(page).toHaveURL(url, { timeout: 20_000 });
     });
   }
+
+  // #2205: students run on the campus models, so there's no "manage your AI providers" card.
+  test("offers no AI providers settings card", async ({ page }) => {
+    await loginAsStudent(page, "at-student-dash-quick");
+    await expect(page.getByText("Quick actions")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("link", { name: /open settings/i })).toHaveCount(0);
+    await expect(page.getByText(/manage your ai providers/i)).toHaveCount(0);
+  });
 });
