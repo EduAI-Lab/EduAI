@@ -193,10 +193,11 @@ jobs:
 
           # One runner per affected E2E suite, each with its own isolated stack
           # and 3 Playwright workers (E2E_WORKERS below). AI Tutor holds about
-          # two thirds of all E2E tests (~5.5 min of test time at 3 workers), so
-          # it is split in two with Playwright's --shard. A third shard costs another
-          # ~2.5 min of image load and stack boot to save about a minute of wall time.
-          ai_tutor_shards=2
+          # two thirds of all E2E tests (~7 min of test time at 3 workers), so it
+          # is split further with Playwright's --shard. At 2 shards its slowest job
+          # took 6.6 min and held up the whole run; a third costs one more ~3 min
+          # image load and stack boot and keeps it nearer 5.
+          ai_tutor_shards=3
           e2e='{"include":['
           separator=''
           add_e2e() {
