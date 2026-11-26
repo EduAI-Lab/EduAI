@@ -23,6 +23,7 @@ import {
   IconRefresh,
   IconSparkles,
 } from "@tabler/icons-react";
+import { Link } from "react-router";
 import {
   AnswerOption,
   Badge,
@@ -57,6 +58,8 @@ type LessonActivityViewProps = {
   questionChunks: string[];
   questionNumber: number;
   questionCount: number;
+  /** Shown in place of the disabled Next button on the last question. */
+  lessonEnd?: { href: string; label: string };
   /** Course accent — ties the question card back to its parent course, matching
    * the lesson/module cards. Falls back to the brand primary. */
   accentColor?: CourseAccentColor;
@@ -118,6 +121,7 @@ export function LessonActivityView({
   questionChunks,
   questionNumber,
   questionCount,
+  lessonEnd,
   accentColor,
   mcq,
   onSelectMcq,
@@ -472,10 +476,19 @@ export function LessonActivityView({
         <span className="text-xs font-medium text-muted-foreground">
           Question {questionNumber} of {questionCount}
         </span>
-        <Button variant="ghost" size="sm" disabled={!canNext} onClick={onNext}>
-          Next
-          <IconChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
-        </Button>
+        {lessonEnd && questionNumber === questionCount ? (
+          <Button asChild variant="primary" size="sm">
+            <Link to={lessonEnd.href}>
+              {lessonEnd.label}
+              <IconChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
+            </Link>
+          </Button>
+        ) : (
+          <Button variant="ghost" size="sm" disabled={!canNext} onClick={onNext}>
+            Next
+            <IconChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
+          </Button>
+        )}
       </div>
     </div>
   );

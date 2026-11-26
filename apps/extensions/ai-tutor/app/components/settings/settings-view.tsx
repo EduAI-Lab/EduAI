@@ -16,7 +16,7 @@
  * `[data-assistive] .reading-surface` contract (see
  * `~/components/settings/assistive-mode.tsx`) must not be touched.
  */
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import {
   AccessibilitySettings,
   Avatar,
@@ -40,9 +40,15 @@ import { useUiPreferences } from "~/components/settings/ui-preferences";
 import { ProvidersSettings } from "~/components/settings/providers-settings";
 import { useLocalUser } from "~/hooks/useLocalUser";
 
+const SETTINGS_TABS = ["account", "accessibility", "providers"];
+
 export function SettingsView() {
   const { user, logout } = useLocalUser();
   const navigate = useNavigate();
+  // The tab lives in `?tab=` so a reload or shared link keeps it; unknown values open Account.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get("tab");
+  const defaultTab = requested && SETTINGS_TABS.includes(requested) ? requested : "account";
   const { theme: nextTheme, setTheme } = useTheme();
   const { assistive, setAssistive } = useAssistiveMode();
   // Owned by `UiPreferencesProvider` (mounted in `root.tsx`), which persists
@@ -66,6 +72,8 @@ export function SettingsView() {
   return (
     <SettingsPageScaffold
       padding="app"
+      defaultTab={defaultTab}
+      onTabChange={(tab) => setSearchParams({ tab }, { replace: true })}
       subheading="Manage your account, accessibility preferences, and AI provider keys."
       footer={
         <SignOutCard
