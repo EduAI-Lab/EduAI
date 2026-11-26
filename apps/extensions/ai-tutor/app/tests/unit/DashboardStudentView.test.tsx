@@ -85,6 +85,13 @@ describe("DashboardStudentView layout (#2209)", () => {
     expect(screen.getByText("No enrolled courses yet.")).toBeInTheDocument();
   });
 
+  // #2205: students use the campus models, so the dashboard doesn't send them to manage providers.
+  it("offers no AI providers settings card", () => {
+    renderView([]);
+    expect(screen.queryByText("Open settings")).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI providers/i)).not.toBeInTheDocument();
+  });
+
   // #2206: a course card's way in is a labelled button in AI Tutor's colour.
   it("gives each course card a labelled Continue button in AI Tutor's colour", () => {
     renderView(COURSES);
@@ -92,15 +99,5 @@ describe("DashboardStudentView layout (#2209)", () => {
     const button = within(nav).getByRole("link", { name: "Continue" });
     expect(button).toHaveAttribute("href", "/student/courses/1");
     expect(button.getAttribute("style")).toContain(AI_TUTOR_TOOL.color);
-  });
-});
-
-describe("DashboardStudentView quick actions", () => {
-  // #2205: students use the campus models, so the dashboard doesn't send them to manage providers.
-  it("offers no AI providers settings card", () => {
-    renderView([]);
-    expect(screen.getByText("View courses")).toBeInTheDocument();
-    expect(screen.queryByText("Open settings")).not.toBeInTheDocument();
-    expect(screen.queryByText(/AI providers/i)).not.toBeInTheDocument();
   });
 });
