@@ -319,11 +319,29 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
   // is down), not a way to pick a model policy forbids.
   const pickerModels = availableModels as StudentSelectableModel[];
 
+  // #1645 / #1899: a model is usable when it is UBC-hosted, Core serves it with
+  // the deployment's own key, or the student holds a key for its provider.
+  const isModelUsable = useCallback(
+    (model: StudentSelectableModel) => {
+      const provider = getProviderFromModelId(model.modelId);
+      return (
+        !providerRequiresByokKey(provider) ||
+        model.platformKeyAvailable === true ||
+        (apiKeysLoaded && Boolean(getKey(provider)))
+      );
+    },
+    [apiKeysLoaded, getKey],
+  );
+  const hasUsableModel = pickerModels.some(isModelUsable);
+
   const selectedModelId = useMemo(
     () =>
-      resolveStudyBuddyModelId(pickerModels, pickedModelId ?? loadStudyBuddyModelId(userId)) ??
-      DEFAULT_MODEL_ID,
-    [pickerModels, pickedModelId, userId],
+      resolveStudyBuddyModelId(
+        pickerModels,
+        pickedModelId ?? loadStudyBuddyModelId(userId),
+        isModelUsable,
+      ) ?? DEFAULT_MODEL_ID,
+    [pickerModels, pickedModelId, userId, isModelUsable],
   );
 
   const handleSelectModel = useCallback(
@@ -347,7 +365,10 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
     pickerModels.find((model) => model.modelId === selectedModelId)?.platformKeyAvailable === true;
   const selectedModelRequiresKey =
     providerRequiresByokKey(currentProvider) && !selectedModelCoreKeyed;
-  const modelUsable = !selectedModelRequiresKey || hasApiKey;
+  // #2201: with no models to offer (empty list or the list failed), say so
+  // rather than asking for a key for the hardcoded fallback model.
+  const noModelsAvailable = modelsFetched && (modelLoadError || pickerModels.length === 0);
+  const modelUsable = !noModelsAvailable && (!selectedModelRequiresKey || hasApiKey);
 
   const clearActiveTabChat = useCallback(() => {
     restoreSeqRef.current += 1;
@@ -983,6 +1004,20 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
                     : "The AI study buddy is available to students enrolled in this course."}
               </p>
             </div>
+          ) : noModelsAvailable ? (
+            <div
+              role="note"
+              className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-3 py-10 text-center"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
+                <IconSparkles className="h-6 w-6" aria-hidden />
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {modelLoadError
+                  ? "The study buddy couldn't load its AI models. Reload the page to try again."
+                  : "The study buddy has no AI models available right now. Let your instructor know."}
+              </p>
+            </div>
           ) : !modelUsable ? (
             apiKeysLoaded && modelsFetched ? (
               <div className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
@@ -994,8 +1029,9 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
                     Connect an AI provider to start
                   </h3>
                   <p className="text-sm text-muted-foreground">
-                    Add your {getProviderLabel(currentProvider)} API key to chat with your study
-                    buddy. It's saved to your EduAI account.
+                    {hasUsableModel
+                      ? `This model needs your own ${getProviderLabel(currentProvider)} API key. Pick a campus model from the Model menu to chat without one, or add your key. It's saved to your EduAI account.`
+                      : `No campus AI model is available right now, so the study buddy needs your own ${getProviderLabel(currentProvider)} API key. It's saved to your EduAI account.`}
                   </p>
                   <p className="text-sm text-muted-foreground">
                     You need an account with {getProviderLabel(currentProvider)} first to create the
@@ -1087,13 +1123,15 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
             >
               <PromptInputTextarea
                 placeholder={
-                  chatDisabled
-                    ? "Connect a provider to start chatting"
-                    : activeTab === "teach"
-                      ? "Ask about the topic…"
-                      : activeTab === "guide"
-                        ? "Describe where you need guidance…"
-                        : "Ask a question…"
+                  noModelsAvailable
+                    ? "The study buddy isn't available right now"
+                    : chatDisabled
+                      ? "Connect a provider to start chatting"
+                      : activeTab === "teach"
+                        ? "Ask about the topic…"
+                        : activeTab === "guide"
+                          ? "Describe where you need guidance…"
+                          : "Ask a question…"
                 }
                 disabled={chatDisabled || activeChat.loading}
                 className="max-h-[140px] min-h-[52px] resize-none border-none bg-transparent px-4 py-3.5 text-sm focus-visible:ring-0"

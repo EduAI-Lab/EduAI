@@ -38,7 +38,7 @@ import type {
 } from "~/hooks/api/use-courses";
 import {
   CourseGridCard,
-  courseExtensions,
+  courseCardExtensions,
   courseLinks,
   managedCourseLinks,
   type CourseKind,
@@ -84,8 +84,6 @@ interface InstructorViewProps extends MutableRoleProps {
 
 interface MixedViewProps extends ControlledListProps {
   role: "mixed";
-  /** The role the app switcher gates by ("TA" for a TA-enrolled student), as on the dashboard. */
-  launcherRole?: string;
   courses: Course[];
   taCourseIds: string[];
   instructorCourseIds: string[];
@@ -1187,7 +1185,7 @@ function InstructorCoursesBody({
               course={dashboardCourse}
               kind={kind}
               canPublish={canPublish}
-              links={courseLinks(dashboardCourse, kind, courseExtensions(course.id, "INSTRUCTOR"))}
+              links={courseLinks(dashboardCourse, kind, courseCardExtensions(course.id, kind))}
               menuActions={{
                 onPublishToggle: () => onPublishToggle(course.id, !course.isPublished),
                 publishDisabledReason: canPublish ? undefined : DEFAULT_POLICY_DISABLED_MESSAGE,
@@ -1274,7 +1272,6 @@ function MixedCoursesBody({
   taCourseIds,
   instructorCourseIds,
   enrolledCourseIds,
-  launcherRole = "STUDENT",
   search,
   onSearchChange,
   selectedFilters,
@@ -1404,7 +1401,7 @@ function MixedCoursesBody({
             course={dashboardCourse}
             kind={kind}
             canPublish={false}
-            links={courseLinks(dashboardCourse, kind, courseExtensions(course.id, launcherRole))}
+            links={courseLinks(dashboardCourse, kind, courseCardExtensions(course.id, kind))}
             extraBadges={extraBadges}
           />
         );

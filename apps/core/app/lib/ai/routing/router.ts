@@ -151,6 +151,23 @@ function pickSpecFromTier(
   return { kind: "exactTier", tier, tieBreak };
 }
 
+/**
+ * Tier 1 (the 2B model) is never used to *answer* Auto turns — in testing it
+ * mixed invented facts (wrong figures, fabricated steps) into otherwise
+ * correct course-material answers even when a rule/classifier judged it
+ * "good enough" for the prompt (#2200, originally raised as #2052). This
+ * applies uniformly to every mode (rules/kNN/hybrid/LLM-classifier) since
+ * they all funnel through `finalizePick`. The 2B keeps its other job as the
+ * LLM-classifier's own routing call (`llm-classifier.ts`'s `classifierModelId`)
+ * — that call picks a tier, it doesn't answer the student.
+ */
+function clampAutoAnswerTier(pick: PickSpec) {
+  if (pick.kind === "exactTier" && pick.tier === 1) {
+    return { pick: { ...pick, tier: 3 } satisfies PickSpec, clamped: true };
+  }
+  return { pick, clamped: false };
+}
+
 async function finalizePick(
   pick: PickSpec,
   meta: {
@@ -164,12 +181,14 @@ async function finalizePick(
     pickSource: "rules" | "knn" | "hybrid" | "llm";
   },
 ): Promise<RouterDecision> {
+  const { pick: answerTierPick, clamped: smallTierAnswerClamped } = clampAutoAnswerTier(pick);
+
   // Image-bearing requests must only land on an image-capable model,
   // regardless of which rule/mode produced the pick — applied here rather
   // than in each rule so kNN/hybrid/LLM-classifier picks are covered too.
   const imageConstrainedPick: PickSpec = meta.context.imagesPresent
-    ? { ...pick, requireImages: true }
-    : pick;
+    ? { ...answerTierPick, requireImages: true }
+    : answerTierPick;
   const normalizedPick = normalizePickForLocalVllm(imageConstrainedPick);
   let fallbackUsed = false;
   let picked: TierModelRow | null = await pickModelForSpec(normalizedPick);
@@ -233,6 +252,11 @@ async function finalizePick(
     }),
     chosenRegistryId: modelId,
     chosenTierFromDb: picked?.tier ?? null,
+    // True when the rule/knn/hybrid/llm pick named tier 1 (the 2B model) and
+    // was raised to tier 3 here — see `clampAutoAnswerTier`. Lets the
+    // telemetry analysis distinguish "the rule stack picked tier 3" from
+    // "tier 1 was picked but never allowed to answer" (#2200).
+    smallTierAnswerClamped,
     fallbackUsed,
     // A decision that never ran the kNN or the LLM classifier records nothing
     // for it, rather than recording zeroes that would read as real measurements.

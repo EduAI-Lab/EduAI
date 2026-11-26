@@ -338,26 +338,8 @@ export function ApiKeySettings({
                 );
               })}
 
-            {/* Self-hosted providers note */}
-            <div className="mt-5 rounded-[var(--radius-md)] border border-border bg-muted/40 px-4 py-3 space-y-1.5">
-              <p className="text-xs font-medium text-foreground">
-                Self-hosted providers (Ollama, vLLM)
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Managed on the server via <code className="font-mono">OLLAMA_BASE_URL</code> and{" "}
-                <code className="font-mono">VLLM_BASE_URL</code> in{" "}
-                <code className="font-mono">apps/core/.env</code>. Select{" "}
-                <code className="font-mono">ollama:</code> or{" "}
-                <code className="font-mono">vllm:</code> models in chat when configured.
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Docs: <code className="font-mono">docs/rag-ai/VLLM.md</code>,{" "}
-                <code className="font-mono">docs/rag-ai/HOW_TO_USE_DEV_SERVER.md</code>
-              </p>
-            </div>
-
             {/* Security note */}
-            <div className="mt-3 flex items-start gap-2 rounded-[var(--radius-md)] border border-border bg-muted/40 px-4 py-3">
+            <div className="mt-5 flex items-start gap-2 rounded-[var(--radius-md)] border border-border bg-muted/40 px-4 py-3">
               <IconShield className="h-4 w-4 shrink-0 mt-0.5 text-muted-foreground" />
               <p className="text-xs text-muted-foreground">
                 API keys are encrypted and stored securely on the server. They are never exposed to
