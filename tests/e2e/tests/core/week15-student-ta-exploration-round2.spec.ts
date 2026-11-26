@@ -573,10 +573,11 @@ test.describe("Bug report — UI submission", () => {
       await page.getByTestId("bug-description").fill(probeText);
 
       await page.getByRole("button", { name: "Submit report" }).click();
-      // Dialog closes on success (handleClose runs after onSubmit resolves).
-      await expect(page.getByRole("heading", { name: "Report a bug" })).not.toBeVisible({
-        timeout: 10_000,
-      });
+      // The "Report sent" confirmation shows only after onSubmit resolves.
+      const sent = page.getByRole("dialog", { name: "Report sent" });
+      await expect(sent).toBeVisible({ timeout: 10_000 });
+      await sent.getByRole("button", { name: "Done" }).click();
+      await expect(sent).toBeHidden();
 
       const mineRes = await ctx.get(`${CORE_URL}/api/bug-reports?mine=true`);
       expect(mineRes.status()).toBe(200);
