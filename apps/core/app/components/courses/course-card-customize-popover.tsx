@@ -130,7 +130,7 @@ export function CourseCardCustomizePopover({
             </div>
             <div
               className="px-3 py-2 text-sm font-semibold text-foreground"
-              style={{ background: `color-mix(in oklch, ${previewColor} 8%, var(--card))` }}
+              style={{ background: `color-mix(in oklab, ${previewColor} 8%, var(--card))` }}
             >
               {previewTitle}
             </div>
