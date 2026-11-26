@@ -25,7 +25,7 @@ export default defineConfig({
   /* Retry failed tests once in CI */
   retries: process.env.CI ? 1 : 0,
   /* CI picks its worker count with E2E_WORKERS (default 1) */
-  workers: process.env.CI ? Number(process.env.E2E_WORKERS ?? 1) : undefined,
+  workers: process.env.CI ? Number(process.env.E2E_WORKERS) || 1 : undefined,
 
   reporter: process.env.CI
     ? [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]]
