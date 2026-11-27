@@ -1161,7 +1161,7 @@ export function QuestionComposerPage() {
       setApiKeySaveState("saved");
       toast("API key saved", {
         description: result.storedRemotely
-          ? "Stored securely in Core for your account."
+          ? "Stored securely in EduAI for your account."
           : "Core is unavailable; using an encrypted browser fallback until it reconnects.",
       });
     } catch {

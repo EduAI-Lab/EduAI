@@ -217,7 +217,7 @@ export default function StudentHome({ loaderData }: Route.ComponentProps) {
           <EmptyCourseCard
             icon={<IconBooks size={22} aria-hidden="true" />}
             title="No courses yet"
-            body="You are not enrolled in any published courses yet. Enrollments sync automatically from Core when you sign in."
+            body="You are not enrolled in any published courses yet. Courses appear here once your instructor adds you and publishes them."
             dataTour="student-courses-empty"
           />
         }
@@ -229,7 +229,7 @@ export default function StudentHome({ loaderData }: Route.ComponentProps) {
             <EmptyCourseCard
               icon={<IconSearch size={22} aria-hidden="true" />}
               title="Search is unavailable"
-              body="EduAI Core can't be reached right now, so courses can't be searched or filtered. Clear your filters to see your full list."
+              body="Course search isn't available right now, so courses can't be searched or filtered. Clear your filters to see your full list."
             />
           ) : (
             <EmptyCourseCard

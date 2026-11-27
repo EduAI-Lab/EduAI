@@ -19,12 +19,7 @@ describe("getLauncherApps", () => {
       URLS.aiTutor,
       URLS.questionMaker,
     ]);
-    expect(apps.map((a) => a.name)).toEqual([
-      "EduAI Core",
-      "Course Chat",
-      "AI Tutor",
-      "Question Maker",
-    ]);
+    expect(apps.map((a) => a.name)).toEqual(["EduAI", "Course Chat", "AI Tutor", "Question Maker"]);
   });
 
   it("describes Course Chat and AI Tutor differently", () => {

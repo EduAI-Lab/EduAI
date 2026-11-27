@@ -200,7 +200,7 @@ describe("ExtensionHelpAssistant", () => {
     renderAssistant();
     fireEvent.click(await screen.findByRole("button", { name: bubbleName }));
     fireEvent.click(screen.getByRole("button", { name: "Assistant settings" }));
-    const link = screen.getByRole("link", { name: "Open EduAI Core" });
+    const link = screen.getByRole("link", { name: "Open EduAI" });
     expect(link).toHaveAttribute("href", CORE);
     expect(link).toHaveAttribute("target", "_blank");
     expect(fetchMock).toHaveBeenCalledOnce();

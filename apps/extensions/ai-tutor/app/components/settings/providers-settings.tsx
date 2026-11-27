@@ -61,8 +61,8 @@ export function ProvidersSettings() {
       <CardHeader>
         <CardTitle>Model providers</CardTitle>
         <CardDescription>
-          Add your own AI provider key to power the AI Study Buddy. Keys are stored securely in Core
-          for this account and sent through EduAI services to the selected provider when you
+          Add your own AI provider key to power the AI Study Buddy. Keys are stored securely in
+          EduAI for this account and sent through EduAI services to the selected provider when you
           validate a key or use AI.
         </CardDescription>
       </CardHeader>

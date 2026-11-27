@@ -210,7 +210,7 @@ test.describe("UNIT_ADMIN shell and navigation", () => {
     await signInThroughPage(page, ua, `${AI_TUTOR_URL}/dashboard`);
 
     const launcher = await openAppSwitcher(page);
-    await expect(launcher.getByRole("link", { name: /EduAI Core/ })).toBeVisible();
+    await expect(launcher.getByRole("link", { name: /^EduAI/ })).toBeVisible();
     await expect(launcher.getByText("Question Maker")).toBeVisible();
     await expect(launcher.locator('[aria-current="page"]', { hasText: "AI Tutor" })).toContainText(
       "Current",
