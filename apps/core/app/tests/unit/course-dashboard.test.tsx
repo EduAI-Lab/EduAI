@@ -7,6 +7,7 @@ import {
   courseCardExtensions,
   courseLinks,
 } from "~/components/dashboard/course-dashboard";
+import { AI_TUTOR_TOOL, COURSE_CHAT_TOOL } from "@eduai/ui";
 import type { DashboardCourse } from "~/components/dashboard/dashboard-view";
 import { PolicyProvider } from "~/components/policy/policy-gate";
 import type { DashboardData } from "~/lib/dashboard/dashboard-data.server";
@@ -51,6 +52,20 @@ describe("courseLinks", () => {
       ["chat", "/chat?courseId=c%201", false],
       ["ai-tutor", TUTOR.url, true],
     ]);
+  });
+
+  // #2206: the study tools look the same everywhere and stand out on a learner's card.
+  it("labels a learner's study tools and gives each its own colour", () => {
+    const links = courseLinks(course(), "taking", [TUTOR]);
+    expect(links.map((l) => [l.label, l.icon, l.color])).toEqual([
+      [COURSE_CHAT_TOOL.name, COURSE_CHAT_TOOL.icon, COURSE_CHAT_TOOL.color],
+      [AI_TUTOR_TOOL.name, AI_TUTOR_TOOL.icon, AI_TUTOR_TOOL.color],
+    ]);
+  });
+
+  it("keeps a teacher's extension links as plain icons", () => {
+    const links = courseLinks(course({ callerEnrollmentRole: "INSTRUCTOR" }), "teaching", [TUTOR]);
+    expect(links.every((l) => l.color === undefined)).toBe(true);
   });
 
   it("gives a TA the materials only", () => {
@@ -131,7 +146,10 @@ describe("CourseDashboard", () => {
       "href",
       "/courses/c1",
     );
-    expect(screen.getByRole("link", { name: "Chat" })).toHaveAttribute("href", "/chat?courseId=c1");
+    expect(screen.getByRole("link", { name: "Course Chat" })).toHaveAttribute(
+      "href",
+      "/chat?courseId=c1",
+    );
     expect(screen.getByRole("link", { name: /New chat/ })).toHaveAttribute("href", "/chat");
   });
 

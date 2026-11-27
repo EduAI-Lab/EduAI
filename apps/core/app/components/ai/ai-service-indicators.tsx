@@ -11,6 +11,9 @@
  * `/api/ai-status/history`, which reads the persisted sample table rather than
  * probing live — see the ai-status-probe cron job. History is fetched only
  * once the popover first opens: a panel nobody opens should cost nothing.
+ *
+ * Only staff (`showDetails`) get that history popover and server detail in tooltips;
+ * students get a one-line status and no history fetch (#2214).
  */
 import * as React from "react";
 import {
@@ -19,12 +22,21 @@ import {
   useAiServiceStatus,
   useHistoryOnOpen,
   type HistoryPayload,
+  type ServiceState,
 } from "@eduai/ui";
 
 /** Matches AI Tutor and Question Maker: the snapshot only changes when the cron probe runs. */
 const POLL_INTERVAL_MS = 300_000;
 
-export function AIServiceIndicators() {
+const STUDENT_STATUS_LINE = {
+  operational: "Operational: working normally.",
+  degraded: "Slower than usual: answers may take longer.",
+  outage: "Unavailable right now. Try again later.",
+  loading: "Checking…",
+  unknown: "Status unknown right now.",
+} satisfies Record<ServiceState, string>;
+
+export function AIServiceIndicators({ showDetails = false }: { showDetails?: boolean }) {
   const { cloud, ubc, checkedAt, stale, refresh } = useAiServiceStatus({
     endpoint: "/api/ai-status",
     intervalMs: POLL_INTERVAL_MS,
@@ -65,15 +77,24 @@ export function AIServiceIndicators() {
   return (
     <span data-tour="ai-status" className="hidden sm:inline-flex">
       <SharedAIServiceIndicators
-        cloud={cloud}
+        cloud={showDetails ? cloud : { state: cloud.state }}
         // Hide the chip only when no cloud key is configured, which classifyCloudStatus reports as
         // `outage`. While loading or unknown it still shows, so a slow or failed poll isn't silent.
         showCloud={cloud.state !== "outage"}
         cloudLabel="Managed cloud AI"
-        ubc={ubc}
-        ubcHistory={panel}
+        ubc={showDetails ? ubc : { state: ubc.state }}
+        ubcHistory={
+          showDetails ? (
+            panel
+          ) : (
+            <div role="status" className="w-64 space-y-0.5 text-sm">
+              <div className="font-medium">UBC-hosted AI</div>
+              <div>{STUDENT_STATUS_LINE[ubc.state]}</div>
+            </div>
+          )
+        }
         onRefresh={refresh}
-        onUbcOpenChange={onOpenChange}
+        onUbcOpenChange={showDetails ? onOpenChange : undefined}
       />
     </span>
   );

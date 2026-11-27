@@ -67,6 +67,8 @@ function readProgress(key: string): TaskProgress {
 
 // Fired by the header's checklist button so an open dashboard brings the card back at once.
 const REOPEN_EVENT = "eduai:onboarding:reopen";
+// Lets reopening the checklist clear the "hidden" toast, which otherwise stays up for 10s.
+const HIDDEN_TOAST_ID = "eduai-onboarding-hidden";
 
 function storageKeyFor(platform: OnboardingPlatform, userId: string) {
   return `eduai:onboarding:v1:${platform}:${encodeURIComponent(userId)}`;
@@ -226,6 +228,7 @@ function Checklist({
                 toast(
                   "Getting started is hidden. Bring it back anytime with the checklist icon in the top bar.",
                   {
+                    id: HIDDEN_TOAST_ID,
                     duration: 10_000,
                     position: "bottom-right",
                     closeButton: true,
@@ -363,6 +366,7 @@ export function GettingStartedButton({
 }: Omit<ChecklistProps, "children"> & { pathname: string }) {
   if (!userId || onboardingTasks(platform, role).length === 0) return null;
   function reopen() {
+    toast.dismiss(HIDDEN_TOAST_ID);
     try {
       window.localStorage.setItem(`${storageKeyFor(platform, userId)}:panel`, "open");
     } catch {
