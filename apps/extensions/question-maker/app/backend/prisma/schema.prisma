@@ -10,8 +10,7 @@ datasource db {
 
 /// Thin local user record keyed on Core's CUID. Exists only for FK integrity
 /// within QM — all identity and auth decisions go through Core. `id` is
-/// caller-supplied (Core's CUID); never generate it here.
-/// Thin mirror of a Core user, kept only for FK integrity. `email` is a
+/// caller-supplied (Core's CUID); never generate it here. `email` is a
 /// first-login snapshot, not an identity: a recreated Core account arrives with
 /// a new id and the same email, so it must not be unique.
 model User {
