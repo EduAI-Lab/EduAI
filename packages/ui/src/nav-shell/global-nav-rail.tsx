@@ -242,7 +242,14 @@ function RailLink({
   const active = activeOverride ?? (!link.external && isNavHrefActive(pathname, link.href));
   const body = (
     <>
-      {link.icon && <link.icon size={26} strokeWidth={1.6} aria-hidden="true" />}
+      {link.icon && (
+        <link.icon
+          size={26}
+          strokeWidth={1.6}
+          aria-hidden="true"
+          style={link.color ? { color: link.color } : undefined}
+        />
+      )}
       <span className={LABEL}>{link.label}</span>
     </>
   );

@@ -234,7 +234,6 @@ export function DashboardBody({
       <CourseDashboard
         role={effectiveRole}
         userRole={userRole}
-        launcherRole={effectiveRole === "TA" ? "TA" : (userRole ?? "STUDENT")}
         data={data}
         stats={config.statBuilder(ctx)}
         emptyMessage={config.emptyCoursesMessage}

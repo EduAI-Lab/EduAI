@@ -50,6 +50,8 @@ export interface SettingsPageScaffoldProps {
    * than hand-wrapping every tab, which is how its tabs drifted apart.
    */
   renderTabBody?: (content: React.ReactNode, tab: SettingsTab) => React.ReactNode;
+  /** Called with the new tab's value whenever the user switches tab. */
+  onTabChange?: (value: string) => void;
 }
 
 /**
@@ -71,6 +73,7 @@ export function SettingsPageScaffold({
   footer,
   beforeTabs,
   renderTabBody,
+  onTabChange,
 }: SettingsPageScaffoldProps) {
   const [activeTab, setActiveTab] = React.useState(defaultTab ?? tabs[0]?.value ?? "");
 
@@ -80,7 +83,14 @@ export function SettingsPageScaffold({
 
       {beforeTabs}
 
-      <PageTabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+      <PageTabs
+        value={activeTab}
+        onValueChange={(value) => {
+          setActiveTab(value);
+          onTabChange?.(value);
+        }}
+        className="w-full"
+      >
         <PageTabsList>
           {tabs.map((tab) => {
             const trigger = (

@@ -45,9 +45,11 @@ test.describe("Course Chat as its own app", () => {
       rail(page).getByRole("button", { name: "Switch app, current app: Course Chat" }),
     ).toBeVisible();
     await expect(rail(page).getByRole("link", { name: "New chat" })).toBeVisible();
-    for (const name of ["History", "Courses", "Help"]) {
+    for (const name of ["Courses", "Help"]) {
       await expect(rail(page).getByRole("button", { name, exact: true })).toBeVisible();
     }
+    // #2208: history is in the chat page, not the rail.
+    await expect(rail(page).getByRole("button", { name: "History", exact: true })).toHaveCount(0);
     await expect(rail(page).getByRole("link", { name: "Dashboard" })).toHaveCount(0);
     await expect(rail(page).getByRole("link", { name: "Course Assistant" })).toHaveCount(0);
 
@@ -74,22 +76,20 @@ test.describe("Course Chat as its own app", () => {
       rail(page).getByRole("button", { name: "Switch app, current app: EduAI" }),
     ).toBeVisible();
     await expect(rail(page).getByRole("link", { name: "Course Chat" })).toBeVisible();
-    await expect(rail(page).getByRole("button", { name: "History", exact: true })).toBeVisible();
+    await expect(rail(page).getByRole("button", { name: "History", exact: true })).toHaveCount(0);
     await expect(rail(page).getByRole("link", { name: "New chat" })).toHaveCount(0);
 
     await rail(page).getByRole("link", { name: "Dashboard" }).click();
     await page.waitForURL((url) => url.pathname === "/dashboard");
   });
 
-  test("the History tray opens from Course Chat's rail", async ({ page, request }) => {
+  test("the chat page shows its own history with New chat (#2208)", async ({ page, request }) => {
     const user = await createInstructor(request, { prefix: "chat-app-history" });
     await signInThroughPage(page, user, `${CORE_URL}/chat`);
 
-    await rail(page).getByRole("button", { name: "History", exact: true }).click();
-    const history = page.getByRole("dialog", { name: "History" });
+    const history = page.getByRole("complementary", { name: "Chat history" });
     await expect(history).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(history).toBeHidden();
+    await expect(history.getByRole("button", { name: "New chat" })).toBeVisible();
   });
 
   test("an instructor with no published course gets no Course Assistant", async ({

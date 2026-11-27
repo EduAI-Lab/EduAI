@@ -12,7 +12,6 @@ import {
   IconFiles,
   IconLayoutGrid,
   IconList,
-  IconMessages,
   IconRobot,
   IconSettings,
   IconTrash,
@@ -32,11 +31,13 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  COURSE_CHAT_TOOL,
   CourseTile,
   CourseTileLinkButton,
   cn,
   courseThemeVars,
   termLabel,
+  studyToolFor,
   useMenuTooltip,
   visibleAppsForRole,
   type CourseTileLink,
@@ -116,6 +117,22 @@ export function courseExtensions(courseId: string, launcherRole: string) {
   );
 }
 
+/**
+ * The role a card's own course grants. A card's extensions follow the viewer's
+ * enrollment in that course, not their best role anywhere, so a student who TAs
+ * one course doesn't get Question Maker on the courses they take (#2203).
+ */
+const KIND_LAUNCHER_ROLE = {
+  teaching: "INSTRUCTOR",
+  assisting: "TA",
+  taking: "STUDENT",
+} satisfies Record<CourseKind, string>;
+
+/** The extensions a viewer may open from a card of the given kind. */
+export function courseCardExtensions(courseId: string, kind: CourseKind) {
+  return courseExtensions(courseId, KIND_LAUNCHER_ROLE[kind]);
+}
+
 type CourseLink = CourseTileLink;
 
 /**
@@ -160,19 +177,35 @@ export function courseLinks(
       href: `/courses/${id}?tab=materials`,
     });
   } else {
-    links.push({ key: "chat", label: "Chat", icon: IconMessages, href: `/chat?courseId=${id}` });
+    // #2206: a learner's study tools are labelled buttons in their own colour.
+    links.push({ ...courseChatLink(id), color: COURSE_CHAT_TOOL.color });
   }
-  links.push(...extensionLinks(extensions));
+  links.push(...extensionLinks(extensions, kind === "taking"));
   return links;
 }
 
-function extensionLinks(extensions: { id: string; name: string; url: string }[]): CourseLink[] {
+/** Course Chat for a course, with the same name and icon it has everywhere (#2206). */
+function courseChatLink(encodedCourseId: string): CourseLink {
+  return {
+    key: "chat",
+    label: COURSE_CHAT_TOOL.name,
+    icon: COURSE_CHAT_TOOL.icon,
+    href: `/chat?courseId=${encodedCourseId}`,
+  };
+}
+
+/** `toolColors` gives a study tool (AI Tutor) its colour, as on a learner's card. */
+function extensionLinks(
+  extensions: { id: string; name: string; url: string }[],
+  toolColors = false,
+): CourseLink[] {
   return extensions.map((app) => ({
     key: app.id,
     label: app.name,
     icon: extensionIcon(app.id),
     href: app.url,
     external: true,
+    color: toolColors ? studyToolFor(app.id)?.color : undefined,
   }));
 }
 
@@ -185,7 +218,7 @@ export function managedCourseLinks(courseId: string, launcherRole: string): Cour
   const id = encodeURIComponent(courseId);
   return [
     { key: "materials", label: "Materials", icon: IconFiles, href: `/courses/${id}?tab=materials` },
-    { key: "chat", label: "Chat", icon: IconMessages, href: `/chat?courseId=${id}` },
+    courseChatLink(id),
     ...extensionLinks(courseExtensions(courseId, launcherRole)),
   ];
 }
@@ -371,6 +404,7 @@ function CardMenu({
       courseCode={course.code}
       preference={look.preference}
       onApply={look.onApply}
+      currentColor={look.accent}
     />
   );
 }
@@ -500,7 +534,6 @@ function AtAGlance({
 export function CourseDashboard({
   role,
   userRole,
-  launcherRole,
   data,
   stats,
   emptyMessage,
@@ -508,8 +541,6 @@ export function CourseDashboard({
   role: CourseDashboardRole;
   /** The platform role, for which extensions the viewer may open. */
   userRole: string | null | undefined;
-  /** The role the app switcher gates by ("TA" for a TA-enrolled student). */
-  launcherRole: string;
   data: DashboardData;
   stats: DashboardStatDef[];
   emptyMessage?: string;
@@ -517,8 +548,6 @@ export function CourseDashboard({
   const [view, setView] = useCourseView();
   const { isEnabled } = usePolicyGate();
   const canPublish = userRole === "INSTRUCTOR" && isEnabled("instructors.canPublishCourses");
-
-  const extensionsFor = (courseId: string) => courseExtensions(courseId, launcherRole);
 
   const order: CourseKind[] = ["teaching", "assisting", "taking"];
   const sections = order
@@ -606,7 +635,7 @@ export function CourseDashboard({
                       course={course}
                       kind={kind}
                       canPublish={canPublish}
-                      links={courseLinks(course, kind, extensionsFor(course.id))}
+                      links={courseLinks(course, kind, courseCardExtensions(course.id, kind))}
                     />
                   ))}
                 </div>
@@ -618,7 +647,7 @@ export function CourseDashboard({
                       course={course}
                       kind={kind}
                       canPublish={canPublish}
-                      links={courseLinks(course, kind, extensionsFor(course.id))}
+                      links={courseLinks(course, kind, courseCardExtensions(course.id, kind))}
                     />
                   ))}
                 </ul>

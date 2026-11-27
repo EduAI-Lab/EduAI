@@ -2,9 +2,9 @@
  * AI Tutor — STUDENT dashboard workflows, driven through the browser.
  *
  * `/dashboard` is the shared landing page for every role (`role-routing.ts`);
- * for a STUDENT it renders `DashboardStudentView`: a four-stat row, the
- * course-status donut + activities-completed meter, "Your courses", the
- * "Continue learning" resume panel, and three quick actions.
+ * for a STUDENT it renders `DashboardStudentView`, courses first as on Core
+ * (#2209): the "Your courses" card grid, then a side column with the
+ * "Continue learning" resume panel and the "At a glance" stats.
  *
  * Path inventory: `docs/end-to-end-user-workflows/ai-tutor-workflows.md`.
  */
@@ -17,20 +17,32 @@ import { seedEnrolledStudentCourse } from "../helpers/at-student-fixtures";
 const AT = AI_TUTOR_API_URL;
 
 test.describe("AI Tutor STUDENT — dashboard overview", () => {
-  test("shows the four-stat row", async ({ page }) => {
+  test("shows the stats in the side panel's At a glance list", async ({ page }) => {
     await loginAsStudent(page, "at-student-dash-stats");
-    for (const label of ["Courses enrolled", "In progress", "Completed", "Correct answers"]) {
-      await expect(page.getByText(label, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    const glance = page.getByRole("region", { name: "At a glance" });
+    await expect(glance).toBeVisible({ timeout: 20_000 });
+    for (const label of [
+      "Courses enrolled",
+      "In progress",
+      "Completed",
+      "Correct answers",
+      "Activities completed",
+    ]) {
+      await expect(glance.getByText(label, { exact: true })).toBeVisible();
     }
   });
 
-  test("shows the course-status donut and activities-completed meter", async ({ page }) => {
+  test("puts the courses first, without the chart row or quick actions (#2209)", async ({
+    page,
+  }) => {
     await loginAsStudent(page, "at-student-dash-analytics");
-    await expect(page.getByText("Course status", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText("Activities completed", { exact: true })).toBeVisible();
-    // With no enrolments the donut collapses to its empty copy rather than a
-    // zero-slice chart.
+    await expect(page.getByRole("heading", { name: "Your courses" })).toBeVisible({
+      timeout: 20_000,
+    });
+    // With no enrolments the course grid says so.
     await expect(page.getByText("No enrolled courses yet.")).toBeVisible();
+    await expect(page.getByText("Course status", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Quick actions")).toHaveCount(0);
   });
 
   test("an in-progress course appears in both 'Your courses' and the 'Continue learning' resume panel", async ({
@@ -67,6 +79,13 @@ test.describe("AI Tutor STUDENT — dashboard overview", () => {
         timeout: 20_000,
       });
       await expect(page.getByText(seeded.name).first()).toBeVisible({ timeout: 20_000 });
+      // #2206: the card's way in is a labelled Continue button.
+      await expect(
+        page
+          .getByRole("navigation", { name: new RegExp(`sections$`) })
+          .first()
+          .getByRole("link", { name: "Continue" }),
+      ).toHaveAttribute("href", new RegExp(`/student/courses/${seeded.atCourseId}$`));
 
       // The resume panel is genuinely populated, not its "Nothing in progress"
       // empty state. The resume hero is a button carrying the course name, the
@@ -88,21 +107,12 @@ test.describe("AI Tutor STUDENT — dashboard overview", () => {
   });
 });
 
-test.describe("AI Tutor STUDENT — dashboard quick actions", () => {
-  const actions: Array<[string, RegExp]> = [
-    ["View courses", /\/student$/],
-    ["Open settings", /\/settings$/],
-  ];
-
-  for (const [label, url] of actions) {
-    test(`"${label}" navigates to its destination`, async ({ page }) => {
-      await loginAsStudent(page, "at-student-dash-quick");
-      await expect(page.getByText("Quick actions")).toBeVisible({ timeout: 20_000 });
-      await page
-        .getByRole("link", { name: new RegExp(label, "i") })
-        .first()
-        .click();
-      await expect(page).toHaveURL(url, { timeout: 20_000 });
-    });
-  }
+// #2205: students run on the campus models, so the landing page offers no
+// "manage your AI providers" card. #2209 dropped the quick-actions section, so
+// this waits on the course list rather than on "Quick actions".
+test("AI Tutor STUDENT — dashboard offers no AI providers settings card", async ({ page }) => {
+  await loginAsStudent(page, "at-student-dash-quick");
+  await expect(page.getByText("Your courses", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: /open settings/i })).toHaveCount(0);
+  await expect(page.getByText(/manage your ai providers/i)).toHaveCount(0);
 });

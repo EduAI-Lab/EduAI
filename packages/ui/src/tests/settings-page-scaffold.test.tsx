@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SettingsPageScaffold } from "../settings/settings-page-scaffold";
 
@@ -25,6 +25,15 @@ describe("SettingsPageScaffold", () => {
 
     // Radix tabs activate on focus in this environment; a bare click does not switch.
     fireEvent.focus(screen.getByRole("tab", { name: "Providers" }));
+    expect(screen.getByText("Providers body")).toBeInTheDocument();
+  });
+
+  it("reports the new tab through onTabChange", () => {
+    const onTabChange = vi.fn();
+    render(<SettingsPageScaffold tabs={TABS} onTabChange={onTabChange} />);
+
+    fireEvent.focus(screen.getByRole("tab", { name: "Providers" }));
+    expect(onTabChange).toHaveBeenCalledWith("providers");
     expect(screen.getByText("Providers body")).toBeInTheDocument();
   });
 

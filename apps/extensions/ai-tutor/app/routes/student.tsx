@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link, redirect, useNavigation } from "react-router";
 import type { ReactNode } from "react";
-import { IconBooks, IconPlayerPlay, IconSearch } from "@tabler/icons-react";
+import { IconBooks, IconSearch } from "@tabler/icons-react";
 import {
   Card,
   CardContent,
@@ -35,6 +35,7 @@ import {
 import { loadCourseFacets } from "~/lib/course-facets";
 import { redirectToContextualCourse } from "~/lib/list-params";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
+import { studentContinueLink } from "~/components/dashboard/TeachingDashboard";
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // #1660 review: the "Courses" breadcrumb/CourseSwitcher link on every
@@ -250,14 +251,7 @@ export default function StudentHome({ loaderData }: Route.ComponentProps) {
               accent={accentForCourse(course)}
               href={`/student/courses/${course.id}`}
               LinkComponent={Link}
-              links={[
-                {
-                  key: "open",
-                  label: "Continue",
-                  icon: IconPlayerPlay,
-                  href: `/student/courses/${course.id}`,
-                },
-              ]}
+              links={[studentContinueLink(course)]}
               extraBadges={progressBadges(course)}
             />
           );

@@ -22,6 +22,7 @@ function renderPopover(
       courseName="Intro to CS"
       courseCode="CS101"
       onApply={onApply}
+      currentColor="#c0392b"
       {...overrides}
     />,
   );
@@ -48,6 +49,15 @@ describe("CourseCardCustomizePopover", () => {
 
     await waitFor(() => expect(screen.getByText("Course appearance")).toBeInTheDocument());
     expect(screen.getByLabelText(/Nickname/)).toHaveValue("");
+  });
+
+  it("previews the card's current colour and shows a plain hex placeholder with no preference", async () => {
+    renderPopover();
+    openPopover();
+
+    const input = await screen.findByLabelText("Custom colour");
+    expect(input).toHaveAttribute("placeholder", "Hex code, e.g. #1a76b8");
+    expect(input.previousElementSibling).toHaveStyle({ backgroundColor: "#c0392b" });
   });
 
   it("seeds the draft from an existing preference when opened", async () => {
@@ -168,7 +178,11 @@ describe("CourseCardCustomizePopover", () => {
     render(
       // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
       <div onClick={onCardClick}>
-        <CourseCardCustomizePopover courseName="Intro to CS" onApply={vi.fn()} />
+        <CourseCardCustomizePopover
+          courseName="Intro to CS"
+          onApply={vi.fn()}
+          currentColor="#c0392b"
+        />
       </div>,
     );
 

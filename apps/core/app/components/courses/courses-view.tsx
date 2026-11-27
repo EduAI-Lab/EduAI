@@ -38,7 +38,7 @@ import type {
 } from "~/hooks/api/use-courses";
 import {
   CourseGridCard,
-  courseExtensions,
+  courseCardExtensions,
   courseLinks,
   managedCourseLinks,
   type CourseKind,
@@ -84,8 +84,6 @@ interface InstructorViewProps extends MutableRoleProps {
 
 interface MixedViewProps extends ControlledListProps {
   role: "mixed";
-  /** The role the app switcher gates by ("TA" for a TA-enrolled student), as on the dashboard. */
-  launcherRole?: string;
   courses: Course[];
   taCourseIds: string[];
   instructorCourseIds: string[];
@@ -249,6 +247,7 @@ function AdminCoursesBody({
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
   const [deletingCourse, setDeletingCourse] = useState<Course | null>(null);
   const [createDept, setCreateDept] = useState<string>("");
+  const [createSuffix, setCreateSuffix] = useState("");
   const [startDate, setStartDate] = useState<string>("");
   // Sep–Dec W1, Jan–Apr W2, May–Jun S1, Jul–Aug S2 — null until a date is picked.
   const termInfo = termInfoFromDateInput(startDate);
@@ -301,6 +300,7 @@ function AdminCoursesBody({
       return;
     }
     setCreateDept("");
+    setCreateSuffix("");
     setStartDate("");
     setSelectedInstructor("");
     setCreateOpen(false);
@@ -368,12 +368,17 @@ function AdminCoursesBody({
                     name="codeSuffix"
                     placeholder="101"
                     className="font-mono"
+                    value={createSuffix}
+                    onChange={(e) => setCreateSuffix(e.target.value)}
                     required
                   />
                 </div>
-                {createDept && (
+                {createDept && createSuffix.trim() && (
                   <p className="text-xs text-muted-foreground">
-                    Full code: <span className="font-mono">{createDept} 101</span>
+                    Full code:{" "}
+                    <span className="font-mono">
+                      {createDept} {createSuffix.trim()}
+                    </span>
                   </p>
                 )}
               </div>
@@ -482,7 +487,8 @@ function AdminCoursesBody({
               <strong>
                 {deletingCourse?.code} — {deletingCourse?.name}
               </strong>
-              ? This cannot be undone.
+              ? You can restore it later by creating a course with the same code, section and term.
+              Its Question Maker and AI Tutor content is deleted for good.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -868,7 +874,8 @@ function UnitAdminCoursesBody({
               <strong>
                 {deletingCourse?.code} — {deletingCourse?.name}
               </strong>
-              ? This cannot be undone.
+              ? You can restore it later by creating a course with the same code, section and term.
+              Its Question Maker and AI Tutor content is deleted for good.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1187,7 +1194,7 @@ function InstructorCoursesBody({
               course={dashboardCourse}
               kind={kind}
               canPublish={canPublish}
-              links={courseLinks(dashboardCourse, kind, courseExtensions(course.id, "INSTRUCTOR"))}
+              links={courseLinks(dashboardCourse, kind, courseCardExtensions(course.id, kind))}
               menuActions={{
                 onPublishToggle: () => onPublishToggle(course.id, !course.isPublished),
                 publishDisabledReason: canPublish ? undefined : DEFAULT_POLICY_DISABLED_MESSAGE,
@@ -1209,7 +1216,8 @@ function InstructorCoursesBody({
               <strong>
                 {deletingCourse?.code} — {deletingCourse?.name}
               </strong>
-              ? This cannot be undone.
+              ? You can restore it later by creating a course with the same code, section and term.
+              Its Question Maker and AI Tutor content is deleted for good.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1274,7 +1282,6 @@ function MixedCoursesBody({
   taCourseIds,
   instructorCourseIds,
   enrolledCourseIds,
-  launcherRole = "STUDENT",
   search,
   onSearchChange,
   selectedFilters,
@@ -1404,7 +1411,7 @@ function MixedCoursesBody({
             course={dashboardCourse}
             kind={kind}
             canPublish={false}
-            links={courseLinks(dashboardCourse, kind, courseExtensions(course.id, launcherRole))}
+            links={courseLinks(dashboardCourse, kind, courseCardExtensions(course.id, kind))}
             extraBadges={extraBadges}
           />
         );

@@ -23,7 +23,6 @@ import { CorePageHelp } from "~/components/help/core-page-help";
 import { AssistantHeaderButton, HelpAssistant } from "~/components/assistant/help-assistant";
 import { ADMIN_ROLES, useCoreNavModel } from "~/components/layout/core-nav-model";
 import {
-  chatHistoryEntry,
   isCourseChatPath,
   useCourseChatNavModel,
   type CourseChatNavOptions,
@@ -70,12 +69,18 @@ export function resolveCoreHeaderTitle(pathname: string, title?: string): string
  * BEFORE this bundle, for the rare route that needs its own control there too
  * (e.g. the chat page's mobile history toggle).
  */
+// Server/model health is ops detail; students get the one-line status (#2214).
+const STATUS_DETAIL_ROLES = new Set(["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]);
+
 export function CoreHeaderActions({
   extraActions,
   assistant,
   help,
+  aiStatusDetails,
 }: {
   extraActions?: React.ReactNode;
+  /** Show server/model health detail in the AI status chips (staff only). */
+  aiStatusDetails?: boolean;
   /**
    * The help assistant's header trigger (#1822) — only shown on chat screens,
    * where a floating bubble would cover the composer. A slot for the same reason
@@ -89,7 +94,7 @@ export function CoreHeaderActions({
     <>
       {extraActions}
       <CommandSearchButton eventName={CORE_COMMAND_EVENT} />
-      <AIServiceIndicators />
+      <AIServiceIndicators showDetails={aiStatusDetails} />
       {/* Wrapper carries the dashboard tour's anchor — ThemeToggle itself only
           accepts `className`, so this follows the same pattern as
           AIServiceIndicators' own `data-tour` wrapper span. */}
@@ -104,15 +109,12 @@ export function CoreHeaderActions({
 
 /**
  * #2105: on Course Chat pages a non-admin keeps Core's rail; the Course Chat
- * entry starts a new chat in place and History sits right after it.
+ * entry starts a new chat in place. History lives in the chat page (#2208).
  */
-function withChatEntries(
-  model: NavShellModel,
-  { history, onNewChat }: CourseChatNavOptions,
-): NavShellModel {
-  const entries = model.entries.flatMap((entry): NavShellEntry[] => {
-    if (entry.kind !== "link" || entry.link.key !== "chat") return [entry];
-    const chat: NavShellEntry = {
+function withChatEntries(model: NavShellModel, { onNewChat }: CourseChatNavOptions): NavShellModel {
+  const entries = model.entries.map((entry): NavShellEntry => {
+    if (entry.kind !== "link" || entry.link.key !== "chat") return entry;
+    return {
       kind: "link",
       link: {
         ...entry.link,
@@ -124,7 +126,6 @@ function withChatEntries(
           : undefined,
       },
     };
-    return history ? [chat, chatHistoryEntry(history)] : [chat];
   });
   return { ...model, entries };
 }
@@ -155,8 +156,8 @@ export interface CoreAppShellProps {
   mainClassName?: string;
   providerClassName?: string;
   /**
-   * Course Chat pages only: the page's history list and new-chat action, for
-   * the Course Chat rail (#1996).
+   * Course Chat pages only: the page's new-chat action, for the Course Chat
+   * rail (#1996).
    */
   chatApp?: CourseChatNavOptions;
   children: React.ReactNode;
@@ -216,6 +217,7 @@ export function CoreAppShell({
         headerActions={
           <CoreHeaderActions
             extraActions={actions}
+            aiStatusDetails={STATUS_DETAIL_ROLES.has(user.role ?? "")}
             assistant={<AssistantHeaderButton />}
             help={
               <>

@@ -20,6 +20,14 @@ import { Button, Card, EmptyState, NotFoundState } from "@eduai/ui";
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
 
 import { ApiHttpError } from "~/lib/api";
+import {
+  useShellBreadcrumbs,
+  type ShellBreadcrumbItem,
+} from "~/components/layout/ShellBreadcrumbContext";
+
+/** Shared with the catch-all route so both 404 paths publish the same crumb. */
+export const NOT_FOUND_CRUMBS: ShellBreadcrumbItem[] = [{ label: "Page not found" }];
+const ERROR_CRUMBS: ShellBreadcrumbItem[] = [{ label: "Something went wrong" }];
 
 /** HTTP status behind this error, when it carries one. */
 export function statusOf(cause: unknown): number | null {
@@ -35,8 +43,10 @@ export function isNotFoundStatus(status: number | null): boolean {
 
 export function RouteErrorState() {
   const error = useRouteError();
+  const notFound = isNotFoundStatus(statusOf(error));
+  useShellBreadcrumbs(notFound ? NOT_FOUND_CRUMBS : ERROR_CRUMBS);
 
-  if (isNotFoundStatus(statusOf(error))) {
+  if (notFound) {
     return <NotFoundState LinkComponent={Link} />;
   }
 

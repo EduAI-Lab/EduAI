@@ -117,8 +117,6 @@ export default function CoursesPage() {
   const isAdmin = user.role === "ADMIN";
   const isUnitAdmin = user.role === "UNIT_ADMIN";
   const isInstructor = user.role === "INSTRUCTOR";
-  // TA is a course-level enrollment role, not a platform role (#499).
-  const isTA = taCourseIds.length > 0;
 
   // Effective role drives which config/branch of the single CoursesView renders
   // (#1087 Group A) — order matters and mirrors the old ternary dispatch.
@@ -286,7 +284,6 @@ export default function CoursesPage() {
         ) : (
           <CoursesView
             role="mixed"
-            launcherRole={isTA ? "TA" : (user.role ?? "STUDENT")}
             courses={courses}
             taCourseIds={taCourseIds}
             instructorCourseIds={instructorCourseIds}

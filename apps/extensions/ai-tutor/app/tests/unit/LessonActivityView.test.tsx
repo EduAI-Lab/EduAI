@@ -209,4 +209,17 @@ describe("LessonActivityView hints (#2029)", () => {
       "Second",
     ]);
   });
+
+  it("shows the lessonEnd link instead of Next on the last question only (#2213)", () => {
+    const lessonEnd = { href: "/student/lesson/7", label: "Next lesson" };
+    const { unmount } = renderView({ questionNumber: 2, questionCount: 2, lessonEnd });
+    expect(screen.getByRole("link", { name: /next lesson/i })).toHaveAttribute(
+      "href",
+      "/student/lesson/7",
+    );
+    unmount();
+    renderView({ questionNumber: 1, questionCount: 2, lessonEnd });
+    expect(screen.queryByRole("link", { name: /next lesson/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /^next/i })).toBeInTheDocument();
+  });
 });

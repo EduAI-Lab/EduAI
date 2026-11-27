@@ -26,6 +26,8 @@ interface TourRun {
   backFrom?: number;
   /** Bumped per run so stale async step resolutions are ignored. */
   token: number;
+  /** Step indexes skipped so far, so the counter only counts steps the reader sees. */
+  skipped: ReadonlySet<number>;
 }
 
 /** A step resolved on the page, with the routes it captured (applied on Next). */
@@ -131,7 +133,7 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
       tokenRef.current += 1;
       navigatedForRef.current = null;
       setShown(null);
-      setRun({ tour, index, direction: 1, routes, token: tokenRef.current });
+      setRun({ tour, index, direction: 1, routes, token: tokenRef.current, skipped: new Set() });
     },
     [tours],
   );
@@ -143,17 +145,18 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
     if (!run) return;
     const step = run.tour.steps[run.index];
     const stepKey = `${run.token}:${run.index}`;
+    const skipping = (r: TourRun): TourRun => ({ ...r, skipped: new Set(r.skipped).add(r.index) });
     const route = resolveStepRoute(step, run.routes);
 
     if (route === null) {
-      goTo(run, run.routes, run.index + run.direction, run.direction);
+      goTo(skipping(run), run.routes, run.index + run.direction, run.direction);
       return;
     }
     if (route !== undefined && !isOnRoute(route, { pathname, search })) {
       setShown(null);
       if (navigatedForRef.current === stepKey) {
         // Already navigated for this step and landed elsewhere (a redirect).
-        goTo(run, run.routes, run.index + run.direction, run.direction);
+        goTo(skipping(run), run.routes, run.index + run.direction, run.direction);
         return;
       }
       navigatedForRef.current = stepKey;
@@ -180,13 +183,15 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
     void waitForTourTarget(step, timeout, controller.signal).then((match) => {
       if (controller.signal.aborted) return;
       if (match.kind === "target") show(match.element);
-      else goTo(run, run.routes, run.index + run.direction, run.direction);
+      else goTo(skipping(run), run.routes, run.index + run.direction, run.direction);
     });
     return () => controller.abort();
   }, [run, pathname, search, navigate, goTo]);
 
   const visible = run && shown && shown.token === run.token && shown.index === run.index;
   const step = visible ? run.tour.steps[run.index] : null;
+  // A step skipped earlier can reappear later, so the current index never counts as skipped.
+  const otherSkipped = run ? [...run.skipped].filter((i) => i !== run.index) : [];
 
   const handleNext = React.useCallback(() => {
     if (!run || !shown) return;
@@ -219,8 +224,8 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
         <TourOverlay
           step={step}
           target={shown.element}
-          stepNumber={run.index + 1}
-          totalSteps={run.tour.steps.length}
+          stepNumber={run.index + 1 - otherSkipped.filter((i) => i < run.index).length}
+          totalSteps={run.tour.steps.length - otherSkipped.length}
           canGoBack={findAvailableStep(run.tour.steps, run.routes, run.index - 1, -1) !== null}
           isLast={findAvailableStep(run.tour.steps, shown.routes, run.index + 1, 1) === null}
           onNext={handleNext}
