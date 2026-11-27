@@ -142,6 +142,24 @@ describe("BugReportDialog", () => {
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("screenshot");
   });
 
+  it("turns the screenshot off when the report goes anonymous", async () => {
+    const { onSubmit, clearScreenshot } = renderWithCapture();
+    await screen.findByTestId("bug-report-screenshot-preview");
+
+    fireEvent.click(screen.getByRole("switch", { name: /submit anonymously/i }));
+    expect(clearScreenshot).toHaveBeenCalled();
+    expect(
+      screen.getByRole("switch", { name: /screenshot of your current window/i }),
+    ).toHaveAttribute("aria-checked", "false");
+
+    await fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    const payload = onSubmit.mock.calls[0][0];
+    expect(payload.isAnonymous).toBe(true);
+    expect(payload).not.toHaveProperty("screenshot");
+  });
+
   it("attaches diagnostics only after the user opts in, never the hook's own screenshot", async () => {
     const { onSubmit } = renderWithCapture();
     await screen.findByTestId("bug-report-screenshot-preview");

@@ -139,6 +139,12 @@ export function BugReportDialog({
     else dropScreenshot();
   };
 
+  // A screenshot can show the reporter's name or avatar, so going anonymous drops it.
+  const handleAnonymousToggle = (next: boolean) => {
+    setIsAnonymous(next);
+    if (next && includeScreenshot) handleScreenshotToggle(false);
+  };
+
   const handleRetake = () => {
     dropScreenshot();
     void takeScreenshot();
@@ -344,13 +350,13 @@ export function BugReportDialog({
                 <div>
                   <Label htmlFor="bug-report-anonymous">Submit anonymously</Label>
                   <p className="text-xs text-muted-foreground">
-                    Your name is hidden in admin triage views.
+                    Your name is hidden in admin triage views, and the screenshot is turned off.
                   </p>
                 </div>
                 <Switch
                   id="bug-report-anonymous"
                   checked={isAnonymous}
-                  onCheckedChange={setIsAnonymous}
+                  onCheckedChange={handleAnonymousToggle}
                 />
               </div>
 
