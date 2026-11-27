@@ -20,6 +20,11 @@ jobs:
   changes:
     name: Detect affected applications
     runs-on: ubuntu-latest
+    # The repo is private, so listing PR files and reading check runs need explicit scopes.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
       core: ${{ steps.filter.outputs.core }}
