@@ -2548,27 +2548,28 @@ export async function action({ request }: ActionFunctionArgs) {
               Array.isArray(message.experimental_attachments) &&
               message.experimental_attachments.length > 0,
           );
-          // #1918/#1909: students get the tutor rules on every path. They go after
-          // the saved system prompt so it cannot override them, and before the
-          // course style so course staff still can.
+          // #1918/#1909: students get the tutor rules on every path. They sit
+          // before the course style so course staff can loosen them, but move
+          // after a saved system prompt so it cannot override them.
           const usesCourseTutorPolicy = isLearnerTurn && !isServiceKeyCaller;
           const layerCoursePrompt = (basePrompt: string, webSearch: boolean) => {
-            if (usesCourseTutorPolicy) {
-              return appendCourseStyleToSystemPrompt(
-                `${appendCustomInstructions(basePrompt, resolvedSystemPrompt)}\n\n${buildCourseTutorPolicyPrompt({ webSearch })}`,
-                courseStyleBlock,
-              );
-            }
-            // Sessionless service-key prompts still REPLACE the base:
-            // structured JSON generation cannot carry a tutor persona above
-            // it. Admin API-key and browser sessions layer (#1606).
-            return appendCustomInstructions(
+            const tutorRules = usesCourseTutorPolicy
+              ? buildCourseTutorPolicyPrompt({ webSearch })
+              : "";
+            const rulesLast = Boolean(resolvedSystemPrompt);
+            const layered = appendCustomInstructions(
               appendCourseStyleToSystemPrompt(
-                replacesBasePrompt ? (resolvedSystemPrompt ?? basePrompt) : basePrompt,
+                // Sessionless service-key prompts still REPLACE the base:
+                // structured JSON generation cannot carry a tutor persona
+                // above it. Admin API-key and browser sessions layer (#1606).
+                replacesBasePrompt
+                  ? (resolvedSystemPrompt ?? basePrompt)
+                  : [basePrompt, rulesLast ? "" : tutorRules].filter(Boolean).join("\n\n"),
                 courseStyleBlock,
               ),
               replacesBasePrompt ? null : resolvedSystemPrompt,
             );
+            return rulesLast && tutorRules ? `${layered}\n\n${tutorRules}` : layered;
           };
 
           const defaultCourseSystemPrompt = [
