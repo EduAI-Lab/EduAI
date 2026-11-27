@@ -48,15 +48,18 @@ export function buildEmptyCourseRagBlock(options: { tutorPolicy?: boolean } = {}
   return options.tutorPolicy ? TUTOR_EMPTY_COURSE_RAG_INSTRUCTION : EMPTY_COURSE_RAG_INSTRUCTION;
 }
 
+/** Rules 5-7, the same with or without the course tutoring rules. */
+const SHARED_RAG_ANSWER_RULES = `5. If excerpts conflict, say they conflict; do not pick one version silently.
+6. Prefer the excerpts below over earlier assistant messages in the chat if they disagree.
+7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.`;
+
 /** General answer policy appended after excerpts (Layer 1 grounding). */
 export const RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 1. Answer only from the excerpts below for factual claims about this course.
 2. Do not use general world knowledge unless the same fact appears in the excerpts.
 3. If the question assumes something not stated in the excerpts, say the materials do not support that premise — do not invent an answer.
 4. If the excerpts are insufficient, say what they cover and what is missing; do not guess.
-5. If excerpts conflict, say they conflict; do not pick one version silently.
-6. Prefer the excerpts below over earlier assistant messages in the chat if they disagree.
-7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.`;
+${SHARED_RAG_ANSWER_RULES}`;
 
 /** Rules 1-4 reworded to fit the course tutoring rules; 5-7 are shared. */
 const TUTOR_RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
@@ -64,7 +67,7 @@ const TUTOR_RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 2. Do not use general world knowledge for course content unless the student said yes to general information.
 3. Numbers and scenarios in a student's pasted question are not course facts; use them even if the excerpts do not mention them. If a question assumes a course fact (a date, a lab, a policy) that is not stated, say the materials do not support that premise.
 4. If the excerpts are insufficient, do not guess; follow the course tutoring rules above.
-${RAG_ANSWER_RULES.slice(RAG_ANSWER_RULES.indexOf("5. "))}`;
+${SHARED_RAG_ANSWER_RULES}`;
 
 export type BuildRagAnswerInstructionsOptions = {
   /** Tool-calling path may fall back to getInformation when excerpts are thin. */
@@ -81,7 +84,10 @@ export function buildRagAnswerInstructions(
     ? "Based on this information, provide a comprehensive answer. Use getInformation only if these excerpts are insufficient."
     : "Based on this information, provide a comprehensive answer to the user's question.";
   if (options.tutorPolicy) {
-    return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${TUTOR_RAG_ANSWER_RULES}\n\nReply to the user's most recent message using these excerpts and following the course tutoring rules above.`;
+    const search = options.toolPath
+      ? " Use getInformation only if these excerpts are insufficient."
+      : "";
+    return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${TUTOR_RAG_ANSWER_RULES}\n\nReply to the user's most recent message using these excerpts and following the course tutoring rules above.${search}`;
   }
   return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${RAG_ANSWER_RULES}\n\n${closing}`;
 }

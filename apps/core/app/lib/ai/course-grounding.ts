@@ -42,9 +42,25 @@ const COURSE_ITEMS = [
 /** A graded item kind the coverage check knows, e.g. "lab". */
 export type CourseItemKind = (typeof COURSE_ITEMS)[number]["kind"];
 
+/** Keyed without separators, so "Problem-Set" and "problemset" both resolve. */
 const KIND_BY_ALIAS = new Map<string, CourseItemKind>(
-  COURSE_ITEMS.flatMap((item) => item.aliases.map((alias) => [alias, item.kind] as const)),
+  COURSE_ITEMS.flatMap((item) =>
+    item.aliases.map((alias) => [alias.replace(/ /g, ""), item.kind] as const),
+  ),
 );
+
+/** Regex alternation over item words: longest first, escaped, any separator for a space. */
+function itemAlternation(words: readonly string[]): string {
+  return [...words]
+    .sort((a, b) => b.length - a.length)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, String.raw`[\s_-]*`))
+    .join("|");
+}
+
+const ITEM_WORDS = itemAlternation(COURSE_ITEMS.flatMap((item) => [...item.aliases]));
+
+/** What may sit between an item word and its number: "Lab 15", "labs-15", "Quiz no. 4". */
+const BEFORE_ITEM_NUMBER = String.raw`s?[\s_-]*(?:#|no\.?\s*|number\s*)?`;
 
 /**
  * A number right after the item word that is really a weight, time, or score:
@@ -54,7 +70,7 @@ const KIND_BY_ALIAS = new Map<string, CourseItemKind>(
 const NOT_AN_ITEM_NUMBER = String.raw`(?![\d%]|\.\d|\s*(?:%|percent\b|am\b|pm\b|marks?\b|points?\b|pts\b))`;
 
 const COURSE_ITEM_REF_RE = new RegExp(
-  String.raw`\b(${[...KIND_BY_ALIAS.keys()].sort((a, b) => b.length - a.length).join("|")})s?[\s_-]*(?:#|no\.?\s*|number\s*)?0*(\d{1,3})${NOT_AN_ITEM_NUMBER}`,
+  String.raw`\b(${ITEM_WORDS})${BEFORE_ITEM_NUMBER}0*(\d{1,3})${NOT_AN_ITEM_NUMBER}`,
   "gi",
 );
 
@@ -63,7 +79,7 @@ export function extractCourseItemRefs(question: string): CourseItemRef[] {
   const refs: CourseItemRef[] = [];
   const seen = new Set<string>();
   for (const match of question.matchAll(COURSE_ITEM_REF_RE)) {
-    const kind = KIND_BY_ALIAS.get(match[1].toLowerCase());
+    const kind = KIND_BY_ALIAS.get(match[1].toLowerCase().replace(/[\s_-]+/g, ""));
     if (!kind) continue;
     const number = Number(match[2]);
     const key = `${kind}:${number}`;
@@ -97,9 +113,9 @@ type CourseItemPatterns = { content: RegExp[]; title: RegExp };
 function refPatterns(ref: CourseItemRef): CourseItemPatterns {
   const number = String.raw`s?\.?[\s_-]*(?:#|no\.?\s*)?0*${ref.number}(?!\d)`;
   const itemAliases = COURSE_ITEMS.find((item) => item.kind === ref.kind)?.aliases ?? [ref.kind];
-  const aliases = itemAliases.map((alias) => alias.replace(/ /g, String.raw`[\s_-]*`));
-  const contentWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 2), ...aliases];
-  const titleWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 1), ...aliases];
+  const aliases = itemAlternation(itemAliases);
+  const contentWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 2), aliases];
+  const titleWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 1), aliases];
   const initial = ref.kind[0].toUpperCase();
   return {
     content: [
@@ -141,9 +157,19 @@ const PASTE_MARKER_RE = /[([]\s*\d+\s*(?:marks?|points?|pts)\b[^)\]]*[)\]]|\(a\)
 
 /** The other copied shape: the message opens "Assignment 2, Question 1". */
 const PASTE_HEADING_RE = new RegExp(
-  String.raw`^\s*(?:${[...KIND_BY_ALIAS.keys()].join("|")})\s*#?\d{1,3}\s*[,:.–—-]?\s*(?:question|q)\s*#?\d{1,2}\b`,
+  String.raw`^\s*(?:${ITEM_WORDS})${BEFORE_ITEM_NUMBER}\d{1,3}\s*[,:.–—-]?\s*(?:question|q)\s*#?\d{1,2}\b`,
   "i",
 );
+
+/** Words that turn "give me the answers" into a question about dates or releases. */
+const ANSWER_LOGISTICS_RE = /\b(?:when|due|deadline|posted|release[ds]?|key)\b/i;
+
+/**
+ * A question about handing the work in. Needs the question mark, so a pasted
+ * problem about due dates ("when a book is due, ...") is not caught.
+ */
+const LOGISTICS_QUESTION_RE =
+  /\b(?:when|where|what|how|is|are|was|will|can|do|does|did)\b[^.?!]*\b(?:due(?!\s+to\b)|deadline|late|penalty|worth|weight(?:ed|ing)?|posted|submit(?:ted|ting)?|submission|extension)\b[^.?!]*\?/i;
 
 /**
  * A pasted assignment or exam question: a marker followed by enough text to be
@@ -155,6 +181,7 @@ function isPastedQuestion(question: string): boolean {
   const marker = PASTE_MARKER_RE.exec(question) ?? PASTE_HEADING_RE.exec(question);
   if (!marker) return false;
   const body = question.slice(marker.index + marker[0].length);
+  if (LOGISTICS_QUESTION_RE.test(body)) return false;
   return (body.match(/[a-z0-9]+/gi)?.length ?? 0) >= 8;
 }
 
@@ -183,10 +210,12 @@ export function resolveNoCoverageReason(
   input: NoCoverageInput,
 ): "no-hits" | "uncovered-item" | null {
   if (!input.eligible || !input.courseRagNeeded) return null;
-  if (ANSWER_REQUEST_RE.test(input.question)) return null;
-  if (input.excerpts.length === 0) return input.isFollowUp ? null : "no-hits";
-  // A pasted question brings its own content; its label needn't be in the materials (#1918).
+  if (ANSWER_REQUEST_RE.test(input.question) && !ANSWER_LOGISTICS_RE.test(input.question)) {
+    return null;
+  }
+  // A pasted question brings its own content, so neither hits nor its label are needed (#1918).
   if (isPastedQuestion(input.question)) return null;
+  if (input.excerpts.length === 0) return input.isFollowUp ? null : "no-hits";
   if (findUncoveredCourseItemRefs(input.question, input.excerpts).length > 0) {
     return "uncovered-item";
   }

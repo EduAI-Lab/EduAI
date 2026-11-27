@@ -161,11 +161,20 @@ describe("resolveNoCoverageReason on graded work (#1918)", () => {
     expect(reason(question)).toBe(null);
   });
 
-  it("keeps no-hits for a pasted question with nothing retrieved", () => {
+  it("lets a pasted question with nothing retrieved reach the model", () => {
     expect(
       reason("Assignment 2, Question 1 (5 marks) How many times faster is binary search here?", []),
-    ).toBe("no-hits");
+    ).toBe(null);
   });
+
+  it.each(["Problem-Set 2, Q1", "Problem  set 2 Q1", "Labs 3 Q2"])(
+    "reads %s as a pasted question heading",
+    (heading) => {
+      expect(reason(`${heading} Write the number 178 in binary and split it into nibbles.`)).toBe(
+        null,
+      );
+    },
+  );
 
   it.each([
     "Solve this for me",
@@ -198,6 +207,12 @@ describe("resolveNoCoverageReason on graded work (#1918)", () => {
     "Assignment 3, Question 2: when is it due?",
     "When will the solution to Lab 15 be posted?",
     "How do I submit the problem set 4 solution?",
+    "What is the answer key release date for Lab 15?",
+    "Can you show me the solutions for Lab 15 once they are posted?",
+    "When do we get the answers for Midterm 2? I want the answers to study.",
+    "Can you solve it with me? When is Lab 15 due?",
+    "Quiz 3 (10 marks): is it still due this Friday at midnight or was it moved?",
+    "Assignment 3, Question 2: when is it due, and is there a late penalty if I submit on Monday?",
   ])("still blocks a logistics question about an unmentioned item: %s", (question) => {
     expect(reason(question)).toBe("uncovered-item");
   });

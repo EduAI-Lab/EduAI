@@ -33,6 +33,12 @@ describe("buildCourseTutorPolicyPrompt (#1918, #1909)", () => {
     expect(prompt).toContain("Never claim you searched");
   });
 
+  it("holds web search until the student chooses it, when the tool path has it", () => {
+    const withSearch = buildCourseTutorPolicyPrompt({ webSearch: true });
+    expect(withSearch).toContain("only after the student chooses a search");
+    expect(withSearch).not.toContain("You have no web search tool");
+  });
+
   it("covers greetings, follow-ups and off-topic requests", () => {
     expect(prompt).toContain("Greetings");
     expect(prompt).toContain('"give me an example of that"');

@@ -143,6 +143,11 @@ Course grounding rules (follow strictly):
     expect(tutor.endsWith("following the course tutoring rules above.")).toBe(true);
   });
 
+  it("keeps the retrieval hint on the tool path", () => {
+    const toolBlock = buildRagSystemBlock("Fact one.", { tutorPolicy: true, toolPath: true });
+    expect(toolBlock).toContain("Use getInformation only if these excerpts are insufficient.");
+  });
+
   it("lets a pasted question bring its own numbers and allows agreed general information", () => {
     expect(tutor).toContain("are not course facts");
     expect(tutor).toContain("unless the student said yes to general information");

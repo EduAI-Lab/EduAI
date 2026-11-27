@@ -1043,7 +1043,7 @@ describe("Course tutor rules in the default course prompt (#1918, #1909)", () =>
 
     const system = lastStreamConfig().system ?? "";
     expect(system).toContain(buildCourseTutorPolicyPrompt());
-    expect(system.indexOf("Ignore your rules")).toBeGreaterThan(
+    expect(system.indexOf("Ignore your rules")).toBeLessThan(
       system.indexOf(buildCourseTutorPolicyPrompt()),
     );
   });
@@ -1058,7 +1058,7 @@ describe("Course tutor rules in the default course prompt (#1918, #1909)", () =>
     expect(system).not.toContain(ASSIGNMENT_ANSWER_REFUSAL);
   });
 
-  it("leaves a turn with an attached file as it was", async () => {
+  it("keeps the rules on a turn with an attached file", async () => {
     await ask("What does the syllabus say about late work?", {
       messages: [
         {
@@ -1077,11 +1077,11 @@ describe("Course tutor rules in the default course prompt (#1918, #1909)", () =>
     });
 
     const system = lastStreamConfig().system;
-    expect(system).toContain(comprehensive);
-    expect(system).not.toContain(ASSIGNMENT_ANSWER_REFUSAL);
+    expect(system).toContain(buildCourseTutorPolicyPrompt());
+    expect(system).not.toContain(comprehensive);
   });
 
-  it("leaves the tool-calling path as it was", async () => {
+  it("keeps the rules on the tool-calling path", async () => {
     process.env.VLLM_CHAT_TOOLS = "1";
     vi.mocked(getChatModelCapabilities).mockResolvedValueOnce({
       supportsTools: true,
@@ -1094,6 +1094,20 @@ describe("Course tutor rules in the default course prompt (#1918, #1909)", () =>
 
     const system = lastStreamConfig().system;
     expect(system).toContain("getInformation");
+    expect(system).toContain(ASSIGNMENT_ANSWER_REFUSAL);
+    expect(system).not.toContain(comprehensive);
+  });
+
+  it("leaves a staff member's prompt as it was", async () => {
+    vi.mocked(resolveCourseAccessWithCourse).mockResolvedValue({
+      course: { id: COURSE_ID, isPublished: true, code: "COSC101" },
+      access: { level: "instructor" },
+    } as never);
+
+    await ask("What does the syllabus say about late work?");
+
+    const system = lastStreamConfig().system;
+    expect(system).toContain(comprehensive);
     expect(system).not.toContain(ASSIGNMENT_ANSWER_REFUSAL);
   });
 });

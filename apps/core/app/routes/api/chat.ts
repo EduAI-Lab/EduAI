@@ -2500,28 +2500,31 @@ export async function action({ request }: ActionFunctionArgs) {
               Array.isArray(message.experimental_attachments) &&
               message.experimental_attachments.length > 0,
           );
-          // #1918/#1909: the tutor rules ride on the default course prompt, so a
-          // saved system prompt layers on top of them instead of switching them off.
-          // Every non-service-key turn here has a course (COURSE_REQUIRED above).
-          const usesCourseTutorPolicy =
-            !isServiceKeyCaller && !useToolCalling && !conversationHasAttachments;
-          const courseBasePrompt = usesCourseTutorPolicy
-            ? `${eduAiCourseDefaultPrompt}\n\n${buildCourseTutorPolicyPrompt()}`
-            : eduAiCourseDefaultPrompt;
-
-          const defaultCourseSystemPrompt = [
-            appendCustomInstructions(
+          // #1918/#1909: students get the tutor rules on every path. They go after
+          // the saved system prompt so it cannot override them, and before the
+          // course style so course staff still can.
+          const usesCourseTutorPolicy = isLearnerTurn && !isServiceKeyCaller;
+          const layerCoursePrompt = (basePrompt: string, webSearch: boolean) => {
+            if (usesCourseTutorPolicy) {
+              return appendCourseStyleToSystemPrompt(
+                `${appendCustomInstructions(basePrompt, resolvedSystemPrompt)}\n\n${buildCourseTutorPolicyPrompt({ webSearch })}`,
+                courseStyleBlock,
+              );
+            }
+            // Sessionless service-key prompts still REPLACE the base:
+            // structured JSON generation cannot carry a tutor persona above
+            // it. Admin API-key and browser sessions layer (#1606).
+            return appendCustomInstructions(
               appendCourseStyleToSystemPrompt(
-                // Sessionless service-key prompts still REPLACE the base:
-                // structured JSON generation cannot carry a tutor persona
-                // above it. Admin API-key and browser sessions layer (#1606).
-                replacesBasePrompt
-                  ? (resolvedSystemPrompt ?? eduAiCourseDefaultPrompt)
-                  : courseBasePrompt,
+                replacesBasePrompt ? (resolvedSystemPrompt ?? basePrompt) : basePrompt,
                 courseStyleBlock,
               ),
               replacesBasePrompt ? null : resolvedSystemPrompt,
-            ),
+            );
+          };
+
+          const defaultCourseSystemPrompt = [
+            layerCoursePrompt(eduAiCourseDefaultPrompt, false),
             courseScopePolicyBlock,
           ]
             .filter(Boolean)
@@ -2673,15 +2676,7 @@ export async function action({ request }: ActionFunctionArgs) {
     ${FINAL_ANSWER_ONLY_INSTRUCTION}`;
 
             const baseSystemPrompt = [
-              appendCustomInstructions(
-                appendCourseStyleToSystemPrompt(
-                  replacesBasePrompt
-                    ? (resolvedSystemPrompt ?? eduAiToolBasePrompt)
-                    : eduAiToolBasePrompt,
-                  courseStyleBlock,
-                ),
-                replacesBasePrompt ? null : resolvedSystemPrompt,
-              ),
+              layerCoursePrompt(eduAiToolBasePrompt, webToolsEnabled),
               courseScopePolicyBlock,
             ]
               .filter(Boolean)
@@ -2697,7 +2692,7 @@ export async function action({ request }: ActionFunctionArgs) {
             if (courseRagContextText) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText, { toolPath: true })}`;
+    ${buildRagSystemBlock(courseRagContextText, { toolPath: true, tutorPolicy: usesCourseTutorPolicy })}`;
             } else if (courseRagInject && !resolvedSystemPrompt) {
               toolSystemPrompt = `${toolSystemPrompt}
 
