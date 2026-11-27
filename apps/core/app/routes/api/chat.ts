@@ -212,6 +212,7 @@ import {
   ragSourceTitles,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
+import { buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import {
   readBoundedChatJson,
@@ -2493,6 +2494,21 @@ export async function action({ request }: ActionFunctionArgs) {
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
     Be helpful, conversational, and accurate. Use markdown for formatting. For mathematical expressions, use LaTeX delimiters: inline math with $$...$$ and display math with $$...$$ on its own line.`;
 
+          // An attached file may be what the student is asking about.
+          const conversationHasAttachments = trimmedMessages.some(
+            (message) =>
+              Array.isArray(message.experimental_attachments) &&
+              message.experimental_attachments.length > 0,
+          );
+          // #1918/#1909: the tutor rules ride on the default course prompt, so a
+          // saved system prompt layers on top of them instead of switching them off.
+          // Every non-service-key turn here has a course (COURSE_REQUIRED above).
+          const usesCourseTutorPolicy =
+            !isServiceKeyCaller && !useToolCalling && !conversationHasAttachments;
+          const courseBasePrompt = usesCourseTutorPolicy
+            ? `${eduAiCourseDefaultPrompt}\n\n${buildCourseTutorPolicyPrompt()}`
+            : eduAiCourseDefaultPrompt;
+
           const defaultCourseSystemPrompt = [
             appendCustomInstructions(
               appendCourseStyleToSystemPrompt(
@@ -2501,7 +2517,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 // above it. Admin API-key and browser sessions layer (#1606).
                 replacesBasePrompt
                   ? (resolvedSystemPrompt ?? eduAiCourseDefaultPrompt)
-                  : eduAiCourseDefaultPrompt,
+                  : courseBasePrompt,
                 courseStyleBlock,
               ),
               replacesBasePrompt ? null : resolvedSystemPrompt,
@@ -2579,11 +2595,6 @@ export async function action({ request }: ActionFunctionArgs) {
             // else could hold the answer: service-key callers (AI Tutor / Question
             // Maker) keep their own handling, an attached file may answer it, and
             // the tool loop can search again or go to the web.
-            const conversationHasAttachments = trimmedMessages.some(
-              (message) =>
-                Array.isArray(message.experimental_attachments) &&
-                message.experimental_attachments.length > 0,
-            );
             const noCoverageReason = resolveNoCoverageReason({
               eligible: !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling,
               courseRagNeeded,
@@ -2628,7 +2639,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText)}`,
+    ${buildRagSystemBlock(courseRagContextText, { tutorPolicy: usesCourseTutorPolicy })}`,
               };
             } else if (courseRagInject && !resolvedSystemPrompt) {
               // Default tutor chat: tell the student materials were empty.
@@ -2641,7 +2652,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildEmptyCourseRagBlock()}`,
+    ${buildEmptyCourseRagBlock({ tutorPolicy: usesCourseTutorPolicy })}`,
               };
             } else {
               streamConfig = {
