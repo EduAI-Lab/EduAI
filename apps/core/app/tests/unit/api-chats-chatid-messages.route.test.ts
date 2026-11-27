@@ -23,7 +23,12 @@ vi.mock("~/lib/chat/learner-sources.server", () => ({
   readerSeesMaterialFiles: vi.fn().mockResolvedValue(true),
 }));
 
-import { loader } from "~/routes/api/chats.$chatId.messages";
+vi.mock("~/lib/chat/assist-variant.server", () => ({
+  applyStoredAssistVariant: vi.fn().mockResolvedValue(true),
+}));
+
+import { action, loader } from "~/routes/api/chats.$chatId.messages";
+import { applyStoredAssistVariant } from "~/lib/chat/assist-variant.server";
 import { auth } from "~/lib/auth/server";
 import { resolveChatReadAccess, getChatMessages } from "~/lib/chat-history/server";
 import { readerSeesMaterialFiles } from "~/lib/chat/learner-sources.server";
@@ -126,5 +131,39 @@ describe("GET /api/chats/:chatId/messages", () => {
     const body = await (await loader(makeArgs())).json();
 
     expect(body.messages).toEqual({ learnerView: [{ messageId: "m1" }] });
+  });
+});
+
+describe("PATCH /api/chats/:chatId/messages — stored Assistive Mode variant (#2212)", () => {
+  const patchArgs = (body: string) =>
+    ({
+      request: new Request("http://localhost/api/chats/chat-1/messages", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body,
+      }),
+      params: { chatId: "chat-1" },
+      context: {} as never,
+    }) as never;
+
+  it("switches the owner's latest reply to the stored variant", async () => {
+    vi.mocked(resolveChatReadAccess).mockResolvedValue({ canEdit: true } as never);
+    const res = await action(patchArgs(JSON.stringify({ adhdAssist: false })));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ applied: true });
+    expect(applyStoredAssistVariant).toHaveBeenCalledWith({ chatId: "chat-1", adhdAssist: false });
+  });
+
+  it("returns 404 to a reader who cannot edit the chat", async () => {
+    vi.mocked(resolveChatReadAccess).mockResolvedValue({ canEdit: false } as never);
+    const res = await action(patchArgs(JSON.stringify({ adhdAssist: true })));
+    expect(res.status).toBe(404);
+    expect(applyStoredAssistVariant).not.toHaveBeenCalled();
+  });
+
+  it("rejects a body without a boolean adhdAssist", async () => {
+    const res = await action(patchArgs(JSON.stringify({ content: "forged" })));
+    expect(res.status).toBe(400);
+    expect(applyStoredAssistVariant).not.toHaveBeenCalled();
   });
 });

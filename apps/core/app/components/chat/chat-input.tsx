@@ -91,6 +91,8 @@ interface ChatInputProps {
 const TOOLBAR_CHIP =
   "inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-border/50 bg-background/80 px-2 text-[11px] font-medium text-foreground/80 transition-colors hover:border-border hover:bg-muted hover:text-foreground";
 
+const ATTACHMENT_HINT_ID = "chat-attachment-send-hint";
+
 const TOOLBAR_CHIP_ACTIVE = "border-border bg-muted text-foreground";
 
 /** Solid accent fill — accent-foreground is light, so never pair it with bg-accent/10. */
@@ -148,8 +150,22 @@ export function ChatInput({
     input.trim().length > 0 &&
     !attachments.isBlocking;
 
+  // Why a typed message can't go yet — shown instead of a silent no-op (#2212).
+  const attachmentHint = attachments.items.some((item) => item.status === "pending")
+    ? "Wait for the file to finish uploading before sending."
+    : attachments.items.some((item) => item.status === "failed")
+      ? "Remove or retry the file that couldn't be attached before sending."
+      : null;
+  const [sendBlocked, setSendBlocked] = useState(false);
+  if (sendBlocked && attachmentHint === null) setSendBlocked(false);
+  const showAttachmentHint = sendBlocked && attachmentHint !== null;
+
   const handleSubmit = () => {
-    if (!canSend) return;
+    if (!canSend) {
+      if (attachments.isBlocking && input.trim().length > 0) setSendBlocked(true);
+      return;
+    }
+    setSendBlocked(false);
     const formEvent = {
       preventDefault: () => {},
       currentTarget: {} as HTMLFormElement,
@@ -217,6 +233,14 @@ export function ChatInput({
                 {attachments.limitError && (
                   <p className="mt-1 text-xs text-destructive">{attachments.limitError}</p>
                 )}
+                <p
+                  id={ATTACHMENT_HINT_ID}
+                  role="status"
+                  aria-live="polite"
+                  className={cn("text-xs text-muted-foreground", showAttachmentHint && "mt-1")}
+                >
+                  {showAttachmentHint ? attachmentHint : null}
+                </p>
               </div>
             )}
             <PromptInput
@@ -319,7 +343,7 @@ export function ChatInput({
                           disabled={controlsDisabled || assistBusy || isLoading}
                           aria-pressed={adhdAssist}
                           aria-busy={assistBusy}
-                          aria-label="Assistive mode"
+                          aria-label="Assistive Mode"
                           onClick={() => onAdhdAssistChange(!adhdAssist)}
                           className={cn(
                             TOOLBAR_CHIP,
@@ -332,7 +356,7 @@ export function ChatInput({
                           ) : (
                             <IconBrain size={12} stroke={2} />
                           )}
-                          <span className="hidden sm:inline">Assist</span>
+                          <span className="hidden sm:inline">Assistive Mode</span>
                         </button>
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[220px]">
@@ -438,6 +462,8 @@ export function ChatInput({
                     onClick={handleSubmit}
                     disabled={!canSend}
                     aria-label="Send message"
+                    title={attachmentHint ?? undefined}
+                    aria-describedby={showAttachmentHint ? ATTACHMENT_HINT_ID : undefined}
                     className={cn(
                       "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ease-[cubic-bezier(0.34,1.2,0.64,1)]",
                       !motionReduced && canSend && "hover:scale-105 active:scale-95",

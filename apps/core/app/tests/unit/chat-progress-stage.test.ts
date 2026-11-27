@@ -3,6 +3,7 @@ import {
   CHAT_PROGRESS_ASSIST_PREP_MS,
   CHAT_PROGRESS_IN_FLIGHT_CAP,
   CHAT_PROGRESS_ROUTING_MS,
+  CHAT_PROGRESS_SLOW_MS,
   activeToolNameFromMessage,
   assistantMessageHasText,
   computeTimedChatProgress,
@@ -167,7 +168,7 @@ describe("resolveChatProgressStage — #1171", () => {
       adhdAssist: true,
     });
     expect(stage.id).toBe("preparing_assist");
-    expect(stage.label).toMatch(/Working on Assist reply/i);
+    expect(stage.label).toMatch(/Working on Assistive Mode reply/i);
   });
 });
 
@@ -260,6 +261,33 @@ describe("estimateExpectedResponseMs / computeTimedChatProgress", () => {
     expect(over.timingLabel).toMatch(/longer than usual/i);
     // “Usually ~” stays on the typical turn, not the missed deadline.
     expect(over.expectedMs).toBe(40_000);
+  });
+
+  it("flags a slow wait after 15s with no reply text, even under the estimate (#2212)", () => {
+    const base = { deadlineMs: 64_000, typicalExpectedMs: 64_000, stageFloor: 48 };
+    const before = computeTimedChatProgress({
+      ...base,
+      elapsedMs: CHAT_PROGRESS_SLOW_MS - 1,
+      hasAssistantText: false,
+    });
+    expect(before.isOverExpected).toBe(false);
+    expect(before.timingLabel).toMatch(/About .* left/i);
+
+    const slow = computeTimedChatProgress({
+      ...base,
+      elapsedMs: CHAT_PROGRESS_SLOW_MS,
+      hasAssistantText: false,
+    });
+    expect(slow.isOverExpected).toBe(true);
+    expect(slow.timingLabel).toBe("This is taking longer than usual…");
+
+    // Text already streaming is not stalled.
+    const streaming = computeTimedChatProgress({
+      ...base,
+      elapsedMs: 30_000,
+      hasAssistantText: true,
+    });
+    expect(streaming.isOverExpected).toBe(false);
   });
 
   it("respects the stage floor so tool stages still nudge the bar", () => {
