@@ -26,6 +26,8 @@ interface CourseCardCustomizePopoverProps {
   courseCode?: string;
   preference?: CourseCardPreference;
   onApply: (update: CourseCardPreference | null) => void;
+  /** The colour the card shows now, so the preview starts from it. */
+  currentColor: string;
   /** "plain" draws the trigger for a white surface instead of a colour banner. */
   tone?: "banner" | "plain";
 }
@@ -35,6 +37,7 @@ export function CourseCardCustomizePopover({
   courseCode,
   preference,
   onApply,
+  currentColor,
   tone = "banner",
 }: CourseCardCustomizePopoverProps) {
   const [open, setOpen] = useState(false);
@@ -70,7 +73,7 @@ export function CourseCardCustomizePopover({
     setOpen(false);
   };
 
-  const previewColor = normalizeCourseCardColor(hexInput) ?? draftColor ?? "oklch(0.56 0.20 255)";
+  const previewColor = normalizeCourseCardColor(hexInput) ?? draftColor ?? currentColor;
   const previewTitle = draftNickname.trim() || courseName;
 
   return (
@@ -127,7 +130,7 @@ export function CourseCardCustomizePopover({
             </div>
             <div
               className="px-3 py-2 text-sm font-semibold text-foreground"
-              style={{ background: `color-mix(in oklch, ${previewColor} 8%, var(--card))` }}
+              style={{ background: `color-mix(in oklab, ${previewColor} 8%, var(--card))` }}
             >
               {previewTitle}
             </div>
@@ -182,7 +185,7 @@ export function CourseCardCustomizePopover({
             />
             <Input
               value={hexInput}
-              placeholder="oklch(0.56 0.20 255) or #1a76b8"
+              placeholder="Hex code, e.g. #1a76b8"
               aria-label="Custom colour"
               className="font-mono text-sm"
               onChange={(event) => {

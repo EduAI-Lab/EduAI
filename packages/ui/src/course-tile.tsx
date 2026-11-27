@@ -33,8 +33,9 @@ export type CourseTileLinkComponent = React.ElementType<
   Omit<React.ComponentPropsWithRef<"a">, "href"> & { to: string }
 >;
 
-/** Accent text blended toward the foreground so it keeps contrast in both themes. */
-const ACCENT_TEXT = "text-[color-mix(in_oklch,var(--course-accent)_72%,var(--foreground))]";
+/** Accent text blended toward the foreground; dark mode blends further so dark accents stay readable on the dark card. */
+const ACCENT_TEXT =
+  "text-[color-mix(in_oklch,var(--course-accent)_72%,var(--foreground))] dark:text-[color-mix(in_oklch,var(--course-accent)_50%,var(--foreground))]";
 
 /**
  * Passes every other prop and `ref` through, because a Tooltip trigger

@@ -387,6 +387,7 @@ function CardMenu({
       courseCode={course.code}
       preference={look.preference}
       onApply={look.onApply}
+      currentColor={look.accent}
     />
   );
 }
