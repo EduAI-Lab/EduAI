@@ -154,6 +154,8 @@ export {
 } from "./app-launcher";
 export type { BrandSwitcherProps, AppSwitcherProps, LauncherApp } from "./app-launcher";
 export { getLauncherApps } from "./launcher-registry";
+export { AI_TUTOR_TOOL, COURSE_CHAT_TOOL, studyToolFor } from "./study-tools";
+export type { StudyTool, StudyToolId } from "./study-tools";
 export type { LauncherAppId, LauncherAppUrls, GetLauncherAppsOptions } from "./launcher-registry";
 export * from "./nav-shell";
 export { CommandPalette, CommandSearchButton, buildAppSwitcherGroup } from "./command-palette";

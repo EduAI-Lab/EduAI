@@ -1,7 +1,13 @@
-import { IconMessage, IconMessageChatbot } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Avatar, Button, courseThemeVars } from "@eduai/ui";
+import {
+  AI_TUTOR_TOOL,
+  Avatar,
+  Button,
+  COURSE_CHAT_TOOL,
+  courseThemeVars,
+  type StudyTool,
+} from "@eduai/ui";
 import {
   CourseInstructorsPanel,
   resolveDisplayInstructors,
@@ -39,24 +45,26 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** A study tool, in the name, icon and colour it has everywhere (#2206). */
 function StudyCard({
-  icon: Icon,
-  title,
+  tool,
   description,
   action,
 }: {
-  icon: typeof IconMessage;
-  title: string;
+  tool: StudyTool;
   description: string;
   action: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-[var(--course-border)] bg-card p-4 shadow-xs">
       <div className="flex items-center gap-2.5">
-        <span className="flex size-9 items-center justify-center rounded-md bg-[var(--course-muted)] text-[var(--course-accent)]">
-          <Icon className="size-5" aria-hidden="true" />
+        <span
+          className="flex size-9 items-center justify-center rounded-md bg-[color-mix(in_oklch,currentColor_14%,transparent)]"
+          style={{ color: tool.color }}
+        >
+          <tool.icon className="size-5" aria-hidden="true" />
         </span>
-        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+        <h2 className="text-sm font-semibold text-foreground">{tool.name}</h2>
       </div>
       <p className="flex-1 text-sm text-muted-foreground">{description}</p>
       <div>{action}</div>
@@ -107,8 +115,7 @@ export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }
         <div className="flex min-w-0 flex-col gap-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <StudyCard
-              icon={IconMessage}
-              title="Course Chat"
+              tool={COURSE_CHAT_TOOL}
               description="Ask questions and get answers based on what your instructor has shared."
               action={
                 <Button asChild size="sm">
@@ -120,8 +127,7 @@ export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }
             />
             {aiTutorUrl && (
               <StudyCard
-                icon={IconMessageChatbot}
-                title="AI Tutor"
+                tool={AI_TUTOR_TOOL}
                 description="Work through guided lessons and practice on this course's topics."
                 action={
                   <Button asChild size="sm" variant="outline">

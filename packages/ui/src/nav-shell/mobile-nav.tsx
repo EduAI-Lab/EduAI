@@ -411,7 +411,14 @@ function DrawerLink({
   pathname: string;
   onNavigate: () => void;
 }) {
-  const icon = link.icon && <link.icon size={20} strokeWidth={1.75} aria-hidden="true" />;
+  const icon = link.icon && (
+    <link.icon
+      size={20}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      style={link.color ? { color: link.color } : undefined}
+    />
+  );
   if (link.disabled) {
     return (
       <span

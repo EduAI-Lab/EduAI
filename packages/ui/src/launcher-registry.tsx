@@ -6,9 +6,10 @@
  * the single source of truth for the shared part; each app's `lib/apps.tsx`
  * shrinks to: resolve its 3 URLs from env, then call `getLauncherApps`.
  */
-import { IconBooks, IconMessageChatbot, IconMessages, IconSchool } from "@tabler/icons-react";
+import { IconBooks, IconSchool } from "@tabler/icons-react";
 
 import { QUESTION_MAKER_ROLES, type LauncherApp } from "./app-launcher";
+import { AI_TUTOR_TOOL, COURSE_CHAT_TOOL } from "./study-tools";
 
 /**
  * Stable ids for the EduAI apps (mirrors each app's own `CURRENT_APP_ID`).
@@ -69,24 +70,24 @@ export function getLauncherApps({ urls, coreCourseId }: GetLauncherAppsOptions):
     {
       // Part of Core (its `/chat` routes), but presented as an app of its own
       // so students find it in the switcher beside AI Tutor (#1996).
-      id: "course-chat",
-      name: "Course Chat",
+      id: COURSE_CHAT_TOOL.id,
+      name: COURSE_CHAT_TOOL.name,
       url: courseUrl(
         urls.core && `${urls.core.replace(/\/$/, "")}/chat`,
         "course-chat",
         coreCourseId,
       ),
-      icon: <IconMessages className="size-4" />,
+      icon: <COURSE_CHAT_TOOL.icon className="size-4" />,
       description: "Ask questions about your course materials",
-      color: "oklch(0.570 0.170 340)",
+      color: COURSE_CHAT_TOOL.color,
     },
     {
-      id: "ai-tutor",
-      name: "AI Tutor",
+      id: AI_TUTOR_TOOL.id,
+      name: AI_TUTOR_TOOL.name,
       url: courseUrl(urls.aiTutor, "ai-tutor", coreCourseId),
-      icon: <IconMessageChatbot className="size-4" />,
+      icon: <AI_TUTOR_TOOL.icon className="size-4" />,
       description: "Guided lessons with an AI tutor",
-      color: "oklch(0.560 0.130 165)",
+      color: AI_TUTOR_TOOL.color,
     },
     {
       id: "question-maker",
