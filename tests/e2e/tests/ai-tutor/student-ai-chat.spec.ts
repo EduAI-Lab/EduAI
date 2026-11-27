@@ -5,8 +5,9 @@
  * The e2e stack ships no model-provider key and an empty model catalogue, so a
  * real tutoring answer cannot be produced here — that path is human-pass-only
  * (it needs a live provider). What IS walkable, and covered here:
- *   - the default "Connect an AI provider" state and its Add-API-key dialog;
- *   - the empty model catalogue notice;
+ *   - the empty model catalogue notice, with no key prompt (#2201);
+ *   - with the catalogue stubbed to one key-only model (`stubKeyOnlyTutorCatalog`),
+ *     the "Connect an AI provider" state and its Add-API-key dialog;
  *   - the connected surface once a browser-local BYOK key exists: the mode
  *     switch, the knowledge-level chips, the focus-topic select, and the
  *     composer's send-gating.
@@ -23,9 +24,72 @@ import {
   registerStudent,
   seedByokKey,
   seedPublishedCourseAndEnroll,
+  stubKeyOnlyTutorCatalog,
 } from "../helpers/at-student-fixtures";
 
+test.describe("AI Tutor STUDENT — chat with an empty model catalogue (#2201)", () => {
+  test("says no AI models are available instead of asking for a key", async ({
+    page,
+    playwright,
+  }) => {
+    const { studentId } = await registerStudent(page);
+    const seeded = await seedPublishedCourseAndEnroll(playwright, studentId, {
+      name: "Chat No Models Course",
+      codePrefix: "CNM",
+    });
+    try {
+      await gotoAiTutor(page, `/student/lesson/${seeded.lessonId}`);
+      const chat = page.locator('[data-tour="student-ai-chat"]');
+      await expect(chat.getByText("AI study buddy")).toBeVisible({ timeout: 20_000 });
+      await expect(
+        chat.getByText(/The study buddy has no AI models available right now/i),
+      ).toBeVisible();
+      await expect(chat.getByText(/Connect an AI provider to start/i)).toHaveCount(0);
+      await expect(chat.getByRole("button", { name: /Add API key/i })).toHaveCount(0);
+      await expect(
+        chat.getByPlaceholder(/The study buddy isn't available right now/i),
+      ).toBeDisabled();
+    } finally {
+      await seeded.dispose();
+    }
+  });
+
+  test("the composer's Model select is present but disabled, even with a BYOK key", async ({
+    page,
+    playwright,
+  }) => {
+    const { studentId } = await registerStudent(page);
+    const seeded = await seedPublishedCourseAndEnroll(playwright, studentId, {
+      name: "Chat Model Select Course",
+      codePrefix: "CMS",
+    });
+    try {
+      // seedByokKey defaults to the `google` provider.
+      await seedByokKey(page, studentId);
+      await gotoAiTutor(page, `/student/lesson/${seeded.lessonId}`);
+      const chat = page.locator('[data-tour="student-ai-chat"]');
+
+      const model = chat.getByRole("combobox", { name: "Model" });
+      await expect(model).toBeVisible({ timeout: 20_000 });
+      // #1645: the admin allow-list is absolute — a held BYOK key never widens
+      // the picker. The e2e Core catalogue is empty, so there is nothing the
+      // tutor can actually reach and the select stays disabled rather than
+      // offering a model that would 422 at Core.
+      await expect(model).toBeDisabled();
+      await expect(
+        chat.getByText(/The study buddy has no AI models available right now/i),
+      ).toBeVisible();
+    } finally {
+      await seeded.dispose();
+    }
+  });
+});
+
 test.describe("AI Tutor STUDENT — chat with no provider key connected", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubKeyOnlyTutorCatalog(page);
+  });
+
   test("shows the 'Connect an AI provider' state with an Add-key CTA and Settings link", async ({
     page,
     playwright,
@@ -44,9 +108,9 @@ test.describe("AI Tutor STUDENT — chat with no provider key connected", () => 
       ).toBeVisible();
       await expect(chat.getByRole("button", { name: /Add API key/i })).toBeVisible();
       await expect(chat.getByRole("link", { name: /Manage in Settings/i })).toBeVisible();
-      // Composer is disabled and says so; the catalogue is empty.
+      // Composer is disabled and says so; no campus model is on offer (#2201).
       await expect(chat.getByPlaceholder(/Connect a provider to start chatting/i)).toBeDisabled();
-      await expect(chat.getByText(/No AI models configured/i)).toBeVisible();
+      await expect(chat.getByText(/No campus AI model is available right now/i)).toBeVisible();
     } finally {
       await seeded.dispose();
     }
@@ -75,6 +139,10 @@ test.describe("AI Tutor STUDENT — chat with no provider key connected", () => 
 });
 
 test.describe("AI Tutor STUDENT — chat with a BYOK key connected", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubKeyOnlyTutorCatalog(page);
+  });
+
   test("the composer, mode switch, and knowledge-level chips become available", async ({
     page,
     playwright,
@@ -171,37 +239,6 @@ test.describe("AI Tutor STUDENT — chat with a BYOK key connected", () => {
       // The history sheet opens; with no prior sessions it shows its empty state.
       const sheet = page.getByRole("dialog");
       await expect(sheet.getByText(/No conversations yet/i)).toBeVisible({ timeout: 20_000 });
-    } finally {
-      await seeded.dispose();
-    }
-  });
-
-  test("the composer's Model select is present but disabled with an empty catalogue, even with a BYOK key", async ({
-    page,
-    playwright,
-  }) => {
-    const { studentId } = await registerStudent(page);
-    const seeded = await seedPublishedCourseAndEnroll(playwright, studentId, {
-      name: "Chat Model Select Course",
-      codePrefix: "CMS",
-    });
-    try {
-      // seedByokKey defaults to the `google` provider.
-      await seedByokKey(page, studentId);
-      await gotoAiTutor(page, `/student/lesson/${seeded.lessonId}`);
-      const chat = page.locator('[data-tour="student-ai-chat"]');
-      // Pick a level so the composer (which carries the Model select) renders.
-      await chat.getByRole("button", { name: "New to this" }).click();
-
-      const model = chat.getByRole("combobox", { name: "Model" });
-      await expect(model).toBeVisible({ timeout: 20_000 });
-      // #1645: the admin allow-list is absolute — a held BYOK key never widens
-      // the picker. The e2e Core catalogue is empty, so there is nothing the
-      // tutor can actually reach and the select stays disabled rather than
-      // offering a model that would 422 at Core. (The personal key is still a
-      // fallback: Core covers with it when the fleet is down for an ALLOWED
-      // model — but it is not a way to pick a model the admin never allowed.)
-      await expect(model).toBeDisabled();
     } finally {
       await seeded.dispose();
     }

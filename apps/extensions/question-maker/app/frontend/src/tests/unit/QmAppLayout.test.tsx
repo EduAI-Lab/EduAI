@@ -23,7 +23,7 @@ let isCoursesLoadingValue = false;
 let userValue: any = { id: "1", name: "Ada", email: "ada@example.com", role: "instructor" };
 const { toastErrorFn, toastFn, createCourse } = vi.hoisted(() => {
   const toastErrorFn = vi.fn();
-  const toastFn = Object.assign(vi.fn(), { error: toastErrorFn });
+  const toastFn = Object.assign(vi.fn(), { error: toastErrorFn, dismiss: vi.fn() });
   return { toastErrorFn, toastFn, createCourse: vi.fn() };
 });
 

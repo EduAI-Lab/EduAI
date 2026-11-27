@@ -7,13 +7,31 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
+import {
+  ShellBreadcrumbProvider,
+  useShellBreadcrumbState,
+} from "~/components/layout/ShellBreadcrumbContext";
 import NotFoundRoute from "~/routes/not-found";
+
+/** Shows the trail the route published to the shell header. */
+function BreadcrumbProbe() {
+  return (
+    <p data-testid="crumbs">
+      {useShellBreadcrumbState()
+        .map((i) => i.label)
+        .join("|")}
+    </p>
+  );
+}
 
 describe("not-found route", () => {
   it("renders the shared 404 inside the shell with a way back to the dashboard", () => {
     render(
       <MemoryRouter>
-        <NotFoundRoute />
+        <ShellBreadcrumbProvider>
+          <NotFoundRoute />
+          <BreadcrumbProbe />
+        </ShellBreadcrumbProvider>
       </MemoryRouter>,
     );
 
@@ -23,5 +41,18 @@ describe("not-found route", () => {
       "/dashboard",
     );
     expect(screen.queryByRole("main")).toBeNull();
+  });
+
+  it("publishes a 'Page not found' crumb so the trail does not end at a bare AI Tutor", () => {
+    render(
+      <MemoryRouter>
+        <ShellBreadcrumbProvider>
+          <NotFoundRoute />
+          <BreadcrumbProbe />
+        </ShellBreadcrumbProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId("crumbs")).toHaveTextContent(/^Page not found$/);
   });
 });

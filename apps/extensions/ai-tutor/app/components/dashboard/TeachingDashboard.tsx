@@ -17,12 +17,12 @@ import {
   IconLayoutList,
   IconList,
   IconMessageCircle,
-  IconPlayerPlay,
   IconWorldOff,
   IconWorldUpload,
   type Icon,
 } from "@tabler/icons-react";
 import {
+  AI_TUTOR_TOOL,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -104,9 +104,7 @@ export function useStaffCourseLinks() {
   const perms = useAtPermissions();
   return (course: Course, kind: TeachingCourseKind): CourseLink[] => {
     if (kind === "taking") {
-      return [
-        { key: "open", label: "Continue", icon: IconPlayerPlay, href: courseHref(course, kind) },
-      ];
+      return [studentContinueLink(course)];
     }
     const base = `/instructor/courses/${course.id}`;
     // #1644: gate on the viewer's role on this course when the list carries it.
@@ -129,6 +127,20 @@ export function useStaffCourseLinks() {
       });
     }
     return links;
+  };
+}
+
+/**
+ * A learner's way into a course here, the AI Tutor itself: a labelled button
+ * in AI Tutor's icon and colour, as on Core's course cards (#2206).
+ */
+export function studentContinueLink(course: Course): CourseLink {
+  return {
+    key: "open",
+    label: "Continue",
+    icon: AI_TUTOR_TOOL.icon,
+    color: AI_TUTOR_TOOL.color,
+    href: courseHref(course, "taking"),
   };
 }
 
@@ -404,11 +416,27 @@ function AtAGlance({ stats }: { stats: DashboardStatDef[] }) {
 
 export type TeachingSection = { kind: TeachingCourseKind; courses: Course[] };
 
+/** An extra panel for the side column, drawn above "At a glance". */
+export type DashboardSidePanel = {
+  title: string;
+  action?: ReactNode;
+  content: ReactNode;
+};
+
+/**
+ * The courses-first dashboard (Core's #2105 layout): the course grid, with
+ * small panels on the side. Staff get it with their drafts; students get it
+ * with "Continue learning" (#2209).
+ */
 export function TeachingDashboard({
   sections,
   courseTotal,
   stats,
   showDrafts,
+  heading = "Courses",
+  allCoursesHref = "/instructor",
+  emptyState,
+  sidePanels = [],
 }: {
   sections: TeachingSection[];
   /** Full course count (#1208); the grid shows one bounded page. */
@@ -416,6 +444,12 @@ export function TeachingDashboard({
   stats: DashboardStatDef[];
   /** Instructors and unit admins see their unpublished courses on the side. */
   showDrafts: boolean;
+  heading?: string;
+  /** Where "All N courses" goes. */
+  allCoursesHref?: string;
+  /** Replaces the staff "no courses yet" message. */
+  emptyState?: ReactNode;
+  sidePanels?: DashboardSidePanel[];
 }) {
   const [view, setView] = useCourseView();
   const perms = useAtPermissions();
@@ -435,11 +469,11 @@ export function TeachingDashboard({
     <div className="grid gap-8 @4xl/dashboard:grid-cols-[minmax(0,1fr)_300px]">
       <div className="flex min-w-0 flex-col gap-6" data-tour="dashboard-courses">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-foreground">Courses</h2>
+          <h2 className="text-lg font-semibold text-foreground">{heading}</h2>
           <div className="flex items-center gap-3">
             {courseTotal !== undefined && courseTotal > shown && (
               <Link
-                to="/instructor"
+                to={allCoursesHref}
                 className="text-xs font-medium text-primary-text hover:underline"
               >
                 All {courseTotal.toLocaleString()} courses
@@ -473,7 +507,8 @@ export function TeachingDashboard({
           </div>
         </div>
 
-        {visible.length === 0 && (
+        {visible.length === 0 && emptyState}
+        {visible.length === 0 && !emptyState && (
           <div className="rounded-lg border border-dashed border-border px-5 py-10 text-center">
             <p className="text-sm text-muted-foreground text-balance">
               You don't have any courses yet. Courses are created in EduAI and appear here once
@@ -537,6 +572,11 @@ export function TeachingDashboard({
       <aside className="flex flex-col gap-6" aria-label="Activity">
         {/* The shell's Getting started card renders here instead of taking its own column. */}
         <div data-onboarding-slot="" className="empty:hidden" />
+        {sidePanels.map((panel) => (
+          <SidePanel key={panel.title} title={panel.title} action={panel.action}>
+            {panel.content}
+          </SidePanel>
+        ))}
         {showDrafts && (
           <SidePanel
             title="Needs attention"

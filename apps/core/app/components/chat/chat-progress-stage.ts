@@ -54,7 +54,7 @@ const STAGE_LABEL = {
   working: "Working…",
   generating: "Generating…",
   // Covers both slow TTFT and oversight buffering — not oversight-only.
-  preparing_assist: "Working on Assist reply…",
+  preparing_assist: "Working on Assistive Mode reply…",
 } satisfies Record<ChatProgressStageId, string>;
 
 /** Brief window before we assume the request has left the client. */
@@ -65,6 +65,14 @@ export const CHAT_PROGRESS_ROUTING_MS = 450;
  * path (slow local TTFT and/or oversight buffering) instead of a silent wait.
  */
 export const CHAT_PROGRESS_ASSIST_PREP_MS = 6_000;
+
+/**
+ * No reply text after this long reads as stalled even when the model's typical
+ * estimate is longer (local Assist can run ~40 s), so say so (#2212).
+ */
+export const CHAT_PROGRESS_SLOW_MS = 15_000;
+
+export const CHAT_PROGRESS_SLOW_LABEL = "This is taking longer than usual…";
 
 export type ResolveChatProgressStageInput = {
   elapsedMs: number;
@@ -160,8 +168,9 @@ export type TimedChatProgress = {
   /** Typical full-turn estimate for “Usually ~Ys” (not the follow-up deadline). */
   expectedMs: number;
   remainingMs: number;
+  /** Past the deadline, or no reply text after {@link CHAT_PROGRESS_SLOW_MS}. */
   isOverExpected: boolean;
-  /** Right-rail copy: "About 8s left" / "Taking longer than usual". */
+  /** Right-rail copy: "About 8s left" / {@link CHAT_PROGRESS_SLOW_LABEL}. */
   timingLabel: string;
 };
 
@@ -184,6 +193,8 @@ export function computeTimedChatProgress(input: {
   stageFloor?: number;
   /** Prior fill — bar is monotonic within a turn. */
   peakPercent?: number;
+  /** False flags the wait as slow after {@link CHAT_PROGRESS_SLOW_MS} with no reply text. */
+  hasAssistantText?: boolean;
 }): TimedChatProgress {
   const elapsedMs = Math.max(0, input.elapsedMs);
   const deadlineMs = Math.max(1_000, input.deadlineMs);
@@ -207,7 +218,9 @@ export function computeTimedChatProgress(input: {
     Math.max(stageFloor, peakPercent, Math.round(timed)),
   );
   const remainingMs = Math.max(0, deadlineMs - elapsedMs);
-  const isOverExpected = elapsedMs > deadlineMs;
+  const isOverExpected =
+    elapsedMs > deadlineMs ||
+    (input.hasAssistantText === false && elapsedMs >= CHAT_PROGRESS_SLOW_MS);
 
   return {
     percent,
@@ -215,7 +228,7 @@ export function computeTimedChatProgress(input: {
     remainingMs,
     isOverExpected,
     timingLabel: isOverExpected
-      ? "Taking longer than usual"
+      ? CHAT_PROGRESS_SLOW_LABEL
       : `About ${formatChatProgressRemaining(remainingMs)} left`,
   };
 }

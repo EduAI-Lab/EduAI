@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IconListCheck, IconMessageChatbot, IconPuzzle } from "@tabler/icons-react";
 
-import type { LauncherApp } from "@eduai/ui";
+import { AI_TUTOR_TOOL, type LauncherApp } from "@eduai/ui";
 import { ADMIN_ROLES, extensionEntries, extensionIcon } from "~/components/layout/core-nav-model";
 
 const app = (id: string, url = `https://${id}.test/`): LauncherApp =>
@@ -32,6 +32,8 @@ describe("extensionEntries", () => {
           label: "App ai-tutor",
           href: "https://ai-tutor.test/",
           icon: IconMessageChatbot,
+          // #2206: AI Tutor keeps its own colour on the rail.
+          color: AI_TUTOR_TOOL.color,
           external: true,
         },
       },

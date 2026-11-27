@@ -55,8 +55,9 @@ vi.mock("~/components/bug-report/useBugReport", () => ({
   }),
 }));
 
+const mockCrumbs = vi.fn();
 vi.mock("~/components/layout/ShellBreadcrumbContext", () => ({
-  useShellBreadcrumbs: () => {},
+  useShellBreadcrumbs: (items: Array<{ label: string; title?: string }>) => mockCrumbs(items),
   ShellBreadcrumbContext: {},
 }));
 vi.mock("~/components/layout/CourseSwitcher", () => ({ CourseSwitcher: () => null }));
@@ -89,7 +90,14 @@ function makeActivity(overrides: Partial<Activity> = {}) {
   };
 }
 
-const lesson = { id: 10, title: "Lesson 1", moduleId: 5, isPublished: true, contentMd: "" };
+const lesson = {
+  id: 10,
+  title: "Lesson 1",
+  moduleId: 5,
+  position: 0,
+  isPublished: true,
+  contentMd: "",
+};
 
 function wrap(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
   const activities = (overrides.activities as unknown[]) ?? [makeActivity()];
@@ -173,6 +181,45 @@ describe("student.lesson — answer submission", () => {
     // Completion isn't cleared and the student can still revise and resubmit.
     expect(screen.getByText("1 of 1 activities completed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /submit answer/i })).toBeEnabled();
+  });
+
+  it("counts a restored ungraded short answer as awaiting review, not completed (#2213)", async () => {
+    wrap({
+      activities: [
+        makeActivity({
+          type: "SHORT_TEXT",
+          options: null,
+          answer: { text: "4" },
+          completionStatus: "incorrect",
+          lastSubmission: {
+            answer: { answerText: "four", answerOption: null },
+            isCorrect: null,
+            score: null,
+            aiFeedback: null,
+            createdAt: "2026-10-01T00:00:00.000Z",
+          },
+        }),
+      ],
+    });
+    expect(
+      await screen.findByText("0 of 1 activities completed · 1 awaiting review"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the awaiting-review count right after submitting a short answer (#2213)", async () => {
+    mockSubmitAnswer.mockResolvedValue({ isCorrect: null });
+    wrap({
+      activities: [makeActivity({ type: "SHORT_TEXT", options: null, answer: { text: "4" } })],
+    });
+    const input = await screen.findByPlaceholderText(/type your answer/i);
+    await waitFor(() => expect(input).toBeEnabled());
+    fireEvent.change(input, { target: { value: "four" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    });
+    expect(
+      await screen.findByText("0 of 1 activities completed · 1 awaiting review"),
+    ).toBeInTheDocument();
   });
 
   it("shows an inline error when submitAnswer rejects", async () => {
@@ -318,6 +365,36 @@ describe("student.lesson — navigation", () => {
     expect(screen.getByRole("button", { name: /previous/i })).not.toBeDisabled();
   });
 
+  it("starts at question 1 when the loader swaps in a shorter lesson (#2213)", async () => {
+    const old = [1, 2, 3].map((id) => makeActivity({ id, question: `Old${id}` }));
+    const fresh = [makeActivity({ id: 11, question: "New1" })];
+    const view = (activities: Activity[], lessonId: number) => (
+      <MemoryRouter>
+        <StudentLessonPlayer
+          {...({
+            loaderData: {
+              lesson: { ...lesson, id: lessonId },
+              activities,
+              activitiesTotal: activities.length,
+            },
+          } as unknown as Route.ComponentProps)}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view(old, 10));
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /^next/i }));
+      });
+    }
+    expect(screen.getByText("Old3")).toBeInTheDocument();
+
+    rerender(view(fresh, 20));
+
+    expect(screen.getByText("New1")).toBeInTheDocument();
+    expect(screen.getAllByText(/Question 1 of 1/).length).toBeGreaterThan(0);
+  });
+
   it("prefetches the next page as the student nears the loaded edge and appends it", async () => {
     const activities = Array.from({ length: 3 }, (_, i) =>
       makeActivity({ id: i + 1, question: `Q${i + 1}` }),
@@ -361,6 +438,57 @@ describe("student.lesson — pre-chat knowledge-level modal", () => {
   it("loads breadcrumb ancestry after paint and renders it in place of the skeleton", async () => {
     wrap();
     await waitFor(() => expect(mockLessonBreadcrumb).toHaveBeenCalledWith(10));
+  });
+
+  it("links the last question to the next lesson (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: 11,
+    });
+    wrap();
+    const link = await screen.findByRole("link", { name: /next lesson/i });
+    expect(link).toHaveAttribute("href", "/student/lesson/11");
+  });
+
+  it("links the last question back to the module when there is no next lesson (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: null,
+    });
+    wrap();
+    const link = await screen.findByRole("link", { name: /back to module/i });
+    expect(link).toHaveAttribute("href", "/student/module/5");
+  });
+
+  it("breadcrumb shows the module and lesson names, not the codes (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1 — Foundations", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: null,
+    });
+    wrap({ lesson: { ...lesson, title: "Lesson 1.1 — Thinking Computationally" } });
+    await waitFor(() =>
+      expect(mockCrumbs).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ label: "Foundations", title: "Module 1 — Foundations" }),
+          expect.objectContaining({
+            label: "Thinking Computationally",
+            title: "Lesson 1.1 — Thinking Computationally",
+          }),
+        ]),
+      ),
+    );
   });
 
   it("keeps skeleton placeholders when the breadcrumb fetch fails", async () => {

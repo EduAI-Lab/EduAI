@@ -232,68 +232,50 @@ describe("CoreAppShell — course pages (desktop)", () => {
 });
 
 describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
-  const history: CourseChatNavOptions["history"] = {
-    chats: [],
-    isLoading: false,
-    error: null,
-    activeChatId: null,
-    onSelect: vi.fn(),
-    onNewChat: vi.fn(),
-    onRefresh: vi.fn().mockResolvedValue(undefined),
-  };
-
-  it("presents Course Chat as the current app on its pages, with a History tray", () => {
-    renderShell({ path: "/chat", chatApp: { history } });
+  it("presents Course Chat as the current app on its pages, without a History tray (#2208)", () => {
+    renderShell({ path: "/chat", chatApp: {} });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
       within(rail).getByRole("button", { name: "Switch app, current app: Course Chat" }),
     ).toBeInTheDocument();
-    expect(within(rail).getByRole("button", { name: "History" })).toBeInTheDocument();
+    expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
     expect(within(rail).queryByRole("link", { name: "Dashboard" })).toBeNull();
   });
 
-  it("keeps Core's rail for a student, with History right after Course Chat (#2105)", () => {
+  it("keeps Core's rail for a student, without a History tray (#2105, #2208)", () => {
     const onNewChat = vi.fn();
     renderShell({
       path: "/chat",
-      chatApp: { history, onNewChat },
+      chatApp: { onNewChat },
       user: { ...USER, role: "STUDENT" },
     });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
+      within(rail).getByRole("button", { name: "Switch app, current app: EduAI" }),
     ).toBeInTheDocument();
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
     expect(within(rail).queryByRole("link", { name: "New chat" })).toBeNull();
-
-    const items = within(rail).getAllByRole("listitem");
-    const chatIndex = items.findIndex((item) =>
-      within(item).queryByRole("link", { name: "Course Chat" }),
-    );
-    expect(
-      within(items[chatIndex + 1]).getByRole("button", { name: "History" }),
-    ).toBeInTheDocument();
+    expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
 
     // Course Chat starts a new chat in place instead of reloading the page.
     fireEvent.click(within(rail).getByRole("link", { name: "Course Chat" }));
     expect(onNewChat).toHaveBeenCalledTimes(1);
   });
 
-  it("gives a student's Course Chat entry a plain link when the page has no history", () => {
+  it("gives a student's Course Chat entry a plain link when the page has no new-chat handler", () => {
     renderShell({ path: "/chat", chatApp: {}, user: { ...USER, role: "STUDENT" } });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(within(rail).getByRole("link", { name: "Course Chat" })).toHaveAttribute(
       "href",
       "/chat",
     );
-    expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
   });
 
   it("stays Core everywhere else", () => {
     renderShell({ path: "/dashboard" });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
+      within(rail).getByRole("button", { name: "Switch app, current app: EduAI" }),
     ).toBeInTheDocument();
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
   });

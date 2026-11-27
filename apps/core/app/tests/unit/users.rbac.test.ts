@@ -565,7 +565,11 @@ describe("PATCH /api/users/:id — TA course reconciliation (#967)", () => {
   it("assigns selected courses to an effective STUDENT in the user update transaction", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ role: "STUDENT" } as never);
     vi.mocked(prisma.course.findMany).mockResolvedValue([{ id: "course-1" }] as never);
-    vi.mocked(prisma.enrollment.findMany).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    // previous TA rows, INSTRUCTOR rows to convert (#2112), existing enrollments
+    vi.mocked(prisma.enrollment.findMany)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
 
     const res = await action(makePatch("student-1", { taCourseIds: ["course-1"] }));
     const body = await res.json();
@@ -593,7 +597,7 @@ describe("PATCH /api/users/:id — TA course reconciliation (#967)", () => {
       expect.objectContaining({ enrolledCourses: 0, assistedCourses: 1 }),
     );
     expect(body.taCourseIds).toEqual(["course-1"]);
-    expect(prisma.enrollment.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.enrollment.findMany).toHaveBeenCalledTimes(3);
   });
 
   it("rejects non-empty TA courses when the effective platform role is not STUDENT", async () => {
@@ -628,6 +632,7 @@ describe("PATCH /api/users/:id — TA course reconciliation (#967)", () => {
     vi.mocked(prisma.course.findMany).mockResolvedValue([{ id: "course-1" }] as never);
     vi.mocked(prisma.enrollment.findMany)
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         { id: "enrollment-1", courseId: "course-1", role: "INSTRUCTOR", isActive: true },
       ] as never);
@@ -644,6 +649,7 @@ describe("PATCH /api/users/:id — TA course reconciliation (#967)", () => {
     vi.mocked(prisma.course.findMany).mockResolvedValue([{ id: "course-new" }] as never);
     vi.mocked(prisma.enrollment.findMany)
       .mockResolvedValueOnce([{ courseId: "course-old" }] as never)
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
 
     const res = await action(
@@ -670,7 +676,76 @@ describe("PATCH /api/users/:id — TA course reconciliation (#967)", () => {
       },
       data: { role: "STUDENT", isActive: true },
     });
-    expect(prisma.enrollment.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.enrollment.findMany).toHaveBeenCalledTimes(3);
+  });
+
+  it("logs USER_UPDATED, not a TA change or reactivation, when the edit form saves a rename", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      role: "UNIT_ADMIN",
+      isActive: true,
+    } as never);
+    vi.mocked(prisma.enrollment.findMany).mockResolvedValue([]);
+
+    // The real dialog always sends isActive: true alongside the TA course list.
+    const res = await action(
+      makePatch("unit-admin-1", { name: "Renamed", isActive: true, taCourseIds: [] }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({ actionCode: "USER_UPDATED" }),
+    );
+  });
+
+  it("logs USER_REACTIVATED only when an inactive user is set active", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      role: "UNIT_ADMIN",
+      isActive: false,
+    } as never);
+    vi.mocked(prisma.enrollment.findMany).mockResolvedValue([]);
+
+    const res = await action(makePatch("unit-admin-1", { isActive: true, taCourseIds: [] }));
+
+    expect(res.status).toBe(200);
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({ actionCode: "USER_REACTIVATED" }),
+    );
+  });
+
+  it("logs USER_DEACTIVATED, not a TA change, when only isActive is sent for a TA", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      role: "STUDENT",
+      isActive: true,
+    } as never);
+    vi.mocked(prisma.enrollment.findMany).mockResolvedValue([{ courseId: "course-1" }] as never);
+
+    const res = await action(makePatch("student-1", { isActive: false }));
+
+    expect(res.status).toBe(200);
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionCode: "USER_DEACTIVATED",
+        details: expect.objectContaining({
+          taCourseIdsAdded: undefined,
+          taCourseIdsRemoved: undefined,
+        }),
+      }),
+    );
+  });
+
+  it("logs USER_UPDATED for a name-only update of a TA without taCourseIds", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      role: "STUDENT",
+      isActive: true,
+    } as never);
+    vi.mocked(prisma.enrollment.findMany).mockResolvedValue([{ courseId: "course-1" }] as never);
+
+    const res = await action(makePatch("student-1", { name: "Renamed" }));
+
+    expect(res.status).toBe(200);
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({ actionCode: "USER_UPDATED" }),
+    );
   });
 
   it("audit-logs the previous and new platform roles plus TA courses cleared by demotion", async () => {

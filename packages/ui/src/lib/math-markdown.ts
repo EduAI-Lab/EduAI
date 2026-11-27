@@ -13,7 +13,7 @@
  */
 
 const MATH_COMMAND =
-  /\\(?:frac|sqrt|sum|int|prod|lim|sin|cos|tan|log|ln|alpha|beta|gamma|delta|theta|pi|infty|cdot|times|div|pm|mp|leq|geq|neq|approx|left|right|text|vec|hat|bar|overline|underline|binom|displaystyle|quad|qquad|mathrm|mathbf|operatorname)\b/;
+  /\\(?:frac|sqrt|sum|int|prod|lim|sin|cos|tan|log|ln|alpha|beta|gamma|delta|theta|pi|infty|cdot|times|div|pm|mp|leq|geq|neq|approx|left|right|text|vec|hat|bar|overline|underline|binom|displaystyle|quad|qquad|mathrm|mathbf|operatorname)(?![A-Za-z])/;
 
 const DISPLAY_DELIM_RE = /\\\[([\s\S]*?)\\\]/g;
 const INLINE_DELIM_RE = /\\\(([\s\S]*?)\\\)/g;
@@ -176,6 +176,8 @@ function looksLikeDisplayMathLine(line: string): boolean {
   const t = line.trim();
   if (!t || t.length > 800) return false;
   if (t.startsWith("$$")) return false;
+  // Bold or list lines aren't bare equations: wrapped whole, KaTeX shows the raw `**` and `-`.
+  if (/\*\*|__/.test(t) || /^(?:[-*+]|\d+[.)])\s/.test(t)) return false;
   if (lineHasMathDelimiters(t)) return false;
   if (looksLikeProseWithInlineMath(t)) return false;
   if (hasFragmentedEquationMath(t)) return true;
@@ -275,39 +277,82 @@ function wrapBareDisplayMathLines(text: string): string {
 }
 
 function isCurrencyLikeInlineMath(body: string): boolean {
-  return /^\d+(?:\.\d{1,2})?$/.test(body.trim());
+  return /^\d+(?:[.,]\d+)*$/.test(body.trim());
 }
+
+const PROSE_WORD_RE =
+  /\b(per|month|year|day|week|costs|plan|price|fee|tax|and|the|for|premium|subscription)\b/i;
 
 function looksLikeInlineMathBody(body: string): boolean {
   const trimmed = body.trim();
   if (!trimmed || isCurrencyLikeInlineMath(trimmed)) return false;
+  if (MATH_COMMAND.test(trimmed) || /\\[A-Za-z]+/.test(trimmed)) return true;
 
   // Currency / prose accidentally bounded by two dollar signs in one sentence.
-  if (
-    /\b(per|month|year|day|week|costs|plan|price|fee|tax|and|the|for|premium|subscription)\b/i.test(
-      trimmed,
-    )
-  ) {
-    return false;
-  }
+  if (PROSE_WORD_RE.test(trimmed) || /[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(trimmed)) return false;
   if (/^\d/.test(trimmed) && /[a-zA-Z]{3,}/.test(trimmed)) return false;
 
-  return (
-    MATH_COMMAND.test(trimmed) ||
-    /[a-zA-Z]\^|[a-zA-Z]_\{/.test(trimmed) ||
-    (/=/.test(trimmed) && /[a-zA-Z\\]/.test(trimmed)) ||
-    /^[a-zA-Z]$/.test(trimmed)
-  );
+  // Symbols and short names: `$x_1$`, `$R^2$`, `$MSE$`, `$p < 0.05$`.
+  return /[A-Za-z]/.test(trimmed) && /^[\w\s{}^+\-*/=<>()[\]|,.:;'!]+$/.test(trimmed);
 }
+
+/**
+ * Pandoc-style `$…$`: no space inside either delimiter, and the closer is not
+ * followed by a digit, so "$5 and $10" or "$5-$10" never pair up as math.
+ */
+const INLINE_DOLLAR_MATH_RE = /(?<![\\\w$])\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<![\s\\])\$(?![\d$])/g;
 
 /** Map intentional `$...$` inline math to `$$...$$` for remark-math without singleDollarTextMath. */
 function convertInlineDollarMathToDoubleDollarDelimiters(text: string): string {
   return processOutsideDisplayBlocks(text, (plain) =>
-    plain.replace(INLINE_MATH_RE, (match, body: string) => {
+    plain.replace(INLINE_DOLLAR_MATH_RE, (match, body: string) => {
       if (!looksLikeInlineMathBody(body)) return match;
       return `$$${body.trim()}$$`;
     }),
   );
+}
+
+const CODE_FENCE_OPEN_RE = /^[ \t]*(`{3,}|~{3,})/;
+const CODE_FENCE_CLOSE_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
+const INLINE_CODE_RE = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
+const CODE_PLACEHOLDER_RE = /\uE000(\d+)\uE001/g;
+
+/**
+ * Swap fenced blocks and inline code spans for placeholders so the math passes
+ * never touch code (R's `df$col` was being rewritten to `df$$col`).
+ */
+function protectCode(text: string) {
+  const saved: string[] = [];
+  const stash = (code: string) => `\uE000${saved.push(code) - 1}\uE001`;
+  const out: string[] = [];
+  let fence: { marker: string; lines: string[] } | null = null;
+
+  for (const line of text.split("\n")) {
+    if (fence) {
+      fence.lines.push(line);
+      const close = CODE_FENCE_CLOSE_RE.exec(line)?.[1];
+      if (close && close[0] === fence.marker[0] && close.length >= fence.marker.length) {
+        out.push(stash(fence.lines.join("\n")));
+        fence = null;
+      }
+      continue;
+    }
+    const open = CODE_FENCE_OPEN_RE.exec(line)?.[1];
+    // A backtick fence's info string can't contain backticks (CommonMark).
+    if (open && !(open[0] === "`" && line.trimStart().slice(open.length).includes("`"))) {
+      fence = { marker: open, lines: [line] };
+      continue;
+    }
+    out.push(line.replace(INLINE_CODE_RE, (code) => stash(code)));
+  }
+  // Unclosed fence (mid-stream) is still code.
+  if (fence) out.push(stash(fence.lines.join("\n")));
+
+  return {
+    text: out.join("\n"),
+    restore: (result: string) =>
+      result.replace(CODE_PLACEHOLDER_RE, (_: string, i: string) => saved[Number(i)]),
+  };
 }
 
 function repairSpacedBoldMarkers(text: string): string {
@@ -322,7 +367,11 @@ function repairSpacedBoldMarkers(text: string): string {
 
 export function normalizeMathMarkdown(text: string): string {
   if (!text) return text;
+  const code = protectCode(text);
+  return code.restore(normalizeProseMath(code.text));
+}
 
+function normalizeProseMath(text: string): string {
   const mayContainMath = /\\|(?<!\\)\$|[a-zA-Z]\^|_\{|=/.test(text);
   if (!mayContainMath) {
     return repairSpacedBoldMarkers(text);

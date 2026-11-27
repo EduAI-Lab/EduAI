@@ -19,6 +19,7 @@ import { useForm, useWatch } from "react-hook-form";
 // (users-api.server.ts). Importing them as values here pulled zod into the
 // client bundle (#1223); the types are erased, so this import is free.
 import type { CreateUserInput, UpdateUserInput } from "~/lib/auth/schemas";
+import { ApiError } from "~/hooks/api/config";
 import { useDisciplines } from "~/hooks/api/use-disciplines";
 import { useCurrentUserId } from "~/contexts/current-user";
 
@@ -96,6 +97,8 @@ export function UserFormDialog({
   // Mirrors the API (CANNOT_CHANGE_OWN_ROLE / CANNOT_CHANGE_ADMIN_ROLE): an
   // admin's role, yours included, is fixed.
   const roleLocked = isEditing && (user.id === currentUserId || user.role === "ADMIN");
+  // Mirrors CANNOT_DEACTIVATE_SELF.
+  const activeLocked = isEditing && user.id === currentUserId;
 
   // Authorized units selection managed separately (not in RHF) to avoid string[] typing complexity
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
@@ -187,7 +190,14 @@ export function UserFormDialog({
       setSelectedUnits([]);
       setSelectedTACourseIds([]);
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Failed to save user.");
+      if (error instanceof ApiError && error.message === "INSTRUCTOR_FLOOR_VIOLATION") {
+        const courses = error.fields?.courses;
+        setSubmitError(
+          `This user is the only instructor of ${courses ?? "a course"}. Add another instructor before changing their role.`,
+        );
+      } else {
+        setSubmitError(error instanceof Error ? error.message : "Failed to save user.");
+      }
     } finally {
       submissionInFlightRef.current = false;
       setIsSubmitting(false);
@@ -299,11 +309,17 @@ export function UserFormDialog({
                   <div className="space-y-0.5">
                     <FormLabel>Active Status</FormLabel>
                     <FormDescription>
-                      Active users can sign in and access the platform
+                      {activeLocked
+                        ? "You can't deactivate your own account."
+                        : "Active users can sign in and access the platform"}
                     </FormDescription>
                   </div>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      disabled={activeLocked}
+                    />
                   </FormControl>
                 </FormItem>
               )}
