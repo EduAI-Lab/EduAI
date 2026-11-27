@@ -114,6 +114,7 @@ import {
   ASSIGNMENT_ANSWER_REFUSAL,
   buildCourseTutorPolicyPrompt,
 } from "~/lib/ai/course-tutor-policy";
+import { buildEmptyCourseRagBlock } from "~/lib/chat-rag";
 import { encodeTextDataUrl } from "~/lib/chat/chat-attachments";
 
 const CHAT_ID = "cjld2cjxh0000qzrmn831i7rn";
@@ -1096,6 +1097,23 @@ describe("Course tutor rules in the default course prompt (#1918, #1909)", () =>
     expect(system).toContain("getInformation");
     expect(system).toContain(ASSIGNMENT_ANSWER_REFUSAL);
     expect(system).not.toContain(comprehensive);
+  });
+
+  it("uses the tutor empty-search block on the tool-calling path", async () => {
+    process.env.VLLM_CHAT_TOOLS = "1";
+    vi.mocked(getChatModelCapabilities).mockResolvedValueOnce({
+      supportsTools: true,
+      supportsImages: false,
+      maxTokens: 8192,
+      name: "Test tool model",
+    });
+    vi.mocked(findRelevantContent).mockResolvedValue([]);
+
+    await ask("What does the syllabus say about late work?");
+
+    const system = lastStreamConfig().system;
+    expect(system).toContain(buildEmptyCourseRagBlock({ tutorPolicy: true }));
+    expect(system).not.toContain("do not contain an answer");
   });
 
   it("leaves a staff member's prompt as it was", async () => {

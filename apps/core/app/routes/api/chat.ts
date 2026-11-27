@@ -2745,7 +2745,7 @@ export async function action({ request }: ActionFunctionArgs) {
             } else if (courseRagInject && !resolvedSystemPrompt) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildEmptyCourseRagBlock()}`;
+    ${buildEmptyCourseRagBlock({ tutorPolicy: usesCourseTutorPolicy })}`;
             }
 
             streamConfig = {
