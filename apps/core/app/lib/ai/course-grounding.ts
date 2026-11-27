@@ -129,6 +129,35 @@ export function findUncoveredCourseItemRefs(
   });
 }
 
+/**
+ * "Solve this", "just give me the answer", "do my homework for me" (#1918). The
+ * model has to see these to refuse them. "When is the solution posted?" is not one.
+ */
+const ANSWER_REQUEST_RE =
+  /\bsolve\s+(?:this|these|it|that|them|(?:my\s+|the\s+)?(?:question|problem|assignment|homework|hw|lab|quiz|exam|midterm)|q\s?\d)|\b(?:give|tell|send|show|need|want)\s+(?:me\s+)?(?:(?:the|an)\s+)?(?:(?:final|correct|full)\s+)?(?:answers?|solutions?)\b|\bwhat(?:'s|\s+is|\s+are)\s+the\s+(?:(?:final|correct)\s+)?(?:answers?|solutions?)\b|\b(?:answer|do|complete|finish)\s+(?:this|these|it|my\s+\w+)\s+for\s+me\b|\bwhat\s+the\s+(?:(?:final|correct)\s+)?(?:answers?|solutions?)\s+(?:is|are)\b/i;
+
+/** What a copied question carries and a logistics question rarely does: "(5 marks)", or "(a) … (b)". */
+const PASTE_MARKER_RE = /[([]\s*\d+\s*(?:marks?|points?|pts)\b[^)\]]*[)\]]|\(a\)(?=[\s\S]*\(b\))/i;
+
+/** The other copied shape: the message opens "Assignment 2, Question 1". */
+const PASTE_HEADING_RE = new RegExp(
+  String.raw`^\s*(?:${[...KIND_BY_ALIAS.keys()].join("|")})\s*#?\d{1,3}\s*[,:.–—-]?\s*(?:question|q)\s*#?\d{1,2}\b`,
+  "i",
+);
+
+/**
+ * A pasted assignment or exam question: a marker followed by enough text to be
+ * the question itself, so "Is Quiz 3 (10 marks) due Friday?" stays out.
+ * shortcut: a pasted question with no marker or under 8 words is still treated
+ * as naming an item; widen if students hit it.
+ */
+function isPastedQuestion(question: string): boolean {
+  const marker = PASTE_MARKER_RE.exec(question) ?? PASTE_HEADING_RE.exec(question);
+  if (!marker) return false;
+  const body = question.slice(marker.index + marker[0].length);
+  return (body.match(/[a-z0-9]+/gi)?.length ?? 0) >= 8;
+}
+
 export type NoCoverageInput = {
   /**
    * Default course tutor on the no-tools path, with nothing else that could
@@ -154,7 +183,10 @@ export function resolveNoCoverageReason(
   input: NoCoverageInput,
 ): "no-hits" | "uncovered-item" | null {
   if (!input.eligible || !input.courseRagNeeded) return null;
+  if (ANSWER_REQUEST_RE.test(input.question)) return null;
   if (input.excerpts.length === 0) return input.isFollowUp ? null : "no-hits";
+  // A pasted question brings its own content; its label needn't be in the materials (#1918).
+  if (isPastedQuestion(input.question)) return null;
   if (findUncoveredCourseItemRefs(input.question, input.excerpts).length > 0) {
     return "uncovered-item";
   }
