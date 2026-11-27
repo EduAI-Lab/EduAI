@@ -66,6 +66,21 @@ describeDb("local user row with a reused email (real DB)", () => {
     ]);
   });
 
+  // A brand-new user's first QM page fires several API calls at once, and each
+  // runs findOrCreateUser before the row exists. Prisma runs this upsert as a
+  // read then an insert, so the losers hit the primary key and used to answer
+  // 503 "Service temporarily unavailable" (seen in the QM e2e TA flow).
+  it("lets concurrent first requests for a new user all succeed", async () => {
+    const newcomer = { id: "concurrent-first-login", email: "concurrent@test.com", name: null };
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 8 }, () => findOrCreateUser(newcomer, { skipCache: true })),
+    );
+
+    expect(results.filter((result) => result.status === "rejected")).toEqual([]);
+    expect(await prisma.user.count({ where: { id: newcomer.id } })).toBe(1);
+  });
+
   it("GET /api/auth/me succeeds instead of returning 503", async () => {
     vi.stubGlobal(
       "fetch",

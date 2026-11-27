@@ -59,15 +59,27 @@ export async function findOrCreateUser(coreUser, { skipCache = false } = {}) {
   // A forced write must not leave a stale hit behind if the upsert fails.
   if (skipCache) knownUserIds.delete(coreUser.id);
 
-  await prisma.user.upsert({
-    where: { id: coreUser.id },
-    update: {},
-    create: {
-      id: coreUser.id,
-      email: coreUser.email,
-      name: coreUser.name ?? null,
-    },
-  });
+  try {
+    await prisma.user.upsert({
+      where: { id: coreUser.id },
+      update: {},
+      create: {
+        id: coreUser.id,
+        email: coreUser.email,
+        name: coreUser.name ?? null,
+      },
+    });
+  } catch (err) {
+    // Prisma runs this upsert as a read then an insert, and a new user's first
+    // page fires several requests at once. The losers of that race hit the
+    // primary key, which means the row they wanted now exists, so that is
+    // success. Any other failure still surfaces as 503 from requireAuth.
+    const target = err?.meta?.target;
+    const lostInsertRace =
+      err?.code === "P2002" &&
+      (Array.isArray(target) ? target.includes("id") : target === "users_pkey");
+    if (!lostInsertRace) throw err;
+  }
 
   if (USER_ROW_CACHE_TTL_MS === 0 || USER_ROW_CACHE_MAX === 0) return;
 

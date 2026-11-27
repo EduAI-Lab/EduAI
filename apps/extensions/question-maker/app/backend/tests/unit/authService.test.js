@@ -139,6 +139,34 @@ describe("findOrCreateUser user row cache", () => {
     },
   );
 
+  it("treats losing the first-insert race on the primary key as success", async () => {
+    upsert.mockRejectedValueOnce(
+      Object.assign(new Error("Unique constraint failed on the fields: (`id`)"), {
+        code: "P2002",
+        meta: { target: ["id"] },
+      }),
+    );
+
+    await expect(findOrCreateUser({ id: "u1", email: "a@b.com" })).resolves.toBeUndefined();
+    if (cacheEnabled) {
+      await findOrCreateUser({ id: "u1", email: "a@b.com" });
+      expect(upsert).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("still throws a unique violation on any other field", async () => {
+    upsert.mockRejectedValueOnce(
+      Object.assign(new Error("Unique constraint failed"), {
+        code: "P2002",
+        meta: { target: ["other"] },
+      }),
+    );
+
+    await expect(findOrCreateUser({ id: "u1", email: "a@b.com" })).rejects.toThrow(
+      "Unique constraint failed",
+    );
+  });
+
   it("retries the upsert when the first attempt fails", async () => {
     upsert.mockRejectedValueOnce(new Error("db down"));
 
