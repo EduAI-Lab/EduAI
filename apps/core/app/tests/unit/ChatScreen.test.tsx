@@ -1182,6 +1182,72 @@ describe("ChatScreen — Assist toggle regenerates content (#1246)", () => {
     fetchSpy.mockRestore();
   });
 
+  async function flipThroughCachedVariant(patchApplied: boolean) {
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation((async (
+      url: string,
+      init?: { method?: string; body?: string },
+    ) => {
+      if (url === "/api/chats/chat-1/messages" && init?.method === "PATCH") {
+        return { ok: true, json: () => Promise.resolve({ applied: patchApplied }) };
+      }
+      if (url !== "/api/chat" || !init?.body) {
+        return { ok: false, json: () => Promise.resolve({}) };
+      }
+      const body = JSON.parse(init.body);
+      return {
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            body.adhdAssist
+              ? { content: "**Top summary**\n- Adapted point", ragSources: ["assist.pdf"] }
+              : { content: "Baseline paragraph.", ragSources: ["baseline.pdf"] },
+          ),
+      };
+    }) as typeof fetch);
+    const drain = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    renderChatScreen(transcriptWithAssistantReply);
+    for (const checked of [true, false, true]) {
+      act(() => {
+        captureCourseViewProps.mock.lastCall?.[0].onAssistiveChange(checked);
+      });
+      await drain();
+    }
+    const urls = fetchSpy.mock.calls.map(([url]) => url);
+    fetchSpy.mockRestore();
+    return urls;
+  }
+
+  it("shows a cached variant, with its own sources, only once the stored reply is switched (#2212)", async () => {
+    const urls = await flipThroughCachedVariant(true);
+
+    expect(urls.filter((url) => url === "/api/chats/chat-1/messages")).toHaveLength(1);
+    const finalProps = captureCourseViewProps.mock.lastCall?.[0];
+    expect(finalProps.adhdAssist).toBe(true);
+    expect(finalProps.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "assistant-1", content: "**Top summary**\n- Adapted point" }),
+      ]),
+    );
+    expect(finalProps.ragSourcesByMessageId["assistant-1"]).toEqual(["assist.pdf"]);
+  });
+
+  it("keeps the current variant on screen when the stored reply was not switched (#2212)", async () => {
+    await flipThroughCachedVariant(false);
+
+    const finalProps = captureCourseViewProps.mock.lastCall?.[0];
+    expect(finalProps.adhdAssist).toBe(false);
+    expect(finalProps.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "assistant-1", content: "Baseline paragraph." }),
+      ]),
+    );
+    expect(finalProps.ragSourcesByMessageId["assistant-1"]).toEqual(["baseline.pdf"]);
+  });
+
   it("leaves the toggle and content unchanged when the regenerate call fails", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockImplementation((async (url: string) => {
       if (url !== "/api/chat") return { ok: false, json: () => Promise.resolve({}) };

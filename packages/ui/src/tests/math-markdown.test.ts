@@ -115,4 +115,67 @@ where \\(i\\) is the imaginary unit, satisfying \\(i^2 = -1\\).`;
     expect(result).not.toContain("$$This identity");
     expect(result).not.toContain("$$where i");
   });
+
+  describe("inline $…$ maths (#2212)", () => {
+    it.each([
+      ["The slope $\\beta_1$ is estimated.", "The slope $$\\beta_1$$ is estimated."],
+      ["Minimise the $MSE$ on the test set.", "Minimise the $$MSE$$ on the test set."],
+      ["We report $R^2$ and $x_1$.", "We report $$R^2$$ and $$x_1$$."],
+      ["Reject when $p < 0.05$.", "Reject when $$p < 0.05$$."],
+      ["Use $\\hat{y}$ for predictions.", "Use $$\\hat{y}$$ for predictions."],
+      ["The $n$th term.", "The $$n$$th term."],
+    ])("renders %j", (input, expected) => {
+      expect(normalizeMathMarkdown(input)).toBe(expected);
+    });
+
+    it("keeps display $$…$$ and \\[…\\] as display maths", () => {
+      expect(normalizeMathMarkdown("$$\\hat{\\beta} = (X^TX)^{-1}X^Ty$$")).toBe(
+        "$$\\hat{\\beta} = (X^TX)^{-1}X^Ty$$",
+      );
+      expect(normalizeMathMarkdown("\\[\\sum_i x_i\\]")).toBe("$$\\sum_i x_i$$");
+    });
+
+    it.each([
+      "It costs $5 and $10 for the two plans.",
+      "Tickets are $5-$10 each.",
+      "Pay $5, $10, or $15.",
+      "Between $1,000 and $2,500 a year.",
+      "I paid $20 for it and he paid 15$ back.",
+      "A US$5 fee.",
+    ])("leaves currency unchanged: %j", (input) => {
+      expect(normalizeMathMarkdown(input)).toBe(input);
+    });
+  });
+
+  it.each([
+    "- **MSE** = (1/n) sum (y_i - y_hat)^2",
+    "1. **Fit** y = x^2",
+    "- **R^2** = 1 - SSE/SST",
+    "- y = x^2 + 1",
+  ])("does not wrap bold or list lines in display maths (#2212): %j", (input) => {
+    expect(normalizeMathMarkdown(input)).toBe(input);
+  });
+
+  describe("code is left untouched (#2212)", () => {
+    it.each([
+      ["R fence", "```r\nxy.df$ydf = xy.df$x\nfit <- lm(xy.df$ydf ~ xy.df$x)\n```"],
+      ["tilde fence", "~~~\nx$a = y$b\n~~~"],
+      ["indented fence in a list", "1. Run:\n   ```r\n   df$y = df$x^2\n   ```"],
+      ["unclosed fence mid-stream", "Try:\n```r\nxy.df$ydf = xy.df$x"],
+      ["inline code", "Use `xy.df$ydf = xy.df$x` to set it."],
+      ["double-backtick code", "Use ``a$b = c$d`` here."],
+      ["HTML entities in code", "```html\n&lt;b&gt; x = $a$\n```"],
+    ])("%s", (_name, input) => {
+      expect(normalizeMathMarkdown(input)).toBe(input);
+    });
+
+    it("still renders maths around code", () => {
+      expect(normalizeMathMarkdown("Here $\\beta_1$ is `fit$coef[2]` in R.")).toBe(
+        "Here $$\\beta_1$$ is `fit$coef[2]` in R.",
+      );
+      expect(normalizeMathMarkdown("```r\nxy.df$y = 1\n```\nThen $R^2$ = 0.9")).toContain(
+        "```r\nxy.df$y = 1\n```",
+      );
+    });
+  });
 });

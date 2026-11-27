@@ -10,8 +10,6 @@ import {
   IconHelp,
   IconListCheck,
   IconMail,
-  IconMessageChatbot,
-  IconMessages,
   IconPuzzle,
   IconReport,
   IconRobot,
@@ -22,9 +20,12 @@ import {
 } from "@tabler/icons-react";
 
 import {
+  AI_TUTOR_TOOL,
   Badge,
+  COURSE_CHAT_TOOL,
   cn,
   isNavHrefActive,
+  studyToolFor,
   termLabel,
   visibleAppsForRole,
   type LauncherApp,
@@ -47,7 +48,7 @@ import type { loader as rootLoader } from "~/root";
 export const NAV_ICONS = {
   dashboard: IconDashboard,
   courses: IconBooks,
-  chat: IconMessages,
+  chat: COURSE_CHAT_TOOL.icon,
   "question-maker": IconListCheck,
   "admin-group": IconShieldLock,
   "admin-users": IconUsers,
@@ -63,7 +64,7 @@ export const NAV_ICONS = {
   "admin-api-access": IconKey,
   settings: IconSettings,
   help: IconHelp,
-  "ai-tutor": IconMessageChatbot,
+  "ai-tutor": AI_TUTOR_TOOL.icon,
 } satisfies Record<NavItemKey, Icon>;
 
 /** How many courses the Courses tray lists before deferring to "All courses". */
@@ -293,7 +294,7 @@ function adminLinkBadge(
 export const ADMIN_ROLES = new Set(["ADMIN", "UNIT_ADMIN"]);
 
 const EXTENSION_ICONS = new Map<string, Icon>([
-  ["ai-tutor", IconMessageChatbot],
+  [AI_TUTOR_TOOL.id, AI_TUTOR_TOOL.icon],
   ["question-maker", IconListCheck],
 ]);
 
@@ -313,6 +314,7 @@ export function extensionEntries(apps: LauncherApp[]): NavShellEntry[] {
         label: app.name,
         href: app.url,
         icon: extensionIcon(app.id),
+        color: studyToolFor(app.id)?.color,
         external: true,
       },
     }));
@@ -326,6 +328,8 @@ function toNavLink(item: ReturnType<typeof getNavSecondaryForUser>[number]): Nav
     label: item.title,
     href: item.url,
     icon: NAV_ICONS[item.key],
+    // #2206: Course Chat keeps its own colour on the rail, as in the app switcher.
+    color: item.key === "chat" ? COURSE_CHAT_TOOL.color : undefined,
     disabled: item.disabled,
     disabledReason: item.disabledReason,
   };

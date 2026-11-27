@@ -308,9 +308,12 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
    * by message id then "true"/"false" — avoids re-hitting the model every time
    * the user flips the toggle back and forth on the same response.
    */
-  const assistVariantCacheRef = useRef<Record<string, Partial<Record<"true" | "false", string>>>>(
-    {},
-  );
+  const assistVariantCacheRef = useRef<
+    Record<
+      string,
+      Partial<Record<"true" | "false", { content: string; sources?: string[]; topics?: string[] }>>
+    >
+  >({});
   /**
    * Synchronous in-flight guard for the regenerate call below — a ref (not
    * `regeneratingMessageId` state) because a rapid second toggle click can
@@ -607,9 +610,9 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   // #1246: toggling Assist while the latest response is already on screen
   // re-generates that response's actual content (not just its display styling)
   // for the target mode — reusing the server's normal composeSystemPrompt/
-  // oversight pipeline via a read-only `regenerateOnly` request. In-memory
-  // only (no cross-reload persistence needed): both variants are cached per
-  // message id so flipping back and forth doesn't re-hit the model every time.
+  // oversight pipeline via a `regenerateOnly` request, which the server stores
+  // over the latest reply (#2212). Both variants are cached per message id so
+  // flipping back and forth doesn't re-hit the model every time.
   // Any other case (no messages yet, still streaming, or no chat saved yet)
   // falls back to the prior cosmetic-only toggle unchanged.
   const handleAssistiveChange = useCallback(
@@ -641,8 +644,10 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
         }
 
         try {
-          let content = cached;
-          if (content === undefined && lastUserMessage) {
+          let content = cached?.content;
+          let sources = cached?.sources;
+          let topics = cached?.topics;
+          if (cached === undefined && lastUserMessage) {
             setRegeneratingMessageId(lastMessage.id);
             const response = await fetch("/api/chat", {
               method: "POST",
@@ -653,11 +658,10 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
                 systemPrompt: undefined,
                 adhdAssist: checked,
                 regenerateOnly: true,
+                // #2212: store this variant so a reopened chat keeps it. The server
+                // regenerates from the stored last user turn and ignores `messages`.
+                persistVariant: true,
                 streaming: false,
-                // A fresh, preview-only id — the persisted id would collide with
-                // the already-stored user turn server-side, so mergeMessages
-                // drops it as a duplicate and the model never sees a new last
-                // message to regenerate against (#1365 review).
                 messages: [{ ...lastUserMessage, id: `preview-${crypto.randomUUID()}` }],
               }),
             });
@@ -665,22 +669,14 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
               throw new Error(`Regenerate failed with ${response.status}`);
             }
             const data = await response.json();
+            // A newer reply replaced this one meanwhile, so nothing was stored.
+            if (data.applied === false) {
+              throw new Error("Regenerated reply was not stored");
+            }
             // The regenerated answer ran its own retrieval; keep its Sources line
             // in step with the new text (#1936).
-            const regeneratedSources = ragSourcesFromMessage({ metadata: data });
-            if (regeneratedSources) {
-              setRagSourcesByMessageId((prev) => ({
-                ...prev,
-                [lastMessage.id]: regeneratedSources,
-              }));
-            }
-            const regeneratedTopics = ragTopicsFromMessage({ metadata: data });
-            if (regeneratedTopics) {
-              setRagTopicsByMessageId((prev) => ({
-                ...prev,
-                [lastMessage.id]: regeneratedTopics,
-              }));
-            }
+            sources = ragSourcesFromMessage({ metadata: data });
+            topics = ragTopicsFromMessage({ metadata: data });
             const rawContent = asText(data.content);
             content = rawContent?.trim() ? rawContent : undefined;
             if (!content) {
@@ -688,8 +684,31 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
             }
             assistVariantCacheRef.current[lastMessage.id] = {
               ...assistVariantCacheRef.current[lastMessage.id],
-              [cacheKey]: content,
+              [cacheKey]: { content, sources, topics },
             };
+          }
+
+          if (cached !== undefined) {
+            // A cached flip skips the model; switch the stored reply first, and only
+            // show it once stored, so a reload matches the screen (#2212).
+            const response = await fetch(`/api/chats/${chatId}/messages`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ adhdAssist: checked }),
+            });
+            const data = response.ok ? await response.json() : null;
+            if (data?.applied !== true) {
+              throw new Error(`Storing the Assistive Mode variant failed (${response.status})`);
+            }
+          }
+
+          if (sources) {
+            const resolvedSources = sources;
+            setRagSourcesByMessageId((prev) => ({ ...prev, [lastMessage.id]: resolvedSources }));
+          }
+          if (topics) {
+            const resolvedTopics = topics;
+            setRagTopicsByMessageId((prev) => ({ ...prev, [lastMessage.id]: resolvedTopics }));
           }
 
           if (content !== undefined) {

@@ -136,7 +136,7 @@ Use the attachment control to add up to three PDF, Word, PowerPoint, Excel, UTF-
 
 The selected course controls which material can be retrieved; changing course starts a separate chat. Use **New chat** to start over, and **History** in the navigation bar to reopen an earlier conversation. AI responses can be incomplete or wrong; verify important academic information against course materials and instructor guidance.
 
-**Assistive Mode.** Course Chat has an Assist toggle that reformats answers into a predictable structure (top summary, short stages, an explicit "next?" prompt) for readers who find long unbroken prose hard to work through. Turning it on may switch the request to a larger model, so replies can take longer; the progress indicator shows an expected duration and says so when a reply is taking longer than usual. Toggling Assist on the last reply re-generates that reply in place rather than only restyling it. Set your default in
+**Assistive Mode.** Course Chat has an **Assistive Mode** toggle (the same switch as Settings → Accessibility) that reformats answers into a predictable structure (top summary, short stages, an explicit "next?" prompt) for readers who find long unbroken prose hard to work through. Turning it on may switch the request to a larger model, so replies can take longer; the progress indicator shows an expected duration and says so when a reply is taking longer than usual. Toggling Assistive Mode on the last reply re-generates that reply in place rather than only restyling it. Set your default in
 **Settings → Accessibility**.
 
 **Restrict Course Chat.** Instructors can turn on **Restrict Course Chat to this course** in a course's **Settings** tab so that course chat declines questions unrelated to the course. An administrator can switch the feature off for every course with **Course chat restriction available** in **Admin → Settings**; the course switch then says so.
@@ -311,6 +311,10 @@ For a guided tour, open the **(?)** help button in the page header and choose **
 3. Configure the activity prompt and enabled tutoring modes.
 4. Preview the material.
 5. Publish the required content so students can see it.
+
+A **Next steps** bar on the course, module and lesson pages shows the same path: **Add a module → Add a lesson → Add an activity → Publish for students**. A module is a unit of the course (for example "Intro to Python"); a lesson is one topic inside it (for example "Variables" or "Loops"). Each step opens or links to the place you finish it, and publishing stays the last step until a module, a lesson and an activity exist. **Hide** tucks the bar away; this browser remembers the choice.
+
+The **Add activity** window has its own steps (write the question, mark the answer, pick a main topic, add it). Secondary topics, the AI study buddy modes and the hint are under **More options**.
 
 On a course page, staff may also see:
 

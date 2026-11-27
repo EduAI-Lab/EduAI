@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from "~/lib/json-value";
+import { parseJsonText } from "~/lib/json-value";
 import type { Prisma, User } from "@prisma/client";
 import { UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
@@ -145,6 +146,7 @@ import { isUbcEmail } from "~/lib/auth/ubc-email";
 import { parseMessageAttachments, toModelMessage } from "~/lib/chat/chat-attachments";
 import { CHAT_MAX_ATTACHMENT_CHARS_DEFAULT } from "~/lib/chat/attachment-types";
 import { withoutModelThinking, withoutSourceCitations } from "~/lib/chat/revive-message.server";
+import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
@@ -844,10 +846,13 @@ export async function action({ request }: ActionFunctionArgs) {
         const courseCode = request_.courseCode;
         // #1246: re-generate the last turn's response under a different ADHD Assist
         // policy for in-place preview (toggling Assist swaps content, not just
-        // styling). Always non-streaming and never persists anything — it requires
+        // styling). Always non-streaming and adds no rows (with `persistVariant` it
+        // replaces the latest reply, #2212) — it requires
         // an existing owned chatId (validated below) and reuses that chat's normal
         // course/RAG/model context, just with `adhdAssist` overridden for this call.
         const regenerateOnly = body.regenerateOnly === true;
+        // #2212: a committed Assistive Mode toggle stores the variant over the latest reply.
+        const persistRegeneratedVariant = regenerateOnly && body.persistVariant === true;
         const streaming = regenerateOnly
           ? false
           : body.streaming === undefined
@@ -890,7 +895,10 @@ export async function action({ request }: ActionFunctionArgs) {
 
         const hasSystemPromptField = Object.prototype.hasOwnProperty.call(body, "systemPrompt");
         let trimmedSystemPrompt: string | null = null;
-        if (request_.systemPrompt !== undefined) {
+        // A persisted variant uses the chat's stored prompt, never the client's (#2212).
+        if (persistRegeneratedVariant) {
+          trimmedSystemPrompt = null;
+        } else if (request_.systemPrompt !== undefined) {
           trimmedSystemPrompt = sanitizeSystemPrompt(request_.systemPrompt);
         } else if (body.systemPrompt === null) {
           trimmedSystemPrompt = null;
@@ -980,15 +988,16 @@ export async function action({ request }: ActionFunctionArgs) {
 
         // The client's turns enter the route here: decode each one, then normalize
         // what decoded. Anything that is not a message-shaped object is dropped.
+        // A persisted variant regenerates the stored last user turn, never client text (#2212).
         const normalizedIncomingMessages = filterIncomingClientMessages(
-          rawMessages.flatMap((raw) => {
+          (persistRegeneratedVariant ? [] : rawMessages).flatMap((raw) => {
             const decoded = chatMessageSchema.safeParse(raw);
             if (!decoded.success) return [];
             const normalized = normalizeMessage(decoded.data);
             return normalized === null ? [] : [normalized];
           }),
         );
-        const latestRawUserMessage = extractMessageText(normalizedIncomingMessages.at(-1));
+        let latestRawUserMessage = extractMessageText(normalizedIncomingMessages.at(-1));
 
         // #1902: validate attachments on the client's turns before anything is
         // persisted. Image attachments are skipped here and fall through to the
@@ -1480,6 +1489,25 @@ export async function action({ request }: ActionFunctionArgs) {
           incomingCount: normalizedIncomingMessages.length,
         });
 
+        // The reply being replaced is captured now, so a newer one is never overwritten (#2212).
+        let regenerateTargetRowId: string | null = null;
+        if (persistRegeneratedVariant) {
+          const latestRecord = recentMessageRecords.at(-1);
+          let lastUserIndex = storedMessages.length - 1;
+          while (lastUserIndex >= 0 && storedMessages[lastUserIndex].role !== "user") {
+            lastUserIndex--;
+          }
+          if (latestRecord?.role !== "assistant" || lastUserIndex < 0) {
+            return new Response(JSON.stringify({ error: "NOTHING_TO_REGENERATE" }), {
+              status: 409,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          regenerateTargetRowId = latestRecord.id;
+          storedMessages.splice(lastUserIndex + 1);
+          latestRawUserMessage = extractMessageText(storedMessages[lastUserIndex]);
+        }
+
         const mergedMessages = mergeMessages(storedMessages, normalizedIncomingMessages);
         const trimmedMessages =
           mergedMessages.length > maxContextMessages
@@ -1817,12 +1845,12 @@ export async function action({ request }: ActionFunctionArgs) {
           }
         }
 
-        // Charge the resolved provider:model, not Auto. Skip regenerateOnly
+        // Charge the resolved provider:model, not Auto. Skip unpersisted regenerateOnly
         // previews so a content preview does not spend a daily token. Recorded
         // so a later Bedrock overflow (admission timeout / fleet exhaustion) can
         // refund this charge — that turn ends up running on cloud, not local.
         let localDailyCapCharge: { userId: string; reservationToken: string } | null = null;
-        if (!regenerateOnly) {
+        if (!regenerateOnly || persistRegeneratedVariant) {
           let dailyCap;
           try {
             dailyCap = await consumeLocalChatDailyCap({
@@ -1908,13 +1936,17 @@ export async function action({ request }: ActionFunctionArgs) {
           | { ragTopics: string[] | null } =>
           isLearnerTurn ? { ragTopics: turnRagTopics } : { ragSources: turnRagSources };
 
+        let regeneratedVariantApplied = false;
         const appendMessages = async (messages: ChatMessage[]) => {
           // Stateless callers never persist messages (no chat row / no real user).
-          // regenerateOnly is a read-only content preview (#1246) — never persists.
-          if (ephemeral || regenerateOnly || !chat?.id) return;
+          // regenerateOnly is a read-only content preview (#1246) — it never adds
+          // rows, and only replaces the latest reply when committed (#2212).
+          if (ephemeral || !chat?.id) return;
+          if (regenerateOnly && !persistRegeneratedVariant) return;
           if (!messages.length) return;
 
           const rows: Prisma.ChatMessageCreateManyInput[] = [];
+          const regeneratedReplies: JsonValue[] = [];
 
           for (const message of messages) {
             if (!isPresentText(message.role) || !isPresentText(message.id)) {
@@ -1946,6 +1978,12 @@ export async function action({ request }: ActionFunctionArgs) {
                 : withSources
               : message;
 
+            if (regenerateOnly) {
+              if (assistantMessage)
+                regeneratedReplies.push(parseJsonText(JSON.stringify(messageToPersist)) ?? null);
+              continue;
+            }
+
             rows.push({
               chatId: chat!.id,
               messageId: message.id,
@@ -1954,6 +1992,15 @@ export async function action({ request }: ActionFunctionArgs) {
             });
 
             existingMessageIds.add(message.id);
+          }
+
+          if (regeneratedReplies.length > 0 && regenerateTargetRowId) {
+            regeneratedVariantApplied = await storeRegeneratedAssistVariant({
+              chatId: chat.id,
+              expectedRowId: regenerateTargetRowId,
+              regenerated: regeneratedReplies,
+              adhdAssist: effectiveAdhdAssist,
+            });
           }
 
           if (rows.length > 0) {
@@ -2147,6 +2194,7 @@ export async function action({ request }: ActionFunctionArgs) {
           return new Response(
             JSON.stringify({
               content: text,
+              ...(persistRegeneratedVariant && { applied: regeneratedVariantApplied }),
               model,
               finishReason: "stop",
               courseCode: effectiveCourseCode,
@@ -3155,9 +3203,9 @@ export async function action({ request }: ActionFunctionArgs) {
             | undefined;
           finishReason: string;
         }) => {
-          // regenerateOnly is a read-only content preview (#1246) — never
-          // persists routing/sustainability telemetry for a toggled-preview turn.
-          if (regenerateOnly) return;
+          // An unpersisted regenerateOnly preview (#1246) never persists
+          // routing/sustainability telemetry; a persisted variant is a real reply (#2212).
+          if (regenerateOnly && !persistRegeneratedVariant) return;
           await persistAiInteractionTelemetry({
             userId: actingUser.id,
             courseId: effectiveCourseId,
@@ -3506,8 +3554,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 })
               : audited.text || draft;
             const normalizedOversightUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
-            // Both helpers no-op internally for regenerateOnly (#1246) — a
-            // read-only content preview shouldn't double-count a turn.
+            // Both helpers no-op internally for an unpersisted regenerateOnly preview (#1246).
             await persistTurnTelemetry({
               responseText: finalText,
               usage: {
@@ -3603,6 +3650,7 @@ export async function action({ request }: ActionFunctionArgs) {
             return new Response(
               JSON.stringify({
                 content: finalText,
+                ...(persistRegeneratedVariant && { applied: regeneratedVariantApplied }),
                 model,
                 usage,
                 finishReason,
@@ -3763,6 +3811,7 @@ export async function action({ request }: ActionFunctionArgs) {
             return new Response(
               JSON.stringify({
                 content: normalizedText,
+                ...(persistRegeneratedVariant && { applied: regeneratedVariantApplied }),
                 model,
                 usage,
                 finishReason,
@@ -3914,8 +3963,7 @@ export async function action({ request }: ActionFunctionArgs) {
             }
 
             const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
-            // Both helpers no-op internally for regenerateOnly (#1246) — a
-            // read-only content preview shouldn't double-count a turn.
+            // Both helpers no-op internally for an unpersisted regenerateOnly preview (#1246).
             await persistTurnTelemetry({
               responseText: text ?? "",
               usage: {
@@ -3942,6 +3990,7 @@ export async function action({ request }: ActionFunctionArgs) {
             return new Response(
               JSON.stringify({
                 content: text,
+                ...(persistRegeneratedVariant && { applied: regeneratedVariantApplied }),
                 model,
                 usage,
                 finishReason,

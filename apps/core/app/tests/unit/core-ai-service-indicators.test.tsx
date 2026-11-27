@@ -45,8 +45,20 @@ describe("Core AIServiceIndicators", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("does not fetch history until the popover is opened", async () => {
+  it("gives students a one-line status with no history fetch or status link", async () => {
     render(<AIServiceIndicators />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
+
+    expect(await screen.findByText("Operational: working normally.")).toBeInTheDocument();
+    expect(screen.queryByText("Server 01")).toBeNull();
+    expect(screen.queryByRole("link", { name: /view full status/i })).toBeNull();
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls;
+    expect(calls.some(([url]) => String(url).includes("/history"))).toBe(false);
+  });
+
+  it("does not fetch history until the popover is opened", async () => {
+    render(<AIServiceIndicators showDetails />);
 
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls;
@@ -54,7 +66,7 @@ describe("Core AIServiceIndicators", () => {
   });
 
   it("loads and renders history when the UBC chip is clicked", async () => {
-    render(<AIServiceIndicators />);
+    render(<AIServiceIndicators showDetails />);
 
     fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
 
@@ -83,7 +95,7 @@ describe("Core AIServiceIndicators", () => {
       ),
     );
 
-    render(<AIServiceIndicators />);
+    render(<AIServiceIndicators showDetails />);
     fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
     expect(await screen.findByText(/could not load status history/i)).toBeInTheDocument();
 
@@ -95,7 +107,7 @@ describe("Core AIServiceIndicators", () => {
   });
 
   it("does not fetch history when the cloud chip is clicked", async () => {
-    render(<AIServiceIndicators />);
+    render(<AIServiceIndicators showDetails />);
 
     fireEvent.click(await screen.findByRole("button", { name: /Managed cloud AI/i }));
 
@@ -106,7 +118,7 @@ describe("Core AIServiceIndicators", () => {
   });
 
   it("offers a way through to the full status page", async () => {
-    render(<AIServiceIndicators />);
+    render(<AIServiceIndicators showDetails />);
 
     fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
 
@@ -119,7 +131,7 @@ describe("Core AIServiceIndicators", () => {
       "fetch",
       vi.fn(() => new Promise(() => {})),
     );
-    render(<AIServiceIndicators />);
+    render(<AIServiceIndicators showDetails />);
 
     expect(await screen.findByRole("button", { name: /Managed cloud AI/i })).toBeInTheDocument();
   });
@@ -137,7 +149,7 @@ describe("Core AIServiceIndicators", () => {
         }),
       })),
     );
-    render(<AIServiceIndicators />);
+    render(<AIServiceIndicators showDetails />);
 
     await screen.findByRole("button", { name: /UBC-hosted AI/i });
     expect(screen.queryByRole("button", { name: /Managed cloud AI/i })).toBeNull();
