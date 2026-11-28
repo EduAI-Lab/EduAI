@@ -106,6 +106,31 @@ describe("useStickToBottom", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  it("re-pins and follows when the reader sends a message while scrolled up (#2212)", () => {
+    const history: TranscriptRevision = [
+      { id: "u1", role: "user" },
+      { id: "a1", role: "assistant" },
+    ];
+    const { getByTestId, rerender } = render(<Harness transcript={history} />);
+    const pane = getByTestId("pane");
+    stubPaneMetrics(pane, { scrollTop: 0, scrollHeight: 1000 });
+    const scrollTo = vi.fn();
+    pane.scrollTo = scrollTo as unknown as HTMLElement["scrollTo"];
+
+    act(() => {
+      pane.dispatchEvent(new Event("scroll"));
+    });
+    expect(getByTestId("pinned").textContent).toBe("false");
+
+    // A streamed assistant update alone still leaves the reader where they are.
+    rerender(<Harness transcript={[history[0], { id: "a1", role: "assistant" }]} />);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    rerender(<Harness transcript={[...history, { id: "u2", role: "user" }]} />);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: "auto" });
+    expect(getByTestId("pinned").textContent).toBe("true");
+  });
+
   it("re-pins when the reader scrolls back down to the bottom", () => {
     const { getByTestId } = render(<Harness transcript={ONE_MESSAGE} />);
     const pane = getByTestId("pane");

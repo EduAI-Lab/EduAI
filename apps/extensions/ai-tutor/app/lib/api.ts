@@ -524,7 +524,7 @@ async function http(path: string, init?: RequestInit & { timeoutMs?: number }) {
   // Optional chaining: some lightweight test doubles for `Response` omit
   // `headers` entirely — a real `fetch` Response always has it.
   if (res.headers?.get?.(CORE_STATUS_HEADER) === "unavailable") {
-    toast.warning("EduAI Core is unavailable — course data may be out of date.", {
+    toast.warning("Course data couldn't be refreshed and may be out of date.", {
       id: "core-unavailable",
     });
   }

@@ -12,7 +12,6 @@ import {
   IconFiles,
   IconLayoutGrid,
   IconList,
-  IconMessages,
   IconRobot,
   IconSettings,
   IconTrash,
@@ -32,11 +31,13 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  COURSE_CHAT_TOOL,
   CourseTile,
   CourseTileLinkButton,
   cn,
   courseThemeVars,
   termLabel,
+  studyToolFor,
   useMenuTooltip,
   visibleAppsForRole,
   type CourseTileLink,
@@ -176,19 +177,35 @@ export function courseLinks(
       href: `/courses/${id}?tab=materials`,
     });
   } else {
-    links.push({ key: "chat", label: "Chat", icon: IconMessages, href: `/chat?courseId=${id}` });
+    // #2206: a learner's study tools are labelled buttons in their own colour.
+    links.push({ ...courseChatLink(id), color: COURSE_CHAT_TOOL.color });
   }
-  links.push(...extensionLinks(extensions));
+  links.push(...extensionLinks(extensions, kind === "taking"));
   return links;
 }
 
-function extensionLinks(extensions: { id: string; name: string; url: string }[]): CourseLink[] {
+/** Course Chat for a course, with the same name and icon it has everywhere (#2206). */
+function courseChatLink(encodedCourseId: string): CourseLink {
+  return {
+    key: "chat",
+    label: COURSE_CHAT_TOOL.name,
+    icon: COURSE_CHAT_TOOL.icon,
+    href: `/chat?courseId=${encodedCourseId}`,
+  };
+}
+
+/** `toolColors` gives a study tool (AI Tutor) its colour, as on a learner's card. */
+function extensionLinks(
+  extensions: { id: string; name: string; url: string }[],
+  toolColors = false,
+): CourseLink[] {
   return extensions.map((app) => ({
     key: app.id,
     label: app.name,
     icon: extensionIcon(app.id),
     href: app.url,
     external: true,
+    color: toolColors ? studyToolFor(app.id)?.color : undefined,
   }));
 }
 
@@ -201,7 +218,7 @@ export function managedCourseLinks(courseId: string, launcherRole: string): Cour
   const id = encodeURIComponent(courseId);
   return [
     { key: "materials", label: "Materials", icon: IconFiles, href: `/courses/${id}?tab=materials` },
-    { key: "chat", label: "Chat", icon: IconMessages, href: `/chat?courseId=${id}` },
+    courseChatLink(id),
     ...extensionLinks(courseExtensions(courseId, launcherRole)),
   ];
 }
@@ -387,6 +404,7 @@ function CardMenu({
       courseCode={course.code}
       preference={look.preference}
       onApply={look.onApply}
+      currentColor={look.accent}
     />
   );
 }

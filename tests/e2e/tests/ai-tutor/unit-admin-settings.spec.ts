@@ -158,7 +158,7 @@ test.describe("UNIT_ADMIN settings", () => {
     // Keys are per-account and persisted in Core; they leave the browser only
     // to be validated or used. That is the difference from the ADMIN-only
     // platform key in /admin.
-    await expect(page.getByText(/stored securely in Core for this account/)).toBeVisible();
+    await expect(page.getByText(/stored securely in EduAI for this account/)).toBeVisible();
     await expect(page.getByText(/sent through EduAI services/)).toBeVisible();
 
     for (const provider of ["Gemini", "OpenAI", "OpenCode Go"]) {

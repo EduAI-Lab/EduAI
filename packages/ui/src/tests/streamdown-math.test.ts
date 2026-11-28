@@ -3,6 +3,7 @@ import remarkParse from "remark-parse";
 import { describe, expect, it } from "vitest";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
+import { normalizeMathMarkdown } from "../lib/math-markdown";
 
 function countMathNodes(markdown: string): number {
   const plugin = createMathPlugin();
@@ -39,5 +40,12 @@ describe("Streamdown math plugin", () => {
 
   it("parses $$...$$ display math delimiters", () => {
     expect(countMathNodes("Formula:\n\n$$E = mc^2$$")).toBe(1);
+  });
+});
+
+describe("normalizeMathMarkdown + math plugin (#2212)", () => {
+  it("typesets inline $…$ maths but not currency", () => {
+    expect(countMathNodes(normalizeMathMarkdown("The slope $\\beta_1$ minimises $MSE$."))).toBe(2);
+    expect(countMathNodes(normalizeMathMarkdown("It costs $5 and $10."))).toBe(0);
   });
 });

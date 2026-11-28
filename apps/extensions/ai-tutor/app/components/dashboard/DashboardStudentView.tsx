@@ -1,22 +1,13 @@
-import { IconBooks, IconMessageChatbot } from "@tabler/icons-react";
-import { DonutChart, MeterBar, PanelCard, type DonutSegment } from "@eduai/ui";
 import type { DashboardStats } from "~/lib/api";
 import type { Course, SubmissionRow } from "~/lib/types";
-import { DashboardView, type DashboardQuickAction } from "./DashboardView";
+import { TeachingDashboard } from "./TeachingDashboard";
 import { ContinueLearningPanel } from "./ContinueLearningPanel";
 import {
   aggregateProgress,
   completedCourses,
-  findResumeCourse,
+  correctAnswerPercentage,
   inProgressCourses,
-  notStartedCourses,
-  toDashboardCourseRow,
 } from "./dashboard-helpers";
-
-const NOT_STARTED_COLOR = "var(--color-series-6)";
-const IN_PROGRESS_COLOR = "var(--color-series-2)";
-const COMPLETED_COLOR = "var(--color-series-1)";
-const PROGRESS_COLOR = "var(--color-series-3)";
 
 type DashboardStudentViewProps = {
   courses: Course[];
@@ -27,6 +18,10 @@ type DashboardStudentViewProps = {
   dashboardStats?: DashboardStats | null;
 };
 
+/**
+ * A student's landing page, courses first with the stats in a small side
+ * panel, as on Core's dashboard (#2209).
+ */
 export function DashboardStudentView({
   courses,
   courseTotal,
@@ -35,94 +30,46 @@ export function DashboardStudentView({
 }: DashboardStudentViewProps) {
   const inProgress = inProgressCourses(courses);
   const completed = completedCourses(courses);
-  const notStarted = notStartedCourses(courses);
-  const resumeCourse = findResumeCourse(courses);
 
-  const gradedSubmissions = submissions.filter(
-    (s) => s.isCorrect !== null && s.isCorrect !== undefined,
-  );
-  const correctCount = gradedSubmissions.filter((s) => s.isCorrect).length;
-  const correctPct =
-    gradedSubmissions.length > 0
-      ? Math.round((correctCount / gradedSubmissions.length) * 100)
-      : null;
+  // #2213: per activity, so a failed-then-passed attempt counts once, as correct.
+  const correctPct = correctAnswerPercentage(submissions);
+
+  // #2031: course.progress counts activities, not lessons.
+  const { completed: sumCompleted, total: sumTotal } = aggregateProgress(courses);
 
   const stats = [
     { label: "Courses enrolled", value: dashboardStats?.enrolledCourses ?? courses.length },
     { label: "In progress", value: dashboardStats?.coursesInProgress ?? inProgress.length },
     { label: "Completed", value: dashboardStats?.coursesCompleted ?? completed.length },
     { label: "Correct answers", value: correctPct !== null ? `${correctPct}%` : "—" },
-  ];
-
-  const { completed: sumCompleted, total: sumTotal } = aggregateProgress(courses);
-
-  const statusSegments: DonutSegment[] = [
-    { label: "Not started", value: notStarted.length, color: NOT_STARTED_COLOR },
-    { label: "In progress", value: inProgress.length, color: IN_PROGRESS_COLOR },
-    { label: "Completed", value: completed.length, color: COMPLETED_COLOR },
-  ];
-  const coursesWithProgress = notStarted.length + inProgress.length + completed.length;
-
-  const analytics = (
-    <div className="grid gap-4 @2xl/dashboard:grid-cols-2">
-      <PanelCard title="Course status">
-        {coursesWithProgress === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">No enrolled courses yet.</p>
-        ) : (
-          <DonutChart
-            data={statusSegments}
-            centerValue={coursesWithProgress}
-            centerLabel="Courses"
-          />
-        )}
-      </PanelCard>
-      <PanelCard title="Activities completed">
-        <div className="flex flex-col gap-4 pt-1">
-          <MeterBar
-            label="Across all courses"
-            value={sumCompleted}
-            total={Math.max(sumTotal, sumCompleted)}
-            color={PROGRESS_COLOR}
-            showCount
-          />
-          <p className="text-xs text-muted-foreground">
-            {sumTotal === 0
-              ? "No activities available yet."
-              : `${sumCompleted} of ${sumTotal} activities complete.`}
-          </p>
-        </div>
-      </PanelCard>
-    </div>
-  );
-
-  // #2205: students run on the campus models, so no "manage your AI providers" card.
-  const quickActions: DashboardQuickAction[] = [
     {
-      label: "View courses",
-      description: "See all your enrolled courses.",
-      href: "/student",
-      icon: <IconBooks size={16} stroke={1.75} />,
-    },
-    {
-      label: "Continue learning",
-      description: resumeCourse ? `Pick up ${resumeCourse.title}.` : "Jump back into an activity.",
-      href: resumeCourse ? `/student/courses/${resumeCourse.id}` : "/student",
-      icon: <IconMessageChatbot size={16} stroke={1.75} />,
+      label: "Activities completed",
+      value: sumTotal === 0 ? "None yet" : `${sumCompleted} of ${sumTotal}`,
     },
   ];
 
   return (
-    <DashboardView
+    <TeachingDashboard
+      sections={[{ kind: "taking", courses }]}
+      courseTotal={courseTotal}
       stats={stats}
-      analytics={analytics}
-      courses={courses.map(toDashboardCourseRow)}
-      coursesHref="/student"
-      leftPanelTitle="Your courses"
-      quickActions={quickActions}
-      rightPanelTitle="Continue learning"
-      rightPanel={
-        <ContinueLearningPanel courses={courses} total={courseTotal} coursesBaseHref="/student" />
+      showDrafts={false}
+      heading="Your courses"
+      allCoursesHref="/student"
+      emptyState={
+        <div className="rounded-lg border border-dashed border-border px-5 py-10 text-center">
+          <p className="text-sm text-muted-foreground">No enrolled courses yet.</p>
+        </div>
       }
+      sidePanels={[
+        {
+          title: "Continue learning",
+          content: (
+            // The course grid already discloses a bounded page, so the panel doesn't repeat it.
+            <ContinueLearningPanel courses={courses} coursesBaseHref="/student" />
+          ),
+        },
+      ]}
     />
   );
 }
