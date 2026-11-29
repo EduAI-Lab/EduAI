@@ -198,7 +198,10 @@ export function NavShell({
 
           <div
             className={cn(
-              "relative flex w-full min-w-0 flex-col bg-background max-md:pt-14",
+              // Pinned to the second track: when Core's chat focus mode hides the rail
+              // (display: none), auto-placement would otherwise drop this column into
+              // the rail's `auto` track and shrink it to its content width.
+              "relative flex w-full min-w-0 flex-col bg-background max-md:pt-14 md:col-start-2",
               insetClassName ?? "min-h-svh",
             )}
           >
