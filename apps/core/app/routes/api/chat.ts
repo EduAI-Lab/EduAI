@@ -148,6 +148,7 @@ import { CHAT_MAX_ATTACHMENT_CHARS_DEFAULT } from "~/lib/chat/attachment-types";
 import { withoutModelThinking, withoutSourceCitations } from "~/lib/chat/revive-message.server";
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
+import { EmptyModelReplyError, emptyReplyTransform } from "~/lib/ai/empty-reply-guard";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import {
@@ -682,6 +683,14 @@ function rejectProviderFailure(
 
 function providerStreamErrorMessage(provider: string, cause: unknown, trace: ChatTrace): string {
   logStreamError(cause, trace);
+  if (cause instanceof EmptyModelReplyError) {
+    return JSON.stringify({
+      error: cause.message,
+      code: "EMPTY_MODEL_REPLY",
+      retryable: true,
+      provider,
+    });
+  }
   return JSON.stringify(providerFailureBody(classifyProviderFailure(provider, cause)));
 }
 
@@ -3233,6 +3242,7 @@ export async function action({ request }: ActionFunctionArgs) {
           // result promises then never settle (#2009), so the non-streaming
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
+          let streamErrored = false;
 
           // The AI SDK returns synchronously, but several compatible adapters and
           // long-standing route tests return a promise. Normalizing both shapes
@@ -3245,7 +3255,7 @@ export async function action({ request }: ActionFunctionArgs) {
             // type cannot carry on its own.
             ...(streamConfig as Parameters<typeof streamText>[0]),
             experimental_output: structuredOutput,
-            experimental_transform: stripThinkingTransform(),
+            experimental_transform: [stripThinkingTransform(), emptyReplyTransform()],
             providerOptions: usageProviderOptions(parsedModel.providerId),
             abortSignal: streamAbortController.signal,
             onChunk: probe
@@ -3277,6 +3287,8 @@ export async function action({ request }: ActionFunctionArgs) {
                       },
                       finishReason: String(finishReason ?? "stop"),
                     });
+                    // onError already closed StreamData and sent the error part; a failed turn saves no reply.
+                    if (streamErrored) return;
                     logResponseCompliance(text, {
                       finishReason,
                       promptTokens: usage?.promptTokens,
@@ -3308,6 +3320,7 @@ export async function action({ request }: ActionFunctionArgs) {
                     }
                   },
             onError: ({ error }) => {
+              streamErrored = true;
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
               void streamData?.close();

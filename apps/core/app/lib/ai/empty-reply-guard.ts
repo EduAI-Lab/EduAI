@@ -1,0 +1,33 @@
+/**
+ * Fails a chat turn whose finished stream has no visible text (#2262), so the student
+ * sees the normal error banner instead of a silent blank reply.
+ */
+import type { StreamTextTransform, TextStreamPart, ToolSet } from "ai";
+import { stripThinking } from "~/lib/ai/strip-thinking";
+
+export const EMPTY_MODEL_REPLY_MESSAGE = "The model returned an empty reply. Try again.";
+
+export class EmptyModelReplyError extends Error {
+  constructor() {
+    super(EMPTY_MODEL_REPLY_MESSAGE);
+    this.name = "EmptyModelReplyError";
+  }
+}
+
+/** Emits an `error` part before the final `finish` when no text survives thinking removal. */
+export function emptyReplyTransform<TOOLS extends ToolSet>(): StreamTextTransform<TOOLS> {
+  return () => {
+    let text = "";
+    let failed = false;
+    return new TransformStream<TextStreamPart<TOOLS>, TextStreamPart<TOOLS>>({
+      transform(part, controller) {
+        if (part.type === "text-delta") text += part.textDelta;
+        if (part.type === "error") failed = true;
+        if (part.type === "finish" && !failed && !stripThinking(text).trim()) {
+          controller.enqueue({ type: "error", error: new EmptyModelReplyError() });
+        }
+        controller.enqueue(part);
+      },
+    });
+  };
+}
