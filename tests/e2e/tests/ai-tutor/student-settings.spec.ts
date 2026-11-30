@@ -42,7 +42,7 @@ test.describe("AI Tutor STUDENT — Settings", () => {
     await openTab(page, "Providers");
 
     await expect(page.getByText("Model providers", { exact: true })).toBeVisible();
-    await expect(page.getByText(/stored securely in Core for this account/)).toBeVisible();
+    await expect(page.getByText(/stored securely in EduAI for this account/)).toBeVisible();
     await expect(page.getByText("Gemini", { exact: true })).toBeVisible();
     await expect(page.getByText("OpenAI", { exact: true })).toBeVisible();
   });

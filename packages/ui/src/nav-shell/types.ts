@@ -18,6 +18,8 @@ export type NavShellLink = {
   label: string;
   href: string;
   icon?: Icon;
+  /** Tints the icon, e.g. a study tool's colour so Course Chat looks the same everywhere (#2206). */
+  color?: string;
   /** Leaves the app (another EduAI app, an external doc): a plain anchor, never the router link. */
   external?: boolean;
   /** Greyed-out and non-navigating (an admin policy turned it off, #807). */

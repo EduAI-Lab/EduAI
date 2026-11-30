@@ -22,14 +22,14 @@ describe("ChatHeaderControls", () => {
 
   it("renders the assistive mode switch and label when off", () => {
     render(<ChatHeaderControls {...defaultProps} />);
-    expect(screen.getByRole("switch", { name: "Assistive mode" })).toBeInTheDocument();
-    expect(screen.getByText("Assistive mode")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Assistive Mode" })).toBeInTheDocument();
+    expect(screen.getByText("Assistive Mode")).toBeInTheDocument();
   });
 
   it("still renders switch when assistive mode is enabled (no morphing)", () => {
     render(<ChatHeaderControls {...defaultProps} adhdAssist={true} />);
-    expect(screen.getByRole("switch", { name: "Assistive mode" })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Assistive mode" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Assistive Mode" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Assistive Mode" })).toBeChecked();
   });
 
   it("shows the active-state 'On' badge when assistive mode is enabled", () => {
@@ -45,7 +45,7 @@ describe("ChatHeaderControls", () => {
   it("calls onAdhdAssistChange(true) when the switch is toggled on", () => {
     const onAdhdAssistChange = vi.fn();
     render(<ChatHeaderControls {...defaultProps} onAdhdAssistChange={onAdhdAssistChange} />);
-    fireEvent.click(screen.getByRole("switch", { name: "Assistive mode" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Assistive Mode" }));
     expect(onAdhdAssistChange).toHaveBeenCalledWith(true);
   });
 
@@ -58,7 +58,7 @@ describe("ChatHeaderControls", () => {
         onAdhdAssistChange={onAdhdAssistChange}
       />,
     );
-    fireEvent.click(screen.getByRole("switch", { name: "Assistive mode" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Assistive Mode" }));
     expect(onAdhdAssistChange).toHaveBeenCalledWith(false);
   });
 

@@ -366,7 +366,7 @@ export function NavShell({
 
 /** `BIOL 116 · 2026-27W1 › Materials` — the course part links to the course's landing section. */
 /**
- * The trail's first crumb: the app's name ("Core", "AI Tutor", …), linking to
+ * The trail's first crumb: the app's name ("EduAI", "AI Tutor", …), linking to
  * its landing page. Apps that pass their own `breadcrumbs` open with the same crumb.
  */
 function AppBreadcrumbItem({ label, href }: { label: string; href: string }) {

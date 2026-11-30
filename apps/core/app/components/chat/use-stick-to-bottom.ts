@@ -19,7 +19,14 @@ type ScrollMetrics = Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHei
  * The rendered transcript, identified only by message identity — that is all
  * the hook needs to know a render may have changed the pane's height.
  */
-export type TranscriptRevision = readonly { readonly id: string }[];
+export type TranscriptRevision = readonly { readonly id: string; readonly role?: string }[];
+
+function lastUserMessageId(transcript: TranscriptRevision): string | null {
+  for (let i = transcript.length - 1; i >= 0; i--) {
+    if (transcript[i].role === "user") return transcript[i].id;
+  }
+  return null;
+}
 
 /** Whether the pane is scrolled to (or within the threshold of) its bottom. */
 export function isScrolledToBottom(
@@ -130,11 +137,18 @@ export function useStickToBottom<Pane extends HTMLElement, Content extends HTMLE
   // renders — including token-by-token growth, since each streamed update
   // hands down a new array — and the observer below covers the height changes
   // that happen without a render.
+  // Sending a message re-pins even if the reader had scrolled up, so the new
+  // turn and its reply are in view (#2212).
+  const lastUserIdRef = useRef(lastUserMessageId(transcript));
   useEffect(() => {
-    if (pinnedRef.current) scrollToBottom("auto");
+    const lastUserId = lastUserMessageId(transcript);
+    const sentNewMessage = lastUserId !== null && lastUserId !== lastUserIdRef.current;
+    lastUserIdRef.current = lastUserId;
+    if (sentNewMessage || pinnedRef.current) scrollToBottom("auto");
   }, [transcript, scrollToBottom]);
 
   useEffect(() => {
+    const pane = paneRef.current;
     const content = contentRef.current;
     if (!content || !("ResizeObserver" in globalThis)) return;
 
@@ -142,6 +156,8 @@ export function useStickToBottom<Pane extends HTMLElement, Content extends HTMLE
       if (pinnedRef.current) scrollToBottom("auto");
     });
     observer.observe(content);
+    // The pane shrinks when the composer grows (chips, multi-line input).
+    if (pane) observer.observe(pane);
     return () => observer.disconnect();
   }, [scrollToBottom]);
 

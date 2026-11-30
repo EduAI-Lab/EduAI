@@ -185,7 +185,7 @@ test.describe("AI Tutor TA — suite switcher and chrome", () => {
     try {
       await gotoAiTutor(page, "/dashboard");
       const menu = await openAppSwitcher(page);
-      await expect(menu.getByRole("link", { name: /EduAI Core/ })).toHaveAttribute(
+      await expect(menu.getByRole("link", { name: /^EduAI/ })).toHaveAttribute(
         "href",
         /localhost:3000/,
       );

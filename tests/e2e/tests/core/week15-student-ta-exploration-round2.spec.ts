@@ -311,10 +311,9 @@ test.describe("TA — canManageTopics policy edge cases", () => {
 // ===========================================================================
 
 /**
- * Reveal the open conversation's hover-only Delete button in the History tray
- * and return it. The tray scrolls, and with a long history the active row can
- * sit below the fold, where a forced click lands outside the tray and closes
- * it — so scroll the row into view and hover it the way a user would.
+ * Reveal the open conversation's hover-only Delete button in the history list
+ * and return it. The list scrolls, so scroll the row into view and hover it
+ * the way a user would.
  */
 async function revealActiveDelete(tray: Locator): Promise<Locator> {
   const active = tray.locator('button[aria-current="true"]');
@@ -326,20 +325,15 @@ async function revealActiveDelete(tray: Locator): Promise<Locator> {
     .first();
 }
 
-/** Chat history lives in Course Chat's History tray in the rail (#1996). */
+/** Chat history is a column in the chat page (#2208). */
 async function openChatHistory(page: Page): Promise<Locator> {
-  await page
-    .getByRole("navigation", { name: "Global" })
-    .first()
-    .getByRole("button", { name: "History", exact: true })
-    .click();
-  const tray = page.getByRole("dialog", { name: "History" });
-  await expect(tray).toBeVisible();
-  return tray;
+  const history = page.getByRole("complementary", { name: "Chat history" });
+  await expect(history).toBeVisible();
+  return history;
 }
 
 test.describe("Chat history — delete, switch, IDOR, rename", () => {
-  test("two real chats appear in the History tray and switching between them via the UI works", async ({
+  test("two real chats appear in the chat history and switching between them via the UI works", async ({
     page,
     playwright,
   }) => {
@@ -357,7 +351,9 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
       // >= 2, not just "not 0" — the test claims both chatIdA and chatIdB
       // showed up, and the list also carries older seeded/leftover chats.
       await expect
-        .poll(() => historyRail.getByRole("button").filter({ hasText: /./ }).count())
+        .poll(() =>
+          historyRail.getByRole("button").filter({ hasText: /./, hasNotText: "New chat" }).count(),
+        )
         .toBeGreaterThanOrEqual(2);
 
       // Direct-URL switch (what the sidebar's onSelect ultimately does via
@@ -374,9 +370,11 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
       // rows show "New conversation" for these zero-message probe chats
       // (chatHistoryRowLabel falls back to that when preview/title are unset),
       // so identify a row structurally rather than by unique text.
-      // The tray closed when the page navigated; reopen it to pick a row.
       const reopened = await openChatHistory(page);
-      const firstRow = reopened.getByRole("button").filter({ hasText: /./ }).first();
+      const firstRow = reopened
+        .getByRole("button")
+        .filter({ hasText: /./, hasNotText: "New chat" })
+        .first();
       await firstRow.waitFor({ state: "visible", timeout: 10_000 });
       await firstRow.click();
       await page.waitForLoadState("networkidle");

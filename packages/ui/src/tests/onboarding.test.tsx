@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, cleanup, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, cleanup, waitFor, within } from "@testing-library/react";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,6 +137,9 @@ describe("onboarding progress", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show getting started checklist" }));
     expect(screen.getByText("Getting started")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText(/Bring it back anytime/)).not.toBeInTheDocument(),
+    );
     expect(navigate).not.toHaveBeenCalledWith("/dashboard");
     cleanup();
     render(<GettingStartedButton {...props} pathname="/settings" />);

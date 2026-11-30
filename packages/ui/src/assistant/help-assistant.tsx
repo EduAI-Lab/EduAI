@@ -106,8 +106,8 @@ function CoreSettingsNotice({ coreUrl, onBack }: { coreUrl: string; onBack: () =
       </div>
       <div className="flex flex-col gap-3 px-4 py-3 text-sm">
         <p className="text-muted-foreground leading-relaxed">
-          {ASSISTANT_DISPLAY_NAME}'s provider, model and your API key are managed in EduAI Core.
-          Open {ASSISTANT_DISPLAY_NAME} there and select the gear to change them.
+          {ASSISTANT_DISPLAY_NAME}'s provider, model and your API key are managed in EduAI. Open{" "}
+          {ASSISTANT_DISPLAY_NAME} there and select the gear to change them.
         </p>
         <a
           href={coreUrl}
@@ -115,7 +115,7 @@ function CoreSettingsNotice({ coreUrl, onBack }: { coreUrl: string; onBack: () =
           rel="noopener noreferrer"
           className="font-medium text-primary-text underline-offset-2 hover:underline"
         >
-          Open EduAI Core
+          Open EduAI
         </a>
       </div>
     </div>

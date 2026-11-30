@@ -14,7 +14,7 @@ import { StudentPreviewBanner } from "~/components/rbac/StudentPreviewBanner";
 import { previewRole as resolvePreviewRole, STUDENT_ROUTE_ROLES } from "~/lib/rbac/permissions";
 import { useShellBreadcrumbs } from "~/components/layout/ShellBreadcrumbContext";
 import { CourseSwitcher } from "~/components/layout/CourseSwitcher";
-import { splitTitle } from "~/lib/course-title";
+import { titleName } from "~/lib/course-title";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
@@ -86,9 +86,7 @@ export default function StudentModuleLessons({ loaderData }: Route.ComponentProp
           />
         ) : undefined,
     },
-    module?.title
-      ? { label: splitTitle(module.title).label, title: module.title }
-      : { label: "Module" },
+    module?.title ? { label: titleName(module.title), title: module.title } : { label: "Module" },
   ]);
 
   const heroStats = [

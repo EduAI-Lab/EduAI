@@ -34,13 +34,13 @@ export function ChatHeaderControls({
               id="adhd-assist-header"
               checked={adhdAssist}
               onCheckedChange={(checked) => onAdhdAssistChange(Boolean(checked))}
-              aria-label="Assistive mode"
+              aria-label="Assistive Mode"
             />
             <Label
               htmlFor="adhd-assist-header"
               className="cursor-pointer text-sm text-muted-foreground whitespace-nowrap"
             >
-              Assistive mode
+              Assistive Mode
             </Label>
             {adhdAssist && (
               <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground select-none">
@@ -81,7 +81,7 @@ export function ChatHeaderControls({
         </TooltipTrigger>
         <TooltipContent side="bottom">
           <p>Reduces on-screen distractions to help you concentrate.</p>
-          <p className="mt-0.5 opacity-75">Works independently of Assistive mode.</p>
+          <p className="mt-0.5 opacity-75">Works independently of Assistive Mode.</p>
         </TooltipContent>
       </Tooltip>
       <SystemPromptSettings systemPrompt={systemPrompt} onSave={onSystemPromptSave} />

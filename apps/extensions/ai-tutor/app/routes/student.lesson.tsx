@@ -73,7 +73,7 @@ import { previewRole as resolvePreviewRole, STUDENT_ROUTE_ROLES } from "~/lib/rb
 import { useBugReport } from "~/components/bug-report/useBugReport";
 import { useShellBreadcrumbs } from "~/components/layout/ShellBreadcrumbContext";
 import { CourseSwitcher } from "~/components/layout/CourseSwitcher";
-import { splitTitle } from "~/lib/course-title";
+import { titleName } from "~/lib/course-title";
 import { accentForCourse } from "~/lib/course-display";
 import { KNOWLEDGE_LEVELS } from "~/lib/knowledge-levels";
 import { AI_TUTOR_HELP } from "~/lib/help/help-hints";
@@ -190,6 +190,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   // the withheld note can say the right thing.
   const [crumbsReady, setCrumbsReady] = useState(false);
   const [breadcrumbFailed, setBreadcrumbFailed] = useState(false);
+  const [nextLessonId, setNextLessonId] = useState<number | null>(null);
   const [module, setModule] = useState<ModuleDetail | null>(null);
   const [orderText, setOrderText] = useState<string | undefined>();
   const accentColor = course ? accentForCourse(course) : undefined;
@@ -248,6 +249,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     setPrevActivities(activities);
     setOrderedActivities(activities ?? []);
     setLoadedPage(1);
+    // The route stays mounted across lessons, so a stale index would land past the new lesson's end.
+    setIdx(0);
     // Orphan any in-flight fetch and release its latch, so the new lesson can
     // prefetch immediately instead of waiting on a response it will discard.
     lessonIdRef.current = lesson.id;
@@ -657,15 +660,13 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     ...(module && lesson
       ? [
           {
-            label: splitTitle(module.title).label,
+            label: titleName(module.title),
             title: module.title,
             href: `/student/module/${lesson.moduleId}`,
           },
         ]
       : [{ label: "Module" }]),
-    lesson?.title
-      ? { label: splitTitle(lesson.title).label, title: lesson.title }
-      : { label: "Lesson" },
+    lesson?.title ? { label: titleName(lesson.title), title: lesson.title } : { label: "Lesson" },
   ];
 
   // #1334: placeholder crumbs first; after paint fetch ancestry and upgrade.
@@ -680,6 +681,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     setModule(null);
     setViewerEnrollmentRole(null);
     setOrderText(undefined);
+    setNextLessonId(null);
 
     const frameId = requestAnimationFrame(() => {
       api
@@ -690,6 +692,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
           setCourse(breadcrumb.course);
           setViewerEnrollmentRole(breadcrumb.viewerEnrollmentRole ?? null);
           setOrderText(`${breadcrumb.moduleOrdinal}.${breadcrumb.lessonOrdinal}`);
+          setNextLessonId(breadcrumb.nextLessonId);
           setCrumbsReady(true);
         })
         .catch(() => {
@@ -714,9 +717,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     { label: "Courses", href: "/student" },
     { label: "…" },
     { label: "…" },
-    lesson?.title
-      ? { label: splitTitle(lesson.title).label, title: lesson.title }
-      : { label: "Lesson" },
+    lesson?.title ? { label: titleName(lesson.title), title: lesson.title } : { label: "Lesson" },
   ];
 
   useShellBreadcrumbs(crumbsReady ? breadcrumbItems : skeletonBreadcrumbItems);
@@ -739,6 +740,13 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       questionChunks={questionChunks}
       questionNumber={idx + 1}
       questionCount={activitiesTotal}
+      lessonEnd={
+        !crumbsReady || breadcrumbFailed
+          ? undefined
+          : nextLessonId != null
+            ? { href: `/student/lesson/${nextLessonId}`, label: "Next lesson" }
+            : { href: `/student/module/${lesson.moduleId}`, label: "Back to module" }
+      }
       accentColor={accentColor}
       mcq={mcq}
       onSelectMcq={(i) => {
@@ -832,6 +840,9 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
               ? {
                   completed: orderedActivities.filter((a) => a.completionStatus === "correct")
                     .length,
+                  pending: orderedActivities.filter(
+                    (a) => a.completionStatus !== "correct" && a.lastSubmission?.isCorrect === null,
+                  ).length,
                   total: activitiesTotal,
                 }
               : null
