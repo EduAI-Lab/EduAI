@@ -12,6 +12,12 @@ on:
   push:
     branches: [development]
 
+# Explicit, so the changed-files lookup doesn't depend on the org's default token scope.
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
 concurrency:
   group: pr-tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
