@@ -11,6 +11,7 @@ import {
   Output,
   StreamData,
   streamText,
+  wrapLanguageModel,
 } from "ai";
 import {
   createAIProviderRegistry,
@@ -55,6 +56,10 @@ import {
   resolveFleetHostAfterFailure,
 } from "~/lib/ai/routing/fleet/resolve-fleet";
 import { createStreamStartupProbe } from "~/lib/ai/routing/fleet/probe-stream";
+import {
+  aiStreamStallTimeoutMs,
+  streamStallTimeoutMiddleware,
+} from "~/lib/ai/stream-stall-timeout";
 import { fleetRoutingEnabled } from "~/lib/ai/routing/fleet/registry";
 import { buildFleetRouterFeatures, parseWorkloadFeature } from "~/lib/ai/routing/fleet/types";
 import { parseJobType, type FleetPick } from "~/lib/ai/routing/fleet/types";
@@ -3233,6 +3238,7 @@ export async function action({ request }: ActionFunctionArgs) {
           // result promises then never settle (#2009), so the non-streaming
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
+          let streamErrored = false;
 
           // The AI SDK returns synchronously, but several compatible adapters and
           // long-standing route tests return a promise. Normalizing both shapes
@@ -3244,6 +3250,13 @@ export async function action({ request }: ActionFunctionArgs) {
             // assertion only re-states that assembly, which the accumulating object
             // type cannot carry on its own.
             ...(streamConfig as Parameters<typeof streamText>[0]),
+            // Local models only: cloud reasoning models can pause long between chunks.
+            ...((parsedModel.providerId === "vllm" || parsedModel.providerId === "ollama") && {
+              model: wrapLanguageModel({
+                model: streamConfig.model,
+                middleware: streamStallTimeoutMiddleware(aiStreamStallTimeoutMs()),
+              }),
+            }),
             experimental_output: structuredOutput,
             experimental_transform: stripThinkingTransform(),
             providerOptions: usageProviderOptions(parsedModel.providerId),
@@ -3277,6 +3290,8 @@ export async function action({ request }: ActionFunctionArgs) {
                       },
                       finishReason: String(finishReason ?? "stop"),
                     });
+                    // onError already closed StreamData and sent the error part; a failed turn saves no reply.
+                    if (streamErrored) return;
                     logResponseCompliance(text, {
                       finishReason,
                       promptTokens: usage?.promptTokens,
@@ -3308,6 +3323,7 @@ export async function action({ request }: ActionFunctionArgs) {
                     }
                   },
             onError: ({ error }) => {
+              streamErrored = true;
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
               void streamData?.close();
