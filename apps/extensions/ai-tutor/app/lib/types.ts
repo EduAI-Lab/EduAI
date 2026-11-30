@@ -186,6 +186,7 @@ export type AdminBugReportRow = {
   moduleTitle?: string | null;
   lessonTitle?: string | null;
   activityTitle?: string | null;
+  archivedAt?: string | null;
 };
 
 export type EduAiApiKeyStatus = {

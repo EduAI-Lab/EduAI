@@ -20,6 +20,7 @@ import {
   STATUS_BADGE_VARIANT,
   STATUS_LABELS,
   STATUS_OPTIONS,
+  canToggleArchive,
   formatDateTime,
   getContextLabel,
   getPathLabel,
@@ -103,6 +104,9 @@ export function BugReportsTable({
   onCopyReport,
   onOpenViewer,
   showSourceColumn = false,
+  onToggleArchived,
+  archivingReportId = null,
+  emptyMessage,
 }: {
   reports: AdminBugReportRow[];
   sortKey: SortKey;
@@ -116,6 +120,11 @@ export function BugReportsTable({
   onOpenViewer: (type: Exclude<ViewerType, null>, reportId: string) => void | Promise<void>;
   /** Platform-wide (Core) view only — the extensions pin source via their fetch. */
   showSourceColumn?: boolean;
+  /** Archives or unarchives one report; the button is left out without it. */
+  onToggleArchived?: (report: AdminBugReportRow) => void;
+  archivingReportId?: string | null;
+  /** Overrides the "No bug reports yet." line when nothing is filtered. */
+  emptyMessage?: string;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -229,7 +238,7 @@ export function BugReportsTable({
               >
                 {hasActiveFilters
                   ? "No reports match your filters. Try adjusting your search criteria."
-                  : "No bug reports yet."}
+                  : (emptyMessage ?? "No bug reports yet.")}
               </TableCell>
             </TableRow>
           ) : (
@@ -302,6 +311,17 @@ export function BugReportsTable({
                     >
                       {copiedReportId === report.id ? "Copied!" : "Copy"}
                     </Button>
+                    {onToggleArchived && canToggleArchive(report) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={archivingReportId === report.id}
+                        onClick={() => onToggleArchived(report)}
+                      >
+                        {report.archivedAt ? "Unarchive" : "Archive"}
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"

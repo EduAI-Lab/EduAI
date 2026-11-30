@@ -86,7 +86,12 @@ export type AdminBugReportRow = {
   reporterNoteEmailedAt?: string | null;
   /** Whether a note can be emailed: the reporter's account exists and has an address. */
   reporterReachable?: boolean;
+  /** When an admin archived the report out of the active list (#2210); null = active. */
+  archivedAt?: string | null;
 };
+
+/** What "Archive resolved" archived: the report ids and the shared timestamp. */
+export type ArchiveResolvedResult = { ids: string[]; archivedAt: string };
 
 /** The admin's note as typed: the email's subject and message. */
 export type ReporterNoteInput = { subject: string; body: string };

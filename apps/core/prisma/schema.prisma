@@ -822,6 +822,8 @@ model BugReport {
   reporterNoteUpdatedAt DateTime?
   /// When the current note last reached the reporter's inbox; null when it was saved but not delivered.
   reporterNoteEmailedAt DateTime?
+  /// When an admin archived the report out of the active triage list (#2210); null = active.
+  archivedAt  DateTime?
   user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])

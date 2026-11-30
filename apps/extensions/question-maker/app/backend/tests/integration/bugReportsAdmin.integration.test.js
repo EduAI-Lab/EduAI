@@ -142,6 +142,68 @@ describe("GET /api/admin/bug-reports", () => {
   });
 });
 
+describe("POST /api/admin/bug-reports/archive-resolved (#2210)", () => {
+  it("rejects non-ADMIN callers with 403", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(sessionOk(STUDENT));
+    vi.stubGlobal("fetch", mockFetch);
+
+    const res = await request(app)
+      .post("/api/admin/bug-reports/archive-resolved")
+      .set("Cookie", "session=valid");
+
+    expect(res.status).toBe(403);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks Core to archive only Question Maker's resolved reports", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(sessionOk(ADMIN))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ ids: ["a"], archivedAt: "2026-11-30T00:00:00.000Z" }),
+      });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const res = await request(app)
+      .post("/api/admin/bug-reports/archive-resolved")
+      .set("Cookie", "session=valid")
+      .send({ source: "AI_TUTOR" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      success: true,
+      data: { ids: ["a"], archivedAt: "2026-11-30T00:00:00.000Z" },
+    });
+    const [url, init] = mockFetch.mock.calls[1];
+    expect(url).toBe("http://core.test/api/admin/bug-reports");
+    expect(init.method).toBe("POST");
+    // The caller can't widen the scope past QM's own reports.
+    expect(JSON.parse(init.body)).toEqual({ archiveResolved: true, source: "QUESTION_MAKER" });
+  });
+
+  it("passes through a non-ok Core response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(sessionOk(ADMIN))
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 403,
+          json: () => Promise.resolve({ error: "Forbidden" }),
+        }),
+    );
+
+    const res = await request(app)
+      .post("/api/admin/bug-reports/archive-resolved")
+      .set("Cookie", "session=valid");
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ success: false, error: "Forbidden" });
+  });
+});
+
 describe("GET /api/admin/bug-reports/:id", () => {
   it("returns the report when its source is QUESTION_MAKER", async () => {
     vi.stubGlobal(

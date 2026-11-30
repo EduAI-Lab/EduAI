@@ -17,6 +17,8 @@ import { hasAttachmentContent } from "@eduai/types";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { Alert, AlertDescription } from "../ui/alert";
+import { Button } from "../ui/button";
+import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { BugReportsCompactTable } from "./bug-reports-compact-table";
 import { BugReportsTable } from "./bug-reports-table";
@@ -26,17 +28,22 @@ import { ReportViewerDialog } from "./report-viewers";
 import {
   buildBugReportCopyText,
   copyTextToClipboard,
+  findSortPreset,
   sortReports,
   COPY_FEEDBACK_DURATION_MS,
+  SORT_PRESETS,
+  type ReportSection,
   type ReporterFilter,
   type SortDirection,
   type SortKey,
+  type SortPreset,
   type StatusFilter,
   type TypeFilter,
   type ViewerType,
 } from "./bug-reports-utils";
 import type {
   AdminBugReportRow,
+  ArchiveResolvedResult,
   BugReportStatus,
   ReporterNoteDelivery,
   ReporterNoteInput,
@@ -69,6 +76,16 @@ export interface BugReportsAdminViewProps {
     reportId: string,
     note: ReporterNoteInput,
   ) => Promise<{ delivery: ReporterNoteDelivery } & Partial<AdminBugReportRow>>;
+  /**
+   * Archives (true) or unarchives (false) one report (#2210). With this or
+   * `onArchiveResolved` set, the view splits into Active and Archived sections.
+   */
+  onSetArchived?: (
+    reportId: string,
+    archived: boolean,
+  ) => Promise<Partial<AdminBugReportRow> | void>;
+  /** Archives every active resolved report this view's owner can see. */
+  onArchiveResolved?: () => Promise<ArchiveResolvedResult | void>;
   title?: string;
   description?: string;
   /**
@@ -106,6 +123,8 @@ export function BugReportsAdminView({
   onUpdateStatus,
   onLoadDetail,
   onSaveReporterNote,
+  onSetArchived,
+  onArchiveResolved,
   title = "Bug reports",
   description = "Filter and update status for incoming reports.",
   hideHeader = false,
@@ -136,6 +155,9 @@ export function BugReportsAdminView({
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [reporterFilter, setReporterFilter] = useState<ReporterFilter>("all");
   const [searchText, setSearchText] = useState("");
+  const [section, setSection] = useState<ReportSection>("active");
+  const [archivingReportId, setArchivingReportId] = useState<string | null>(null);
+  const [archivingResolved, setArchivingResolved] = useState(false);
 
   // Keep in sync when the owner refetches (Core's loader revalidates).
   const [lastInitial, setLastInitial] = useState(initialReports);
@@ -144,8 +166,20 @@ export function BugReportsAdminView({
     setReports(initialReports);
   }
 
+  // Rows already archived elsewhere still split out even when this owner can't archive.
+  const showSections =
+    onSetArchived != null || onArchiveResolved != null || reports.some((r) => r.archivedAt);
+  const activeReports = useMemo(() => reports.filter((r) => !r.archivedAt), [reports]);
+  const archivedReports = useMemo(() => reports.filter((r) => r.archivedAt), [reports]);
+  const sectionReports = !showSections
+    ? reports
+    : section === "archived"
+      ? archivedReports
+      : activeReports;
+  const resolvedActiveCount = activeReports.filter((r) => r.status === "resolved").length;
+
   const filteredSortedReports = useMemo(() => {
-    const filtered = reports.filter((report) => {
+    const filtered = sectionReports.filter((report) => {
       if (statusFilter !== "all" && report.status !== statusFilter) return false;
       if (typeFilter !== "all" && report.bugType !== typeFilter) return false;
       if (reporterFilter === "named" && report.isAnonymous) return false;
@@ -155,7 +189,15 @@ export function BugReportsAdminView({
       return true;
     });
     return sortReports(filtered, sortKey, sortDirection);
-  }, [reports, statusFilter, typeFilter, reporterFilter, searchText, sortKey, sortDirection]);
+  }, [
+    sectionReports,
+    statusFilter,
+    typeFilter,
+    reporterFilter,
+    searchText,
+    sortKey,
+    sortDirection,
+  ]);
 
   const hasActiveFilters =
     statusFilter !== "all" ||
@@ -174,6 +216,11 @@ export function BugReportsAdminView({
     selectedReportId === null
       ? null
       : (reports.find((report) => report.id === selectedReportId) ?? null);
+
+  const applySortPreset = (preset: SortPreset) => {
+    setSortKey(SORT_PRESETS[preset].key);
+    setSortDirection(SORT_PRESETS[preset].direction);
+  };
 
   const toggleSort = (nextSortKey: SortKey) => {
     if (sortKey === nextSortKey) {
@@ -284,6 +331,46 @@ export function BugReportsAdminView({
     }
   };
 
+  const toggleArchived = onSetArchived
+    ? async (report: AdminBugReportRow) => {
+        const archive = !report.archivedAt;
+        setError(null);
+        setArchivingReportId(report.id);
+        try {
+          const updated = await onSetArchived(report.id, archive);
+          const archivedAt = archive ? new Date().toISOString() : null;
+          setReports((current) =>
+            current.map((row) => (row.id === report.id ? { ...row, archivedAt, ...updated } : row)),
+          );
+        } catch {
+          setError(`Could not ${archive ? "archive" : "unarchive"} the report. Please try again.`);
+        } finally {
+          setArchivingReportId(null);
+        }
+      }
+    : undefined;
+
+  const archiveResolved = async () => {
+    if (!onArchiveResolved) return;
+    setError(null);
+    setArchivingResolved(true);
+    try {
+      const result = await onArchiveResolved();
+      // Without ids from the owner, assume every resolved report it could see was archived.
+      const ids = new Set(
+        result?.ids ?? activeReports.filter((r) => r.status === "resolved").map((r) => r.id),
+      );
+      const archivedAt = result?.archivedAt ?? new Date().toISOString();
+      setReports((current) =>
+        current.map((row) => (ids.has(row.id) ? { ...row, archivedAt } : row)),
+      );
+    } catch {
+      setError("Could not archive resolved reports. Please try again.");
+    } finally {
+      setArchivingResolved(false);
+    }
+  };
+
   const saveReporterNote = onSaveReporterNote
     ? async (reportId: string, note: ReporterNoteInput) => {
         const { delivery, ...updated } = await onSaveReporterNote(reportId, note);
@@ -319,6 +406,13 @@ export function BugReportsAdminView({
     }
   };
 
+  const emptyMessage =
+    showSections && section === "archived"
+      ? "No archived reports."
+      : showSections
+        ? "No active reports."
+        : undefined;
+
   return (
     <Card className={className}>
       {!hideHeader && (
@@ -342,6 +436,28 @@ export function BugReportsAdminView({
           </Alert>
         ) : null}
 
+        {showSections && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Tabs value={section} onValueChange={(value) => setSection(value as ReportSection)}>
+              <TabsList aria-label="Report section">
+                <TabsTrigger value="active">Active ({activeReports.length})</TabsTrigger>
+                <TabsTrigger value="archived">Archived ({archivedReports.length})</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {onArchiveResolved && section === "active" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={archivingResolved || resolvedActiveCount === 0}
+                onClick={() => void archiveResolved()}
+              >
+                {archivingResolved ? "Archiving…" : `Archive resolved (${resolvedActiveCount})`}
+              </Button>
+            )}
+          </div>
+        )}
+
         <BugReportsToolbar
           compact={layout === "panel"}
           statusFilter={statusFilter}
@@ -350,11 +466,13 @@ export function BugReportsAdminView({
           onTypeFilterChange={setTypeFilter}
           reporterFilter={reporterFilter}
           onReporterFilterChange={setReporterFilter}
+          sortPreset={findSortPreset(sortKey, sortDirection)}
+          onSortPresetChange={applySortPreset}
           searchText={searchText}
           onSearchTextChange={setSearchText}
           hasActiveFilters={hasActiveFilters}
           shownCount={filteredSortedReports.length}
-          totalCount={reports.length}
+          totalCount={sectionReports.length}
           onResetFilters={resetFilters}
         />
 
@@ -374,6 +492,9 @@ export function BugReportsAdminView({
             onStatusChange={onStatusChange}
             onCopyReport={onCopyReport}
             onOpenReport={setPanelReportId}
+            onToggleArchived={toggleArchived}
+            archivingReportId={archivingReportId}
+            emptyMessage={emptyMessage}
           />
         ) : (
           <BugReportsTable
@@ -388,6 +509,9 @@ export function BugReportsAdminView({
             onCopyReport={onCopyReport}
             onOpenViewer={openViewer}
             showSourceColumn={showSourceColumn}
+            onToggleArchived={toggleArchived}
+            archivingReportId={archivingReportId}
+            emptyMessage={emptyMessage}
           />
         )}
       </CardContent>
@@ -406,6 +530,8 @@ export function BugReportsAdminView({
           onCopyReport={onCopyReport}
           onOpenViewer={openViewer}
           onSaveReporterNote={saveReporterNote}
+          onToggleArchived={toggleArchived}
+          archivingReportId={archivingReportId}
         />
       )}
       <ReportViewerDialog viewerType={viewerType} report={selectedReport} onClose={closeViewer} />
