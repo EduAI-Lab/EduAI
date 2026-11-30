@@ -25,7 +25,7 @@ export function stripThinking(text: string): string {
 }
 
 /** Visible characters held at the start of a step while an orphan `</think>` is still possible. */
-export const THINK_HOLD_CHARS = 160;
+export const THINK_HOLD_CHARS = 64;
 /** Longer hold when the step opens the way Qwen reasoning usually does. */
 export const THINK_REASONING_HOLD_CHARS = 4000;
 const REASONING_START =
