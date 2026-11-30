@@ -209,11 +209,11 @@ export function BugReportDialog({
         if (!next) handleClose();
       }}
     >
-      {/* Above the app header, which is lifted over other modals (base.css). */}
+      {/* Marked so the screenshot skips it and base.css drops the header lift. */}
       <DialogContent
         data-bug-report-chrome=""
-        overlayProps={{ className: "z-[70]", "data-bug-report-chrome": "" }}
-        className="z-[70] max-h-[90svh] overflow-y-auto sm:max-w-md"
+        overlayProps={{ "data-bug-report-chrome": "" }}
+        className="max-h-[90svh] overflow-y-auto sm:max-w-md"
       >
         {submitted ? (
           <>

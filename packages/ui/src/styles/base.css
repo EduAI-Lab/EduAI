@@ -457,12 +457,13 @@ html[data-assistant-bubble="visible"] [data-sonner-toaster][data-y-position="bot
 }
 
 /* Bug reports (#2020): keep the app header above an open modal so its bug button
-   can capture it. Phones skip this; the header there would cover a tall dialog's top. */
+   can capture it, until the bug-report dialog itself opens. Phones skip this; the
+   header there would cover a tall dialog's top. */
 @media (min-width: 48rem) {
   body:has(
       [data-slot="dialog-content"][data-state="open"],
       [data-slot="alert-dialog-content"][data-state="open"]
-    )
+    ):not(:has([data-bug-report-chrome][data-state="open"]))
     [data-app-header] {
     z-index: 60;
     pointer-events: auto;

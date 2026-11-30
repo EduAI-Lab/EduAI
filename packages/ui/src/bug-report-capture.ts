@@ -53,6 +53,15 @@ export function isBugReportChrome(el: Element) {
   return el.hasAttribute("data-bug-report-chrome");
 }
 
+/** The clone replays entry animations from frame 0, so an open modal would render
+ *  at `fade-in-0` (invisible); show every element at its final state instead. */
+export function freezeAnimations(doc: Document) {
+  const style = doc.createElement("style");
+  style.textContent =
+    "*, *::before, *::after { animation: none !important; transition: none !important; }";
+  doc.head.append(style);
+}
+
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- formats whatever was handed to a patched console.*; the rule's own `cause` hatch is the same case, minus the throwable.
 function stringifyArg(value: unknown) {
   if (value instanceof Error) {
@@ -206,6 +215,7 @@ export function useBugReportCapture(enabled = true) {
           useCORS: true,
           scale: 0.75,
           ignoreElements: isBugReportChrome,
+          onclone: freezeAnimations,
         });
         if (captureGenerationRef.current !== generation) return null;
         // JPEG, not PNG: a full-page PNG data URL easily exceeds Core's 512k

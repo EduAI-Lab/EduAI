@@ -6,7 +6,7 @@ vi.mock("html2canvas-pro", () => ({
 }));
 
 import html2canvas from "html2canvas-pro";
-import { isBugReportChrome, useBugReportCapture } from "../bug-report-capture";
+import { freezeAnimations, isBugReportChrome, useBugReportCapture } from "../bug-report-capture";
 
 describe("useBugReportCapture", () => {
   const realFetch = window.fetch;
@@ -120,6 +120,7 @@ describe("useBugReportCapture", () => {
     expect(result.current.getCapturedData().screenshot).toBe("data:image/jpeg;base64,xyz");
     const opts = vi.mocked(html2canvas).mock.calls[0][1]!;
     expect(opts.ignoreElements).toBe(isBugReportChrome);
+    expect(opts.onclone).toBe(freezeAnimations);
     unmount();
   });
 
@@ -202,5 +203,13 @@ describe("isBugReportChrome", () => {
       el.setAttribute("data-slot", slot);
       expect(isBugReportChrome(el)).toBe(false);
     }
+  });
+});
+
+describe("freezeAnimations", () => {
+  it("turns off animations in the cloned document", () => {
+    const doc = document.implementation.createHTMLDocument();
+    freezeAnimations(doc);
+    expect(doc.head.querySelector("style")?.textContent).toContain("animation: none !important");
   });
 });
