@@ -1319,6 +1319,9 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`course-dashboard.test.tsx`](apps/core/app/tests/unit/course-dashboard.test.tsx) | (#2203) `courseCardExtensions` gates a card's extensions by the viewer's enrollment in that course: a course they take gets AI Tutor but never Question Maker, even for a student who TAs another course; a course they teach or assist offers Question Maker. |
 | [`course-dashboard.test.tsx`](apps/core/app/tests/unit/course-dashboard.test.tsx) | (#2206) A learner's card names its study tools "Course Chat" and "AI Tutor" with the shared icons and colours; a teacher's extension links stay plain icons. |
 | [`core-nav-model.test.ts`](apps/core/app/tests/unit/core-nav-model.test.ts) | (#2206) The AI Tutor rail link carries AI Tutor's colour, as in the app switcher. |
+| [`chat-intent.test.ts`](apps/core/app/tests/unit/chat-intent.test.ts) | (#2243) A misspelled generic "what is" ("waht is", "wat is", "whta is") is treated like the correct spelling, unless it names course content. |
+| [`chat-rag.test.ts`](apps/core/app/tests/unit/chat-rag.test.ts) | (#2243) The misspelling instruction asks for the likely intended question and a short best reading, never a refusal. |
+| [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2243) Both the hybrid and tool-path course prompts carry the misspelling instruction, and "waht is twenty foor plus twendy foor?" with no hits reaches the model instead of the fixed no-coverage reply. |
 
 ## EduAI Integration Tests
 
