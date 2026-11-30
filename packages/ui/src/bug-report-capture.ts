@@ -47,11 +47,10 @@ type NetworkEntry = {
 const MAX_CONSOLE_ENTRIES = 200;
 const MAX_NETWORK_ENTRIES = 100;
 
-const DIALOG_SLOTS = new Set(["dialog-overlay", "dialog-content"]);
-
-/** html2canvas `ignoreElements`: keep the bug-report modal out of its own screenshot. */
+/** html2canvas `ignoreElements`: keep the bug-report modal out of its own screenshot,
+ *  but not a modal it was opened over. */
 export function isBugReportChrome(el: Element) {
-  return DIALOG_SLOTS.has(el.getAttribute("data-slot") ?? "");
+  return el.hasAttribute("data-bug-report-chrome");
 }
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- formats whatever was handed to a patched console.*; the rule's own `cause` hatch is the same case, minus the throwable.

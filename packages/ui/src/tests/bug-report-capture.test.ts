@@ -190,17 +190,17 @@ describe("useBugReportCapture", () => {
 });
 
 describe("isBugReportChrome", () => {
-  it.each([
-    ["dialog-overlay", true],
-    ["dialog-content", true],
-    ["sidebar", false],
-  ])("data-slot=%s → %s", (slot, expected) => {
+  it("is true for the bug-report dialog's own overlay and content", () => {
     const el = document.createElement("div");
-    el.setAttribute("data-slot", slot);
-    expect(isBugReportChrome(el)).toBe(expected);
+    el.setAttribute("data-bug-report-chrome", "");
+    expect(isBugReportChrome(el)).toBe(true);
   });
 
-  it("is false for an element with no data-slot", () => {
-    expect(isBugReportChrome(document.createElement("div"))).toBe(false);
+  it("keeps any other modal in the shot", () => {
+    for (const slot of ["dialog-overlay", "dialog-content", "alert-dialog-content"]) {
+      const el = document.createElement("div");
+      el.setAttribute("data-slot", slot);
+      expect(isBugReportChrome(el)).toBe(false);
+    }
   });
 });

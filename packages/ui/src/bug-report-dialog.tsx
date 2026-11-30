@@ -209,7 +209,12 @@ export function BugReportDialog({
         if (!next) handleClose();
       }}
     >
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
+      {/* Above the app header, which is lifted over other modals (base.css). */}
+      <DialogContent
+        data-bug-report-chrome=""
+        overlayProps={{ className: "z-[70]", "data-bug-report-chrome": "" }}
+        className="z-[70] max-h-[90svh] overflow-y-auto sm:max-w-md"
+      >
         {submitted ? (
           <>
             <DialogHeader>

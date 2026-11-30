@@ -202,7 +202,10 @@ export function NavShell({
               insetClassName ?? "min-h-svh",
             )}
           >
-            <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center border-b bg-background max-md:top-14">
+            <header
+              data-app-header
+              className="sticky top-0 z-20 flex h-12 shrink-0 items-center border-b bg-background max-md:top-14"
+            >
               <div className="flex h-full w-full min-w-0 items-center gap-2 px-4 lg:px-6">
                 {hasSideMenu && (
                   <Tooltip>
