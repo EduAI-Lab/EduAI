@@ -680,6 +680,8 @@ function rejectProviderFailure(
   return chatApiReject(failure.status, providerFailureBody(failure), trace, headers);
 }
 
+// #2263: unprobed providers (Ollama) fail after the 200 is sent, so this body arrives as a stream
+// error part; fleet vLLM fails in the startup probe and gets it as a JSON rejection instead.
 function providerStreamErrorMessage(provider: string, cause: unknown, trace: ChatTrace): string {
   logStreamError(cause, trace);
   return JSON.stringify(providerFailureBody(classifyProviderFailure(provider, cause)));
@@ -3378,6 +3380,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 failedPick,
                 resolvedModelId,
                 jobType,
+                error,
                 affinityKey: isServiceKeyCaller
                   ? (chat?.id ?? undefined)
                   : (chat?.id ?? actingUser.id),
