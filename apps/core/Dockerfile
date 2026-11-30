@@ -61,6 +61,7 @@ COPY --from=production-deps /app/packages/ui packages/ui
 COPY --from=production-deps /app/apps/core/node_modules apps/core/node_modules
 COPY apps/core/package.json apps/core/package.json
 COPY apps/core/prisma apps/core/prisma
+COPY apps/core/server apps/core/server
 COPY --from=build /app/apps/core/build apps/core/build
 
 ENV NODE_ENV=production \
@@ -77,4 +78,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD curl --fail --silent http://127.0.0.1:3000/api/health >/dev/null || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["sh", "-c", "prisma migrate deploy && exec react-router-serve ./build/server/index.js"]
+CMD ["sh", "-c", "prisma migrate deploy && exec node server/index.js ./build/server/index.js"]
