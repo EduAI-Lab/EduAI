@@ -34,9 +34,9 @@ export const RAG_COURSE_GROUNDING_INSTRUCTION =
 export const LATEST_TURN_FOCUS_INSTRUCTION =
   "Answer only the user's most recent message. Do not recap or re-answer earlier questions in this chat unless the latest message explicitly asks you to.";
 
-/** Small reasoning models otherwise narrate drafts and corrections in the reply (#2204). */
+/** Small reasoning models otherwise narrate drafts and corrections in the reply (#2204, #2241). */
 export const FINAL_ANSWER_ONLY_INSTRUCTION =
-  'Work out your answer before you reply, and write only the final, corrected answer. Never include drafts, scratch work, or self-corrections such as "Wait, let me re-check" or "Self-Correction:". Explaining the steps of a solution is fine when it helps the student.';
+  'Work out your answer before you reply, and write only the final, corrected answer. Never include drafts, scratch work, or self-corrections such as "Wait, let me re-check" or "Self-Correction:". Explaining the steps of a solution is fine when it helps the student. For any calculation, show the working first and state the final number once, at the end; never give a result and then revise it.';
 
 /** When retrieval ran but returned no usable excerpts for a course-intent query. */
 export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.`;

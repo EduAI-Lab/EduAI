@@ -17,6 +17,7 @@ import {
   resolveToolResultMaxChars,
   selectCappedRagExcerpts,
   truncateToMaxChars,
+  FINAL_ANSWER_ONLY_INSTRUCTION,
   RAG_COURSE_GROUNDING_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
@@ -73,6 +74,13 @@ describe("messageHasImageParts", () => {
         content: [{ type: "image_url", image_url: { url: "https://example.com/x.png" } }],
       }),
     ).toBe(true);
+  });
+});
+
+describe("FINAL_ANSWER_ONLY_INSTRUCTION", () => {
+  it("asks for one final number after the working, not a revised one (#2241)", () => {
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain("show the working first");
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain("never give a result and then revise it");
   });
 });
 
