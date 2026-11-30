@@ -36,7 +36,7 @@ export const LATEST_TURN_FOCUS_INSTRUCTION =
 
 /** Misspelled or phonetically spelled turns otherwise get "I don't understand" replies (#2243). */
 export const MISSPELLING_TOLERANCE_INSTRUCTION =
-  'Students often make typos or spell words the way they sound, especially when English is not their first language. Read past misspellings and answer the question they most likely meant (for example, "wat is a varyable" means "what is a variable"). If you are unsure, state your best reading in a few words, then answer it. Never refuse or say you do not understand a message only because of its spelling.';
+  'Students often make typos or spell words the way they sound, especially when English is not their first language. Read past misspellings and answer the question they most likely meant: "wat is a varyable" means "what is a variable", and "fiv plus siks" means "five plus six". If you are unsure, state your best reading in a few words, then answer it. Never refuse, call the message meaningless, or say you do not understand it only because of its spelling.';
 
 /** Small reasoning models otherwise narrate drafts and corrections in the reply (#2204). */
 export const FINAL_ANSWER_ONLY_INSTRUCTION =
