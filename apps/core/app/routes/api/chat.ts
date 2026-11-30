@@ -57,6 +57,7 @@ import {
 } from "~/lib/ai/routing/fleet/resolve-fleet";
 import { createStreamStartupProbe } from "~/lib/ai/routing/fleet/probe-stream";
 import {
+  aiStreamFirstTokenTimeoutMs,
   aiStreamStallTimeoutMs,
   streamStallTimeoutMiddleware,
 } from "~/lib/ai/stream-stall-timeout";
@@ -3254,7 +3255,10 @@ export async function action({ request }: ActionFunctionArgs) {
             ...((parsedModel.providerId === "vllm" || parsedModel.providerId === "ollama") && {
               model: wrapLanguageModel({
                 model: streamConfig.model,
-                middleware: streamStallTimeoutMiddleware(aiStreamStallTimeoutMs()),
+                middleware: streamStallTimeoutMiddleware(
+                  aiStreamStallTimeoutMs(),
+                  aiStreamFirstTokenTimeoutMs(),
+                ),
               }),
             }),
             experimental_output: structuredOutput,

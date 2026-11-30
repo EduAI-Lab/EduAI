@@ -87,7 +87,10 @@ vi.mock("~/lib/prisma.server", () => ({
 import { action } from "~/routes/api/chat";
 import { createAIProviderRegistry } from "~/lib/ai/providers";
 import { fleetRoutingEnabled } from "~/lib/ai/routing/fleet/registry";
-import { resolveFleetHost } from "~/lib/ai/routing/fleet/resolve-fleet";
+import {
+  resolveFleetHost,
+  resolveFleetHostAfterFailure,
+} from "~/lib/ai/routing/fleet/resolve-fleet";
 import { getAiAdmissionStats, resetAiAdmission } from "~/lib/ai/admission.server";
 import { resetRateLimitsForTests } from "~/lib/auth/rate-limit.server";
 import { auth } from "~/lib/auth/server";
@@ -96,6 +99,8 @@ import prisma from "~/lib/prisma.server";
 const CHAT_ID = "cjld2cjxh0000qzrmn831i7rn";
 const ENV_KEYS = [
   "AI_STREAM_STALL_TIMEOUT_MS",
+  "AI_STREAM_FIRST_TOKEN_TIMEOUT_MS",
+  "AWS_BEARER_TOKEN_BEDROCK",
   "FLEET_STREAM_PROBE_MS",
   "VLLM_BASE_URL",
   "OLLAMA_BASE_URL",
@@ -152,6 +157,8 @@ beforeEach(() => {
   resetRateLimitsForTests();
   upstreamSignal = undefined;
   process.env.AI_STREAM_STALL_TIMEOUT_MS = "100";
+  process.env.AI_STREAM_FIRST_TOKEN_TIMEOUT_MS = "150";
+  delete process.env.AWS_BEARER_TOKEN_BEDROCK;
   process.env.FLEET_STREAM_PROBE_MS = "1000";
   process.env.VLLM_BASE_URL = "http://localhost:8001";
   process.env.OLLAMA_BASE_URL = "http://localhost:11434";
@@ -244,5 +251,112 @@ describe("course chat stream stall timeout (#2259)", () => {
       .mock.calls.flatMap(([args]) => (args as { data: { role: string }[] }).data)
       .filter((message) => message.role === "assistant");
     expect(saved).toEqual([]);
+  });
+});
+
+const HOST_A = { serverId: "cmps01", baseUrl: "http://host-a:8001", reason: "interactive" };
+const HOST_B = { serverId: "cmps02", baseUrl: "http://host-b:8001", reason: "retry" };
+
+/** Host A's model sends nothing at all; host B streams a full reply. */
+function useHosts() {
+  const signals: Record<string, AbortSignal | undefined> = {};
+  vi.mocked(createAIProviderRegistry).mockImplementation(((settings: {
+    vllm?: { baseUrl?: string };
+  }) => ({
+    languageModel: () => {
+      const host = settings.vllm?.baseUrl === HOST_B.baseUrl ? "b" : "a";
+      return new MockLanguageModelV1({
+        doStream: async ({ abortSignal }) => {
+          signals[host] = abortSignal;
+          const stream = new ReadableStream<LanguageModelV1StreamPart>({
+            start(controller) {
+              if (host === "b") {
+                controller.enqueue({ type: "text-delta", textDelta: "From host B." });
+                controller.enqueue({
+                  type: "finish",
+                  finishReason: "stop",
+                  usage: { promptTokens: 1, completionTokens: 1 },
+                });
+                controller.close();
+                return;
+              }
+              abortSignal?.addEventListener("abort", () => controller.error(abortSignal.reason), {
+                once: true,
+              });
+            },
+          });
+          return { stream, rawCall: { rawPrompt: null, rawSettings: {} } };
+        },
+      });
+    },
+  })) as never);
+  vi.mocked(fleetRoutingEnabled).mockReturnValue(true);
+  vi.mocked(resolveFleetHost).mockResolvedValue(HOST_A as never);
+  return signals;
+}
+
+describe("course chat first-token timeout (#2270)", () => {
+  beforeEach(() => {
+    vi.mocked(fleetRoutingEnabled).mockReturnValue(false);
+    vi.mocked(createAIProviderRegistry).mockReturnValue({
+      languageModel: () => stallingModel([]),
+    } as never);
+  });
+
+  it.each(["ollama:qwen2.5:3b", "vllm:test-model"])(
+    "ends a %s stream that never sends a first chunk with the normal error part",
+    async (model) => {
+      const res = (await turn(model)) as Response;
+      expect(res.status).toBe(200);
+
+      const body = await readBody(res);
+      expect(body).not.toBe("<hung>");
+      expect(body).not.toMatch(/^0:/m);
+      expect(body).toMatch(/3:".*PROVIDER_TIMEOUT/);
+      expect(upstreamSignal?.aborted).toBe(true);
+      await vi.waitFor(() => expect(getAiAdmissionStats().inflight).toBe(0));
+    },
+  );
+
+  it("counts as a fleet startup failure and retries another host while the probe waits", async () => {
+    const signals = useHosts();
+    vi.mocked(resolveFleetHostAfterFailure).mockResolvedValue(HOST_B as never);
+
+    const res = (await turn("vllm:test-model")) as Response;
+    expect(res.status).toBe(200);
+    expect(resolveFleetHostAfterFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ failedPick: HOST_A }),
+    );
+
+    const body = await readBody(res);
+    expect(body).toContain('0:"From host B."');
+    expect(body).not.toContain("PROVIDER_TIMEOUT");
+    expect(signals.a?.aborted).toBe(true);
+    await vi.waitFor(() => expect(getAiAdmissionStats().inflight).toBe(0));
+  });
+
+  it("answers PROVIDER_TIMEOUT and frees the slot when no other host or overflow is left", async () => {
+    const signals = useHosts();
+    vi.mocked(resolveFleetHostAfterFailure).mockResolvedValue(null);
+
+    const res = (await turn("vllm:test-model")) as Response;
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(await res.text()).toContain("PROVIDER_TIMEOUT");
+    expect(signals.a?.aborted).toBe(true);
+    expect(getAiAdmissionStats().inflight).toBe(0);
+  });
+
+  it("ends the stream with the error part when the probe's soft timeout passed first", async () => {
+    process.env.FLEET_STREAM_PROBE_MS = "30";
+    const signals = useHosts();
+
+    const res = (await turn("vllm:test-model")) as Response;
+    expect(res.status).toBe(200);
+
+    const body = await readBody(res);
+    expect(body).toMatch(/3:".*PROVIDER_TIMEOUT/);
+    expect(resolveFleetHostAfterFailure).not.toHaveBeenCalled();
+    expect(signals.a?.aborted).toBe(true);
+    await vi.waitFor(() => expect(getAiAdmissionStats().inflight).toBe(0));
   });
 });
