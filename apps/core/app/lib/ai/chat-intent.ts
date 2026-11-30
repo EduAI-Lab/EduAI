@@ -35,7 +35,8 @@ const COURSE_RAG_KEYWORDS = [
 const GREETING_PATTERN =
   /^(hi|hello|hey|good morning|good afternoon|good evening|thanks|thank you|ok|okay|bye)\b/i;
 
-const GENERIC_KNOWLEDGE_PATTERN = /^what is\b/i;
+// Misspelled "what" counts too, so a typo doesn't push a general question onto course RAG (#2243).
+const GENERIC_KNOWLEDGE_PATTERN = /^(?:what|waht|wat|whta|wht|wut)\s+is\b/i;
 
 const CODE_REQUEST_PATTERN =
   /\b(write|implement|create|debug|fix)\b.*\b(code|function|program|script|algorithm)\b|\b(python|javascript|typescript|java|c\+\+)\b.*\b(code|function|implement)\b/i;

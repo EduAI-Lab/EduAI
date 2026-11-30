@@ -34,6 +34,10 @@ export const RAG_COURSE_GROUNDING_INSTRUCTION =
 export const LATEST_TURN_FOCUS_INSTRUCTION =
   "Answer only the user's most recent message. Do not recap or re-answer earlier questions in this chat unless the latest message explicitly asks you to.";
 
+/** Misspelled or phonetically spelled turns otherwise get "I don't understand" replies (#2243). */
+export const MISSPELLING_TOLERANCE_INSTRUCTION =
+  'Students often make typos or spell words the way they sound, especially when English is not their first language. Read past misspellings and answer the question they most likely meant (for example, "wat is a varyable" means "what is a variable"). If you are unsure, state your best reading in a few words, then answer it. Never refuse or say you do not understand a message only because of its spelling.';
+
 /** Small reasoning models otherwise narrate drafts and corrections in the reply (#2204). */
 export const FINAL_ANSWER_ONLY_INSTRUCTION =
   'Work out your answer before you reply, and write only the final, corrected answer. Never include drafts, scratch work, or self-corrections such as "Wait, let me re-check" or "Self-Correction:". Explaining the steps of a solution is fine when it helps the student.';

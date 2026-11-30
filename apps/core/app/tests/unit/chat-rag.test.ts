@@ -18,6 +18,7 @@ import {
   selectCappedRagExcerpts,
   truncateToMaxChars,
   RAG_COURSE_GROUNDING_INSTRUCTION,
+  MISSPELLING_TOLERANCE_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
   HYBRID_RAG_MAX_CHUNKS,
@@ -105,6 +106,15 @@ describe("buildEmptyCourseRagBlock", () => {
     const block = buildEmptyCourseRagBlock();
     expect(block).toContain("did not return relevant excerpts");
     expect(block).toContain("Do not substitute general world knowledge");
+  });
+});
+
+describe("MISSPELLING_TOLERANCE_INSTRUCTION", () => {
+  it("asks for the likely intended question instead of a refusal (#2243)", () => {
+    expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("spell words the way they sound");
+    expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("most likely meant");
+    expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("state your best reading");
+    expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("Never refuse");
   });
 });
 

@@ -44,4 +44,15 @@ describe("needsCourseRag", () => {
   it("returns false for short non-question chat", () => {
     expect(needsCourseRag("thanks", true)).toBe(false);
   });
+
+  it("treats a misspelled generic what-is like the correct spelling (#2243)", () => {
+    for (const message of [
+      "waht is twenty foor plus twendy foor?",
+      "wat is a varyable?",
+      "whta is recursion?",
+    ]) {
+      expect(needsCourseRag(message, true)).toBe(false);
+    }
+    expect(needsCourseRag("waht is the course policy on late work?", true)).toBe(true);
+  });
 });
