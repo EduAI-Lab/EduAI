@@ -193,11 +193,18 @@ describe("course chat mid-stream model disconnect (#2260)", () => {
     },
   );
 
-  // Like other failed turns (startup errors, aborts), no assistant reply is saved.
-  it("saves no partial assistant reply for the failed turn", async () => {
+  // #2269: the partial reply the student saw is saved, marked incomplete.
+  it("saves the partial assistant reply marked incomplete", async () => {
     const res = (await turn("ollama:qwen2.5:3b")) as Response;
     expect(await readBody(res)).toMatch(/3:".*PROVIDER_REQUEST_FAILED/);
-    expect(savedAssistantMessages()).toEqual([]);
+    expect(savedAssistantMessages()).toEqual([
+      expect.objectContaining({
+        content: expect.objectContaining({
+          content: "Sure, here is ",
+          metadata: expect.objectContaining({ incomplete: true }),
+        }),
+      }),
+    ]);
   });
 
   it("answers a non-streaming turn with the provider failure instead of hanging", async () => {

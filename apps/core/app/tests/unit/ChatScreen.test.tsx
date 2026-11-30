@@ -667,6 +667,18 @@ describe("ChatScreen — header", () => {
     expect(latestProps?.cappedMessageIds).toEqual(new Set(["assistant-1"]));
   });
 
+  it("marks a saved cut-off reply from persisted metadata (#2269)", () => {
+    const transcript = makePersistedTranscript();
+    transcript.messages[0] = {
+      ...transcript.messages[0],
+      metadata: { incomplete: true },
+    };
+    renderChatScreen(transcript);
+
+    const latestProps = captureCourseViewProps.mock.calls.at(-1)?.[0];
+    expect(latestProps?.incompleteMessageIds).toEqual(new Set([transcript.messages[0].id]));
+  });
+
   it("shows Continue from the server's live-stream annotation", () => {
     renderChatScreen();
 

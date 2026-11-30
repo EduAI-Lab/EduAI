@@ -59,8 +59,9 @@ import {
   ragTopicsFromMessage,
 } from "~/lib/chat/chat-message-metadata";
 
-type LongOutputMessageMetadata = {
+type StoredReplyFlags = {
   hitLongOutputCap?: boolean;
+  incomplete?: boolean;
 };
 
 export interface ChatScreenProps {
@@ -354,7 +355,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     const cappedIds = new Set<string>();
 
     for (const message of editableTranscript?.messages ?? []) {
-      const metadata = message.metadata as LongOutputMessageMetadata | undefined;
+      const metadata = message.metadata as StoredReplyFlags | undefined;
 
       const messageId = asPresentText(message.id);
       if (messageId && message.role === "assistant" && metadata?.hitLongOutputCap === true) {
@@ -363,6 +364,19 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     }
 
     return cappedIds;
+  });
+
+  // Saved replies cut off mid-stream (#2269); a live failure shows the error banner instead.
+  const [incompleteMessageIds] = useState<Set<string>>(() => {
+    const ids = new Set<string>();
+    for (const message of editableTranscript?.messages ?? []) {
+      const metadata = message.metadata as StoredReplyFlags | undefined;
+      const messageId = asPresentText(message.id);
+      if (messageId && message.role === "assistant" && metadata?.incomplete === true) {
+        ids.add(messageId);
+      }
+    }
+    return ids;
   });
 
   const persistPreference = useCallback(
@@ -1109,6 +1123,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     routedModelByMessageId,
     streamingRoutedRegistryId,
     cappedMessageIds,
+    incompleteMessageIds,
     onContinue: handleContinue,
     wasAutoRoutedByMessageId,
     streamingWasAutoRouted,

@@ -147,7 +147,12 @@ import { enforceAdminIfApiKey, requireServiceKey } from "~/lib/auth/guards.serve
 import { isUbcEmail } from "~/lib/auth/ubc-email";
 import { parseMessageAttachments, toModelMessage } from "~/lib/chat/chat-attachments";
 import { CHAT_MAX_ATTACHMENT_CHARS_DEFAULT } from "~/lib/chat/attachment-types";
-import { withoutModelThinking, withoutSourceCitations } from "~/lib/chat/revive-message.server";
+import {
+  isIncompleteReply,
+  withIncompleteReplyNote,
+  withoutModelThinking,
+  withoutSourceCitations,
+} from "~/lib/chat/revive-message.server";
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
@@ -1473,7 +1478,7 @@ export async function action({ request }: ActionFunctionArgs) {
               });
               // #1963: the digest must not hand a student's model a file name either.
               // Stripped before whitespace is collapsed: citations are line-shaped.
-              const unthought = withoutModelThinking(revived);
+              const unthought = withIncompleteReplyNote(withoutModelThinking(revived));
               const message = isLearnerTurn ? withoutSourceCitations(unthought) : unthought;
               return {
                 role: record.role,
@@ -1509,15 +1514,36 @@ export async function action({ request }: ActionFunctionArgs) {
           latestRawUserMessage = extractMessageText(storedMessages[lastUserIndex]);
         }
 
+        // A retry of a cut-off turn replaces its saved partial reply, which the client already dropped (#2269).
+        const cutOffReply = storedMessages.at(-1);
+        const retriedUserId = normalizedIncomingMessages.at(-1)?.id;
+        if (
+          chat.id &&
+          cutOffReply?.id &&
+          retriedUserId &&
+          isIncompleteReply(cutOffReply) &&
+          storedMessages.at(-2)?.id === retriedUserId
+        ) {
+          storedMessages.pop();
+          await prisma.chatMessage.deleteMany({
+            where: { chatId: chat.id, messageId: cutOffReply.id },
+          });
+        }
+
         const mergedMessages = mergeMessages(storedMessages, normalizedIncomingMessages);
         const trimmedMessages =
           mergedMessages.length > maxContextMessages
             ? mergedMessages.slice(-maxContextMessages)
             : mergedMessages;
         // #1963: what the model is given back of this history on a student's turn.
+        // #2269: a cut-off reply goes back with a note, so the model doesn't take it as finished.
         const modelHistory = isLearnerTurn
-          ? trimmedMessages.map((message) => withoutSourceCitations(withoutModelThinking(message)))
-          : trimmedMessages.map(withoutModelThinking);
+          ? trimmedMessages.map((message) =>
+              withIncompleteReplyNote(withoutSourceCitations(withoutModelThinking(message))),
+            )
+          : trimmedMessages.map((message) =>
+              withIncompleteReplyNote(withoutModelThinking(message)),
+            );
 
         // Older turns cut before the digest sees them as *content*: those beyond the
         // digest-source span (loaded above into priorOlderEntries) plus those the
@@ -3220,6 +3246,21 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         };
 
+        /** Saves the partial reply of a turn that failed mid-stream, marked incomplete (#2269). */
+        const persistIncompleteReply = async (partialText: string, finishReason: string) => {
+          if (!stripThinking(partialText).trim()) return;
+          await appendMessages([
+            {
+              id: randomUUID(),
+              role: "assistant",
+              content: partialText,
+              metadata: { finishReason, incomplete: true },
+            },
+          ]).catch((err) => {
+            console.error("[chat-api] failed to persist incomplete assistant message", err);
+          });
+        };
+
         const fleetStreamProbeMs = parseEnvInt(process.env.FLEET_STREAM_PROBE_MS, 10_000);
         // Probe every fleet vLLM turn (streaming, non-streaming, and oversight) so
         // connection/startup failures throw from runStreamText and Slice 2 can retry.
@@ -3276,6 +3317,12 @@ export async function action({ request }: ActionFunctionArgs) {
                       return;
                     }
                     const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
+                    if (streamErrored) {
+                      await persistIncompleteReply(
+                        text || extractAssistantText(response?.messages),
+                        String(finishReason ?? "error"),
+                      );
+                    }
                     await persistTurnTelemetry({
                       responseText: text ?? "",
                       usage: {
