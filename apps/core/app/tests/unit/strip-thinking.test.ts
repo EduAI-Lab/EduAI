@@ -117,6 +117,39 @@ describe("createThinkingStripper", () => {
     expect(sentAtFirstOutput).toBeLessThanOrEqual(THINK_HOLD_CHARS + 8);
   });
 
+  it.each([
+    "Let me break this down step by step so it is easier to follow along. ",
+    "Okay, great question! A for loop repeats a block of code a fixed number of times. ",
+    "First, I'll explain what a variable is, then we can look at an example. ",
+    "I need to check one thing first: are you asking about Python or Java here? ",
+  ])("streams a tutor reply that opens like %j within the normal hold-back", (opening) => {
+    const reply = opening.repeat(4);
+    const stripper = createThinkingStripper();
+    let out = "";
+    let sentAtFirstOutput = -1;
+    for (let i = 0; i < reply.length; i += 8) {
+      out += stripper.push(reply.slice(i, i + 8));
+      if (out && sentAtFirstOutput === -1) sentAtFirstOutput = i + 8;
+    }
+    out += stripper.flush();
+    expect(out).toBe(reply);
+    expect(sentAtFirstOutput).toBeGreaterThan(0);
+    expect(sentAtFirstOutput).toBeLessThanOrEqual(THINK_HOLD_CHARS + 8);
+  });
+
+  it.each([
+    "Okay, so the user wants 6 x 7. ",
+    "The student is asking about loops. ",
+    "Hmm, this looks like a recursion question. ",
+    "Wait, let me recheck the sum. ",
+  ])("holds reasoning that opens like %j until its orphan closer", (opening) => {
+    const stripper = createThinkingStripper();
+    const reasoning = opening.repeat(20);
+    const live = (reasoning.match(/.{1,10}/gs) ?? []).map((chunk) => stripper.push(chunk));
+    expect(live.join("")).toBe("");
+    expect(stripper.push("</think>\n\n42") + stripper.flush()).toBe("42");
+  });
+
   it("releases a short plain reply unchanged at the end of the step", () => {
     expect(run(["Hi", " there."])).toBe("Hi there.");
   });

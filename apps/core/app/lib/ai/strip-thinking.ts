@@ -28,8 +28,9 @@ export function stripThinking(text: string): string {
 export const THINK_HOLD_CHARS = 64;
 /** Longer hold when the step opens the way Qwen reasoning usually does. */
 export const THINK_REASONING_HOLD_CHARS = 4000;
+// Only openers a tutor reply almost never uses, so normal answers keep streaming.
 const REASONING_START =
-  /^(okay|ok|alright|hmm+|wait|let me|the (user|student) (is|wants|asks|asked)|i need to|first,? i)\b/i;
+  /^(?:(?:okay|ok|alright|so)[,.]?\s+(?:so,?\s+)?(?:the (?:user|student)\b|let me think\b|let's see\b)|hmm+\b|wait[,.]|let me think\b|the (?:user|student) (?:is|wants|asks|asked|has)\b)/i;
 
 /** Length of the longest proper prefix of `tag` that `text` ends with. */
 function partialTagLength(text: string, tag: string): number {
