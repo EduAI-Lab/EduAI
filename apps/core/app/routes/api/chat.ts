@@ -154,6 +154,7 @@ import {
   withoutSourceCitations,
 } from "~/lib/chat/revive-message.server";
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
+import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
@@ -474,9 +475,6 @@ export function ragContextTokenEstimateForCourseRagHits(hits: HybridRagHit[]): n
 }
 
 /** Serializes a message object to JSON, handling circular references. */
-/** A stored cut-off reply's link to the user turn it answers (#2269). */
-const replyToSchema = z.object({ metadata: z.object({ replyTo: z.string() }) });
-
 function serializeMessage(message: ChatMessage): Prisma.InputJsonValue {
   try {
     // SAFETY: a structured clone of an already-JSON-decoded message is plain
@@ -1454,6 +1452,12 @@ export async function action({ request }: ActionFunctionArgs) {
           }),
         );
 
+        // A failed turn's partial can still land while its user message, or a partial, is latest (#2269).
+        const latestStored = storedMessages.at(-1);
+        const lateReplyMayLand =
+          latestStored !== undefined &&
+          (latestStored.role === "user" || isIncompleteReply(latestStored));
+
         // Turns older than the verbatim window still carry content a "summarize
         // everything" request needs. Load that older span (bounded, memory-safe) and
         // pass its extracted text to the digest so its old/middle topics are
@@ -1970,7 +1974,14 @@ export async function action({ request }: ActionFunctionArgs) {
           turnUserMessageId && existingMessageIds.has(turnUserMessageId) ? turnUserMessageId : null;
 
         let regeneratedVariantApplied = false;
-        const appendMessages = async (messages: ChatMessage[]) => {
+        /**
+         * Appends messages. `onlyAfterUserId` saves them only while that user message,
+         * or a partial reply to it, is still the chat's latest row (#2269).
+         */
+        const appendMessages = async (
+          messages: ChatMessage[],
+          { onlyAfterUserId }: { onlyAfterUserId?: string } = {},
+        ) => {
           // Stateless callers never persist messages (no chat row / no real user).
           // regenerateOnly is a read-only content preview (#1246) — it never adds
           // rows, and only replaces the latest reply when committed (#2212).
@@ -2037,22 +2048,20 @@ export async function action({ request }: ActionFunctionArgs) {
           }
 
           if (rows.length === 0) return;
-          const createRows = prisma.chatMessage.createMany({ data: rows, skipDuplicates: true });
-          // A retried turn's reply replaces its saved partial in the same write (#2269).
-          if (retriedTurnUserId && rows.some((row) => row.role === "assistant")) {
-            await prisma.$transaction([
-              prisma.chatMessage.deleteMany({
-                where: {
-                  chatId: chat.id,
-                  role: "assistant",
-                  content: { path: ["metadata", "replyTo"], equals: retriedTurnUserId },
-                },
-              }),
-              createRows,
-            ]);
+          const replacesPartial =
+            retriedTurnUserId !== null && rows.some((row) => row.role === "assistant");
+          const startsTurn = lateReplyMayLand && rows.some((row) => row.role === "user");
+          // Otherwise a late partial for an older turn already sees a newer row and is skipped.
+          if (!replacesPartial && !startsTurn && !onlyAfterUserId) {
+            await prisma.chatMessage.createMany({ data: rows, skipDuplicates: true });
             return;
           }
-          await createRows;
+          await appendChatMessagesLocked({
+            chatId: chat.id,
+            rows,
+            replacePartialOf: replacesPartial ? retriedTurnUserId : null,
+            onlyAfterUserId,
+          });
         };
 
         // Persist only client-authored turns (user messages) that remain in the
@@ -3267,27 +3276,13 @@ export async function action({ request }: ActionFunctionArgs) {
         const persistIncompleteReply = async (partialText: string, finishReason: string) => {
           if (!stripThinking(partialText).trim()) return;
           try {
-            // A retry that already saved its reply must not get this stale partial after it.
-            if (turnUserMessageId && chat?.id && !ephemeral) {
-              const latest = await prisma.chatMessage.findFirst({
-                where: { chatId: chat.id },
-                orderBy: { position: "desc" },
-                select: { messageId: true, content: true },
-              });
-              const latestReplyTo = replyToSchema.safeParse(latest?.content).data?.metadata.replyTo;
-              if (
-                latest &&
-                latest.messageId !== turnUserMessageId &&
-                latestReplyTo !== turnUserMessageId
-              ) {
-                return;
-              }
-            }
             const metadata: JsonObject = { finishReason, incomplete: true };
             if (turnUserMessageId) metadata.replyTo = turnUserMessageId;
-            await appendMessages([
-              { id: randomUUID(), role: "assistant", content: partialText, metadata },
-            ]);
+            // Skipped if a retry or a newer turn already follows its user message.
+            await appendMessages(
+              [{ id: randomUUID(), role: "assistant", content: partialText, metadata }],
+              { onlyAfterUserId: turnUserMessageId ?? undefined },
+            );
           } catch (err) {
             console.error("[chat-api] failed to persist incomplete assistant message", err);
           }

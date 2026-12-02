@@ -65,9 +65,13 @@ vi.mock("~/lib/user-provider-settings.server", () => ({
   getUserProviderSettings: vi.fn().mockResolvedValue({}),
 }));
 
+/** Whether the mocked interactive transaction is running, to tell locked reads from bare ones. */
+const tx = vi.hoisted(() => ({ open: false }));
+
 vi.mock("~/lib/prisma.server", () => ({
   default: {
-    $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
     chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     chatMessage: {
       count: vi.fn().mockResolvedValue(0),
@@ -180,6 +184,8 @@ function storeHistory(rows: { messageId: string; role: string; content: object }
   vi.mocked(prisma.chatMessage.findMany).mockResolvedValue([...rows].reverse() as never);
 }
 
+type TransactionCallback = (client: typeof prisma) => Promise<boolean>;
+
 beforeEach(() => {
   vi.clearAllMocks();
   modelPrompt = undefined;
@@ -204,6 +210,15 @@ beforeEach(() => {
   vi.mocked(prisma.chatMessage.createMany).mockResolvedValue({ count: 1 });
   vi.mocked(prisma.chatMessage.deleteMany).mockResolvedValue({ count: 1 });
   vi.mocked(prisma.chatMessage.findFirst).mockResolvedValue(null);
+  vi.mocked(prisma.$executeRaw).mockResolvedValue(0);
+  vi.mocked(prisma.$transaction).mockImplementation((async (run: TransactionCallback) => {
+    tx.open = true;
+    try {
+      return await run(prisma);
+    } finally {
+      tx.open = false;
+    }
+  }) as never);
   vi.mocked(prisma.course.findUnique).mockResolvedValue({ code: "COSC101" } as never);
   vi.mocked(prisma.aIModel.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.systemConfig.findUnique).mockResolvedValue(null);
@@ -257,6 +272,27 @@ describe("saving the partial reply of a failed course chat turn (#2269)", () => 
     useModel(["Recursion ", "is when "], "drop");
     expect(await turn()).toMatch(/3:".*PROVIDER_REQUEST_FAILED/);
     expect(savedAssistantMessages()).toEqual([]);
+  });
+
+  it("checks for a newer row and saves the partial under the chat's lock", async () => {
+    const lockedReads: boolean[] = [];
+    vi.mocked(prisma.chatMessage.findFirst).mockImplementation((async () => {
+      lockedReads.push(tx.open);
+      return null;
+    }) as never);
+    useModel(["Recursion ", "is when "], "drop");
+    await turn();
+
+    expect(lockedReads).toEqual([true]);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(prisma.$executeRaw).mock.calls[0].slice(1)).toEqual([
+      `chat-messages:${CHAT_ID}`,
+    ]);
+    const [lockOrder] = vi.mocked(prisma.$executeRaw).mock.invocationCallOrder;
+    const [checkOrder] = vi.mocked(prisma.chatMessage.findFirst).mock.invocationCallOrder;
+    const saveOrder = vi.mocked(prisma.chatMessage.createMany).mock.invocationCallOrder.at(-1);
+    expect(lockOrder).toBeLessThan(checkOrder);
+    expect(checkOrder).toBeLessThan(saveOrder ?? 0);
   });
 
   it("saves the visible text only, without the model's thinking", async () => {
@@ -321,6 +357,30 @@ describe("a saved cut-off reply in later turns (#2269)", () => {
       role: "assistant",
       content: { path: ["metadata", "replyTo"], equals: userId },
     },
+  });
+
+  it("saves a new turn's question under the lock while a late partial may still land", async () => {
+    storeHistory([user]);
+    useModel(["It calls itself."], "finish");
+    await turn("msg-2", "Go on.");
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    const [lockOrder] = vi.mocked(prisma.$executeRaw).mock.invocationCallOrder;
+    const [questionOrder] = vi.mocked(prisma.chatMessage.createMany).mock.invocationCallOrder;
+    expect(lockOrder).toBeLessThan(questionOrder);
+  });
+
+  it("saves a new turn without the lock once the last turn has a full reply", async () => {
+    storeHistory([
+      user,
+      { ...cutOff, content: { ...cutOff.content, content: "Recursion is a loop.", metadata: {} } },
+    ]);
+    useModel(["It calls itself."], "finish");
+    await turn("msg-2", "Go on.");
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.chatMessage.createMany).toHaveBeenCalledTimes(2);
   });
 
   it("is replaced, in the same transaction, when a retry of the same turn saves its reply", async () => {
