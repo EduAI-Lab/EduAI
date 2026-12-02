@@ -15,7 +15,7 @@ import {
   createQmAiDeadlineError,
   validateTestApiKeyAdmission,
 } from "../middleware/aiAdmission.js";
-import { campusProbeParams } from "./modelCatalog.js";
+import { campusProbeParams, FALLBACK_GENERATION_MODEL } from "./modelCatalog.js";
 
 // Debug prefix for EduAI troubleshooting (grep for this to see all EduAI logs)
 /** Core caps `pageSize` at 200 (#1041). */
@@ -289,7 +289,7 @@ class EduAIService {
     let chatStartMs;
     let callSignal;
     try {
-      const model = params.model || "google:gemini-2.5-flash";
+      const model = params.model || FALLBACK_GENERATION_MODEL;
       const { systemPrompt, messages } = this.buildCompletionPayload(params);
       const requestPayload = {
         systemPrompt,
@@ -386,7 +386,7 @@ class EduAIService {
       prompt,
       courseCode,
       courseId,
-      model = "google:gemini-2.5-flash",
+      model = FALLBACK_GENERATION_MODEL,
       apiKeys = {},
       numQuestions = 5,
       difficultyDistribution = { easy: 1, medium: 2, hard: 2 },

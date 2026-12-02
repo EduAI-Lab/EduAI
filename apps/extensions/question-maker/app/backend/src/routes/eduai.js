@@ -14,6 +14,7 @@ import {
 import { findCoursesByProjectedCode, listCoursesForUser } from "../services/courseListService.js";
 import { prisma } from "../config/database.js";
 import { safeRequestLogFields } from "../utils/safeLogging.js";
+import { FALLBACK_GENERATION_MODEL } from "../services/modelCatalog.js";
 import {
   qmAiUserRateLimit,
   qmAiProviderCallAdmission,
@@ -330,7 +331,7 @@ router.post("/chat", qmAiUserRateLimit, chatAdmission, async (req, res) => {
     // Call EduAI service — prefer Core courseId when the QM course is linked.
     const response = await eduaiService.chat({
       messages,
-      model: model || "google:gemini-2.5-flash",
+      model: model || FALLBACK_GENERATION_MODEL,
       apiKeys: apiKeys || {},
       courseId: coreCourseId,
       courseCode: resolvedCourseCode,
@@ -395,7 +396,7 @@ router.post("/generate-questions", qmAiUserRateLimit, generationAdmission, async
       prompt: budget.prompt,
       courseCode: resolvedCourseCode,
       courseId: coreCourseId,
-      model: model || "google:gemini-2.5-flash",
+      model: model || FALLBACK_GENERATION_MODEL,
       apiKeys: apiKeys || {},
       numQuestions: budget.numQuestions,
       difficultyDistribution: difficultyDistribution || { easy: 1, medium: 2, hard: 2 },
@@ -583,36 +584,21 @@ router.post(
 );
 
 /**
- * Minimal cloud/local model catalog used when EduAI Core's model list is
- * unreachable. Lets the picker stay usable (especially the cloud Google model,
- * which only needs the caller's own API key) instead of rendering empty.
+ * UBC-hosted models served when Core's model list is unreachable, so the picker
+ * isn't empty. Ids match Core's vLLM catalog (apps/core/prisma/ai-model-catalog.ts); no cloud models (#2275).
  */
 const FALLBACK_AI_MODELS = [
   {
-    provider: "google",
-    modelId: "gemini-2.5-flash",
-    name: "Gemini 2.5 Flash",
-    description: "Cloud model — uses your own Google API key.",
-    isActive: true,
-  },
-  {
-    provider: "opencode",
-    modelId: "deepseek-v4-flash",
-    name: "DeepSeek V4 Flash (OpenCode Go)",
-    description: "Requires your own OpenCode Go subscription and API key.",
-    isActive: true,
-  },
-  {
     provider: "vllm",
     modelId: "qwen3.5-2b-instruct",
-    name: "Qwen3.5 2B Instruct (UBC hosted)",
+    name: "Qwen 3.5 2B (vLLM)",
     description: "UBC-hosted vLLM. Requires UBC network/VPN. Fast connectivity probe.",
     isActive: true,
   },
   {
     provider: "vllm",
     modelId: "qwen3.5-9b-instruct",
-    name: "Qwen3.5 9B Instruct (UBC hosted)",
+    name: "Qwen 3.5 9B (vLLM)",
     description: "UBC-hosted vLLM. Requires UBC network/VPN. Preferred for extraction.",
     isActive: true,
   },
@@ -625,8 +611,7 @@ router.get("/ai-models", requireQmAuthoringOrLiveTa, async (req, res) => {
     if (Array.isArray(models) && models.length > 0) {
       return res.json(models);
     }
-    // Core catalog empty/unreachable — fall back to a minimal list so the picker
-    // stays usable (the cloud model works with the caller's own provider key).
+    // Core catalog empty/unreachable — fall back to the UBC-hosted list so the picker stays usable.
     console.warn(
       "EduAI model list empty — serving fallback catalog. Check Core session or EDUAI_API_KEY",
     );
