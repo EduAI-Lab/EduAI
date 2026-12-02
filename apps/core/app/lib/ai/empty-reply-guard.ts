@@ -14,16 +14,19 @@ export class EmptyModelReplyError extends Error {
   }
 }
 
-/** Emits an `error` part before the final `finish` when no text survives thinking removal. */
+/** Emits an `error` part before the final `finish` when no text survives thinking removal and no tool ran. */
 export function emptyReplyTransform<TOOLS extends ToolSet>(): StreamTextTransform<TOOLS> {
   return () => {
     let text = "";
     let failed = false;
+    let usedTools = false;
     return new TransformStream<TextStreamPart<TOOLS>, TextStreamPart<TOOLS>>({
       transform(part, controller) {
         if (part.type === "text-delta") text += part.textDelta;
         if (part.type === "error") failed = true;
-        if (part.type === "finish" && !failed && !stripThinking(text).trim()) {
+        // A tool-only turn (e.g. admin enrollment) did work; retrying would re-run it.
+        if (part.type === "tool-call" || part.type === "tool-result") usedTools = true;
+        if (part.type === "finish" && !failed && !usedTools && !stripThinking(text).trim()) {
           controller.enqueue({ type: "error", error: new EmptyModelReplyError() });
         }
         controller.enqueue(part);

@@ -41,6 +41,20 @@ describe("emptyReplyTransform (#2262)", () => {
     expect(await run(parts)).toEqual(parts);
   });
 
+  it.each([
+    { type: "tool-call", toolCallId: "t1", toolName: "createCourseEnrollment", args: {} },
+    {
+      type: "tool-result",
+      toolCallId: "t1",
+      toolName: "createCourseEnrollment",
+      args: {},
+      result: {},
+    },
+  ] as Part[])("treats a tool-only turn ($type) as not empty", async (toolPart) => {
+    const parts: Part[] = [toolPart, finish];
+    expect(await run(parts)).toEqual(parts);
+  });
+
   it("adds nothing when the stream already reported an error", async () => {
     const parts: Part[] = [{ type: "error", error: new Error("boom") }, finish];
     expect(await run(parts)).toEqual(parts);

@@ -3243,6 +3243,7 @@ export async function action({ request }: ActionFunctionArgs) {
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
           let streamErrored = false;
+          let emptyReply = false;
 
           // The AI SDK returns synchronously, but several compatible adapters and
           // long-standing route tests return a promise. Normalizing both shapes
@@ -3287,18 +3288,21 @@ export async function action({ request }: ActionFunctionArgs) {
                       },
                       finishReason: String(finishReason ?? "stop"),
                     });
-                    // onError already closed StreamData and sent the error part; a failed turn saves no reply.
-                    if (streamErrored) return;
+                    // onError already sent the error part; an empty reply has nothing to save.
+                    if (emptyReply) return;
                     logResponseCompliance(text, {
                       finishReason,
                       promptTokens: usage?.promptTokens,
                       completionTokens: usage?.completionTokens,
                     });
-                    streamData?.appendMessageAnnotation({
-                      hitLongOutputCap: didHitLongOutputCap(tokenUsageSchema.parse(usage)),
-                      ...turnSourcesAnnotation(),
-                    });
-                    void streamData?.close();
+                    // onError closes StreamData, so annotate only a clean turn but still save its text.
+                    if (!streamErrored) {
+                      streamData?.appendMessageAnnotation({
+                        hitLongOutputCap: didHitLongOutputCap(tokenUsageSchema.parse(usage)),
+                        ...turnSourcesAnnotation(),
+                      });
+                      void streamData?.close();
+                    }
                     const assistantText = text || extractAssistantText(response?.messages);
                     if (assistantText) {
                       await appendMessages([
@@ -3321,6 +3325,7 @@ export async function action({ request }: ActionFunctionArgs) {
                   },
             onError: ({ error }) => {
               streamErrored = true;
+              if (error instanceof EmptyModelReplyError) emptyReply = true;
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
               void streamData?.close();

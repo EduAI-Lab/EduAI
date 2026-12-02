@@ -86,12 +86,13 @@ const ENV_KEYS = ["VLLM_BASE_URL", "OLLAMA_BASE_URL"] as const;
 const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 
 /** A model that streams `tokens` and then finishes cleanly, like `[mock:empty]` when there are none. */
-function scriptedModel(tokens: string[]) {
+function scriptedModel(tokens: string[], error?: Error) {
   return new MockLanguageModelV1({
     doStream: async () => {
       const stream = new ReadableStream<LanguageModelV1StreamPart>({
         start(controller) {
           for (const textDelta of tokens) controller.enqueue({ type: "text-delta", textDelta });
+          if (error) controller.enqueue({ type: "error", error });
           controller.enqueue({
             type: "finish",
             finishReason: "stop",
@@ -106,6 +107,7 @@ function scriptedModel(tokens: string[]) {
 }
 
 let modelTokens: string[] = [];
+let modelError: Error | undefined;
 
 function makeRequest(body: RouteRequestBody) {
   return {
@@ -138,6 +140,7 @@ function savedAssistantMessages() {
 beforeEach(() => {
   vi.clearAllMocks();
   modelTokens = [];
+  modelError = undefined;
   resetAiAdmission();
   resetRateLimitsForTests();
   process.env.VLLM_BASE_URL = "http://localhost:8001";
@@ -161,7 +164,7 @@ beforeEach(() => {
   vi.mocked(prisma.aIModel.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.systemConfig.findUnique).mockResolvedValue(null);
   vi.mocked(createAIProviderRegistry).mockReturnValue({
-    languageModel: () => scriptedModel(modelTokens),
+    languageModel: () => scriptedModel(modelTokens, modelError),
   } as never);
 });
 
@@ -219,6 +222,23 @@ describe("course chat empty model reply (#2262)", () => {
     const body = await readBody(res);
     expect(body).toContain('0:"Recursion is "');
     expect(body).not.toMatch(/3:"/);
+    await vi.waitFor(() =>
+      expect(savedAssistantMessages()).toEqual([
+        expect.objectContaining({
+          content: expect.objectContaining({ content: "Recursion is a function calling itself." }),
+        }),
+      ]),
+    );
+  });
+
+  it("still saves streamed text when a later, unrelated error ends the turn", async () => {
+    modelTokens = ["Recursion is ", "a function calling itself."];
+    modelError = new Error("tool exploded");
+    const res = (await turn("ollama:qwen2.5:3b")) as Response;
+    const body = await readBody(res);
+    expect(body).toContain('0:"Recursion is "');
+    expect(body).toMatch(/3:"/);
+    expect(body).not.toMatch(EMPTY_REPLY_PART);
     await vi.waitFor(() =>
       expect(savedAssistantMessages()).toEqual([
         expect.objectContaining({
