@@ -23,7 +23,14 @@ import { messageToText } from "~/lib/chat/revive-message.server";
  */
 
 /** Reply metadata that belongs to one variant's generation, swapped with its text. */
-const VARIANT_METADATA_KEYS = ["ragSources", "ragTopics", "resolvedModelId", "wasAutoRouted"];
+const VARIANT_METADATA_KEYS = [
+  "ragSources",
+  "ragTopics",
+  "resolvedModelId",
+  "wasAutoRouted",
+  "incomplete",
+  "replyTo",
+];
 
 /** One stored variant; a bare string is the earlier text-only shape. */
 const storedVariantSchema = z.union([

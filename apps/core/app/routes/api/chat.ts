@@ -474,6 +474,9 @@ export function ragContextTokenEstimateForCourseRagHits(hits: HybridRagHit[]): n
 }
 
 /** Serializes a message object to JSON, handling circular references. */
+/** A stored cut-off reply's link to the user turn it answers (#2269). */
+const replyToSchema = z.object({ metadata: z.object({ replyTo: z.string() }) });
+
 function serializeMessage(message: ChatMessage): Prisma.InputJsonValue {
   try {
     // SAFETY: a structured clone of an already-JSON-decoded message is plain
@@ -1514,20 +1517,19 @@ export async function action({ request }: ActionFunctionArgs) {
           latestRawUserMessage = extractMessageText(storedMessages[lastUserIndex]);
         }
 
-        // A retry of a cut-off turn replaces its saved partial reply, which the client already dropped (#2269).
+        // The user turn this request answers; a cut-off reply to it is saved tied to it (#2269).
+        const lastIncoming = normalizedIncomingMessages.at(-1);
+        const turnUserMessageId =
+          lastIncoming?.role === "user" && isPresentText(lastIncoming.id) ? lastIncoming.id : null;
+        // A retry leaves the saved partial out of the model's history; it is deleted when the new reply is saved.
         const cutOffReply = storedMessages.at(-1);
-        const retriedUserId = normalizedIncomingMessages.at(-1)?.id;
         if (
-          chat.id &&
-          cutOffReply?.id &&
-          retriedUserId &&
+          turnUserMessageId &&
+          cutOffReply &&
           isIncompleteReply(cutOffReply) &&
-          storedMessages.at(-2)?.id === retriedUserId
+          storedMessages.at(-2)?.id === turnUserMessageId
         ) {
           storedMessages.pop();
-          await prisma.chatMessage.deleteMany({
-            where: { chatId: chat.id, messageId: cutOffReply.id },
-          });
         }
 
         const mergedMessages = mergeMessages(storedMessages, normalizedIncomingMessages);
@@ -1963,6 +1965,10 @@ export async function action({ request }: ActionFunctionArgs) {
           | { ragTopics: string[] | null } =>
           isLearnerTurn ? { ragTopics: turnRagTopics } : { ragSources: turnRagSources };
 
+        // Only a turn whose user message is already stored can have a saved partial reply (#2269).
+        const retriedTurnUserId =
+          turnUserMessageId && existingMessageIds.has(turnUserMessageId) ? turnUserMessageId : null;
+
         let regeneratedVariantApplied = false;
         const appendMessages = async (messages: ChatMessage[]) => {
           // Stateless callers never persist messages (no chat row / no real user).
@@ -2030,12 +2036,23 @@ export async function action({ request }: ActionFunctionArgs) {
             });
           }
 
-          if (rows.length > 0) {
-            await prisma.chatMessage.createMany({
-              data: rows,
-              skipDuplicates: true,
-            });
+          if (rows.length === 0) return;
+          const createRows = prisma.chatMessage.createMany({ data: rows, skipDuplicates: true });
+          // A retried turn's reply replaces its saved partial in the same write (#2269).
+          if (retriedTurnUserId && rows.some((row) => row.role === "assistant")) {
+            await prisma.$transaction([
+              prisma.chatMessage.deleteMany({
+                where: {
+                  chatId: chat.id,
+                  role: "assistant",
+                  content: { path: ["metadata", "replyTo"], equals: retriedTurnUserId },
+                },
+              }),
+              createRows,
+            ]);
+            return;
           }
+          await createRows;
         };
 
         // Persist only client-authored turns (user messages) that remain in the
@@ -3249,16 +3266,31 @@ export async function action({ request }: ActionFunctionArgs) {
         /** Saves the partial reply of a turn that failed mid-stream, marked incomplete (#2269). */
         const persistIncompleteReply = async (partialText: string, finishReason: string) => {
           if (!stripThinking(partialText).trim()) return;
-          await appendMessages([
-            {
-              id: randomUUID(),
-              role: "assistant",
-              content: partialText,
-              metadata: { finishReason, incomplete: true },
-            },
-          ]).catch((err) => {
+          try {
+            // A retry that already saved its reply must not get this stale partial after it.
+            if (turnUserMessageId && chat?.id && !ephemeral) {
+              const latest = await prisma.chatMessage.findFirst({
+                where: { chatId: chat.id },
+                orderBy: { position: "desc" },
+                select: { messageId: true, content: true },
+              });
+              const latestReplyTo = replyToSchema.safeParse(latest?.content).data?.metadata.replyTo;
+              if (
+                latest &&
+                latest.messageId !== turnUserMessageId &&
+                latestReplyTo !== turnUserMessageId
+              ) {
+                return;
+              }
+            }
+            const metadata: JsonObject = { finishReason, incomplete: true };
+            if (turnUserMessageId) metadata.replyTo = turnUserMessageId;
+            await appendMessages([
+              { id: randomUUID(), role: "assistant", content: partialText, metadata },
+            ]);
+          } catch (err) {
             console.error("[chat-api] failed to persist incomplete assistant message", err);
-          });
+          }
         };
 
         const fleetStreamProbeMs = parseEnvInt(process.env.FLEET_STREAM_PROBE_MS, 10_000);

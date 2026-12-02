@@ -1137,6 +1137,35 @@ describe("ChatScreen — Assist toggle regenerates content (#1246)", () => {
     );
   });
 
+  it("drops the cut-off marker once a cut-off reply is regenerated (#2269)", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ content: "The full answer." }),
+    } as never);
+    renderChatScreen({
+      ...transcriptWithAssistantReply,
+      messages: [
+        transcriptWithAssistantReply.messages[0],
+        { ...transcriptWithAssistantReply.messages[1], metadata: { incomplete: true } },
+      ],
+    });
+    expect(captureCourseViewProps.mock.lastCall?.[0].incompleteMessageIds).toEqual(
+      new Set(["assistant-1"]),
+    );
+
+    act(() => {
+      captureCourseViewProps.mock.lastCall?.[0].onAssistiveChange(true);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    fetchSpy.mockRestore();
+
+    const finalProps = captureCourseViewProps.mock.lastCall?.[0];
+    expect(finalProps.adhdAssist).toBe(true);
+    expect(finalProps.incompleteMessageIds).toEqual(new Set());
+  });
+
   it("reuses the cached variant instead of re-calling the endpoint once both have been seen", async () => {
     // Unrelated components in the tree (e.g. ai-service-indicators) poll their
     // own endpoints on the same global fetch — count only /api/chat calls.

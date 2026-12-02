@@ -67,10 +67,12 @@ vi.mock("~/lib/user-provider-settings.server", () => ({
 
 vi.mock("~/lib/prisma.server", () => ({
   default: {
+    $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
     chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     chatMessage: {
       count: vi.fn().mockResolvedValue(0),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       createMany: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -201,6 +203,7 @@ beforeEach(() => {
   vi.mocked(prisma.chatMessage.findMany).mockResolvedValue([]);
   vi.mocked(prisma.chatMessage.createMany).mockResolvedValue({ count: 1 });
   vi.mocked(prisma.chatMessage.deleteMany).mockResolvedValue({ count: 1 });
+  vi.mocked(prisma.chatMessage.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.course.findUnique).mockResolvedValue({ code: "COSC101" } as never);
   vi.mocked(prisma.aIModel.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.systemConfig.findUnique).mockResolvedValue(null);
@@ -239,7 +242,21 @@ describe("saving the partial reply of a failed course chat turn (#2269)", () => 
     const saved = savedAssistantMessages();
     expect(saved).toHaveLength(1);
     expect(saved[0].content.content).toBe("Recursion is when ");
-    expect(saved[0].content.metadata).toMatchObject({ incomplete: true, finishReason: "error" });
+    expect(saved[0].content.metadata).toMatchObject({
+      incomplete: true,
+      finishReason: "error",
+      replyTo: "msg-1",
+    });
+  });
+
+  it("skips a stale partial once a newer row follows its user message", async () => {
+    vi.mocked(prisma.chatMessage.findFirst).mockResolvedValue({
+      messageId: "a-2",
+      content: { id: "a-2", role: "assistant", content: "A full reply.", metadata: {} },
+    } as never);
+    useModel(["Recursion ", "is when "], "drop");
+    expect(await turn()).toMatch(/3:".*PROVIDER_REQUEST_FAILED/);
+    expect(savedAssistantMessages()).toEqual([]);
   });
 
   it("saves the visible text only, without the model's thinking", async () => {
@@ -298,18 +315,59 @@ describe("a saved cut-off reply in later turns (#2269)", () => {
     expect(prisma.chatMessage.deleteMany).not.toHaveBeenCalled();
   });
 
-  it("is replaced when the student retries the same turn", async () => {
+  const deletesPartialOf = (userId: string) => ({
+    where: {
+      chatId: CHAT_ID,
+      role: "assistant",
+      content: { path: ["metadata", "replyTo"], equals: userId },
+    },
+  });
+
+  it("is replaced, in the same transaction, when a retry of the same turn saves its reply", async () => {
     storeHistory([user, cutOff]);
     useModel(["Recursion is a function calling itself."], "finish");
     await turn("msg-1", "Explain recursion.");
 
-    expect(prisma.chatMessage.deleteMany).toHaveBeenCalledWith({
-      where: { chatId: CHAT_ID, messageId: "a-1" },
-    });
     expect(modelPrompt?.some((message) => message.role === "assistant")).toBe(false);
     expect(modelPrompt?.at(-1)?.role).toBe("user");
+    expect(prisma.chatMessage.deleteMany).toHaveBeenCalledTimes(1);
+    expect(prisma.chatMessage.deleteMany).toHaveBeenCalledWith(deletesPartialOf("msg-1"));
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(savedAssistantMessages().map((row) => row.content.content)).toEqual([
       "Recursion is a function calling itself.",
     ]);
+  });
+
+  it("is kept when the retry fails before a new reply is saved", async () => {
+    storeHistory([user, cutOff]);
+    useModel([], "drop");
+    expect(await turn("msg-1", "Explain recursion.")).toMatch(/3:".*PROVIDER_REQUEST_FAILED/);
+
+    expect(prisma.chatMessage.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("is replaced even when the retry loaded history before the partial was written", async () => {
+    storeHistory([user]);
+    useModel(["Recursion is a function calling itself."], "finish");
+    await turn("msg-1", "Explain recursion.");
+
+    expect(prisma.chatMessage.deleteMany).toHaveBeenCalledWith(deletesPartialOf("msg-1"));
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("is swapped for the retry's own partial when the retry is cut off too", async () => {
+    storeHistory([user, cutOff]);
+    vi.mocked(prisma.chatMessage.findFirst).mockResolvedValue({
+      messageId: "a-1",
+      content: { ...cutOff.content, metadata: { ...cutOff.content.metadata, replyTo: "msg-1" } },
+    } as never);
+    useModel(["Recursion means "], "drop");
+    await turn("msg-1", "Explain recursion.");
+
+    expect(prisma.chatMessage.deleteMany).toHaveBeenCalledWith(deletesPartialOf("msg-1"));
+    const saved = savedAssistantMessages();
+    expect(saved.map((row) => row.content.content)).toEqual(["Recursion means "]);
+    expect(saved[0].content.metadata).toMatchObject({ incomplete: true, replyTo: "msg-1" });
   });
 });

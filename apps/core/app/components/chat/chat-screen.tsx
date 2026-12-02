@@ -367,7 +367,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   });
 
   // Saved replies cut off mid-stream (#2269); a live failure shows the error banner instead.
-  const [incompleteMessageIds] = useState<Set<string>>(() => {
+  const [incompleteMessageIds, setIncompleteMessageIds] = useState<Set<string>>(() => {
     const ids = new Set<string>();
     for (const message of editableTranscript?.messages ?? []) {
       const metadata = message.metadata as StoredReplyFlags | undefined;
@@ -755,6 +755,13 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
               ...prev,
               [lastMessage.id]: checked,
             }));
+            // A regenerated variant is a full answer, so a cut-off marker no longer applies (#2269).
+            setIncompleteMessageIds((current) => {
+              if (!current.has(lastMessage.id)) return current;
+              const next = new Set(current);
+              next.delete(lastMessage.id);
+              return next;
+            });
           }
         } catch (error) {
           console.error("Failed to regenerate response for Assist toggle:", error);
