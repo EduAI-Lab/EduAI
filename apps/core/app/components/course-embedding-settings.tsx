@@ -40,7 +40,7 @@ type CourseEmbeddingSettingsProps = {
 
 const PROVIDER_OPTIONS = [
   { value: "env", label: "Server default" },
-  { value: "local", label: "Local (Ollama)" },
+  { value: "local", label: "Local (UBC-hosted)" },
   { value: "cloud", label: "Cloud" },
 ] as const;
 

@@ -28,7 +28,7 @@ export const DEFAULT_OPENROUTER_OPENAI_MODEL = "openai/text-embedding-3-small";
 export const DEFAULT_OPENAI_EMBEDDING_MODEL = "text-embedding-3-small";
 
 export const ALLOWED_LOCAL_EMBEDDING_MODELS = [
-  { id: DEFAULT_OLLAMA_EMBEDDING_MODEL, label: "mxbai-embed-large (Ollama)" },
+  { id: DEFAULT_OLLAMA_EMBEDDING_MODEL, label: "mxbai-embed-large (UBC-hosted)" },
 ] as const;
 
 export const ALLOWED_CLOUD_EMBEDDING_MODELS = [

@@ -518,12 +518,8 @@ router.get("/courses/:courseId/topics", async (req, res) => {
 });
 
 /**
- * POST /api/eduai/test-api-key – validates AI connectivity. Accepts an optional
- * `apiKeys` body carrying the caller's browser-stored provider keys (e.g. Google)
- * so the check validates the cloud provider rather than the (possibly offline)
- * UBC-hosted provider. An optional `provider` pins the probe to a specific path
- * (e.g. `'ollama'` for the independent UBC status chip). Echoes back `provider`
- * so the UI can report which path is live.
+ * POST /api/eduai/test-api-key – validates AI connectivity against the UBC-hosted
+ * model only (#2275); `apiKeys`/`provider` are admission-checked but never select a cloud probe.
  */
 router.post(
   "/test-api-key",

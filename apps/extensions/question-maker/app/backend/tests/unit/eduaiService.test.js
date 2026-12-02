@@ -1113,25 +1113,18 @@ describe("testApiKey", () => {
     expect(out.error).toMatch(/API key test failed/);
   });
 
-  it("reports the cloud path for any supported provider key, not just Google", async () => {
+  it("probes the UBC-hosted model even when client cloud keys are supplied (#2275)", async () => {
     axios.post.mockResolvedValue({ status: 200, data: { content: "pong" } });
-    for (const provider of ["openai", "deepseek", "anthropic"]) {
+    for (const provider of ["google", "openai", "deepseek", "anthropic", "opencode"]) {
       const out = await eduaiService.testApiKey({
         apiKeys: { [provider]: { apiKey: "sk-test", isEnabled: true } },
       });
       expect(out.success).toBe(true);
-      expect(out.provider).toBe(provider);
+      expect(out.provider).toBe("vllm");
+      const [, body] = axios.post.mock.calls.at(-1);
+      expect(body.model).toBe("vllm:qwen3.5-2b-instruct");
+      expect(body.apiKeys[provider]).toBeUndefined();
     }
-  });
-
-  it("selects OpenCode and forwards its dedicated catalog model and key", async () => {
-    const out = await eduaiService.testApiKey({
-      apiKeys: { opencode: { apiKey: "opencode-secret", isEnabled: true } },
-    });
-    expect(out.provider).toBe("opencode");
-    const [, body] = axios.post.mock.calls.at(-1);
-    expect(body.model).toBe("opencode:deepseek-v4-flash");
-    expect(body.apiKeys.opencode).toEqual({ apiKey: "opencode-secret", isEnabled: true });
   });
 });
 
@@ -1141,61 +1134,33 @@ describe("getConnectivityTestParams", () => {
     config.googleGenerativeAiApiKey = savedConfigKey;
   });
 
-  it("prefers a client cloud key over the UBC-hosted path", () => {
-    const params = eduaiService.getConnectivityTestParams({
-      openai: { apiKey: "sk-openai", isEnabled: true },
-    });
-    expect(params.provider).toBe("openai");
-    expect(params.model).toBe("openai:gpt-4o-mini");
-    expect(params.apiKeys.openai.apiKey).toBe("sk-openai");
-  });
-
-  it("picks Google first when multiple client keys are present", () => {
-    const params = eduaiService.getConnectivityTestParams({
-      anthropic: { apiKey: "sk-ant", isEnabled: true },
-      google: { apiKey: "g-key", isEnabled: true },
-    });
-    expect(params.provider).toBe("google");
-  });
-
-  it("falls back to the server Google key when no client key is present", () => {
+  it("uses the UBC-hosted fallback probe model and never the server Google key", () => {
     config.googleGenerativeAiApiKey = "server-google";
-    const params = eduaiService.getConnectivityTestParams({});
-    expect(params.provider).toBe("google");
-    expect(params.apiKeys.google.apiKey).toBe("server-google");
+    const params = eduaiService.getConnectivityTestParams();
+    expect(params).toEqual({
+      provider: "vllm",
+      model: "vllm:qwen3.5-2b-instruct",
+      apiKeys: { vllm: { isEnabled: true } },
+    });
   });
 
-  it("falls back to the UBC-hosted path when no cloud key exists at all", () => {
-    config.googleGenerativeAiApiKey = undefined;
-    const params = eduaiService.getConnectivityTestParams({});
-    expect(params.provider).toBe("vllm");
-    expect(params.model).toBe("vllm:qwen3.5-2b-instruct");
-  });
-
-  it('forceProvider "ollama" uses the smallest campus model from the live catalog', () => {
-    config.googleGenerativeAiApiKey = "server-google";
+  it("uses the smallest campus model from the live catalog", () => {
     const catalog = [
       { provider: "vllm", modelId: "qwen3.5-9b-instruct", name: "9B", isActive: true },
       { provider: "vllm", modelId: "qwen3.5-2b-instruct", name: "2B", isActive: true },
+      { provider: "google", modelId: "gemini-2.5-flash", name: "Gemini", isActive: true },
     ];
-    const params = eduaiService.getConnectivityTestParams({}, "ollama", catalog);
+    const params = eduaiService.getConnectivityTestParams(catalog);
     expect(params.provider).toBe("vllm");
     expect(params.model).toBe("vllm:qwen3.5-2b-instruct");
-    expect(params.apiKeys.vllm.isEnabled).toBe(true);
     expect(params.apiKeys.google).toBeUndefined();
   });
 
-  it('forceProvider "vllm" pins the UBC path even when a client cloud key is present', () => {
+  it("accepts a provider object in the catalog", () => {
     const catalog = [
       { provider: { name: "vllm" }, modelId: "custom-campus-3b", name: "3B", isActive: true },
     ];
-    const params = eduaiService.getConnectivityTestParams(
-      { openai: { apiKey: "sk-openai", isEnabled: true } },
-      "vllm",
-      catalog,
-    );
-    expect(params.provider).toBe("vllm");
-    expect(params.model).toBe("vllm:custom-campus-3b");
+    expect(eduaiService.getConnectivityTestParams(catalog).model).toBe("vllm:custom-campus-3b");
   });
 });
 

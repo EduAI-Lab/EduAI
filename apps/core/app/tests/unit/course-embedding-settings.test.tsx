@@ -98,7 +98,7 @@ describe("CourseEmbeddingSettings", () => {
 
     expect(screen.getByText(/Cloud embedding providers are turned off/)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Provider"));
-    expect(await screen.findByText("Local (Ollama)")).toBeInTheDocument();
+    expect(await screen.findByText("Local (UBC-hosted)")).toBeInTheDocument();
     expect(screen.queryByText("Cloud")).not.toBeInTheDocument();
   });
 
@@ -133,10 +133,10 @@ describe("CourseEmbeddingSettings", () => {
     expect(screen.queryByLabelText("Model")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("Provider"));
-    fireEvent.click(await screen.findByText("Local (Ollama)"));
+    fireEvent.click(await screen.findByText("Local (UBC-hosted)"));
 
     await waitFor(() => expect(screen.getByLabelText("Model")).toBeInTheDocument());
-    expect(screen.getByText("Local (Ollama)")).toBeInTheDocument();
+    expect(screen.getByText("Local (UBC-hosted)")).toBeInTheDocument();
   });
 
   it("chooses a specific model and sends it in the save payload", async () => {
