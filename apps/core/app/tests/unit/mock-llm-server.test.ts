@@ -81,6 +81,16 @@ describe("scenario parsing", () => {
     expect(resolveScenario("[mock:error:503]", undefined)).toMatchObject({ errorStatus: 503 });
   });
 
+  it("ignores the env default when the message has any directive", () => {
+    expect(resolveScenario("hi [mock:normal]", "error:503,hang,offtopic")).toEqual({
+      content: "normal",
+    });
+    expect(resolveScenario("hi [mock:slow:5]", "think,error:503")).toEqual({
+      content: "normal",
+      delayMs: 5,
+    });
+  });
+
   it("splits think tags across tokens", () => {
     expect(tokenize("<think>a</think>b")).toEqual(["<th", "ink>", "a", "</t", "hink>", "b"]);
   });
@@ -255,6 +265,22 @@ describe("helper calls", () => {
     ];
     const body = await (await ollama(messages, { stream: false })).json();
     expect(JSON.parse(body.message.content)).toEqual({ onTopic: false, confidence: 95 });
+  });
+
+  it("reads classifier directives only from latestStudentMessage, not history", async () => {
+    const payload = JSON.stringify({
+      recentConversation: [{ role: "user", content: "q [mock:offtopic]" }],
+      latestStudentMessage: "plain follow-up",
+    });
+    const messages = [
+      { role: "system", content: "You are a scope-enforcement classifier for a course." },
+      {
+        role: "user",
+        content: `<untrusted-conversation-data>\n${payload}\n</untrusted-conversation-data>`,
+      },
+    ];
+    const body = await (await openAi(messages, { stream: false })).json();
+    expect(JSON.parse(body.choices[0].message.content)).toEqual({ onTopic: true, confidence: 95 });
   });
 
   it("answers the routing classifier", async () => {

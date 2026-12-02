@@ -16,7 +16,8 @@
  *   POST /__reset               clears the request log
  *
  * Scenarios: a `[mock:<name>]` directive in the latest user message, or the
- * MOCK_SCENARIO default (comma-separated, same syntax without brackets).
+ * MOCK_SCENARIO default (comma-separated, same syntax without brackets), used only
+ * when the message has no directive.
  *
  * Env:
  *   MOCK_LLM_PORT          default 8801
@@ -28,6 +29,7 @@
  *   MOCK_MODELS            extra comma-separated model ids for /v1/models and /api/tags
  *   MOCK_REQUEST_LOG_SIZE  requests kept for /__requests, default 50
  */
+import fs from "node:fs";
 import http from "node:http";
 import { pathToFileURL } from "node:url";
 
@@ -105,12 +107,12 @@ export function parseScenarioSpec(spec) {
   return scenario;
 }
 
-/** Default scenario overlaid with every `[mock:…]` directive found in `text`. */
+/** The `[mock:…]` directives in `text`, or the default scenario when there are none. */
 export function resolveScenario(text, defaultSpec) {
-  const scenario = parseScenarioSpec(defaultSpec);
-  for (const match of String(text || "").matchAll(DIRECTIVE_RE)) {
-    applyDirective(scenario, match[1], match[2]);
-  }
+  const matches = [...String(text || "").matchAll(DIRECTIVE_RE)];
+  if (!matches.length) return parseScenarioSpec(defaultSpec);
+  const scenario = { content: "normal" };
+  for (const match of matches) applyDirective(scenario, match[1], match[2]);
   return scenario;
 }
 
@@ -155,6 +157,29 @@ function latestUserText(messages) {
     if (messages[i].role === "user") return messages[i].content;
   }
   return "";
+}
+
+function systemText(messages) {
+  return messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n");
+}
+
+const isScopeClassifier = (messages) =>
+  systemText(messages).includes("scope-enforcement classifier");
+
+/** Text to read directives from; the scope classifier's history would otherwise leak old ones. */
+function directiveText(messages) {
+  const text = latestUserText(messages);
+  if (!isScopeClassifier(messages)) return text;
+  try {
+    const payload = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    if (typeof payload?.latestStudentMessage === "string") return payload.latestStudentMessage;
+  } catch {
+    // Not the expected JSON payload; fall back to the raw text.
+  }
+  return text;
 }
 
 /** Splits text into stream tokens; think tags are split in half to exercise partial-tag handling. */
@@ -268,12 +293,9 @@ export function sampleFromSchema(schema, depth = 0) {
  * `think`/`error` turn doesn't break the classifier instead of the answer.
  */
 function helperReply(req, scenario) {
-  const system = req.messages
-    .filter((m) => m.role === "system")
-    .map((m) => m.content)
-    .join("\n");
+  const system = systemText(req.messages);
   const user = latestUserText(req.messages);
-  if (system.includes("scope-enforcement classifier")) {
+  if (isScopeClassifier(req.messages)) {
     return {
       helper: "course-scope-classifier",
       text: JSON.stringify({ onTopic: !scenario.offtopic, confidence: 95 }),
@@ -445,11 +467,7 @@ export function createMockLlmServer(options = {}) {
       scenario: helper ? null : describeScenario(scenario),
       responseFormat: info.responseFormat,
       tools: info.tools,
-      system:
-        info.messages
-          .filter((m) => m.role === "system")
-          .map((m) => m.content)
-          .join("\n") || null,
+      system: systemText(info.messages) || null,
       messages: info.messages,
     };
     requestLog.push(entry);
@@ -459,7 +477,7 @@ export function createMockLlmServer(options = {}) {
   async function handleChat(req, res, path, protocol) {
     const body = await readBody(req).catch(() => ({}));
     const info = protocol === "ollama" ? ollamaRequestInfo(body) : openAiRequestInfo(body);
-    const scenario = resolveScenario(latestUserText(info.messages), config.defaultScenario);
+    const scenario = resolveScenario(directiveText(info.messages), config.defaultScenario);
     const helper = helperReply(info, scenario);
     record(path, { ...info, path }, scenario, helper?.helper ?? null);
 
@@ -638,7 +656,8 @@ function readBody(req) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// import.meta.url is a realpath; argv[1] isn't under a symlinked checkout.
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const port = Number(process.env.MOCK_LLM_PORT || 8801);
   const host = process.env.HOST || "127.0.0.1";
   const server = createMockLlmServer();

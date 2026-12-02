@@ -23,7 +23,9 @@ provider errors, hangs, cut streams) without a real model.
 Put a directive anywhere in the chat message, e.g. `what is 6x7? [mock:think]`.
 Directives combine: `[mock:think] [mock:slow:80]`. Set a default for every
 turn with `MOCK_SCENARIO` (same names, comma-separated, no brackets, e.g.
-`MOCK_SCENARIO=think,slow:40`). A directive overrides the default.
+`MOCK_SCENARIO=think,slow:40`). A message with any directive ignores the
+default entirely, so `hi [mock:normal]` gets a plain reply even with
+`MOCK_SCENARIO=error:503`.
 
 | Directive | Reply |
 |---|---|
@@ -38,7 +40,7 @@ turn with `MOCK_SCENARIO` (same names, comma-separated, no brackets, e.g.
 | `hang` | Sends the role chunk and three tokens, then never sends more or closes. |
 | `cut:<n>` | Destroys the socket after n tokens. |
 | `error:<status>` | Returns that HTTP status with an OpenAI- or Ollama-style error body. |
-| `offtopic` | The course-scope classifier answers `onTopic: false` (the reply itself is normal). |
+| `offtopic` | The course-scope classifier answers `onTopic: false` (the reply itself is normal). Only the latest student message counts, not the classifier's conversation history. |
 
 Helper calls are recognized and always answered with valid output, ignoring
 the delivery scenario: the course-scope classifier, the routing classifier,
