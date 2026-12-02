@@ -160,7 +160,10 @@ Course grounding rules (follow strictly):
   it("does not tell the model to turn the student away when nothing was retrieved", () => {
     const block = buildEmptyCourseRagBlock({ tutorPolicy: true });
     expect(block).toContain("did not return relevant excerpts");
-    expect(block).toContain("course tutoring rules above");
+    // #1918: the 9B wrote the full solution to pasted graded work with no hits
+    // until this block said so outright.
+    expect(block).toContain("never write the solution code or the final answer");
+    expect(block).toContain("ask whether they want general information");
     expect(block).not.toContain("do not contain an answer");
     expect(block).not.toContain("Do not substitute general world knowledge");
   });

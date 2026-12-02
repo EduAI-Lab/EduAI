@@ -42,7 +42,11 @@ export const FINAL_ANSWER_ONLY_INSTRUCTION =
 export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.`;
 
 /** Empty-search block for turns that also carry the course tutoring rules (#1918). */
-const TUTOR_EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for the latest message. Follow the course tutoring rules above. You may still use course material already discussed in this chat. Do not invent course facts.`;
+const TUTOR_EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for the latest message, so the course materials do not cover it (unless it was already discussed in this chat). Before you reply, check which tutoring rule applies:
+- Graded work: rules 1 and 2. Guide only; never write the solution code or the final answer.
+- Any other course question, and the student has not yet said yes to general information: reply only that it is not in the course materials and ask whether they want general information or a search. Do not explain the topic yet.
+- Greetings, thanks, or follow-ups about this chat: rule 7.
+Do not invent course facts.`;
 
 export function buildEmptyCourseRagBlock(options: { tutorPolicy?: boolean } = {}): string {
   return options.tutorPolicy ? TUTOR_EMPTY_COURSE_RAG_INSTRUCTION : EMPTY_COURSE_RAG_INSTRUCTION;
