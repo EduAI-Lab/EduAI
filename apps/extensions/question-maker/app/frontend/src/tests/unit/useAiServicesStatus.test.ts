@@ -15,9 +15,8 @@
  * `forwards the poll's AbortSignal to the cloud probe`) are replaced below
  * with cases against the cached-verdict contract — the four required states
  * (valid → operational, invalid → outage with the provider's reason, never
- * validated + a key → unknown, no key → outage) — plus new coverage for
- * `revalidateCloud`, the on-demand re-check the cloud chip's click now runs
- * instead. The UBC-side cases are unchanged from task 14 (Core's shared
+ * validated + a key → unknown, no key → outage). `revalidateCloud` is gone
+ * (#2275): QM's key test only probes UBC-hosted models now. The UBC-side cases are unchanged from task 14 (Core's shared
  * snapshot via the QM proxy) and are not touched here.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -69,7 +68,8 @@ vi.mock("@eduai/ui", () => ({
   },
 }));
 
-import { useAiServicesStatus, revalidateCloud } from "@/hooks/useAiServicesStatus";
+import * as aiServicesStatusModule from "@/hooks/useAiServicesStatus";
+import { useAiServicesStatus } from "@/hooks/useAiServicesStatus";
 
 /** Mount the hook and return the fetcher it registered with the shared loop. */
 function mountAndGetFetcher() {
@@ -190,99 +190,16 @@ describe("useAiServicesStatus", () => {
     });
   });
 
-  describe("revalidateCloud (task 15 — the cloud chip's on-demand re-check)", () => {
-    it("does nothing when no cloud key is saved", async () => {
-      getAllApiKeys.mockResolvedValue({});
-      await revalidateCloud();
-      expect(testApiKey).not.toHaveBeenCalled();
-      expect(setValidation).not.toHaveBeenCalled();
-    });
-
-    it("runs the live check and caches a passing verdict", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-x" });
-      isCloudProvider.mockReturnValue(true);
-      testApiKey.mockResolvedValue({ success: true, provider: "openai" });
-
-      await revalidateCloud();
-
-      expect(testApiKey).toHaveBeenCalledWith(
-        { openai: { apiKey: "sk-x", isEnabled: true } },
-        expect.objectContaining({ signal: undefined }),
-      );
-      expect(setValidation).toHaveBeenCalledWith(
-        "openai",
-        expect.objectContaining({ valid: true, error: null }),
-      );
-    });
-
-    // CORRECTED (review round 2): this used to omit `statusCode`, so it passed
-    // while the code cached `valid: false` from ANY `success: false`. The route
-    // answers 400 for a genuine key rejection, and only that status is evidence
-    // about the key — so the real rejection shape is asserted here instead.
-    it("caches a failing verdict from the 400 that a real key rejection returns", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-bad" });
-      isCloudProvider.mockReturnValue(true);
-      testApiKey.mockResolvedValue({ success: false, error: "Invalid API key", statusCode: 400 });
-
-      await revalidateCloud();
-
-      expect(setValidation).toHaveBeenCalledWith(
-        "openai",
-        expect.objectContaining({ valid: false, error: "Invalid API key" }),
-      );
-    });
-
-    // CORRECTED (review round 2): the previous version asserted `valid: false`
-    // here. That was the bug — a dead session is not a dead key, and unlike the
-    // api-client interceptor's case the login redirect clears nothing, so the
-    // cloud chip stayed red with "Authentication required" after re-login until
-    // the key was saved again.
-    it("leaves the verdict untouched on a 401 — a dead session is not a dead key", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-good" });
-      isCloudProvider.mockReturnValue(true);
-      testApiKey.mockResolvedValue({
-        success: false,
-        error: "Authentication required",
-        statusCode: 401,
-      });
-
-      await revalidateCloud();
-
-      expect(setValidation).not.toHaveBeenCalled();
-    });
-
-    it("leaves the verdict untouched on a 429 rate limit", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-good" });
-      isCloudProvider.mockReturnValue(true);
-      testApiKey.mockResolvedValue({ success: false, error: "rate limited", statusCode: 429 });
-
-      await revalidateCloud();
-
-      expect(setValidation).not.toHaveBeenCalled();
-    });
-
-    // CORRECTED (review round 2): previously asserted `valid: false`. An
-    // unreachable validation service says nothing about the key either.
-    it("leaves the verdict untouched when the round-trip itself throws (network down)", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-x" });
-      isCloudProvider.mockReturnValue(true);
-      testApiKey.mockRejectedValue(new Error("ECONNREFUSED"));
-
-      await revalidateCloud();
-
-      expect(setValidation).not.toHaveBeenCalled();
-    });
-
-    it("forwards the caller's AbortSignal to the live check", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-x" });
-      isCloudProvider.mockReturnValue(true);
-      testApiKey.mockResolvedValue({ success: true, provider: "openai" });
-      const signal = new AbortController().signal;
-
-      await revalidateCloud(signal);
-
-      expect(testApiKey.mock.calls[0]?.[1]?.signal).toBe(signal);
-    });
+  it("exposes no cloud-key re-validation and never writes a cloud verdict (#2275)", async () => {
+    expect("revalidateCloud" in aiServicesStatusModule).toBe(false);
+    expect("recordKeyVerdict" in aiServicesStatusModule).toBe(false);
+    getAllApiKeys.mockResolvedValue({ openai: "sk-x" });
+    isCloudProvider.mockReturnValue(true);
+    getValidation.mockReturnValue({ valid: null, validatedAt: null, error: null });
+    getAiStatus.mockResolvedValue({ ubc: { state: "operational" }, checkedAt: null, stale: false });
+    await mountAndGetFetcher()(new AbortController().signal);
+    expect(testApiKey).not.toHaveBeenCalled();
+    expect(setValidation).not.toHaveBeenCalled();
   });
 
   describe("UBC status (read from Core's shared snapshot via the QM proxy — unchanged since task 14)", () => {

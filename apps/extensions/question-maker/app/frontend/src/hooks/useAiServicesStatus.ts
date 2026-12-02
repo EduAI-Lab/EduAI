@@ -7,11 +7,10 @@
  *     browser-stored provider key, so it cannot validate it; QM used to
  *     re-validate on every poll instead (`probeCloud`, now deleted), burning
  *     a live provider round-trip per user per poll. The verdict is checked
- *     once, when the key is saved (`SettingsPage.handleSaveKey`), and cached
- *     per-provider (`apiKeyStorage.setValidation` / `getValidation`). The
- *     cache is refreshed only on a deliberate user action — clicking the
- *     cloud chip (`revalidateCloud`, wired to `AIServiceIndicators`'
- *     `onRefresh` in `QmAppLayout`) — or self-corrected when any AI call
+ *     once, when the key is saved, and cached per-provider
+ *     (`apiKeyStorage.getValidation`). QM no longer saves or re-validates
+ *     cloud keys (#2275: QM's key test probes only UBC-hosted models, so it
+ *     can't vouch for a cloud key); the cache is only self-corrected when any AI call
  *     (generation, OCR extraction, chat) hits a provider 401/403, via the
  *     shared `api` client's response interceptor
  *     (`services/api.ts`, `invalidateProviderKeyOnAuthFailure`).
@@ -38,7 +37,7 @@
  */
 import { useCallback } from "react";
 import { useAiServiceStatus, type AiServiceStatusPair, type ServiceStatus } from "@eduai/ui";
-import eduaiService, { type EduAITestResponse } from "../services/eduaiService";
+import eduaiService from "../services/eduaiService";
 import {
   apiKeyStorage,
   CLOUD_PROVIDERS,
@@ -88,7 +87,7 @@ async function readCachedCloudStatus(): Promise<ServiceStatus> {
   if (!provider) {
     return {
       state: "outage",
-      detail: "Cloud AI · Not configured — add a provider key in Settings.",
+      detail: "Cloud AI · Not configured — add a provider key in EduAI Settings.",
     };
   }
 
@@ -102,78 +101,13 @@ async function readCachedCloudStatus(): Promise<ServiceStatus> {
       state: "outage",
       detail: verdict.error
         ? `Cloud AI · ${verdict.error}`
-        : "Cloud AI · Key was rejected. Re-check in Settings.",
+        : "Cloud AI · Key was rejected. Re-check in EduAI Settings.",
     };
   }
   return {
     state: "unknown",
-    detail: "Cloud AI · Key not yet verified. Re-check in Settings.",
+    detail: "Cloud AI · Key not yet verified. Re-check in EduAI Settings.",
   };
-}
-
-/**
- * Writes the verdict a `test-api-key` answer actually justifies — and nothing
- * more (issue #764 review round 2).
- *
- * The route answers 400 for a genuine provider rejection
- * (`Number(result.statusCode) === 429 ? 429 : 400`), so 400 is the ONLY status
- * that means "this key is bad". A 401 there is a dead Core session, a 403 is a
- * role failure, a 429 is a rate limit and a 500 is a service fault — none of
- * them is evidence about the key. Caching `valid: false` from those marked a
- * perfectly good key invalid, and unlike the api-client interceptor's case the
- * login redirect clears nothing: after re-login the cloud chip stayed red with
- * "Authentication required" until the key was saved again.
- *
- * An inconclusive answer therefore writes NOTHING, leaving whatever was already
- * known in place (or `unknown`, if nothing was). Returns true when a verdict
- * was written, so a caller can tell the user the check was inconclusive.
- */
-export function recordKeyVerdict(provider: AIProvider, result: EduAITestResponse): boolean {
-  if (result.success) {
-    apiKeyStorage.setValidation(provider, {
-      valid: true,
-      validatedAt: new Date().toISOString(),
-      error: null,
-    });
-    return true;
-  }
-  if (Number(result.statusCode) !== 400) return false;
-
-  apiKeyStorage.setValidation(provider, {
-    valid: false,
-    validatedAt: new Date().toISOString(),
-    error: result.error ?? "Key could not be validated.",
-  });
-  return true;
-}
-
-/**
- * Re-validates the configured cloud key on demand — a deliberate user action
- * (clicking the cloud chip), never a timer. This is the one live round-trip
- * this hook otherwise avoids; it caches the result the same way
- * `SettingsPage.handleSaveKey` does, so the next `readCachedCloudStatus` call
- * (the following poll tick, or an immediate `refresh()`) reflects it.
- */
-export async function revalidateCloud(signal?: AbortSignal): Promise<void> {
-  let storedKeys: Record<string, string> = {};
-  try {
-    storedKeys = await apiKeyStorage.getAllApiKeys();
-  } catch {
-    // No readable key — nothing to (re)validate.
-  }
-  const provider = resolveConfiguredCloudProvider(storedKeys);
-  if (!provider) return;
-
-  try {
-    const res = await eduaiService.testApiKey(
-      { [provider]: { apiKey: storedKeys[provider], isEnabled: true } },
-      { signal },
-    );
-    recordKeyVerdict(provider, res);
-  } catch {
-    // An unreachable validation service says nothing about the key, so the
-    // last real verdict stands rather than being overwritten with a red one.
-  }
 }
 
 const UBC_SIGN_IN_REQUIRED: ServiceStatus = {
