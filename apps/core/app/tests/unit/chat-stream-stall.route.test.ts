@@ -86,6 +86,7 @@ vi.mock("~/lib/prisma.server", () => ({
 
 import { action } from "~/routes/api/chat";
 import { createAIProviderRegistry } from "~/lib/ai/providers";
+import { getChatModelCapabilities } from "~/lib/ai/providers.server";
 import { fleetRoutingEnabled } from "~/lib/ai/routing/fleet/registry";
 import { resolveFleetHost } from "~/lib/ai/routing/fleet/resolve-fleet";
 import { getAiAdmissionStats, resetAiAdmission } from "~/lib/ai/admission.server";
@@ -244,5 +245,42 @@ describe("course chat stream stall timeout (#2259)", () => {
       .mock.calls.flatMap(([args]) => (args as { data: { role: string }[] }).data)
       .filter((message) => message.role === "assistant");
     expect(saved).toEqual([]);
+  });
+
+  // ai 4.3 runs the tool and starts the next step after an error part; the stall must end the turn.
+  it("ends a tool-calling turn on stall without starting another model step", async () => {
+    vi.mocked(getChatModelCapabilities).mockResolvedValue({
+      supportsTools: true,
+      maxTokens: null,
+      name: null,
+    } as never);
+    const doStream = vi.fn(async ({ abortSignal }: { abortSignal?: AbortSignal }) => {
+      upstreamSignal = abortSignal;
+      const stream = new ReadableStream<LanguageModelV1StreamPart>({
+        start(controller) {
+          controller.enqueue({
+            type: "tool-call",
+            toolCallType: "function",
+            toolCallId: "call-1",
+            toolName: "getInformation",
+            args: '{"question":"recursion"}',
+          });
+          abortSignal?.addEventListener("abort", () => controller.error(abortSignal.reason), {
+            once: true,
+          });
+        },
+      });
+      return { stream, rawCall: { rawPrompt: null, rawSettings: {} } };
+    });
+    vi.mocked(createAIProviderRegistry).mockReturnValue({
+      languageModel: () => new MockLanguageModelV1({ doStream }),
+    } as never);
+
+    const res = (await turn("ollama:qwen2.5:3b")) as Response;
+    const body = await readBody(res);
+    expect(body).not.toBe("<hung>");
+    expect(body).toMatch(/3:".*PROVIDER_TIMEOUT/);
+    expect(doStream).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(getAiAdmissionStats().inflight).toBe(0));
   });
 });

@@ -3239,6 +3239,9 @@ export async function action({ request }: ActionFunctionArgs) {
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
           let streamErrored = false;
+          // A stall aborts the whole turn (tools, later steps); kept apart from
+          // streamAbortController, which means the client cancelled.
+          const stallAbortController = new AbortController();
 
           // The AI SDK returns synchronously, but several compatible adapters and
           // long-standing route tests return a promise. Normalizing both shapes
@@ -3254,13 +3257,18 @@ export async function action({ request }: ActionFunctionArgs) {
             ...((parsedModel.providerId === "vllm" || parsedModel.providerId === "ollama") && {
               model: wrapLanguageModel({
                 model: streamConfig.model,
-                middleware: streamStallTimeoutMiddleware(aiStreamStallTimeoutMs()),
+                middleware: streamStallTimeoutMiddleware(aiStreamStallTimeoutMs(), (error) =>
+                  stallAbortController.abort(error),
+                ),
               }),
             }),
             experimental_output: structuredOutput,
             experimental_transform: stripThinkingTransform(),
             providerOptions: usageProviderOptions(parsedModel.providerId),
-            abortSignal: streamAbortController.signal,
+            abortSignal: AbortSignal.any([
+              streamAbortController.signal,
+              stallAbortController.signal,
+            ]),
             onChunk: probe
               ? () => {
                   probe.hooks.signalReady();
@@ -3326,7 +3334,8 @@ export async function action({ request }: ActionFunctionArgs) {
               streamErrored = true;
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
-              void streamData?.close();
+              // A stalled tool turn can report more than one error; the first one closes StreamData.
+              void streamData?.close().catch(() => {});
               streamFailure.fail(error instanceof Error ? error : new Error(String(error)));
             },
           });
