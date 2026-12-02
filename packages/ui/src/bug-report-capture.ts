@@ -26,6 +26,7 @@
  */
 
 import { useCallback, useEffect, useRef } from "react";
+import { BUG_REPORT_SCREENSHOT_MAX_CHARS } from "./bug-reports/limits";
 import { isString } from "./lib/primitive-union";
 import { isBrowser } from "./lib/runtime-env";
 
@@ -60,6 +61,39 @@ export function freezeAnimations(doc: Document) {
   style.textContent =
     "*, *::before, *::after { animation: none !important; transition: none !important; }";
   doc.head.append(style);
+}
+
+const JPEG_QUALITIES = [0.7, 0.5, 0.35];
+const DOWNSCALE_FACTOR = 0.7;
+const MAX_DOWNSCALES = 3;
+
+function downscale(canvas: HTMLCanvasElement) {
+  const next = document.createElement("canvas");
+  next.width = Math.max(1, Math.round(canvas.width * DOWNSCALE_FACTOR));
+  next.height = Math.max(1, Math.round(canvas.height * DOWNSCALE_FACTOR));
+  const ctx = next.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(canvas, 0, 0, next.width, next.height);
+  return next;
+}
+
+/** JPEG data URL that fits Core's screenshot cap: lowers quality, then scale. If
+ *  nothing fits, returns the smallest attempt so the caller can tell the reporter. */
+export function encodeScreenshot(
+  canvas: HTMLCanvasElement,
+  maxChars = BUG_REPORT_SCREENSHOT_MAX_CHARS,
+) {
+  let current: HTMLCanvasElement | null = canvas;
+  let smallest = "";
+  for (let step = 0; current && step <= MAX_DOWNSCALES; step++) {
+    for (const quality of JPEG_QUALITIES) {
+      const url = current.toDataURL("image/jpeg", quality);
+      if (url.length <= maxChars) return url;
+      if (!smallest || url.length < smallest.length) smallest = url;
+    }
+    current = step < MAX_DOWNSCALES ? downscale(current) : null;
+  }
+  return smallest;
 }
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- formats whatever was handed to a patched console.*; the rule's own `cause` hatch is the same case, minus the throwable.
@@ -214,13 +248,18 @@ export function useBugReportCapture(enabled = true) {
           logging: false,
           useCORS: true,
           scale: 0.75,
+          // Just the visible viewport, not the whole scrollable page.
+          x: window.scrollX,
+          y: window.scrollY,
+          width: window.innerWidth,
+          height: window.innerHeight,
+          windowWidth: window.innerWidth,
+          windowHeight: window.innerHeight,
           ignoreElements: isBugReportChrome,
           onclone: freezeAnimations,
         });
         if (captureGenerationRef.current !== generation) return null;
-        // JPEG, not PNG: a full-page PNG data URL easily exceeds Core's 512k
-        // screenshot cap, and the server drops oversized screenshots (#979).
-        screenshotRef.current = canvas.toDataURL("image/jpeg", 0.7);
+        screenshotRef.current = encodeScreenshot(canvas);
         return screenshotRef.current;
       } catch (error) {
         // Lands in the captured console, so the report shows why it has no screenshot.

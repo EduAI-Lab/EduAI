@@ -6,7 +6,12 @@ vi.mock("html2canvas-pro", () => ({
 }));
 
 import html2canvas from "html2canvas-pro";
-import { freezeAnimations, isBugReportChrome, useBugReportCapture } from "../bug-report-capture";
+import {
+  encodeScreenshot,
+  freezeAnimations,
+  isBugReportChrome,
+  useBugReportCapture,
+} from "../bug-report-capture";
 
 describe("useBugReportCapture", () => {
   const realFetch = window.fetch;
@@ -124,6 +129,22 @@ describe("useBugReportCapture", () => {
     unmount();
   });
 
+  it("captures only the visible viewport", async () => {
+    Object.assign(window, { scrollX: 0, scrollY: 640 });
+    const { result, unmount } = renderHook(() => useBugReportCapture());
+    await act(async () => {
+      await result.current.captureScreenshot();
+    });
+    expect(vi.mocked(html2canvas).mock.calls[0][1]).toMatchObject({
+      x: 0,
+      y: 640,
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    Object.assign(window, { scrollY: 0 });
+    unmount();
+  });
+
   it("returns null without capturing while disabled", async () => {
     const { result } = renderHook(() => useBugReportCapture(false));
     await expect(result.current.captureScreenshot()).resolves.toBeNull();
@@ -211,5 +232,47 @@ describe("freezeAnimations", () => {
     const doc = document.implementation.createHTMLDocument();
     freezeAnimations(doc);
     expect(doc.head.querySelector("style")?.textContent).toContain("animation: none !important");
+  });
+});
+
+function fakeCanvas(lengthAt: (quality: number) => number) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1000, height: 800 });
+  const toDataURL = vi
+    .spyOn(canvas, "toDataURL")
+    .mockImplementation((_type?: string, quality?: number) => "x".repeat(lengthAt(quality ?? 1)));
+  return { canvas, toDataURL };
+}
+
+describe("encodeScreenshot", () => {
+  it("keeps the first quality that fits", () => {
+    const { canvas, toDataURL } = fakeCanvas(() => 10);
+    expect(encodeScreenshot(canvas, 100)).toHaveLength(10);
+    expect(toDataURL).toHaveBeenCalledOnce();
+  });
+
+  it("lowers the JPEG quality until it fits", () => {
+    const { canvas, toDataURL } = fakeCanvas((quality) => (quality > 0.4 ? 200 : 50));
+    expect(encodeScreenshot(canvas, 100)).toHaveLength(50);
+    expect(toDataURL.mock.calls.map(([, quality]) => quality)).toEqual([0.7, 0.5, 0.35]);
+  });
+
+  it("downscales when no quality fits, and returns the smallest try if nothing does", () => {
+    const { canvas } = fakeCanvas((quality) => Math.round(quality * 1000));
+    const drawImage = vi.fn();
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue({ drawImage } as never);
+    const toDataURL = vi
+      .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+      .mockImplementation(function (this: HTMLCanvasElement) {
+        return "y".repeat(this.width);
+      });
+    try {
+      expect(encodeScreenshot(canvas, 100)).toHaveLength(343);
+      expect(drawImage).toHaveBeenCalledTimes(3);
+    } finally {
+      getContext.mockRestore();
+      toDataURL.mockRestore();
+    }
   });
 });
