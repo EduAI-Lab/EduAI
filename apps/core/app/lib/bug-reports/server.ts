@@ -530,7 +530,8 @@ export async function updateBugReportStatus(id: string, status: BugReportStatus)
   try {
     return await prisma.bugReport.update({
       where: { id },
-      data: { status },
+      // Reopening un-archives, so an archived row never counts as open (#2210).
+      data: { status, ...(status !== "RESOLVED" && { archivedAt: null }) },
       select: { id: true, status: true },
     });
   } catch (err) {
@@ -572,9 +573,20 @@ export async function archiveResolvedBugReports(
   };
   return prisma.$transaction(async (tx) => {
     const rows = await tx.bugReport.findMany({ where, select: { id: true } });
-    const ids = rows.map((row) => row.id);
+    let ids = rows.map((row) => row.id);
     if (ids.length > 0) {
-      await tx.bugReport.updateMany({ where: { id: { in: ids } }, data: { archivedAt: now } });
+      // Re-apply the filter so a row reopened since the read is skipped.
+      const { count } = await tx.bugReport.updateMany({
+        where: { ...where, id: { in: ids } },
+        data: { archivedAt: now },
+      });
+      if (count < ids.length) {
+        const archived = await tx.bugReport.findMany({
+          where: { id: { in: ids }, archivedAt: now },
+          select: { id: true },
+        });
+        ids = archived.map((row) => row.id);
+      }
     }
     return { ids, archivedAt: now };
   });

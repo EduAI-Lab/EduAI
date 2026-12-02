@@ -180,6 +180,22 @@ describe("POST /api/admin/bug-reports/archive-resolved (#2210)", () => {
     expect(init.method).toBe("POST");
     // The caller can't widen the scope past QM's own reports.
     expect(JSON.parse(init.body)).toEqual({ archiveResolved: true, source: "QUESTION_MAKER" });
+    // Core's cross-origin mutation guard needs the service key on a server-side POST.
+    expect(init.headers.Authorization).toBe("Bearer test-service-key");
+    expect(init.headers.cookie).toBe("session=valid");
+  });
+
+  it("returns 503 without calling Core when eduaiApiKey is unset", async () => {
+    config.eduaiApiKey = "";
+    const mockFetch = vi.fn().mockResolvedValueOnce(sessionOk(ADMIN));
+    vi.stubGlobal("fetch", mockFetch);
+
+    const res = await request(app)
+      .post("/api/admin/bug-reports/archive-resolved")
+      .set("Cookie", "session=valid");
+
+    expect(res.status).toBe(503);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it("passes through a non-ok Core response", async () => {
@@ -295,6 +311,44 @@ describe("PATCH /api/admin/bug-reports/:id", () => {
     expect(res.body.data.status).toBe("RESOLVED");
     const [, opts] = mockFetch.mock.calls[1];
     expect(JSON.parse(opts.body)).toEqual({ status: "RESOLVED" });
+    expect(opts.headers.Authorization).toBe("Bearer test-service-key");
+    expect(opts.headers.cookie).toBe("session=valid");
+  });
+
+  it("forwards an archive toggle with the service key (#2210)", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(sessionOk(ADMIN))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ id: "r1", archivedAt: null }),
+      });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const res = await request(app)
+      .patch("/api/admin/bug-reports/r1")
+      .set("Cookie", "session=valid")
+      .send({ archived: false });
+
+    expect(res.status).toBe(200);
+    const [, opts] = mockFetch.mock.calls[1];
+    expect(opts.method).toBe("PATCH");
+    expect(JSON.parse(opts.body)).toEqual({ archived: false });
+    expect(opts.headers.Authorization).toBe("Bearer test-service-key");
+  });
+
+  it("returns 503 without calling Core when eduaiApiKey is unset", async () => {
+    config.eduaiApiKey = "";
+    const mockFetch = vi.fn().mockResolvedValueOnce(sessionOk(ADMIN));
+    vi.stubGlobal("fetch", mockFetch);
+
+    const res = await request(app)
+      .patch("/api/admin/bug-reports/r1")
+      .set("Cookie", "session=valid")
+      .send({ status: "RESOLVED" });
+
+    expect(res.status).toBe(503);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it("passes through a non-ok Core response", async () => {
