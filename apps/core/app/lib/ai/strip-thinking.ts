@@ -28,9 +28,9 @@ export function stripThinking(text: string): string {
 export const THINK_HOLD_CHARS = 64;
 /** Longer hold when the step opens the way Qwen reasoning usually does. */
 export const THINK_REASONING_HOLD_CHARS = 4000;
-// Only openers a tutor reply almost never uses, so normal answers keep streaming.
+// Only third-person openers; "hmm" or "let's see" also start normal tutor replies.
 const REASONING_START =
-  /^(?:(?:okay|ok|alright|so)[,.]?\s+(?:so,?\s+)?(?:the (?:user|student)\b|let me think\b|let's see\b)|hmm+\b|wait[,.]|let me think\b|the (?:user|student) (?:is|wants|asks|asked|has)\b)/i;
+  /^(?:(?:okay|ok|alright|so)[,.]?\s+(?:so,?\s+)?)?the (?:user|student) (?:is|wants|asks|asked)\b/i;
 
 /** Length of the longest proper prefix of `tag` that `text` ends with. */
 function partialTagLength(text: string, tag: string): number {
@@ -129,6 +129,14 @@ export function createThinkingStripper() {
   };
 }
 
+const FLUSH_BEFORE = new Set<string>([
+  "tool-call-streaming-start",
+  "tool-call",
+  "error",
+  "step-finish",
+  "finish",
+]);
+
 /** `streamText` transform that removes `<think>` blocks from text deltas, per step. */
 export function stripThinkingTransform<TOOLS extends ToolSet>(): StreamTextTransform<TOOLS> {
   return () => {
@@ -140,8 +148,8 @@ export function stripThinkingTransform<TOOLS extends ToolSet>(): StreamTextTrans
           if (textDelta) controller.enqueue({ ...part, textDelta });
           return;
         }
-        // Held text goes out before a tool call so the parts keep their order.
-        if (part.type === "step-finish" || part.type === "finish" || part.type === "tool-call") {
+        // Held text goes out before any part that ends the text run, so order is kept.
+        if (FLUSH_BEFORE.has(part.type)) {
           const rest = stripper.flush();
           if (rest) controller.enqueue({ type: "text-delta", textDelta: rest });
         }

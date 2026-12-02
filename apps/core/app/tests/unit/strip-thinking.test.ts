@@ -122,6 +122,9 @@ describe("createThinkingStripper", () => {
     "Okay, great question! A for loop repeats a block of code a fixed number of times. ",
     "First, I'll explain what a variable is, then we can look at an example. ",
     "I need to check one thing first: are you asking about Python or Java here? ",
+    "So let's see what your loop does here. ",
+    "Hmm, good question. Let me think about how to explain recursion. ",
+    "Wait, before we start: which language are you using? ",
   ])("streams a tutor reply that opens like %j within the normal hold-back", (opening) => {
     const reply = opening.repeat(4);
     const stripper = createThinkingStripper();
@@ -140,8 +143,8 @@ describe("createThinkingStripper", () => {
   it.each([
     "Okay, so the user wants 6 x 7. ",
     "The student is asking about loops. ",
-    "Hmm, this looks like a recursion question. ",
-    "Wait, let me recheck the sum. ",
+    "OK, the user is asking about recursion. ",
+    "So the student asked for a hint. ",
   ])("holds reasoning that opens like %j until its orphan closer", (opening) => {
     const stripper = createThinkingStripper();
     const reasoning = opening.repeat(20);
@@ -222,6 +225,36 @@ describe("stripThinkingTransform", () => {
       "Checking.",
       "tool-call",
       "step-finish",
+    ]);
+  });
+
+  it("releases held text before a streamed tool call starts", async () => {
+    const out = await transformParts([
+      { type: "text-delta", textDelta: "Let me look that up." },
+      { type: "tool-call-streaming-start", toolCallId: "1", toolName: "x" },
+      { type: "tool-call-delta", toolCallId: "1", toolName: "x", argsTextDelta: "{}" },
+      { type: "tool-call", toolCallId: "1", toolName: "x", args: {} },
+      { type: "step-finish" },
+    ]);
+    expect(out.map((p) => (p.type === "text-delta" ? p.textDelta : p.type))).toEqual([
+      "Let me look that up.",
+      "tool-call-streaming-start",
+      "tool-call-delta",
+      "tool-call",
+      "step-finish",
+    ]);
+  });
+
+  it("releases held text before an error", async () => {
+    const out = await transformParts([
+      { type: "text-delta", textDelta: "Partial answer." },
+      { type: "error", error: new Error("boom") },
+      { type: "finish" },
+    ]);
+    expect(out.map((p) => (p.type === "text-delta" ? p.textDelta : p.type))).toEqual([
+      "Partial answer.",
+      "error",
+      "finish",
     ]);
   });
 });
