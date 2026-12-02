@@ -334,6 +334,7 @@ function QmAppLayoutInner() {
           <div data-tour="eduai-status">
             <AIServiceIndicators
               cloud={aiStatus.cloud}
+              showCloud={aiStatus.cloudEnabled}
               ubc={aiStatus.ubc}
               ubcHistory={
                 <AIServiceHistoryPanel

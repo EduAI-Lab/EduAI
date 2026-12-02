@@ -196,13 +196,14 @@ const UBC_UNAVAILABLE: ServiceStatus = {
  */
 async function fetchUbcFromCoreSnapshot(
   signal: AbortSignal,
-): Promise<Pick<AiServiceStatusPair, "ubc" | "checkedAt" | "stale">> {
+): Promise<Pick<AiServiceStatusPair, "ubc" | "checkedAt" | "stale" | "cloudEnabled">> {
   try {
     const data = await eduaiService.getAiStatus(signal);
     return {
       ubc: data?.ubc ?? UBC_UNAVAILABLE,
       checkedAt: data?.checkedAt ?? null,
       stale: data?.stale ?? true,
+      cloudEnabled: data?.cloudEnabled ?? true,
     };
   } catch (err: any) {
     if (err?.response?.status === 401) {

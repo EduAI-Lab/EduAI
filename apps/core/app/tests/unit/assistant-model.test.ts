@@ -8,6 +8,11 @@
 import { APICallError } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+import { cloudProvidersState } from "../helpers/cloud-providers";
+
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("ai")>()),
   generateText: vi.fn(),
@@ -48,6 +53,16 @@ describe("callAssistantModel", () => {
   beforeEach(() => {
     generate.mockReset();
     vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("refuses a cloud provider before any call while cloud providers are off (#2275)", async () => {
+    cloudProvidersState.enabled = false;
+    try {
+      expect(await call()).toEqual({ kind: "invalid" });
+      expect(generate).not.toHaveBeenCalled();
+    } finally {
+      cloudProvidersState.enabled = true;
+    }
   });
 
   it("gives each attempt its own timeout and does not let the SDK retry", async () => {

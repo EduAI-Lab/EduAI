@@ -78,6 +78,13 @@ const PERMISSION_GROUPS: {
     match: (p) => p === "students",
   },
   {
+    id: "ai",
+    title: "Cloud AI providers",
+    description:
+      "Off by default for privacy: prompts stay on UBC-hosted models unless you allow cloud providers.",
+    match: (p) => p === "ai",
+  },
+  {
     id: "general",
     title: "General",
     description: "Settings that apply to everyone, not just one role.",
@@ -96,10 +103,10 @@ const SETTINGS_TABS = [
 ] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 
-/** Which permission groups each tab shows; the AI tab's cards are its own. */
+/** Which permission groups each tab shows, above that tab's own cards. */
 const TAB_GROUPS = new Map<SettingsTab, string[]>([
   ["general", ["general"]],
-  ["ai", []],
+  ["ai", ["ai"]],
   ["roles", ["instructors", "tas", "unitAdmins", "students"]],
 ]);
 
@@ -150,6 +157,51 @@ export default function AdminSettingsPage() {
   })).filter((group) => group.items.length > 0);
   const tabGroups = (TAB_GROUPS.get(tab) ?? []).flatMap(
     (id) => groups.find((group) => group.id === id) ?? [],
+  );
+
+  const policyCards = (
+    <>
+      {isLoading ? (
+        <Card>
+          <CardContent className="pt-6">
+            <p className="text-muted-foreground text-sm">Loading…</p>
+          </CardContent>
+        </Card>
+      ) : tabGroups.length === 0 ? (
+        <Card>
+          <CardContent className="pt-6">
+            <p className="text-muted-foreground text-sm">No configurable policies.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        tabGroups.map((group) => (
+          <Card key={group.id}>
+            <CardHeader>
+              <CardTitle>{group.title}</CardTitle>
+              <CardDescription>{group.description}</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-6">
+              {group.items.map((def) => (
+                <div key={def.key} className="flex items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <Label htmlFor={def.key} className="text-base">
+                      {def.label}
+                    </Label>
+                    <p className="text-muted-foreground text-sm">{def.description}</p>
+                  </div>
+                  <Switch
+                    id={def.key}
+                    aria-label={def.label}
+                    checked={policies[def.key] ?? def.default}
+                    onCheckedChange={(value) => setPolicy(def.key, value)}
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        ))
+      )}
+    </>
   );
 
   return (
@@ -223,6 +275,7 @@ export default function AdminSettingsPage() {
                   </AlertDescription>
                 </Alert>
               ) : null}
+              {policyCards}
               {tab === "ai" ? (
                 <>
                   <ChatDailyLimitSettingsCard
@@ -245,51 +298,8 @@ export default function AdminSettingsPage() {
                     }}
                   />
                 </>
-              ) : (
-                <>
-                  {isLoading ? (
-                    <Card>
-                      <CardContent className="pt-6">
-                        <p className="text-muted-foreground text-sm">Loading…</p>
-                      </CardContent>
-                    </Card>
-                  ) : tabGroups.length === 0 ? (
-                    <Card>
-                      <CardContent className="pt-6">
-                        <p className="text-muted-foreground text-sm">No configurable policies.</p>
-                      </CardContent>
-                    </Card>
-                  ) : (
-                    tabGroups.map((group) => (
-                      <Card key={group.id}>
-                        <CardHeader>
-                          <CardTitle>{group.title}</CardTitle>
-                          <CardDescription>{group.description}</CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-6">
-                          {group.items.map((def) => (
-                            <div key={def.key} className="flex items-start justify-between gap-4">
-                              <div className="space-y-1">
-                                <Label htmlFor={def.key} className="text-base">
-                                  {def.label}
-                                </Label>
-                                <p className="text-muted-foreground text-sm">{def.description}</p>
-                              </div>
-                              <Switch
-                                id={def.key}
-                                aria-label={def.label}
-                                checked={policies[def.key] ?? def.default}
-                                onCheckedChange={(value) => setPolicy(def.key, value)}
-                              />
-                            </div>
-                          ))}
-                        </CardContent>
-                      </Card>
-                    ))
-                  )}
-                  {tab === "general" && <AssistantToggleCard initialSettings={assistantSettings} />}
-                </>
-              )}
+              ) : null}
+              {tab === "general" && <AssistantToggleCard initialSettings={assistantSettings} />}
             </div>
           </div>
         </div>

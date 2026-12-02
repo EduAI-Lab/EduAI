@@ -28,6 +28,9 @@ vi.mock("~/lib/auth/rate-limit.server", async (importOriginal) => {
   };
 });
 
+const cloudEnabled = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("~/lib/ai/cloud-providers.server", () => ({ areCloudProvidersEnabled: cloudEnabled }));
+
 import {
   defaultBedrockOverflowSettings,
   type BedrockOverflowSettings,
@@ -111,6 +114,13 @@ describe("tryActivateBedrockOverflow", () => {
         settings: { ...defaultBedrockOverflowSettings(), enabled: true },
       }),
     ).resolves.toBeNull();
+  });
+
+  it("returns null without spending a slot while cloud providers are off (#2275)", async () => {
+    process.env.AWS_BEARER_TOKEN_BEDROCK = "test-token";
+    cloudEnabled.mockResolvedValueOnce(false);
+    await expect(tryActivateBedrockOverflow({ settings: enabledSettings() })).resolves.toBeNull();
+    expect(limiterHits.size).toBe(0);
   });
 
   it("returns the default Llama 3 model and aws-bedrock server id", async () => {

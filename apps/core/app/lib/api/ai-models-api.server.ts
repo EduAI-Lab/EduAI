@@ -13,7 +13,12 @@ import {
 } from "~/lib/pagination.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withNoStore } from "~/lib/api/cache-control.server";
-import { PROVIDER_CONFIGS, type SupportedProvider } from "~/lib/ai/provider-types";
+import {
+  LOCAL_INFERENCE_PROVIDERS,
+  PROVIDER_CONFIGS,
+  type SupportedProvider,
+} from "~/lib/ai/provider-types";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 import { completionPlatformKey } from "~/lib/assistant/user-ai-keys.server";
 
 // Keyed providers only: local inference needs no key, and Bedrock never serves a pick.
@@ -74,6 +79,10 @@ export async function handleAiModelsApiRequest(request: Request) {
 
       const where: Prisma.AIModelWhereInput = {};
       if (providerId) where.providerId = providerId;
+      // #2275: extensions only see models they may use; admins keep the full catalogue.
+      if (session?.user?.role !== "ADMIN" && !(await areCloudProvidersEnabled())) {
+        where.provider = { name: { in: LOCAL_INFERENCE_PROVIDERS } };
+      }
       if (search) {
         where.OR = [
           { name: { contains: search, mode: "insensitive" } },

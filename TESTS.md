@@ -1319,6 +1319,18 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`course-dashboard.test.tsx`](apps/core/app/tests/unit/course-dashboard.test.tsx) | (#2203) `courseCardExtensions` gates a card's extensions by the viewer's enrollment in that course: a course they take gets AI Tutor but never Question Maker, even for a student who TAs another course; a course they teach or assist offers Question Maker. |
 | [`course-dashboard.test.tsx`](apps/core/app/tests/unit/course-dashboard.test.tsx) | (#2206) A learner's card names its study tools "Course Chat" and "AI Tutor" with the shared icons and colours; a teacher's extension links stay plain icons. |
 | [`core-nav-model.test.ts`](apps/core/app/tests/unit/core-nav-model.test.ts) | (#2206) The AI Tutor rail link carries AI Tutor's colour, as in the app switcher. |
+| [`cloud-providers.test.ts`](apps/core/app/tests/unit/cloud-providers.test.ts) | (#2275) Only vLLM/Ollama count as local; `provider:model` ids classify by provider and Auto modes are never cloud. `ai.cloudProvidersEnabled` defaults to off with no persisted row; while off, cloud models are blocked and filtered out of lists, and the cloud status reports `enabled: false` even with a key configured. |
+| [`routing-tiers.test.ts`](apps/core/app/tests/unit/routing-tiers.test.ts) | (#2275) `pickModelForSpec` skips cloud tier models while cloud providers are off and picks them again once on. |
+| [`bedrock-overflow.test.ts`](apps/core/app/tests/unit/bedrock-overflow.test.ts) | (#2275) Overflow returns null without consuming a rate-limit slot while cloud providers are off. |
+| [`completion.server.test.ts`](apps/core/app/tests/unit/completion.server.test.ts) | (#2275) `resolveCompletionModelPolicy` 403s a cloud model before the catalog lookup while cloud is off (local models still pass); the fleet-outage fallback never picks a cloud provider while off. |
+| [`chat-daily-cap-chain.route.test.ts`](apps/core/app/tests/unit/chat-daily-cap-chain.route.test.ts) | (#2275) `/api/chat` refuses a cloud model with 403 `CLOUD_PROVIDERS_DISABLED` while cloud is off; a local turn still succeeds. |
+| [`api-models.route.test.ts`](apps/core/app/tests/unit/api-models.route.test.ts) | (#2275) `GET /api/models` hides cloud models while cloud providers are off. |
+| [`chat-route.server.test.ts`](apps/core/app/tests/unit/chat-route.server.test.ts) | (#2275) The chat model picker leaves cloud models out while cloud providers are off. |
+| [`assistant-model.test.ts`](apps/core/app/tests/unit/assistant-model.test.ts) | (#2275) The help assistant refuses a cloud provider as `invalid` before any model call while cloud is off. |
+| [`ai-status.route.test.ts`](apps/core/app/tests/unit/ai-status.route.test.ts) | (#2275) `/api/ai-status` returns `cloudEnabled: false` (and an outage cloud status) while cloud providers are off, so every app's header hides the cloud chip. |
+| [`core-ai-service-indicators.test.tsx`](apps/core/app/tests/unit/core-ai-service-indicators.test.tsx) | (#2275) The Managed cloud AI chip is hidden by default (cloud providers off) and shows only once the policy allows cloud. |
+| [`settings-view.test.tsx`](apps/core/app/tests/unit/settings-view.test.tsx) | (#2275) The Providers tab hides cloud key inputs and says cloud providers are turned off while the policy is off. |
+| [`admin-settings.page.test.tsx`](apps/core/app/tests/unit/admin-settings.page.test.tsx) | (#2275) The AI & limits tab shows the Cloud AI providers card; its switch is off by default and toggles `ai.cloudProvidersEnabled`. |
 
 ## EduAI Integration Tests
 
