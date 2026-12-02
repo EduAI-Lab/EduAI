@@ -14,6 +14,7 @@ import {
 import { resolveReEmbedJobStatus } from "./re-embed-job-status";
 import { isInfrastructureError, toQueueUnavailable } from "~/lib/queue/errors.server";
 import { providerErrorDiagnostic } from "~/lib/ai/provider-errors.server";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 
 export { resolveReEmbedJobStatus } from "./re-embed-job-status";
 
@@ -372,7 +373,7 @@ export async function acquireReEmbedJob(
         lastEmbeddedAt: true,
       },
     });
-    const settings = resolveEffectiveEmbeddingSettings(course);
+    const settings = resolveEffectiveEmbeddingSettings(course, await areCloudProvidersEnabled());
     const created = await client.create({
       data: {
         courseId,

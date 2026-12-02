@@ -25,8 +25,10 @@ type EmbeddingSettingsResponse = {
     provider: string;
     model: string;
     source: { provider: string; model: string };
+    cloudBlocked?: boolean;
   };
   needsReEmbed: boolean;
+  cloudAllowed?: boolean;
   allowedLocalModels: ModelOption[];
   allowedCloudModels: ModelOption[];
 };
@@ -104,6 +106,14 @@ export function CourseEmbeddingSettings({
     if (providerChoice === "cloud") return data.allowedCloudModels ?? [];
     return [];
   }, [data, providerChoice]);
+
+  // Cloud stays listed only as a course's existing value once an admin turns cloud off (#2275).
+  const providerOptions = PROVIDER_OPTIONS.filter(
+    (option) =>
+      option.value !== "cloud" ||
+      data?.cloudAllowed !== false ||
+      data.settings.embeddingProvider === "cloud",
+  );
 
   const handleProviderChange = (value: string) => {
     setProviderChoice(value);
@@ -231,6 +241,17 @@ export function CourseEmbeddingSettings({
           </div>
         )}
 
+        {data?.effective.cloudBlocked && (
+          <Alert>
+            <IconAlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Cloud embedding providers are turned off, so this course uses the UBC-hosted model.
+              Course chat won&apos;t search materials processed with a cloud model until they are
+              reprocessed.
+            </AlertDescription>
+          </Alert>
+        )}
+
         {data?.needsReEmbed && (
           <Alert>
             <IconAlertCircle className="h-4 w-4" />
@@ -249,7 +270,7 @@ export function CourseEmbeddingSettings({
                 <SelectValue placeholder="Select provider" />
               </SelectTrigger>
               <SelectContent>
-                {PROVIDER_OPTIONS.map((option) => (
+                {providerOptions.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
                   </SelectItem>

@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // Mock all server-side and external dependencies so reEmbedCourseMaterials runs
 // its real bounded-concurrency loop against a fully controllable "cloud" embed
 // path (embedMany from "ai") and an in-memory prisma double.
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/prisma.server", () => ({
   default: {
     course: { findUnique: vi.fn(), update: vi.fn() },

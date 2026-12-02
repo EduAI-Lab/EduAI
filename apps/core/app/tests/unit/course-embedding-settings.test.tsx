@@ -83,6 +83,25 @@ describe("CourseEmbeddingSettings", () => {
     );
   });
 
+  it("drops the Cloud provider and explains the local fallback while cloud is off", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse({
+        ...baseSettingsResponse,
+        cloudAllowed: false,
+        allowedCloudModels: [],
+        effective: { ...baseSettingsResponse.effective, cloudBlocked: true },
+      }),
+    );
+
+    render(<CourseEmbeddingSettings courseId="course-1" />);
+    await waitFor(() => expect(screen.getByText("Search settings")).toBeInTheDocument());
+
+    expect(screen.getByText(/Cloud embedding providers are turned off/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Provider"));
+    expect(await screen.findByText("Local (Ollama)")).toBeInTheDocument();
+    expect(screen.queryByText("Cloud")).not.toBeInTheDocument();
+  });
+
   it("shows a load error when the response is not ok", async () => {
     mockFetch.mockResolvedValue(
       jsonResponse({ error: "Boom", hint: "try again" }, { ok: false, status: 500 }),

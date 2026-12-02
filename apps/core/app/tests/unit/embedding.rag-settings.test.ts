@@ -18,6 +18,9 @@ import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 // from the cache layer and avoids cross-test state bleed through the module-level Map.
 const getCourseRagSettingsMock = vi.hoisted(() => vi.fn());
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/courses/server", () => ({
   getCourseRagSettings: getCourseRagSettingsMock,
 }));
@@ -70,7 +73,13 @@ process.env.GOOGLE_GENERATIVE_AI_API_KEY = "test-google-key";
 process.env.EMBEDDING_DIMENSION = "3";
 const originalEmbeddingProvider = process.env.EMBEDDING_PROVIDER;
 
-import { findRelevantContent, __resetPgvectorIterativeScanCacheForTests } from "~/lib/ai/embedding";
+import { embed } from "ai";
+import {
+  findRelevantContent,
+  __resetPgvectorIterativeScanCacheForTests,
+  clearCourseEmbeddingSettingsCache,
+} from "~/lib/ai/embedding";
+import { cloudProvidersState } from "../helpers/cloud-providers";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -105,6 +114,7 @@ beforeEach(() => {
 });
 
 afterAll(() => {
+  cloudProvidersState.enabled = true;
   if (originalEmbeddingProvider === undefined) delete process.env.EMBEDDING_PROVIDER;
   else process.env.EMBEDDING_PROVIDER = originalEmbeddingProvider;
 });
@@ -261,5 +271,60 @@ describe("findRelevantContent — DB lookup", () => {
     expect(results).toEqual([
       { content: "hello world", similarity: 0.9, materialTitle: "Lecture 1" },
     ]);
+  });
+});
+
+function courseRow(embeddingProvider: string | null, embeddedWithProvider: string | null) {
+  return {
+    embeddingProvider,
+    embeddingModel: null,
+    embeddedWithProvider,
+    embeddedWithModel: embeddedWithProvider ? "indexed-model" : null,
+    lastEmbeddedAt: null,
+  };
+}
+
+describe("findRelevantContent — cloud providers off (#2275)", () => {
+  beforeEach(() => {
+    cloudProvidersState.enabled = false;
+    clearCourseEmbeddingSettingsCache();
+    getCourseRagSettingsMock.mockResolvedValue({ ragTopK: null, ragSimilarityThreshold: null });
+  });
+
+  afterAll(() => {
+    cloudProvidersState.enabled = true;
+  });
+
+  it("skips retrieval without embedding the query when the index came from a cloud model", async () => {
+    courseFindUniqueMock.mockResolvedValue(courseRow(null, "cloud"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const results = await findRelevantContent("what is recursion", "course-cloud");
+
+    expect(results).toEqual([]);
+    expect(embed).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("indexed by a cloud model"),
+      expect.objectContaining({ courseId: "course-cloud" }),
+    );
+    warn.mockRestore();
+  });
+
+  it("skips retrieval for an unrecorded index when the server default is cloud", async () => {
+    courseFindUniqueMock.mockResolvedValue(courseRow(null, null));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await findRelevantContent("q", "course-legacy")).toEqual([]);
+    expect(embed).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("still searches a cloud index while cloud providers are on", async () => {
+    cloudProvidersState.enabled = true;
+    courseFindUniqueMock.mockResolvedValue(courseRow(null, "cloud"));
+
+    await findRelevantContent("q", "course-cloud-on");
+
+    expect(embed).toHaveBeenCalledTimes(1);
   });
 });

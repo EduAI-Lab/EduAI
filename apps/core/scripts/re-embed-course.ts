@@ -3,12 +3,19 @@
  * Run from apps/core:
  *   npm run re-embed:course -- --list
  *   npm run re-embed:course -- <courseId-or-code>
+ *   npm run re-embed:course -- --cloud-indexed   (every course last indexed by a cloud model)
  *
  * See docs/rag-ai/EMBEDDINGS.md
  */
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { reEmbedCourseMaterials } from "../app/lib/ai/embedding";
+import {
+  isIndexBlockedByCloudPolicy,
+  loadEffectiveEmbeddingSettings,
+  reEmbedCourseMaterials,
+  resolveEffectiveEmbeddingSettings,
+} from "../app/lib/ai/embedding";
+import { areCloudProvidersEnabled } from "../app/lib/ai/cloud-providers.server";
 import prisma from "../app/lib/prisma.server";
 
 function loadEnvFile() {
@@ -54,6 +61,57 @@ async function listCourses(): Promise<void> {
   }
 }
 
+async function reEmbedOne(course: { id: string; code: string; name: string }): Promise<boolean> {
+  const settings = await loadEffectiveEmbeddingSettings(course.id);
+  console.log("[re-embed] starting", {
+    courseId: course.id,
+    code: course.code,
+    title: course.name,
+    provider: settings.provider,
+    model: settings.model,
+    dimension: process.env.EMBEDDING_DIMENSION ?? "1024",
+  });
+  const result = await reEmbedCourseMaterials(course.id);
+  console.log("[re-embed] done", result);
+  return result.failed.length === 0;
+}
+
+async function reEmbedCloudIndexed(): Promise<boolean> {
+  if (await areCloudProvidersEnabled()) {
+    console.error(
+      "Cloud AI providers are on, so cloud-indexed courses still work. Turn them off first.",
+    );
+    return false;
+  }
+  const candidates = await prisma.course.findMany({
+    where: { materials: { some: { deletedAt: null } } },
+    orderBy: { code: "asc" },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      embeddingProvider: true,
+      embeddingModel: true,
+      embeddedWithProvider: true,
+      embeddedWithModel: true,
+      lastEmbeddedAt: true,
+    },
+  });
+  // Same test RAG uses to skip a course while cloud is off, so this fixes exactly those.
+  const courses = candidates.filter((course) =>
+    isIndexBlockedByCloudPolicy(course, resolveEffectiveEmbeddingSettings(course, false), false),
+  );
+  if (courses.length === 0) {
+    console.log("No courses are indexed by a cloud embedding model.");
+    return true;
+  }
+  let ok = true;
+  for (const course of courses) {
+    if (!(await reEmbedOne(course))) ok = false;
+  }
+  return ok;
+}
+
 async function resolveCourse(ref: string) {
   const byId = await prisma.course.findUnique({
     where: { id: ref },
@@ -94,9 +152,15 @@ async function main() {
       console.error("Usage:");
       console.error("  npm run re-embed:course -- --list");
       console.error("  npm run re-embed:course -- <courseId-or-code>");
+      console.error("  npm run re-embed:course -- --cloud-indexed");
       process.exit(1);
     }
     await listCourses();
+    return;
+  }
+
+  if (arg === "--cloud-indexed") {
+    if (!(await reEmbedCloudIndexed())) process.exit(1);
     return;
   }
 
@@ -119,19 +183,7 @@ async function main() {
     process.exit(1);
   }
 
-  const course = resolved;
-
-  console.log("[re-embed] starting", {
-    courseId: course.id,
-    code: course.code,
-    title: course.name,
-    provider: process.env.EMBEDDING_PROVIDER ?? "cloud",
-    dimension: process.env.EMBEDDING_DIMENSION ?? "1024",
-  });
-
-  const result = await reEmbedCourseMaterials(course.id);
-  console.log("[re-embed] done", result);
-  if (result.failed.length > 0) process.exit(1);
+  if (!(await reEmbedOne(resolved))) process.exit(1);
 }
 
 main()
