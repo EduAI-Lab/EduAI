@@ -63,3 +63,15 @@ export function createGracefulShutdown(server, options) {
     exit(0);
   }
 }
+
+// Express 5 hands listen errors (e.g. EADDRINUSE) to the callback; exit so systemd restarts us.
+export function createListenCallback(url, { exit = process.exit, log = console } = {}) {
+  return (err) => {
+    if (err) {
+      log.error(`[core-server] failed to listen on ${url}:`, err.message);
+      exit(1);
+      return;
+    }
+    log.log(`[core-server] ${url}`);
+  };
+}

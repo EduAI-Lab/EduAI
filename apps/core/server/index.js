@@ -5,7 +5,7 @@ import { createRequestHandler } from "@react-router/express";
 import compression from "compression";
 import express from "express";
 import morgan from "morgan";
-import { createGracefulShutdown } from "./graceful-shutdown.js";
+import { createGracefulShutdown, createListenCallback } from "./graceful-shutdown.js";
 
 process.env.NODE_ENV = process.env.NODE_ENV ?? "production";
 
@@ -33,7 +33,7 @@ app.use(express.static("public", { maxAge: "1h" }));
 app.use(morgan("tiny"));
 app.use(createRequestHandler({ build, mode: process.env.NODE_ENV }));
 
-const onListen = () => console.log(`[core-server] http://${host ?? "localhost"}:${port}`);
+const onListen = createListenCallback(`http://${host ?? "localhost"}:${port}`);
 const server = host ? app.listen(port, host, onListen) : app.listen(port, onListen);
 
 const shutdown = createGracefulShutdown(server, {

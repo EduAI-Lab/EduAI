@@ -10,3 +10,8 @@ export function createGracefulShutdown(
     log?: Pick<Console, "log" | "warn" | "error">;
   },
 ): (reason: string) => Promise<void>;
+
+export function createListenCallback(
+  url: string,
+  options?: { exit?: (code: number) => void; log?: Pick<Console, "log" | "error"> },
+): (err?: Error) => void;

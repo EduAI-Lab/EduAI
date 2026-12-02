@@ -1,8 +1,10 @@
 // @vitest-environment node
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+// @ts-expect-error -- express ships no types; the test pins its listen-error behaviour.
+import express from "express";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createGracefulShutdown } from "../../../server/graceful-shutdown.js";
+import { createGracefulShutdown, createListenCallback } from "../../../server/graceful-shutdown.js";
 
 const servers: http.Server[] = [];
 const agents: http.Agent[] = [];
@@ -156,5 +158,38 @@ describe("createGracefulShutdown (#2194)", () => {
 
     expect(log.error).toHaveBeenCalledWith("[shutdown] cleanup failed:", "cleanup exceeded 100ms");
     expect(exit).toHaveBeenCalledWith(0);
+  });
+});
+
+describe("createListenCallback (#2194)", () => {
+  it("exits non-zero when the port is already taken", async () => {
+    const { port } = await startServer();
+    const exit = vi.fn();
+    const log = quietLog();
+    const done = new Promise<void>((resolve) => exit.mockImplementation(() => resolve()));
+
+    servers.push(express().listen(port, "127.0.0.1", createListenCallback("url", { exit, log })));
+    await done;
+
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(log.error).toHaveBeenCalledWith(
+      "[core-server] failed to listen on url:",
+      expect.stringContaining("EADDRINUSE"),
+    );
+    expect(log.log).not.toHaveBeenCalled();
+  });
+
+  it("logs the address and stays up once listening", async () => {
+    const exit = vi.fn();
+    const log = quietLog();
+    const listening = new Promise<void>((resolve) => log.log.mockImplementation(() => resolve()));
+
+    const server = express().listen(0, "127.0.0.1", createListenCallback("url", { exit, log }));
+    servers.push(server);
+    await listening;
+
+    expect(log.log).toHaveBeenCalledWith("[core-server] url");
+    expect(exit).not.toHaveBeenCalled();
+    server.close();
   });
 });
