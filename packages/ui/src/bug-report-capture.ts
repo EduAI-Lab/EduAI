@@ -63,6 +63,15 @@ export function freezeAnimations(doc: Document) {
   doc.head.append(style);
 }
 
+/** The scrollbar gutter and dialog scroll-lock margin show as a white strip in a viewport shot. */
+export function dropScrollLockGutter(doc: Document) {
+  const style = doc.createElement("style");
+  style.textContent =
+    "html { scrollbar-gutter: auto !important; } " +
+    "html body[data-scroll-locked] { margin-right: 0 !important; padding-right: 0 !important; }";
+  doc.head.append(style);
+}
+
 const JPEG_QUALITIES = [0.7, 0.5, 0.35];
 const DOWNSCALE_FACTOR = 0.7;
 const MAX_DOWNSCALES = 3;
@@ -256,7 +265,10 @@ export function useBugReportCapture(enabled = true) {
           windowWidth: window.innerWidth,
           windowHeight: window.innerHeight,
           ignoreElements: isBugReportChrome,
-          onclone: freezeAnimations,
+          onclone: (doc) => {
+            freezeAnimations(doc);
+            dropScrollLockGutter(doc);
+          },
         });
         if (captureGenerationRef.current !== generation) return null;
         screenshotRef.current = encodeScreenshot(canvas);

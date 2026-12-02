@@ -7,6 +7,7 @@ vi.mock("html2canvas-pro", () => ({
 
 import html2canvas from "html2canvas-pro";
 import {
+  dropScrollLockGutter,
   encodeScreenshot,
   freezeAnimations,
   isBugReportChrome,
@@ -125,7 +126,11 @@ describe("useBugReportCapture", () => {
     expect(result.current.getCapturedData().screenshot).toBe("data:image/jpeg;base64,xyz");
     const opts = vi.mocked(html2canvas).mock.calls[0][1]!;
     expect(opts.ignoreElements).toBe(isBugReportChrome);
-    expect(opts.onclone).toBe(freezeAnimations);
+    const clone = document.implementation.createHTMLDocument();
+    opts.onclone?.(clone, clone.body);
+    const css = [...clone.head.querySelectorAll("style")].map((el) => el.textContent).join("");
+    expect(css).toContain("animation: none !important");
+    expect(css).toContain("margin-right: 0 !important");
     unmount();
   });
 
@@ -232,6 +237,16 @@ describe("freezeAnimations", () => {
     const doc = document.implementation.createHTMLDocument();
     freezeAnimations(doc);
     expect(doc.head.querySelector("style")?.textContent).toContain("animation: none !important");
+  });
+});
+
+describe("dropScrollLockGutter", () => {
+  it("removes the scroll-lock margin from the cloned body", () => {
+    const doc = document.implementation.createHTMLDocument();
+    dropScrollLockGutter(doc);
+    expect(doc.head.querySelector("style")?.textContent).toContain(
+      "body[data-scroll-locked] { margin-right: 0 !important",
+    );
   });
 });
 
