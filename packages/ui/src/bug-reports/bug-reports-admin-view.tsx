@@ -320,9 +320,12 @@ export function BugReportsAdminView({
     try {
       const updated = await onUpdateStatus(reportId, status);
       setReports((current) =>
-        current.map((report) =>
-          report.id === reportId ? { ...report, status, ...updated } : report,
-        ),
+        current.map((report) => {
+          if (report.id !== reportId) return report;
+          // Core unarchives a report that moves off resolved.
+          const archivedAt = status === "resolved" ? report.archivedAt : null;
+          return { ...report, status, archivedAt, ...updated };
+        }),
       );
     } catch {
       setError("Could not update bug report status. Please try again.");

@@ -230,6 +230,25 @@ describe("BugReportsAdminView archive (#2210)", () => {
     expect(screen.getByRole("tab", { name: "Active (3)" })).toBeInTheDocument();
   });
 
+  it("moves an archived report back to Active when it is reopened", async () => {
+    const onUpdateStatus = vi.fn().mockResolvedValue({});
+    render(
+      <BugReportsAdminView
+        reports={[...ROWS, ARCHIVED]}
+        onUpdateStatus={onUpdateStatus}
+        onSetArchived={vi.fn()}
+      />,
+    );
+    showSection(/Archived/);
+    const trigger = screen.getByLabelText(/Update status for report r3/i);
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Unhandled" }));
+
+    expect(onUpdateStatus).toHaveBeenCalledWith("r3", "unhandled");
+    expect(await screen.findByText("No archived reports.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Active (3)" })).toBeInTheDocument();
+  });
+
   it("offers Archive only on resolved active reports", () => {
     render(<BugReportsAdminView reports={ROWS} onUpdateStatus={vi.fn()} onSetArchived={vi.fn()} />);
     // Only r2 is resolved.
