@@ -7,7 +7,10 @@ function renderDialog(onOpenChange = vi.fn()) {
   render(
     <>
       <header data-app-header>
-        <button type="button">Report a bug</button>
+        <button type="button" data-bug-report-trigger="">
+          Report a bug
+        </button>
+        <button type="button">Search</button>
       </header>
       <button type="button">Page button</button>
       <Dialog open onOpenChange={onOpenChange}>
@@ -30,10 +33,16 @@ async function clickOutside(el: HTMLElement) {
 }
 
 describe("DialogContent outside clicks (#2020)", () => {
-  it("stays open when the app header is clicked", async () => {
+  it("stays open when the bug-report trigger is clicked", async () => {
     const onOpenChange = renderDialog();
     await clickOutside(screen.getByText("Report a bug"));
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("closes on a click on any other header control", async () => {
+    const onOpenChange = renderDialog();
+    await clickOutside(screen.getByText("Search"));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("still closes on a click elsewhere outside", async () => {
@@ -47,7 +56,9 @@ describe("DialogContent outside clicks (#2020)", () => {
     render(
       <>
         <header data-app-header>
-          <button type="button">Report a bug</button>
+          <button type="button" data-bug-report-trigger="">
+            Report a bug
+          </button>
         </header>
         <Dialog open>
           <DialogContent onInteractOutside={onInteractOutside}>

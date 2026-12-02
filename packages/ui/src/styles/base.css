@@ -456,16 +456,25 @@ html[data-assistant-bubble="visible"] [data-sonner-toaster][data-y-position="bot
   bottom: calc(var(--offset-bottom, 24px) + 4.5rem);
 }
 
-/* Bug reports (#2020): keep the app header above an open modal so its bug button
-   can capture it, until the bug-report dialog itself opens. Phones skip this; the
-   header there would cover a tall dialog's top. */
+/* Bug reports (#2020): only the bug button stays visible and clickable over an open modal.
+   The sticky header traps its z-index, so the header is lifted but hidden. Not on phones. */
 @media (min-width: 48rem) {
   body:has(
       [data-slot="dialog-content"][data-state="open"],
       [data-slot="alert-dialog-content"][data-state="open"]
     ):not(:has([data-bug-report-chrome][data-state="open"]))
-    [data-app-header] {
+    [data-app-header]:has([data-bug-report-trigger]) {
     z-index: 60;
+    visibility: hidden;
+  }
+
+  body:has(
+      [data-slot="dialog-content"][data-state="open"],
+      [data-slot="alert-dialog-content"][data-state="open"]
+    ):not(:has([data-bug-report-chrome][data-state="open"]))
+    [data-app-header]
+    [data-bug-report-trigger] {
+    visibility: visible;
     pointer-events: auto;
   }
 }

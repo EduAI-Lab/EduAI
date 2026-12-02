@@ -19,6 +19,7 @@ export function BugReportTriggerButton({
           onClick={onClick}
           aria-label="Report a bug"
           aria-haspopup="dialog"
+          data-bug-report-trigger=""
           className={cn(
             "flex size-9 min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             className,

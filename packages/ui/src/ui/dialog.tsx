@@ -36,9 +36,11 @@ function DialogOverlay({
   );
 }
 
-/** The app header sits above open modals (base.css), so a click there must not dismiss them. */
-function isInAppHeader(event: Event) {
-  return event.target instanceof Element && event.target.closest("[data-app-header]") !== null;
+/** The bug-report button sits above open modals (base.css), so clicking it must not dismiss them. */
+function isBugReportTrigger(event: Event) {
+  return (
+    event.target instanceof Element && event.target.closest("[data-bug-report-trigger]") !== null
+  );
 }
 
 function DialogContent({
@@ -66,7 +68,7 @@ function DialogContent({
         )}
         {...props}
         onInteractOutside={(event) => {
-          if (isInAppHeader(event)) event.preventDefault();
+          if (isBugReportTrigger(event)) event.preventDefault();
           onInteractOutside?.(event);
         }}
       >
