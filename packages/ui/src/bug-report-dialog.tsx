@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import { BUG_TYPE_LABELS } from "./bug-reports/bug-reports-utils";
+import { BUG_REPORT_SCREENSHOT_MAX_CHARS } from "./bug-reports/limits";
 
 export type BugReportType =
   | "UI_DISPLAY"
@@ -45,10 +46,12 @@ const MIN_DESC = 10;
 const MAX_DESC = 2000;
 /** Lets a closing tray or drawer finish animating out before the page is captured. */
 export const SCREENSHOT_DELAY_MS = 350;
+/** After this long a slow capture stops blocking Submit; the report goes without it. */
+export const SCREENSHOT_WAIT_MS = 5000;
 
 const SCREENSHOT_LABEL = "Screenshot of your current window";
 
-type ScreenshotStatus = "idle" | "capturing" | "ready" | "failed";
+type ScreenshotStatus = "idle" | "capturing" | "ready" | "failed" | "too-large";
 
 type BugReportDialogProps = {
   open: boolean;
@@ -83,6 +86,10 @@ export function BugReportDialog({
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [screenshotStatus, setScreenshotStatus] = useState<ScreenshotStatus>("idle");
   const [submitted, setSubmitted] = useState(false);
+  const [captureSlow, setCaptureSlow] = useState(false);
+  // Read by the delayed first capture, which must not run once the shot was turned off.
+  const includeScreenshotRef = useRef(includeScreenshot);
+  includeScreenshotRef.current = includeScreenshot;
   // Bumped to discard a capture that resolves after the shot was dropped.
   const captureIdRef = useRef(0);
 
@@ -93,6 +100,10 @@ export function BugReportDialog({
     setScreenshotStatus("capturing");
     const shot = await captureScreenshot().catch(() => null);
     if (captureIdRef.current !== id) return;
+    if (shot && shot.length > BUG_REPORT_SCREENSHOT_MAX_CHARS) {
+      setScreenshotStatus("too-large");
+      return;
+    }
     setScreenshot(shot);
     setScreenshotStatus(shot ? "ready" : "failed");
   }, [captureScreenshot]);
@@ -124,9 +135,20 @@ export function BugReportDialog({
     }
     if (!captureScreenshot) return;
     setScreenshotStatus("capturing");
-    const timer = window.setTimeout(() => void takeScreenshot(), SCREENSHOT_DELAY_MS);
+    const timer = window.setTimeout(() => {
+      if (includeScreenshotRef.current) void takeScreenshot();
+    }, SCREENSHOT_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [open, captureScreenshot, takeScreenshot, reset]);
+
+  const capturing = includeScreenshot && screenshotStatus === "capturing";
+
+  useEffect(() => {
+    setCaptureSlow(false);
+    if (!capturing) return;
+    const timer = window.setTimeout(() => setCaptureSlow(true), SCREENSHOT_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [capturing]);
 
   const handleClose = () => {
     reset();
@@ -181,8 +203,10 @@ export function BugReportDialog({
         bugType,
         isAnonymous,
       };
-      // Only the shot the reporter saw in the preview is sent.
-      if (includeScreenshot && screenshot) data.screenshot = screenshot;
+      // Only the shot the reporter saw in the preview is sent, and only if Core will keep it.
+      if (includeScreenshot && screenshot && screenshot.length <= BUG_REPORT_SCREENSHOT_MAX_CHARS) {
+        data.screenshot = screenshot;
+      }
       if (includeDiagnostics && getCapturedData) {
         const captured = getCapturedData();
         data.consoleLogs = captured.consoleLogs;
@@ -200,7 +224,7 @@ export function BugReportDialog({
     }
   };
 
-  const capturing = includeScreenshot && screenshotStatus === "capturing";
+  const submitBlocked = capturing && !captureSlow;
 
   return (
     <Dialog
@@ -313,6 +337,8 @@ export function BugReportDialog({
                       id="bug-report-screenshot"
                       checked={includeScreenshot}
                       onCheckedChange={handleScreenshotToggle}
+                      disabled={isAnonymous}
+                      aria-describedby={isAnonymous ? "bug-report-anonymous-hint" : undefined}
                     />
                   </div>
                   {includeScreenshot && (
@@ -331,7 +357,11 @@ export function BugReportDialog({
                         >
                           {screenshotStatus === "failed"
                             ? "We couldn't capture a screenshot. Try again, or send the report without one."
-                            : "Capturing a screenshot…"}
+                            : screenshotStatus === "too-large"
+                              ? "This screenshot is too large to attach. Your report will be sent without it."
+                              : captureSlow
+                                ? "Still capturing a screenshot… You can send the report without it."
+                                : "Capturing a screenshot…"}
                         </p>
                       )}
                       {clearScreenshot && (
@@ -354,7 +384,7 @@ export function BugReportDialog({
               <div className="flex items-center justify-between rounded-lg border p-3">
                 <div>
                   <Label htmlFor="bug-report-anonymous">Submit anonymously</Label>
-                  <p className="text-xs text-muted-foreground">
+                  <p id="bug-report-anonymous-hint" className="text-xs text-muted-foreground">
                     Your name is hidden in admin triage views, and the screenshot is turned off.
                   </p>
                 </div>
@@ -398,9 +428,9 @@ export function BugReportDialog({
               <Button
                 type="button"
                 onClick={() => void handleSubmit()}
-                disabled={isSubmitting || capturing}
+                disabled={isSubmitting || submitBlocked}
               >
-                {isSubmitting ? "Submitting…" : capturing ? "Capturing…" : "Submit report"}
+                {isSubmitting ? "Submitting…" : submitBlocked ? "Capturing…" : "Submit report"}
               </Button>
             </DialogFooter>
           </>

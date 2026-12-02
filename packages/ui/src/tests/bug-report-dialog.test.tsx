@@ -1,8 +1,9 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BugReportDialog } from "../bug-report-dialog";
+import { BugReportDialog, SCREENSHOT_DELAY_MS, SCREENSHOT_WAIT_MS } from "../bug-report-dialog";
 import { BugReportTriggerButton } from "../bug-report-trigger-button";
+import { BUG_REPORT_SCREENSHOT_MAX_CHARS } from "../bug-reports/limits";
 
 const SHOT = "data:image/jpeg;base64,abc";
 
@@ -31,6 +32,10 @@ function renderWithCapture(overrides: Partial<Parameters<typeof BugReportDialog>
 }
 
 describe("BugReportDialog", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("does not render dialog content when closed", () => {
     render(<BugReportDialog open={false} onOpenChange={vi.fn()} onSubmit={vi.fn()} />);
     expect(screen.queryByText("Report a bug")).not.toBeInTheDocument();
@@ -142,15 +147,16 @@ describe("BugReportDialog", () => {
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("screenshot");
   });
 
-  it("turns the screenshot off when the report goes anonymous", async () => {
+  it("turns the screenshot off and locks it while the report is anonymous", async () => {
     const { onSubmit, clearScreenshot } = renderWithCapture();
     await screen.findByTestId("bug-report-screenshot-preview");
 
     fireEvent.click(screen.getByRole("switch", { name: /submit anonymously/i }));
     expect(clearScreenshot).toHaveBeenCalled();
-    expect(
-      screen.getByRole("switch", { name: /screenshot of your current window/i }),
-    ).toHaveAttribute("aria-checked", "false");
+    const shotSwitch = screen.getByRole("switch", { name: /screenshot of your current window/i });
+    expect(shotSwitch).toHaveAttribute("aria-checked", "false");
+    expect(shotSwitch).toBeDisabled();
+    expect(shotSwitch).toHaveAccessibleDescription(/screenshot is turned off/i);
 
     await fillRequired();
     fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
@@ -186,6 +192,38 @@ describe("BugReportDialog", () => {
     finishCapture(SHOT);
     await screen.findByTestId("bug-report-screenshot-preview");
     expect(screen.getByRole("button", { name: /submit report/i })).toBeEnabled();
+  });
+
+  it("lets Submit through without the screenshot once a capture runs long", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const captureScreenshot = vi.fn(() => new Promise<string | null>(() => {}));
+    const { onSubmit } = renderWithCapture({ captureScreenshot });
+    expect(screen.getByRole("button", { name: /capturing/i })).toBeDisabled();
+
+    act(() => vi.advanceTimersByTime(SCREENSHOT_DELAY_MS + SCREENSHOT_WAIT_MS));
+    expect(screen.getByText(/send the report without it/i)).toBeInTheDocument();
+    await fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("screenshot");
+  });
+
+  it("skips the delayed first capture if the screenshot was turned off first", async () => {
+    const { captureScreenshot } = renderWithCapture();
+    fireEvent.click(screen.getByRole("switch", { name: /screenshot of your current window/i }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, SCREENSHOT_DELAY_MS + 50)));
+    expect(captureScreenshot).not.toHaveBeenCalled();
+  });
+
+  it("says an over-cap screenshot is too large and sends the report without it", async () => {
+    const huge = `data:image/jpeg;base64,${"a".repeat(BUG_REPORT_SCREENSHOT_MAX_CHARS)}`;
+    const { onSubmit } = renderWithCapture({ captureScreenshot: vi.fn().mockResolvedValue(huge) });
+    expect(await screen.findByText(/too large to attach/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("bug-report-screenshot-preview")).not.toBeInTheDocument();
+    await fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("screenshot");
   });
 
   it("retakes the screenshot from a fresh capture", async () => {
@@ -232,5 +270,12 @@ describe("BugReportTriggerButton", () => {
     render(<BugReportTriggerButton onClick={onClick} />);
     fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it("is marked as the one header control lifted over open modals", () => {
+    render(<BugReportTriggerButton onClick={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Report a bug" })).toHaveAttribute(
+      "data-bug-report-trigger",
+    );
   });
 });
