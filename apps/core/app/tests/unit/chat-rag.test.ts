@@ -78,9 +78,15 @@ describe("messageHasImageParts", () => {
 });
 
 describe("FINAL_ANSWER_ONLY_INSTRUCTION", () => {
-  it("asks for one final number after the working, not a revised one (#2241)", () => {
-    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain("show the working first");
-    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain("never give a result and then revise it");
+  it("asks for clean steps and one final number, deferring to course instructions (#2241)", () => {
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain("Show only the clean solution steps");
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain(
+      "when you give a numeric result, state it once at the end",
+    );
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain(
+      "Course instructions on how much to solve take priority",
+    );
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).not.toMatch(/scratch work|show the working/);
   });
 });
 
