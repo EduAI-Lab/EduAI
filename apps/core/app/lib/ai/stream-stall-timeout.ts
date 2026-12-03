@@ -27,14 +27,37 @@ export class StreamStallTimeoutError extends Error {
   }
 }
 
-/** Times the wait for the first chunk (`firstChunkMs`) and every gap after it (`timeoutMs`). */
+/**
+ * One instance per turn. The first step's first chunk is timed by `firstChunkMs`; every later gap,
+ * including a later step's first chunk, by `timeoutMs`. ai 4.3 can start another step after a
+ * stall, so `onStall` aborts the turn and later steps end without a model call.
+ */
 export function streamStallTimeoutMiddleware(
   timeoutMs: number,
   firstChunkMs = 0,
+  onStall?: (error: StreamStallTimeoutError) => void,
 ): LanguageModelV1Middleware {
+  let calls = 0;
+  let stall: StreamStallTimeoutError | undefined;
   return {
     wrapStream: async ({ doStream, model, params }) => {
       if (!(timeoutMs > 0) && !(firstChunkMs > 0)) return doStream();
+      if (stall) {
+        return {
+          stream: new ReadableStream<LanguageModelV1StreamPart>({
+            start(controller) {
+              controller.enqueue({
+                type: "finish",
+                finishReason: "error",
+                usage: { promptTokens: 0, completionTokens: 0 },
+              });
+              controller.close();
+            },
+          }),
+          rawCall: { rawPrompt: null, rawSettings: {} },
+        };
+      }
+      let started = calls++ > 0;
       const upstream = new AbortController();
       const abortSignal = params.abortSignal
         ? AbortSignal.any([params.abortSignal, upstream.signal])
@@ -42,7 +65,7 @@ export function streamStallTimeoutMiddleware(
       let firstTimer: ReturnType<typeof setTimeout> | undefined;
       // One deadline from the call until the first chunk, headers included.
       const firstChunkDeadline =
-        firstChunkMs > 0
+        !started && firstChunkMs > 0
           ? new Promise<StreamStallTimeoutError>((resolve) => {
               firstTimer = setTimeout(
                 () => resolve(new StreamStallTimeoutError(firstChunkMs, true)),
@@ -53,6 +76,7 @@ export function streamStallTimeoutMiddleware(
       const fail = (error: StreamStallTimeoutError, pending: Promise<unknown>) => {
         clearTimeout(firstTimer);
         pending.catch(() => {});
+        stall = error;
         upstream.abort(error);
       };
 
@@ -68,6 +92,7 @@ export function streamStallTimeoutMiddleware(
             start(controller) {
               controller.enqueue({ type: "error", error: opened });
               controller.close();
+              onStall?.(opened);
             },
           });
           return { stream, rawCall: { rawPrompt: null, rawSettings: {} } };
@@ -79,7 +104,6 @@ export function streamStallTimeoutMiddleware(
       }
 
       const reader = result.stream.getReader();
-      let started = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
 
       const stream = new ReadableStream<LanguageModelV1StreamPart>({
@@ -102,6 +126,7 @@ export function streamStallTimeoutMiddleware(
               void reader.cancel(outcome).catch(() => {});
               controller.enqueue({ type: "error", error: outcome });
               controller.close();
+              onStall?.(outcome);
               return;
             }
             if (outcome.done) {
