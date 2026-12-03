@@ -83,6 +83,8 @@ export type ChatViewSharedProps = {
   isStudentWithCourseChat?: boolean;
   disabledReason?: string;
   cappedMessageIds?: Set<string>;
+  /** Saved replies that were cut off mid-stream (#2269). */
+  incompleteMessageIds?: Set<string>;
   onContinue?: (messageId: string) => void;
 
   /** Registry ids from X-Routed-Model, keyed by assistant message id. */

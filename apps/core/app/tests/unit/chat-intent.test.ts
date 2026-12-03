@@ -44,4 +44,35 @@ describe("needsCourseRag", () => {
   it("returns false for short non-question chat", () => {
     expect(needsCourseRag("thanks", true)).toBe(false);
   });
+
+  it("treats a misspelled generic what-is like the correct spelling (#2243)", () => {
+    for (const message of [
+      "waht is twenty foor plus twendy foor?",
+      "wat is a varyable?",
+      "whta is recursion?",
+    ]) {
+      expect(needsCourseRag(message, true)).toBe(false);
+    }
+    expect(needsCourseRag("waht is the course policy on late work?", true)).toBe(true);
+  });
+
+  it("keeps a misspelled what-is on course RAG when a word near-matches a course keyword (#2243)", () => {
+    for (const message of [
+      "waht is the cours polisy on late asignments?",
+      "wat is on the silabus for this week?",
+      "whta is in the lectrue notes?",
+    ]) {
+      expect(needsCourseRag(message, true)).toBe(true);
+    }
+  });
+
+  it("does not near-match short or unrelated words to course keywords (#2243)", () => {
+    for (const message of [
+      "wat is a lap in swimming?",
+      "waht is gradient descent?",
+      "wut is the capital of france?",
+    ]) {
+      expect(needsCourseRag(message, true)).toBe(false);
+    }
+  });
 });

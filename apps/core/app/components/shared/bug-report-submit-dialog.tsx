@@ -10,8 +10,8 @@ type BugReportSubmitDialogProps = {
 
 /**
  * Core's bug report dialog, wired to submission and diagnostics capture. It has
- * no trigger of its own: the shell opens it from the Help tray (desktop) or the
- * Help accordion (mobile drawer).
+ * no trigger of its own: the shell opens it from the header button, the Help tray
+ * or the mobile drawer's Help accordion.
  */
 export function BugReportSubmitDialog({ open, onOpenChange }: BugReportSubmitDialogProps) {
   const { submitBugReport } = useSubmitBugReport();
@@ -24,8 +24,8 @@ export function BugReportSubmitDialog({ open, onOpenChange }: BugReportSubmitDia
     onOpenChange(next);
   };
 
-  // The dialog only fills the diagnostics fields when the toggle is on, so the
-  // data passes straight through.
+  // The dialog only fills the screenshot and diagnostics fields when their toggles
+  // are on, so the data passes straight through.
   const handleSubmit = async (data: BugReportSubmitData) => {
     const result = await submitBugReport(data);
     if (!result.ok) throw new Error(result.error);
@@ -37,6 +37,7 @@ export function BugReportSubmitDialog({ open, onOpenChange }: BugReportSubmitDia
       onOpenChange={handleOpenChange}
       onSubmit={handleSubmit}
       captureScreenshot={capture?.captureScreenshot}
+      clearScreenshot={capture?.clearScreenshot}
       getCapturedData={capture?.getCapturedData}
     />
   );

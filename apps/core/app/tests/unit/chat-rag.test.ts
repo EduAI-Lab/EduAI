@@ -17,7 +17,9 @@ import {
   resolveToolResultMaxChars,
   selectCappedRagExcerpts,
   truncateToMaxChars,
+  FINAL_ANSWER_ONLY_INSTRUCTION,
   RAG_COURSE_GROUNDING_INSTRUCTION,
+  MISSPELLING_TOLERANCE_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
   HYBRID_RAG_MAX_CHUNKS,
@@ -73,6 +75,19 @@ describe("messageHasImageParts", () => {
         content: [{ type: "image_url", image_url: { url: "https://example.com/x.png" } }],
       }),
     ).toBe(true);
+  });
+});
+
+describe("FINAL_ANSWER_ONLY_INSTRUCTION", () => {
+  it("asks for clean steps and one final number, deferring to course instructions (#2241)", () => {
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain("Show only the clean solution steps");
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain(
+      "when you give a numeric result, state it once at the end",
+    );
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).toContain(
+      "Course instructions on how much to solve take priority",
+    );
+    expect(FINAL_ANSWER_ONLY_INSTRUCTION).not.toMatch(/scratch work|show the working/);
   });
 });
 
@@ -166,6 +181,15 @@ Course grounding rules (follow strictly):
     expect(block).toContain("ask whether they want general information");
     expect(block).not.toContain("do not contain an answer");
     expect(block).not.toContain("Do not substitute general world knowledge");
+  });
+});
+
+describe("MISSPELLING_TOLERANCE_INSTRUCTION", () => {
+  it("asks for the likely intended question instead of a refusal (#2243)", () => {
+    expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("spell words the way they sound");
+    expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("most likely meant");
+    expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("state your best reading");
+    expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("Never refuse");
   });
 });
 

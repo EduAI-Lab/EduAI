@@ -2120,7 +2120,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
           setApiKeySaveState("saved");
           toast("API key saved", {
             description: result.storedRemotely
-              ? "Stored securely in Core for your account."
+              ? "Stored securely in EduAI for your account."
               : "Core is unavailable; using an encrypted browser fallback until it reconnects.",
           });
           // Re-check connectivity now that a cloud key exists — flips the badge to Online if valid.

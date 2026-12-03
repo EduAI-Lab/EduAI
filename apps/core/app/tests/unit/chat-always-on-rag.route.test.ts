@@ -86,6 +86,8 @@ vi.mock("~/lib/policy.server", () => ({
 
 vi.mock("~/lib/prisma.server", () => ({
   default: {
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
     chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     chatMessage: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn(), createMany: vi.fn() },
     course: { findFirst: vi.fn() },
@@ -114,7 +116,7 @@ import {
   ASSIGNMENT_ANSWER_REFUSAL,
   buildCourseTutorPolicyPrompt,
 } from "~/lib/ai/course-tutor-policy";
-import { buildEmptyCourseRagBlock } from "~/lib/chat-rag";
+import { buildEmptyCourseRagBlock, MISSPELLING_TOLERANCE_INSTRUCTION } from "~/lib/chat-rag";
 import { encodeTextDataUrl } from "~/lib/chat/chat-attachments";
 
 const CHAT_ID = "cjld2cjxh0000qzrmn831i7rn";
@@ -205,8 +207,13 @@ function mockAuditResult(text: string = "Audited reply.") {
   } as never);
 }
 
+type TransactionCallback = (tx: typeof prisma) => Promise<boolean>;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // A locked chat write (#2269) runs its callback against the same mocked client.
+  vi.mocked(prisma.$transaction).mockImplementation(((run: TransactionCallback) =>
+    run(prisma)) as never);
   resetRateLimitsForTests();
   delete process.env.CHAT_HYBRID_RAG_ALWAYS_WITH_COURSE;
   process.env.VLLM_BASE_URL = "http://localhost:8001";
@@ -266,6 +273,31 @@ describe("Smart course RAG gate (#484)", () => {
       expect(res.status).toBe(200);
       expect(findRelevantContent).toHaveBeenCalled();
       expect(lastStreamConfig().system).not.toContain("Course grounding rules");
+    });
+
+    it("tells the model to read past typos and phonetic spelling (#2243)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(MISSPELLING_TOLERANCE_INSTRUCTION);
+    });
+
+    it("answers a misspelled general question instead of the no-coverage reply (#2243)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(
+        makeRequest(
+          baseBody({
+            messages: [
+              { id: "msg-1", role: "user", content: "waht is twenty foor plus twendy foor?" },
+            ],
+          }),
+        ),
+      );
+      expect(res.status).toBe(200);
+      expect(streamText).toHaveBeenCalled();
+      expect(lastStreamConfig().system).not.toContain("did not return relevant excerpts");
     });
 
     it("keeps a conflicting caller courseCode pinned to the authorized courseId", async () => {
@@ -802,6 +834,14 @@ describe("Smart course RAG gate (#484)", () => {
       const res = await action(makeRequest(baseBody()));
       expect(res.status).toBe(200);
       expect(lastStreamConfig().maxTokens).toBe(8192);
+    });
+
+    it("tells the tool-path model to read past typos and phonetic spelling (#2243)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(MISSPELLING_TOLERANCE_INSTRUCTION);
     });
 
     it("preloads only when inject gate passes", async () => {

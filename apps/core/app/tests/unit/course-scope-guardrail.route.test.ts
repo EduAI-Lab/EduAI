@@ -106,6 +106,8 @@ vi.mock("~/lib/logging.server", () => ({
 
 vi.mock("~/lib/prisma.server", () => ({
   default: {
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
     chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     chatMessage: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn(), createMany: vi.fn() },
     course: { findFirst: vi.fn(), findUnique: vi.fn() },
@@ -222,8 +224,13 @@ function mockPriorCourseConversation(
   ] as never);
 }
 
+type TransactionCallback = (tx: typeof prisma) => Promise<boolean>;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // A locked chat write (#2269) runs its callback against the same mocked client.
+  vi.mocked(prisma.$transaction).mockImplementation(((run: TransactionCallback) =>
+    run(prisma)) as never);
   resetRateLimitsForTests();
   vi.mocked(isActiveAdminUser).mockResolvedValue(true);
   // #1938: the platform switch is an admin policy, on by default; every other

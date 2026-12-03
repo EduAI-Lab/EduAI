@@ -100,6 +100,33 @@ describe("storeRegeneratedAssistVariant (#2212)", () => {
     });
   });
 
+  it("clears the cut-off marker when a cut-off reply is regenerated (#2269)", async () => {
+    findFirst.mockResolvedValue(
+      storedRow({
+        id: "m1",
+        role: "assistant",
+        content: "Recursion is when",
+        metadata: { adhdAssist: false, incomplete: true, replyTo: "u1", finishReason: "error" },
+      }),
+    );
+
+    await storeRegeneratedAssistVariant({
+      chatId: "chat-1",
+      expectedRowId: "row-1",
+      regenerated: [{ role: "assistant", content: "Recursion is a function calling itself." }],
+      adhdAssist: true,
+    });
+
+    const written = updateMessage.mock.calls[0][0].data.content as JsonObject;
+    expect(written.metadata).not.toHaveProperty("incomplete");
+    expect(written.metadata).not.toHaveProperty("replyTo");
+    expect(revivedWrite().metadata).not.toHaveProperty("incomplete");
+    // The cut-off text keeps its marker as the other mode's variant.
+    expect(written).toMatchObject({
+      metadata: { assistVariants: { false: { metadata: { incomplete: true, replyTo: "u1" } } } },
+    });
+  });
+
   it("writes nothing when the chat's last message is not an assistant reply", async () => {
     findFirst.mockResolvedValue(storedRow({ content: "question" }, "user"));
     const stored = await storeRegeneratedAssistVariant({

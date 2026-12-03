@@ -42,7 +42,7 @@ export default function Home() {
             <h1 className="text-xl font-semibold">Authentication service unavailable</h1>
             <p className="text-sm text-muted-foreground">
               AI Tutor could not verify your EduAI session. Your browser session was not treated as
-              logged out. Try again when Core is available.
+              logged out. Try again in a few minutes.
             </p>
           </div>
           <Button type="button" onClick={() => window.location.reload()}>

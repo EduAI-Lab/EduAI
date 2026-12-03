@@ -10,7 +10,7 @@ export interface PageHeadingProps {
   headingClassName?: string;
   /** Tinted panel behind the heading. Turn off for headings that sit on a page-wide surface. */
   banded?: boolean;
-  /** The page's main action(s), beside the band on the title row. */
+  /** The page's main action(s), right-aligned inside the band on the title row. */
   actions?: React.ReactNode;
 }
 
@@ -22,33 +22,34 @@ export function PageHeading({
   banded = true,
   actions,
 }: PageHeadingProps) {
-  const headingBlock = (
-    // `flex-1` rather than `w-full`: beside an action button in a flex row the band
-    // takes the space left over instead of pushing the button to the edge.
+  return (
+    // Actions sit inside the band so its edges line up with the content below it.
+    // `flex-wrap` plus the title's `basis-64` drops them under the title once the
+    // row gets too narrow, instead of letting them overflow.
     <div
       className={cn(
-        banded && "min-w-0 flex-1 rounded-xl bg-muted/50 px-5 py-4",
-        !actions && className,
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-3",
+        banded && "rounded-xl bg-muted/50 px-5 py-3",
+        // Without actions the band may sit in a flex row beside other content
+        // (e.g. a search box) and takes the space left over.
+        banded && !actions && "min-w-0 flex-1",
+        className,
       )}
     >
-      <h2 className={headingClassName ?? "text-3xl font-bold tracking-tight"}>{heading}</h2>
-      <div
-        style={{
-          width: 40,
-          height: 3,
-          background: "var(--gold)",
-          borderRadius: 2,
-          margin: "6px 0 8px",
-        }}
-      />
-      {subheading && <p className="text-muted-foreground">{subheading}</p>}
-    </div>
-  );
-  if (!actions) return headingBlock;
-  return (
-    <div className={cn("flex items-start justify-between gap-4", className)}>
-      {headingBlock}
-      <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 className={headingClassName ?? "text-3xl font-bold tracking-tight"}>{heading}</h2>
+        <div
+          style={{
+            width: 40,
+            height: 3,
+            background: "var(--gold)",
+            borderRadius: 2,
+            margin: "6px 0 8px",
+          }}
+        />
+        {subheading && <p className="text-muted-foreground">{subheading}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

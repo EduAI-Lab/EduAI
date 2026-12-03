@@ -270,7 +270,7 @@ export default function InvitationsPage() {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to="/dashboard">Core</Link>
+                <Link to="/dashboard">EduAI</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
@@ -292,17 +292,6 @@ export default function InvitationsPage() {
               <PageHeading
                 heading="Invitations"
                 subheading="Invite administrators, unit admins, instructors, and students to the platform"
-                actions={
-                  <Button
-                    onClick={() => {
-                      resetForm();
-                      setDialogOpen(true);
-                    }}
-                  >
-                    <IconPlus className="-ms-1 opacity-60" size={16} aria-hidden="true" />
-                    Invite User
-                  </Button>
-                }
               />
             </div>
 
@@ -348,11 +337,22 @@ export default function InvitationsPage() {
 
             <div className="px-4 lg:px-6">
               <Card>
-                <CardHeader>
-                  <CardTitle>Pending & past invitations</CardTitle>
-                  <CardDescription>
-                    Resend to issue a fresh link, or cancel to disable a pending invite
-                  </CardDescription>
+                <CardHeader className="flex-row flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <CardTitle>Pending & past invitations</CardTitle>
+                    <CardDescription>
+                      Resend to issue a fresh link, or cancel to disable a pending invite
+                    </CardDescription>
+                  </div>
+                  <Button
+                    onClick={() => {
+                      resetForm();
+                      setDialogOpen(true);
+                    }}
+                  >
+                    <IconPlus className="-ms-1 opacity-60" size={16} aria-hidden="true" />
+                    Invite User
+                  </Button>
                 </CardHeader>
                 <CardContent className="border-t p-0">
                   {loading ? (

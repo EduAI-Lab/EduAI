@@ -60,11 +60,11 @@ export function getLauncherApps({ urls, coreCourseId }: GetLauncherAppsOptions):
   return [
     {
       id: "core",
-      name: "EduAI Core",
-      shortName: "Core",
+      // Students don't know "Core" (#2207); it's the EduAI home for every role.
+      name: "EduAI",
       url: courseUrl(urls.core, "core", coreCourseId),
       icon: <IconSchool className="size-4" />,
-      description: "Courses, materials & class hub",
+      description: "Your courses, materials & class hub",
       color: "oklch(0.580 0.150 250)",
     },
     {
