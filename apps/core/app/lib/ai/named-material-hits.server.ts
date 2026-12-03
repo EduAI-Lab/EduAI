@@ -40,12 +40,25 @@ export async function withNamedMaterialHits(
   if (named.length === 0) return hits;
 
   const titleById = new Map(named.map((material) => [material.id, material.title]));
-  const chunks = await prisma.materialChunk.findMany({
-    where: { materialId: { in: [...titleById.keys()] } },
-    orderBy: [{ materialId: "asc" }, { index: "asc" }],
-    take: NAMED_MATERIAL_MAX_CHUNKS,
-    select: { content: true, materialId: true },
-  });
+  // One query per file: a shared `take` let the first-sorted file fill every slot.
+  const perMaterial = await Promise.all(
+    named.map((material) =>
+      prisma.materialChunk.findMany({
+        where: { materialId: material.id },
+        orderBy: { index: "asc" },
+        take: NAMED_MATERIAL_MAX_CHUNKS,
+        select: { content: true, materialId: true },
+      }),
+    ),
+  );
+  // Files take turns, so "Assignment 2 and Assignment 3" gets chunks from both.
+  const chunks: (typeof perMaterial)[number] = [];
+  for (let round = 0; round < NAMED_MATERIAL_MAX_CHUNKS; round++) {
+    for (const list of perMaterial) {
+      if (round < list.length && chunks.length < NAMED_MATERIAL_MAX_CHUNKS)
+        chunks.push(list[round]);
+    }
+  }
   const namedHits = chunks.map((chunk) => ({
     content: chunk.content,
     // Matched by name, not by vector, so it ranks above every search hit.
