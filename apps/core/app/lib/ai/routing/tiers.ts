@@ -113,6 +113,7 @@ export function invalidateTierModelCache(): void {
   cacheGeneration += 1;
   cache = null;
   loading = null;
+  activeChatModelCache.clear();
 }
 
 function sortKey(row: TierModelRow, tieBreak: "energy" | "carbon"): number {
@@ -160,8 +161,16 @@ export async function pickModelForSpec(spec: PickSpec): Promise<TierModelRow | n
   return pickFromCandidates(rows, spec);
 }
 
-/** True when `provider:modelId` is an active chat model on an active provider, tiered or not. */
+const activeChatModelCache = new Map<string, { active: boolean; expiresAt: number }>();
+
+/**
+ * True when `provider:modelId` is an active chat model on an active provider, tiered or not.
+ * Follows the local-vLLM-only rule like the tier pool, and caches for the same TTL.
+ */
 export async function isActiveChatModel(registryId: string): Promise<boolean> {
+  if (isLocalVllmRouting() && !isVllmRegistryId(registryId)) return false;
+  const cached = activeChatModelCache.get(registryId);
+  if (cached && Date.now() < cached.expiresAt) return cached.active;
   const parsed = parseModelIdentifier(registryId);
   if (!parsed) return false;
   const row = await prisma.aIModel.findFirst({
@@ -173,5 +182,7 @@ export async function isActiveChatModel(registryId: string): Promise<boolean> {
     },
     select: { id: true },
   });
-  return row !== null;
+  const active = row !== null;
+  activeChatModelCache.set(registryId, { active, expiresAt: Date.now() + CACHE_TTL_MS });
+  return active;
 }

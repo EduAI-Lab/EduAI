@@ -1322,6 +1322,7 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`course-dashboard.test.tsx`](apps/core/app/tests/unit/course-dashboard.test.tsx) | (#2206) A learner's card names its study tools "Course Chat" and "AI Tutor" with the shared icons and colours; a teacher's extension links stay plain icons. |
 | [`core-nav-model.test.ts`](apps/core/app/tests/unit/core-nav-model.test.ts) | (#2206) The AI Tutor rail link carries AI Tutor's colour, as in the app switcher. |
 | [`coding-question.test.ts`](apps/core/app/tests/unit/coding-question.test.ts) | (#2238) Spotting a coding question for Auto routing: the Ragged Grid beta prompt, requests to write, fix or debug code, and messages containing Java code count as coding questions; concept questions, logistics, summaries and greetings do not. |
+| [`routing-tiers.test.ts`](apps/core/app/tests/unit/routing-tiers.test.ts) | (#2238) The coding-model check is cached until the tier cache is invalidated, and refuses a non-vLLM model while routing is local-vLLM-only. |
 
 ## EduAI Integration Tests
 
