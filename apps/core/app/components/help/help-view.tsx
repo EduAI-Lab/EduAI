@@ -258,24 +258,29 @@ export function HelpView({
 
   return (
     <div className="flex flex-col gap-6 px-4 lg:px-6 pt-6 pb-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <PageHeading
-          heading="Help & guide"
-          subheading="How to get around EduAI and make the most of it."
-        />
-        <div className="flex flex-wrap gap-2">
-          {onAskAssistant ? (
-            <Button type="button" size="sm" onClick={onAskAssistant}>
-              <IconSparkles className="size-4" aria-hidden />
-              Ask {ASSISTANT_DISPLAY_NAME} a question
+      <PageHeading
+        heading="Help & guide"
+        subheading="How to get around EduAI and make the most of it."
+        actions={
+          <>
+            {onAskAssistant ? (
+              <Button type="button" size="sm" onClick={onAskAssistant}>
+                <IconSparkles className="size-4" aria-hidden />
+                Ask {ASSISTANT_DISPLAY_NAME} a question
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => startTour("dashboard")}
+            >
+              <IconRocket className="size-4" aria-hidden />
+              Replay guided tour
             </Button>
-          ) : null}
-          <Button type="button" variant="outline" size="sm" onClick={() => startTour("dashboard")}>
-            <IconRocket className="size-4" aria-hidden />
-            Replay guided tour
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-[200px_1fr] lg:items-start">
         {/* Jump-link rail */}
