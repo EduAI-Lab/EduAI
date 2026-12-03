@@ -19,6 +19,7 @@ import { DEFAULT_PASSWORD, signOut } from "../helpers/auth";
 import {
   gotoAiTutor,
   openAppSwitcher,
+  confirmBugReportSent,
   openBugReport,
   openHelpTourEntry,
   openRailTray,
@@ -184,7 +185,7 @@ test.describe("AI Tutor TA — suite switcher and chrome", () => {
     try {
       await gotoAiTutor(page, "/dashboard");
       const menu = await openAppSwitcher(page);
-      await expect(menu.getByRole("link", { name: /EduAI Core/ })).toHaveAttribute(
+      await expect(menu.getByRole("link", { name: /^EduAI/ })).toHaveAttribute(
         "href",
         /localhost:3000/,
       );
@@ -219,7 +220,7 @@ test.describe("AI Tutor TA — suite switcher and chrome", () => {
       await page.locator('[role="option"]').first().click();
       await dialog.getByTestId("bug-description").fill(`E2E TA bug probe ${Date.now()}`);
       await dialog.getByRole("button", { name: /submit report/i }).click();
-      await expect(dialog).toBeHidden({ timeout: 20_000 });
+      await confirmBugReportSent(page);
     } finally {
       await seeded.dispose();
     }

@@ -26,17 +26,19 @@ const OPTED_IN_REPORT = {
   userAgent: "test-agent",
 };
 
-// The real dialog fills the diagnostics fields only when "Include diagnostics"
-// is on; the two submit buttons stand in for the toggle being off and on.
+// The real dialog fills the screenshot and diagnostics only when their toggles are
+// on; the two submit buttons stand in for the toggles being off and on.
 vi.mock("@eduai/ui", () => ({
   BugReportDialog: ({
     open,
     onOpenChange,
     onSubmit,
+    clearScreenshot: clear,
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onSubmit: (data: BugReportSubmitData) => Promise<void>;
+    clearScreenshot?: () => void;
   }) =>
     open ? (
       <>
@@ -47,6 +49,7 @@ vi.mock("@eduai/ui", () => ({
           submit report with diagnostics
         </button>
         <button onClick={() => onOpenChange(false)}>close report</button>
+        <button onClick={clear}>retake screenshot</button>
       </>
     ) : null,
 }));
@@ -76,7 +79,7 @@ describe("BugReportProvider", () => {
 
   afterEach(cleanup);
 
-  it("does not take a screenshot just because the modal opened", () => {
+  it("leaves capture to the dialog: the provider itself takes no screenshot", () => {
     renderProvider();
 
     fireEvent.click(screen.getByRole("button", { name: "open report" }));
@@ -107,6 +110,15 @@ describe("BugReportProvider", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
 
     expect(submit).toHaveBeenCalledWith(OPTED_IN_REPORT);
+  });
+
+  it("lets the dialog drop the screenshot for Retake or exclusion", () => {
+    renderProvider();
+
+    fireEvent.click(screen.getByRole("button", { name: "open report" }));
+    fireEvent.click(screen.getByRole("button", { name: "retake screenshot" }));
+
+    expect(clearScreenshot).toHaveBeenCalledTimes(1);
   });
 
   it("drops the captured screenshot when the dialog closes", () => {

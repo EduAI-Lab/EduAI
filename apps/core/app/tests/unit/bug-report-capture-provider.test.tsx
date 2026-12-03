@@ -57,6 +57,7 @@ describe("BugReportCaptureProvider", () => {
     });
     fireEvent.click(screen.getByTestId("bug-type"));
     fireEvent.click(await screen.findByText("Other"));
+    await screen.findByTestId("bug-report-screenshot-preview");
     fireEvent.click(screen.getByRole("switch", { name: /include diagnostics/i }));
     fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
 

@@ -87,6 +87,7 @@ export function ChatTranscriptViewer({
               assistiveDisplay={message.metadata?.adhdAssist === true}
               materialSources={message.metadata?.ragSources}
               materialTopics={message.metadata?.ragTopics}
+              incomplete={message.metadata?.incomplete === true}
             />
           ))}
         </div>

@@ -51,6 +51,8 @@ export interface ChatMessageProps {
   materialTopics?: string[];
   /** The user is a student in this chat's course: course-material searches show as a status chip (#1963). */
   learnerView?: boolean;
+  /** A saved reply that was cut off mid-stream (#2269). */
+  incomplete?: boolean;
 }
 
 /**
@@ -119,6 +121,7 @@ function ChatMessageBody({
   materialSources,
   materialTopics,
   learnerView = false,
+  incomplete = false,
 }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
   // Only turns the server tagged with retrieved sources (course retrieval ran)
@@ -337,6 +340,10 @@ function ChatMessageBody({
                 {textContent}
               </MessageContent>
             )}
+
+            {incomplete ? (
+              <p className="text-xs text-muted-foreground px-1">This reply was cut off.</p>
+            ) : null}
 
             {showContinue && onContinue && (
               <div>

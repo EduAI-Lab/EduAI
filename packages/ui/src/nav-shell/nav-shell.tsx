@@ -198,11 +198,17 @@ export function NavShell({
 
           <div
             className={cn(
-              "relative flex w-full min-w-0 flex-col bg-background max-md:pt-14",
+              // Pinned to the second track: when Core's chat focus mode hides the rail
+              // (display: none), auto-placement would otherwise drop this column into
+              // the rail's `auto` track and shrink it to its content width.
+              "relative flex w-full min-w-0 flex-col bg-background max-md:pt-14 md:col-start-2",
               insetClassName ?? "min-h-svh",
             )}
           >
-            <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center border-b bg-background max-md:top-14">
+            <header
+              data-app-header
+              className="sticky top-0 z-20 flex h-12 shrink-0 items-center border-b bg-background max-md:top-14"
+            >
               <div className="flex h-full w-full min-w-0 items-center gap-2 px-4 lg:px-6">
                 {hasSideMenu && (
                   <Tooltip>
@@ -363,7 +369,7 @@ export function NavShell({
 
 /** `BIOL 116 · 2026-27W1 › Materials` — the course part links to the course's landing section. */
 /**
- * The trail's first crumb: the app's name ("Core", "AI Tutor", …), linking to
+ * The trail's first crumb: the app's name ("EduAI", "AI Tutor", …), linking to
  * its landing page. Apps that pass their own `breadcrumbs` open with the same crumb.
  */
 function AppBreadcrumbItem({ label, href }: { label: string; href: string }) {

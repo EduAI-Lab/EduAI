@@ -414,6 +414,21 @@ describe("ChatMessage — course-material sources", () => {
   });
 });
 
+describe("ChatMessage — a saved cut-off reply (#2269)", () => {
+  const partial: Message = { id: "6", role: "assistant", content: "Recursion is when" };
+
+  it("notes that the reply was cut off", () => {
+    render(<ChatMessage message={partial} incomplete />);
+    expect(screen.getByText("Recursion is when")).toBeInTheDocument();
+    expect(screen.getByText("This reply was cut off.")).toBeInTheDocument();
+  });
+
+  it("shows no note on a finished reply", () => {
+    render(<ChatMessage message={partial} />);
+    expect(screen.queryByText("This reply was cut off.")).not.toBeInTheDocument();
+  });
+});
+
 describe("ChatMessage — a student's course turn (#1963)", () => {
   const citedMessage: Message = {
     id: "5",
