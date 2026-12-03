@@ -207,6 +207,15 @@ function turn(model: string) {
   );
 }
 
+/** The streamed text, however #2261's reasoning filter chunks it. */
+function streamedText(body: string): string {
+  return body
+    .split("\n")
+    .filter((line) => line.startsWith("0:"))
+    .map((line) => JSON.parse(line.slice(2)) as string)
+    .join("");
+}
+
 describe("course chat stream stall timeout (#2259)", () => {
   it.each(["ollama:qwen2.5:3b", "vllm:test-model"])(
     "ends a stalled %s stream with the normal error part and frees the slot",
@@ -216,7 +225,7 @@ describe("course chat stream stall timeout (#2259)", () => {
 
       const body = await readBody(res);
       expect(body).not.toBe("<hung>");
-      expect(body).toContain('0:"The "');
+      expect(streamedText(body)).toContain("The ");
       expect(body).toMatch(/3:".*PROVIDER_TIMEOUT/);
       expect(upstreamSignal?.aborted).toBe(true);
       await vi.waitFor(() => expect(getAiAdmissionStats().inflight).toBe(0));

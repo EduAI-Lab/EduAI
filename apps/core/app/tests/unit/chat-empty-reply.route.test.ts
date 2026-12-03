@@ -191,6 +191,15 @@ function turn(model: string, streaming = true) {
 
 const EMPTY_REPLY_PART = /3:".*The model returned an empty reply\. Try again\..*EMPTY_MODEL_REPLY/;
 
+/** The streamed text, however #2261's reasoning filter chunks it. */
+function streamedText(body: string): string {
+  return body
+    .split("\n")
+    .filter((line) => line.startsWith("0:"))
+    .map((line) => JSON.parse(line.slice(2)) as string)
+    .join("");
+}
+
 describe("course chat empty model reply (#2262)", () => {
   it.each(["ollama:qwen2.5:3b", "vllm:test-model"])(
     "ends an empty %s stream with the normal error part and frees the slot",
@@ -220,7 +229,7 @@ describe("course chat empty model reply (#2262)", () => {
     modelTokens = ["<think>", "Hmm.", "</think>", "Recursion is ", "a function calling itself."];
     const res = (await turn("ollama:qwen2.5:3b")) as Response;
     const body = await readBody(res);
-    expect(body).toContain('0:"Recursion is "');
+    expect(streamedText(body)).toBe("Recursion is a function calling itself.");
     expect(body).not.toMatch(/3:"/);
     await vi.waitFor(() =>
       expect(savedAssistantMessages()).toEqual([
@@ -236,7 +245,7 @@ describe("course chat empty model reply (#2262)", () => {
     modelError = new Error("tool exploded");
     const res = (await turn("ollama:qwen2.5:3b")) as Response;
     const body = await readBody(res);
-    expect(body).toContain('0:"Recursion is "');
+    expect(streamedText(body)).toContain("Recursion is ");
     expect(body).toMatch(/3:"/);
     expect(body).not.toMatch(EMPTY_REPLY_PART);
   });
