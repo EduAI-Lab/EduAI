@@ -156,6 +156,7 @@ import {
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
+import { EmptyModelReplyError, emptyReplyTransform } from "~/lib/ai/empty-reply-guard";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import {
@@ -691,6 +692,14 @@ function rejectProviderFailure(
 
 function providerStreamErrorMessage(provider: string, cause: unknown, trace: ChatTrace): string {
   logStreamError(cause, trace);
+  if (cause instanceof EmptyModelReplyError) {
+    return JSON.stringify({
+      error: cause.message,
+      code: "EMPTY_MODEL_REPLY",
+      retryable: true,
+      provider,
+    });
+  }
   return JSON.stringify(providerFailureBody(classifyProviderFailure(provider, cause)));
 }
 
@@ -3326,7 +3335,7 @@ export async function action({ request }: ActionFunctionArgs) {
               middleware: streamErrorPartMiddleware,
             }),
             experimental_output: structuredOutput,
-            experimental_transform: stripThinkingTransform(),
+            experimental_transform: [stripThinkingTransform(), emptyReplyTransform()],
             providerOptions: usageProviderOptions(parsedModel.providerId),
             abortSignal: streamAbortController.signal,
             onChunk: probe
