@@ -11,6 +11,7 @@ import {
   Output,
   StreamData,
   streamText,
+  wrapLanguageModel,
 } from "ai";
 import {
   createAIProviderRegistry,
@@ -45,6 +46,7 @@ import {
 } from "~/lib/ai/admission.server";
 import { registerActiveChatCancellation } from "~/lib/ai/active-chat-cancellations.server";
 import { createStreamFailure, raceStreamFailure, untilAborted } from "~/lib/ai/until-aborted";
+import { streamErrorPartMiddleware } from "~/lib/ai/stream-error-part";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
 import { isActiveAdminUser } from "~/lib/api-keys/access.server";
 import { coalesceTokenUsage } from "~/lib/ai/routing/telemetry";
@@ -3243,7 +3245,6 @@ export async function action({ request }: ActionFunctionArgs) {
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
           let streamErrored = false;
-          let emptyReply = false;
 
           // The AI SDK returns synchronously, but several compatible adapters and
           // long-standing route tests return a promise. Normalizing both shapes
@@ -3255,6 +3256,11 @@ export async function action({ request }: ActionFunctionArgs) {
             // assertion only re-states that assembly, which the accumulating object
             // type cannot carry on its own.
             ...(streamConfig as Parameters<typeof streamText>[0]),
+            // A connection dropped mid-reply reaches onError instead of erroring the response body.
+            model: wrapLanguageModel({
+              model: streamConfig.model,
+              middleware: streamErrorPartMiddleware,
+            }),
             experimental_output: structuredOutput,
             experimental_transform: [stripThinkingTransform(), emptyReplyTransform()],
             providerOptions: usageProviderOptions(parsedModel.providerId),
@@ -3288,21 +3294,18 @@ export async function action({ request }: ActionFunctionArgs) {
                       },
                       finishReason: String(finishReason ?? "stop"),
                     });
-                    // onError already sent the error part; an empty reply has nothing to save.
-                    if (emptyReply) return;
+                    // onError already closed StreamData and sent the error part; a failed turn saves no reply.
+                    if (streamErrored) return;
                     logResponseCompliance(text, {
                       finishReason,
                       promptTokens: usage?.promptTokens,
                       completionTokens: usage?.completionTokens,
                     });
-                    // onError closes StreamData, so annotate only a clean turn but still save its text.
-                    if (!streamErrored) {
-                      streamData?.appendMessageAnnotation({
-                        hitLongOutputCap: didHitLongOutputCap(tokenUsageSchema.parse(usage)),
-                        ...turnSourcesAnnotation(),
-                      });
-                      void streamData?.close();
-                    }
+                    streamData?.appendMessageAnnotation({
+                      hitLongOutputCap: didHitLongOutputCap(tokenUsageSchema.parse(usage)),
+                      ...turnSourcesAnnotation(),
+                    });
+                    void streamData?.close();
                     const assistantText = text || extractAssistantText(response?.messages);
                     if (assistantText) {
                       await appendMessages([
@@ -3325,7 +3328,6 @@ export async function action({ request }: ActionFunctionArgs) {
                   },
             onError: ({ error }) => {
               streamErrored = true;
-              if (error instanceof EmptyModelReplyError) emptyReply = true;
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
               void streamData?.close();
