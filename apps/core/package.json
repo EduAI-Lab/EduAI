@@ -53,6 +53,7 @@
     "eval:rag": "tsx scripts/eval-rag.ts",
     "loadtest:setup": "bash loadtest/scripts/setup-loadtest-env.sh",
     "loadtest:mock-llm": "node loadtest/mock-llm/server.mjs",
+    "mock-llm": "node loadtest/mock-llm/server.mjs",
     "loadtest:instance": "bash loadtest/scripts/start-instance.sh",
     "loadtest:monitoring:up": "docker compose -f loadtest/monitoring/docker-compose.yml up -d",
     "loadtest:monitoring:down": "docker compose -f loadtest/monitoring/docker-compose.yml down",
