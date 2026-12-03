@@ -36,18 +36,30 @@ function DialogOverlay({
   );
 }
 
+/** The bug-report button sits above open modals (base.css), so clicking it must not dismiss them. */
+function isBugReportTrigger(event: Event) {
+  return (
+    event.target instanceof Element && event.target.closest("[data-bug-report-trigger]") !== null
+  );
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  overlayProps,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  overlayProps?: React.ComponentProps<typeof DialogPrimitive.Overlay> & {
+    [attr: `data-${string}`]: string;
+  };
 }) {
   useRestoreBodyPointerEvents();
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
+      <DialogOverlay {...overlayProps} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
@@ -55,6 +67,10 @@ function DialogContent({
           className,
         )}
         {...props}
+        onInteractOutside={(event) => {
+          if (isBugReportTrigger(event)) event.preventDefault();
+          onInteractOutside?.(event);
+        }}
       >
         {children}
         {showCloseButton && (

@@ -5,6 +5,12 @@ export type { GlobalNavRailProps } from "./global-nav-rail";
 export { MobileNav } from "./mobile-nav";
 export type { MobileNavProps } from "./mobile-nav";
 export { CourseNavMenu, SectionNavMenu } from "./course-nav-menu";
+export {
+  SWITCHER_ONLY_ROLES,
+  appRailEntries,
+  appRailIcon,
+  railListsApps,
+} from "./app-rail-entries";
 export { NavTray, RAIL_WIDTH, TRAY_TITLES } from "./nav-trays";
 export {
   NavAnchor,

@@ -10,7 +10,6 @@ import {
   IconHelp,
   IconListCheck,
   IconMail,
-  IconPuzzle,
   IconReport,
   IconRobot,
   IconSettings,
@@ -21,11 +20,12 @@ import {
 
 import {
   AI_TUTOR_TOOL,
+  appRailEntries,
+  appRailIcon,
   Badge,
   COURSE_CHAT_TOOL,
   cn,
   isNavHrefActive,
-  studyToolFor,
   termLabel,
   visibleAppsForRole,
   type LauncherApp,
@@ -33,6 +33,7 @@ import {
   type NavShellEntry,
   type NavShellLink,
   type NavShellModel,
+  SWITCHER_ONLY_ROLES,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -291,33 +292,17 @@ function adminLinkBadge(
 }
 
 /** Roles whose rail keeps the app switcher as the only way to other apps. */
-export const ADMIN_ROLES = new Set(["ADMIN", "UNIT_ADMIN"]);
-
-const EXTENSION_ICONS = new Map<string, Icon>([
-  [AI_TUTOR_TOOL.id, AI_TUTOR_TOOL.icon],
-  ["question-maker", IconListCheck],
-]);
+export const ADMIN_ROLES = SWITCHER_ONLY_ROLES;
 
 /** An extension's rail/card icon; unknown extras get the puzzle piece. */
-export function extensionIcon(appId: string): Icon {
-  return EXTENSION_ICONS.get(appId) ?? IconPuzzle;
-}
+export const extensionIcon = appRailIcon;
 
-/** Rail links for the role-visible extensions (AI Tutor, Question Maker, extras). */
+/**
+ * Rail links for the role-visible extensions (AI Tutor, Question Maker,
+ * extras). Course Chat is left out: Core lists it as a nav item of its own.
+ */
 export function extensionEntries(apps: LauncherApp[]): NavShellEntry[] {
-  return apps
-    .filter((app) => app.id !== CURRENT_APP_ID && app.id !== "course-chat" && app.url)
-    .map((app) => ({
-      kind: "link",
-      link: {
-        key: `app-${app.id}`,
-        label: app.name,
-        href: app.url,
-        icon: extensionIcon(app.id),
-        color: studyToolFor(app.id)?.color,
-        external: true,
-      },
-    }));
+  return appRailEntries(apps, [CURRENT_APP_ID, COURSE_CHAT_TOOL.id]);
 }
 
 const loadCoreNavCourses = () => loadNavCourses((courseId) => `/courses/${courseId}`);

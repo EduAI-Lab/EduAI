@@ -66,3 +66,14 @@ describe("PageHeading", () => {
     expect(row).toContainElement(screen.getByRole("heading", { name: "Invitations" }));
   });
 });
+
+describe("PageHeading actions", () => {
+  it("renders the actions inside the band, not beside it", () => {
+    const { container } = render(
+      <PageHeading heading="Invitations" actions={<button type="button">Invite User</button>} />,
+    );
+    const band = container.firstElementChild;
+    expect(band).toHaveClass("bg-muted/50", "items-center", "flex-wrap");
+    expect(band).toContainElement(screen.getByRole("button", { name: "Invite User" }));
+  });
+});
