@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Outlet } from "react-router";
 import {
+  BugReportTriggerButton,
   GettingStartedButton,
   NavShell,
   OnboardingChecklist,
@@ -381,9 +382,9 @@ function QmAppLayoutInner() {
             role={questionMakerRole}
             dashboardTour="main"
           />
+          {bugReport && <BugReportTriggerButton onClick={bugReport.openBugReport} />}
           {/* Last, so it sits in the header's top-right corner (#1754). The
-              guided tour is launched from its modal. The bug report moved
-              into the rail's Help tray. */}
+              guided tour is launched from its modal. */}
           <QmPageHelp showIndicator={courses.length === 0 && !isCoursesLoading} />
         </>
       }

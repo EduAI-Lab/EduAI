@@ -190,6 +190,135 @@ describe("AI admission", () => {
   });
 });
 
+/** #2113: Question Maker / AI Tutor traffic (`/api/completion`) must not starve course chat. */
+describe("AI admission lanes", () => {
+  const keys = ["AI_MAX_INFLIGHT", "AI_ADMISSION_WAIT_MS", "AI_CHAT_RESERVED_SLOTS"] as const;
+  const original = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+
+  afterEach(() => {
+    resetAiAdmission();
+    for (const k of keys) {
+      if (original[k] === undefined) delete process.env[k];
+      else process.env[k] = original[k];
+    }
+  });
+
+  it("keeps the reserved slots free for chat while extensions are saturated", async () => {
+    process.env.AI_MAX_INFLIGHT = "4";
+    process.env.AI_CHAT_RESERVED_SLOTS = "2";
+    process.env.AI_ADMISSION_WAIT_MS = "2000";
+    await acquireAiAdmission(undefined, "extension");
+    await acquireAiAdmission(undefined, "extension");
+    const queuedExtension = acquireAiAdmission(undefined, "extension");
+    expect(getAiAdmissionStats()).toMatchObject({
+      inflight: 2,
+      extensionInflight: 2,
+      extensionQueued: 1,
+      extensionMax: 2,
+    });
+
+    const chatA = await acquireAiAdmission(undefined, "chat");
+    const chatB = await acquireAiAdmission(undefined, "chat");
+    expect(chatA.waitedMs).toBe(0);
+    expect(chatB.waitedMs).toBe(0);
+    expect(getAiAdmissionStats().inflight).toBe(4);
+
+    // A chat slot freeing does not let the waiting extension into the reserve.
+    chatA.release();
+    expect(getAiAdmissionStats()).toMatchObject({ inflight: 3, extensionQueued: 1 });
+    void queuedExtension.catch(() => {});
+  });
+
+  it("hands a freed slot to a waiting chat request before a waiting extension", async () => {
+    process.env.AI_MAX_INFLIGHT = "2";
+    process.env.AI_CHAT_RESERVED_SLOTS = "0";
+    process.env.AI_ADMISSION_WAIT_MS = "2000";
+    const ext = await acquireAiAdmission(undefined, "extension");
+    await acquireAiAdmission(undefined, "extension");
+
+    const order: string[] = [];
+    const extWaiter = acquireAiAdmission(undefined, "extension").then((slot) => {
+      order.push("extension");
+      return slot;
+    });
+    const chatWaiter = acquireAiAdmission(undefined, "chat").then((slot) => {
+      order.push("chat");
+      return slot;
+    });
+
+    ext.release();
+    const chat = await chatWaiter;
+    expect(order).toEqual(["chat"]);
+    chat.release();
+    await extWaiter;
+    expect(order).toEqual(["chat", "extension"]);
+  });
+
+  it("bounds an extension's wait with AdmissionTimeoutError instead of hanging", async () => {
+    process.env.AI_MAX_INFLIGHT = "3";
+    process.env.AI_CHAT_RESERVED_SLOTS = "1";
+    process.env.AI_ADMISSION_WAIT_MS = "30";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await acquireAiAdmission(undefined, "extension");
+      await acquireAiAdmission(undefined, "extension");
+      const started = Date.now();
+      await expect(acquireAiAdmission(undefined, "extension")).rejects.toBeInstanceOf(
+        AdmissionTimeoutError,
+      );
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(warn).toHaveBeenCalledWith(
+        "[ai-admission] request turned away: no slot freed in time",
+        expect.objectContaining({ lane: "extension", extensionInflight: 2, extensionQueued: 0 }),
+      );
+      expect(getAiAdmissionStats().queued).toBe(0);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("bounds a chat request's wait when every slot is taken", async () => {
+    process.env.AI_MAX_INFLIGHT = "2";
+    process.env.AI_CHAT_RESERVED_SLOTS = "1";
+    process.env.AI_ADMISSION_WAIT_MS = "30";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await acquireAiAdmission(undefined, "extension");
+      await acquireAiAdmission(undefined, "chat");
+      await expect(acquireAiAdmission(undefined, "chat")).rejects.toBeInstanceOf(
+        AdmissionTimeoutError,
+      );
+      expect(getAiAdmissionStats().queued).toBe(0);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("always leaves the extension lane at least one slot", async () => {
+    process.env.AI_MAX_INFLIGHT = "2";
+    process.env.AI_CHAT_RESERVED_SLOTS = "5";
+    const ext = await acquireAiAdmission(undefined, "extension");
+    expect(getAiAdmissionStats()).toMatchObject({ extensionInflight: 1, extensionMax: 1 });
+    ext.release();
+    expect(getAiAdmissionStats()).toMatchObject({ inflight: 0, extensionInflight: 0 });
+  });
+
+  it("frees the extension count when an extension slot is reclaimed", async () => {
+    process.env.AI_MAX_INFLIGHT = "2";
+    process.env.AI_CHAT_RESERVED_SLOTS = "1";
+    process.env.AI_ADMISSION_MAX_HOLD_MS = "20";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await acquireAiAdmission(undefined, "extension");
+      await vi.waitFor(() => expect(getAiAdmissionStats().extensionInflight).toBe(0));
+      expect(getAiAdmissionStats().inflight).toBe(0);
+    } finally {
+      delete process.env.AI_ADMISSION_MAX_HOLD_MS;
+      warn.mockRestore();
+    }
+  });
+});
+
 /**
  * #1804: the admission 503 carried no `Retry-After`, so a client had nothing to
  * back off against and retried straight back into the same queue — six
