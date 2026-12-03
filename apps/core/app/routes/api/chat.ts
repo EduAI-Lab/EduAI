@@ -194,6 +194,7 @@ import {
   extractMessageText,
   messageHasImageParts,
   LATEST_TURN_FOCUS_INSTRUCTION,
+  MISSPELLING_TOLERANCE_INSTRUCTION,
   FINAL_ANSWER_ONLY_INSTRUCTION,
   prepareBoundedSessionContext,
   resolveMaxContextMessages,
@@ -2590,6 +2591,8 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${LATEST_TURN_FOCUS_INSTRUCTION}
 
+    ${MISSPELLING_TOLERANCE_INSTRUCTION}
+
     ${FINAL_ANSWER_ONLY_INSTRUCTION}
 
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
@@ -2760,6 +2763,8 @@ export async function action({ request }: ActionFunctionArgs) {
     IMPORTANT: You have access to the full conversation history in the messages array. When users ask about previous messages or context, refer to the conversation history provided to you. DO NOT claim you cannot remember past messages.
 
     ${LATEST_TURN_FOCUS_INSTRUCTION}
+
+    ${MISSPELLING_TOLERANCE_INSTRUCTION}
 
     ${FINAL_ANSWER_ONLY_INSTRUCTION}`;
 
