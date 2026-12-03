@@ -4,6 +4,7 @@
 
 import type { RouterTier } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
+import { parseModelIdentifier } from "~/lib/ai/provider-types";
 import { isLocalVllmRouting, isVllmRegistryId } from "./local-vllm";
 
 export type TierModelRow = {
@@ -157,4 +158,20 @@ export function pickFromCandidates(rows: TierModelRow[], spec: PickSpec): TierMo
 export async function pickModelForSpec(spec: PickSpec): Promise<TierModelRow | null> {
   const rows = await getCachedTierModels();
   return pickFromCandidates(rows, spec);
+}
+
+/** True when `provider:modelId` is an active chat model on an active provider, tiered or not. */
+export async function isActiveChatModel(registryId: string): Promise<boolean> {
+  const parsed = parseModelIdentifier(registryId);
+  if (!parsed) return false;
+  const row = await prisma.aIModel.findFirst({
+    where: {
+      modelId: parsed.modelId,
+      isActive: true,
+      type: "CHAT",
+      provider: { name: parsed.providerId, isActive: true },
+    },
+    select: { id: true },
+  });
+  return row !== null;
 }
