@@ -874,7 +874,8 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
     }
 
     // #1041: paged upstream; one max-size page is plenty for a model picker.
-    const url = `${this.baseURL}/api/ai-models?page=1&pageSize=${CORE_PAGE_SIZE}`;
+    // `usable=1` (#2275): drop cloud models while cloud is off, even for an admin's cookie.
+    const url = `${this.baseURL}/api/ai-models?page=1&pageSize=${CORE_PAGE_SIZE}&usable=1`;
     const headerVariants = [];
     const trimmedCookie = typeof cookie === "string" ? cookie.trim() : "";
     if (trimmedCookie) {

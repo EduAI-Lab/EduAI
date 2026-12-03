@@ -1,23 +1,9 @@
 /**
- * Unit coverage for QM's dual-status hook (#764, #1551, task 15).
+ * Unit coverage for QM's dual-status hook (#764, #1551, #2275).
  *
  * The shared `@eduai/ui` polling loop is mocked so these tests drive QM's
- * fetcher directly.
- *
- * As of task 15, the CLOUD chip no longer runs a live per-user probe on every
- * poll — it derives its state synchronously from the cached save-time verdict
- * (`apiKeyStorage.getValidation`), which `SettingsPage` writes when a key is
- * saved and `eduaiService.generateQuestions` invalidates on a live provider
- * 401/403. The old cases that exercised a live `testApiKey` round-trip inside
- * the poll fetcher (`reports cloud operational when the saved key validates`,
- * `probes only the configured provider`, `reports cloud outage when
- * validation returns an error`, `reports cloud outage when the probe throws`,
- * `forwards the poll's AbortSignal to the cloud probe`) are replaced below
- * with cases against the cached-verdict contract — the four required states
- * (valid → operational, invalid → outage with the provider's reason, never
- * validated + a key → unknown, no key → outage). `revalidateCloud` is gone
- * (#2275): QM's key test only probes UBC-hosted models now. The UBC-side cases are unchanged from task 14 (Core's shared
- * snapshot via the QM proxy) and are not touched here.
+ * fetcher directly. Both chips come from Core's snapshot via QM's proxy; QM
+ * no longer reads a browser-cached cloud-key verdict (#2275).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook } from "@testing-library/react";
@@ -25,11 +11,7 @@ import type { AiServiceStatusPair } from "@eduai/ui";
 
 const testApiKey = vi.fn();
 const getAiStatus = vi.fn();
-const getAllApiKeys = vi.fn();
 const getValidation = vi.fn();
-const setValidation = vi.fn();
-const isCloudProvider = vi.fn();
-const isCampusProvider = vi.fn();
 
 vi.mock("@/services/eduaiService", () => ({
   default: {
@@ -39,14 +21,7 @@ vi.mock("@/services/eduaiService", () => ({
 }));
 
 vi.mock("@/services/apiKeyStorage", () => ({
-  apiKeyStorage: {
-    getAllApiKeys: (...args: unknown[]) => getAllApiKeys(...args),
-    getValidation: (...args: unknown[]) => getValidation(...args),
-    setValidation: (...args: unknown[]) => setValidation(...args),
-  },
-  CLOUD_PROVIDERS: ["google", "openai", "deepseek", "anthropic", "opencode"],
-  isCloudProvider: (...args: unknown[]) => isCloudProvider(...args),
-  isCampusProvider: (...args: unknown[]) => isCampusProvider(...args),
+  apiKeyStorage: { getValidation: (...args: unknown[]) => getValidation(...args) },
 }));
 
 // Capture the fetcher QM injects so we can drive one probe cycle deterministically
@@ -68,7 +43,6 @@ vi.mock("@eduai/ui", () => ({
   },
 }));
 
-import * as aiServicesStatusModule from "@/hooks/useAiServicesStatus";
 import { useAiServicesStatus } from "@/hooks/useAiServicesStatus";
 
 /** Mount the hook and return the fetcher it registered with the shared loop. */
@@ -87,11 +61,7 @@ describe("useAiServicesStatus", () => {
       checkedAt: "2026-09-19T00:00:00.000Z",
       stale: false,
     });
-    getAllApiKeys.mockReset().mockResolvedValue({});
-    getValidation.mockReset().mockReturnValue({ valid: null, validatedAt: null, error: null });
-    setValidation.mockReset();
-    isCloudProvider.mockReset().mockReturnValue(false);
-    isCampusProvider.mockReset().mockReturnValue(false);
+    getValidation.mockReset().mockReturnValue({ valid: true, validatedAt: null, error: null });
     capturedFetcher = undefined;
     capturedIntervalMs = undefined;
     localStorage.clear();
@@ -106,106 +76,77 @@ describe("useAiServicesStatus", () => {
     expect(capturedIntervalMs).toBe(300_000);
   });
 
-  describe("cloud status (task 15 — synchronous read of the cached verdict, no poll-time network call)", () => {
-    it("reports cloud outage when no provider key is saved", async () => {
-      getAllApiKeys.mockResolvedValue({});
-      const fetcher = mountAndGetFetcher();
-
-      const { cloud } = await fetcher(new AbortController().signal);
-
-      expect(cloud.state).toBe("outage");
-      expect(cloud.detail).toMatch(/not configured/i);
-      expect(testApiKey).not.toHaveBeenCalled();
-    });
-
-    it("treats unreadable apiKeyStorage as no key configured", async () => {
-      getAllApiKeys.mockRejectedValue(new Error("storage broken"));
-      const fetcher = mountAndGetFetcher();
-
-      const { cloud } = await fetcher(new AbortController().signal);
-
-      expect(cloud.state).toBe("outage");
-      expect(cloud.detail).toMatch(/not configured/i);
-    });
-
-    it("reports operational with the cached 'checked when saved' detail when the verdict is valid", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-x" });
-      isCloudProvider.mockReturnValue(true);
-      getValidation.mockReturnValue({
-        valid: true,
-        validatedAt: new Date().toISOString(),
-        error: null,
+  describe("cloud status (Core's verdict on the deployment keys, #2275)", () => {
+    it("passes through Core's cloud verdict and cloudEnabled", async () => {
+      getAiStatus.mockResolvedValue({
+        cloud: { state: "operational", detail: "Cloud AI · Keys configured." },
+        cloudEnabled: true,
+        ubc: { state: "operational" },
+        checkedAt: null,
+        stale: false,
       });
-      const fetcher = mountAndGetFetcher();
 
-      const { cloud } = await fetcher(new AbortController().signal);
+      const result = await mountAndGetFetcher()(new AbortController().signal);
 
-      expect(cloud.state).toBe("operational");
-      expect(cloud.detail).toMatch(/valid — checked when saved/i);
-      expect(testApiKey).not.toHaveBeenCalled();
+      expect(result.cloud).toEqual({ state: "operational", detail: "Cloud AI · Keys configured." });
+      expect(result.cloudEnabled).toBe(true);
     });
 
-    it("reports outage with the provider's own reason when the cached verdict is invalid", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-bad" });
-      isCloudProvider.mockReturnValue(true);
-      getValidation.mockReturnValue({
-        valid: false,
-        validatedAt: new Date().toISOString(),
-        error: "Invalid API key",
+    it("passes through cloudEnabled: false so the chip is hidden", async () => {
+      getAiStatus.mockResolvedValue({
+        cloud: { state: "outage", detail: "Turned off by an administrator." },
+        cloudEnabled: false,
+        ubc: { state: "operational" },
       });
-      const fetcher = mountAndGetFetcher();
 
-      const { cloud } = await fetcher(new AbortController().signal);
+      const { cloudEnabled } = await mountAndGetFetcher()(new AbortController().signal);
 
-      expect(cloud.state).toBe("outage");
-      expect(cloud.detail).toContain("Invalid API key");
+      expect(cloudEnabled).toBe(false);
     });
 
-    it("reports 'unknown' (not operational) for a key that has never been validated", async () => {
-      // A key saved before task 15 shipped, or one whose validation write
-      // failed, has no earned verdict — rendering it green would reintroduce
-      // the exact lie this task removes.
-      getAllApiKeys.mockResolvedValue({ openai: "sk-x" });
-      isCloudProvider.mockReturnValue(true);
-      getValidation.mockReturnValue({ valid: null, validatedAt: null, error: null });
-      const fetcher = mountAndGetFetcher();
-
-      const { cloud } = await fetcher(new AbortController().signal);
-
-      expect(cloud.state).toBe("unknown");
-      expect(cloud.detail).toMatch(/not yet verified/i);
-    });
-
-    it("probes only the configured provider's verdict when several cloud keys are saved", async () => {
-      localStorage.setItem("qm:default-model", "openai:gpt-4o-mini");
-      getAllApiKeys.mockResolvedValue({ google: "google-key", openai: "openai-key" });
-      isCloudProvider.mockImplementation((provider) => provider === "openai");
+    it("ignores a stale cached cloud verdict in browser storage", async () => {
       getValidation.mockReturnValue({ valid: true, validatedAt: null, error: null });
-      const fetcher = mountAndGetFetcher();
+      getAiStatus.mockResolvedValue({
+        cloud: { state: "outage", detail: "Cloud AI · No keys configured." },
+        cloudEnabled: true,
+        ubc: { state: "operational" },
+      });
 
-      await fetcher(new AbortController().signal);
+      const { cloud } = await mountAndGetFetcher()(new AbortController().signal);
 
-      expect(getValidation).toHaveBeenCalledWith("openai");
-      expect(getValidation).not.toHaveBeenCalledWith("google");
+      expect(cloud.state).toBe("outage");
+      expect(getValidation).not.toHaveBeenCalled();
+      expect(testApiKey).not.toHaveBeenCalled();
+    });
+
+    it("renders cloud 'unknown' when Core omits it or the proxy fails", async () => {
+      getAiStatus.mockResolvedValue({ ubc: { state: "operational" } });
+      expect((await mountAndGetFetcher()(new AbortController().signal)).cloud.state).toBe(
+        "unknown",
+      );
+
+      getAiStatus.mockRejectedValue(new Error("network down"));
+      expect((await mountAndGetFetcher()(new AbortController().signal)).cloud.state).toBe(
+        "unknown",
+      );
+    });
+
+    it("asks the user to sign in on a 401, for both chips", async () => {
+      const err: any = new Error("Unauthorized");
+      err.response = { status: 401 };
+      getAiStatus.mockRejectedValue(err);
+
+      const { cloud, ubc } = await mountAndGetFetcher()(new AbortController().signal);
+
+      expect(cloud.detail).toMatch(/sign in to core/i);
+      expect(ubc.detail).toMatch(/sign in to core/i);
     });
   });
 
-  it("exposes no cloud-key re-validation and never writes a cloud verdict (#2275)", async () => {
-    expect("revalidateCloud" in aiServicesStatusModule).toBe(false);
-    expect("recordKeyVerdict" in aiServicesStatusModule).toBe(false);
-    getAllApiKeys.mockResolvedValue({ openai: "sk-x" });
-    isCloudProvider.mockReturnValue(true);
-    getValidation.mockReturnValue({ valid: null, validatedAt: null, error: null });
-    getAiStatus.mockResolvedValue({ ubc: { state: "operational" }, checkedAt: null, stale: false });
-    await mountAndGetFetcher()(new AbortController().signal);
-    expect(testApiKey).not.toHaveBeenCalled();
-    expect(setValidation).not.toHaveBeenCalled();
-  });
-
-  describe("UBC status (read from Core's shared snapshot via the QM proxy — unchanged since task 14)", () => {
+  describe("UBC status (read from Core's shared snapshot via the QM proxy)", () => {
     it("passes through the proxy's ubc/checkedAt/stale verbatim on success", async () => {
       getAiStatus.mockResolvedValue({
-        cloud: { state: "outage" }, // proxy's own cloud field is ignored — QM keeps its own cache
+        cloud: { state: "outage" },
         ubc: { state: "operational", detail: "UBC-hosted AI · Online." },
         checkedAt: "2026-09-19T01:23:00.000Z",
         stale: false,
@@ -275,8 +216,6 @@ describe("useAiServicesStatus", () => {
     });
 
     it("never calls the deleted UBC live probe (forceProvider: 'vllm')", async () => {
-      getAllApiKeys.mockResolvedValue({ openai: "sk-x" });
-      isCloudProvider.mockReturnValue(true);
       const fetcher = mountAndGetFetcher();
 
       await fetcher(new AbortController().signal);

@@ -4,7 +4,7 @@ import {
   DEFAULT_OPENROUTER_OPENAI_MODEL,
   isAllowedEmbeddingModel,
   isEmbeddingIndexStale,
-  isIndexBlockedByCloudPolicy,
+  isIndexProviderMismatch,
   parseEmbeddingSettingsUpdate,
   resolveEffectiveEmbeddingSettings,
   resolveEnvEmbeddingProvider,
@@ -118,7 +118,7 @@ describe("resolveEffectiveEmbeddingSettings", () => {
   });
 });
 
-describe("isIndexBlockedByCloudPolicy", () => {
+describe("isIndexProviderMismatch", () => {
   const course = (embeddingProvider: string | null, embeddedWithProvider: string | null) => ({
     embeddingProvider,
     embeddingModel: null,
@@ -133,34 +133,40 @@ describe("isIndexBlockedByCloudPolicy", () => {
     else process.env.EMBEDDING_PROVIDER = originalProvider;
   });
 
-  function blocked(c: ReturnType<typeof course>, cloudAllowed: boolean) {
-    return isIndexBlockedByCloudPolicy(
-      c,
-      resolveEffectiveEmbeddingSettings(c, cloudAllowed),
-      cloudAllowed,
-    );
+  function mismatched(c: ReturnType<typeof course>, cloudAllowed: boolean) {
+    return isIndexProviderMismatch(c, resolveEffectiveEmbeddingSettings(c, cloudAllowed));
   }
 
-  it("never blocks while cloud providers are on", () => {
-    expect(blocked(course("cloud", "cloud"), true)).toBe(false);
+  it("matches a cloud index while cloud is on and queries use cloud", () => {
+    expect(mismatched(course("cloud", "cloud"), true)).toBe(false);
   });
 
-  it("blocks a course whose index was made by a cloud model", () => {
-    expect(blocked(course(null, "cloud"), false)).toBe(true);
-    expect(blocked(course("local", "cloud"), false)).toBe(true);
+  it("flags a cloud index while cloud is off", () => {
+    expect(mismatched(course(null, "cloud"), false)).toBe(true);
+    expect(mismatched(course("local", "cloud"), false)).toBe(true);
   });
 
-  it("does not block a locally indexed course", () => {
-    expect(blocked(course("cloud", "local"), false)).toBe(false);
-    expect(blocked(course(null, "local"), false)).toBe(false);
+  it("flags a cloud index while cloud is on but the env default is local", () => {
+    process.env.EMBEDDING_PROVIDER = "local";
+    expect(mismatched(course(null, "cloud"), true)).toBe(true);
+  });
+
+  it("flags a local index once the course asks for cloud and cloud is on", () => {
+    expect(mismatched(course("cloud", "local"), true)).toBe(true);
+  });
+
+  it("does not flag a local index that queries still use", () => {
+    expect(mismatched(course("cloud", "local"), false)).toBe(false);
+    expect(mismatched(course(null, "local"), false)).toBe(false);
   });
 
   it("assumes an unrecorded index matches the requested provider", () => {
     process.env.EMBEDDING_PROVIDER = "local";
-    expect(blocked(course("cloud", null), false)).toBe(true);
-    expect(blocked(course(null, null), false)).toBe(false);
+    expect(mismatched(course("cloud", null), false)).toBe(true);
+    expect(mismatched(course(null, null), false)).toBe(false);
     process.env.EMBEDDING_PROVIDER = "cloud";
-    expect(blocked(course(null, null), false)).toBe(true);
+    expect(mismatched(course(null, null), false)).toBe(true);
+    expect(mismatched(course(null, null), true)).toBe(false);
   });
 });
 

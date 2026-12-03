@@ -18,7 +18,7 @@ import {
   DEFAULT_OLLAMA_EMBEDDING_MODEL,
   DEFAULT_OPENROUTER_OPENAI_MODEL,
   DEFAULT_OPENAI_EMBEDDING_MODEL,
-  isIndexBlockedByCloudPolicy,
+  isIndexProviderMismatch,
   resolveEffectiveEmbeddingSettings,
   resolveEnvEmbeddingProvider,
 } from "./embedding-config";
@@ -659,7 +659,7 @@ export {
   ALLOWED_CLOUD_EMBEDDING_MODELS,
   ALLOWED_LOCAL_EMBEDDING_MODELS,
   isEmbeddingIndexStale,
-  isIndexBlockedByCloudPolicy,
+  isIndexProviderMismatch,
   parseEmbeddingSettingsUpdate,
   resolveEffectiveEmbeddingSettings,
   validateEmbeddingSettingsUpdate,
@@ -797,7 +797,7 @@ const courseSettingsCache = new Map<
   { course: CourseEmbeddingFields | null; expiresAt: number }
 >();
 const COURSE_SETTINGS_CACHE_TTL_MS = 30_000;
-const warnedCloudIndexedCourses = new Set<string>();
+const warnedMismatchedIndexCourses = new Set<string>();
 
 /** Thrown before any cloud embedding call while cloud providers are off (#2275). */
 export class CloudEmbeddingsDisabledError extends Error {
@@ -840,11 +840,11 @@ export async function loadEffectiveEmbeddingSettings(
 export function clearCourseEmbeddingSettingsCache(courseId?: string): void {
   if (courseId) {
     courseSettingsCache.delete(courseId);
-    warnedCloudIndexedCourses.delete(courseId);
+    warnedMismatchedIndexCourses.delete(courseId);
     return;
   }
   courseSettingsCache.clear();
-  warnedCloudIndexedCourses.clear();
+  warnedMismatchedIndexCourses.clear();
 }
 
 /**
@@ -1216,20 +1216,22 @@ export async function generateEmbedding(
 }
 
 /**
- * A course indexed by a cloud model can't be queried with cloud off, and a local query
- * vector would not match it, so retrieval is skipped until the course is re-embedded.
+ * A query vector from one provider would not match an index built by another (e.g. cloud
+ * turned off, or the env default moved to local), so retrieval is skipped until re-embedded.
  */
-async function isCourseIndexBlockedByCloudPolicy(courseId: string): Promise<boolean> {
-  const cloudAllowed = await areCloudProvidersEnabled();
-  if (cloudAllowed) return false;
+async function isCourseIndexProviderMismatched(courseId: string): Promise<boolean> {
   const course = await loadCourseEmbeddingFields(courseId);
-  const effective = resolveEffectiveEmbeddingSettings(course, cloudAllowed);
-  if (!isIndexBlockedByCloudPolicy(course, effective, cloudAllowed)) return false;
-  if (!warnedCloudIndexedCourses.has(courseId)) {
-    warnedCloudIndexedCourses.add(courseId);
+  const effective = resolveEffectiveEmbeddingSettings(course, await areCloudProvidersEnabled());
+  if (!isIndexProviderMismatch(course, effective)) return false;
+  if (!warnedMismatchedIndexCourses.has(courseId)) {
+    warnedMismatchedIndexCourses.add(courseId);
     console.warn(
-      "[embedding] course materials were indexed by a cloud model and cloud providers are off; RAG is skipped until the course is re-embedded",
-      { courseId, embeddedWithProvider: course?.embeddedWithProvider ?? null },
+      "[embedding] course materials were indexed by a different embedding provider than queries now use; RAG is skipped until the course is re-embedded",
+      {
+        courseId,
+        embeddedWithProvider: course?.embeddedWithProvider ?? null,
+        queryProvider: effective.provider,
+      },
     );
   }
   return true;
@@ -1270,7 +1272,7 @@ export async function findRelevantContent(
     similarityThreshold ??
     getDefaultRagSimilarityThreshold();
 
-  if (await isCourseIndexBlockedByCloudPolicy(courseId)) return [];
+  if (await isCourseIndexProviderMismatched(courseId)) return [];
 
   const queryEmbedding = formatPgVectorLiteral(
     await generateEmbedding(userQuery, courseId, requestOptions),

@@ -3,14 +3,15 @@
  * Run from apps/core:
  *   npm run re-embed:course -- --list
  *   npm run re-embed:course -- <courseId-or-code>
- *   npm run re-embed:course -- --cloud-indexed   (every course last indexed by a cloud model)
+ *   npm run re-embed:course -- --mismatched   (every course RAG skips: indexed by a different
+ *                                              embedding provider than queries now use)
  *
  * See docs/rag-ai/EMBEDDINGS.md
  */
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  isIndexBlockedByCloudPolicy,
+  isIndexProviderMismatch,
   loadEffectiveEmbeddingSettings,
   reEmbedCourseMaterials,
   resolveEffectiveEmbeddingSettings,
@@ -76,13 +77,8 @@ async function reEmbedOne(course: { id: string; code: string; name: string }): P
   return result.failed.length === 0;
 }
 
-async function reEmbedCloudIndexed(): Promise<boolean> {
-  if (await areCloudProvidersEnabled()) {
-    console.error(
-      "Cloud AI providers are on, so cloud-indexed courses still work. Turn them off first.",
-    );
-    return false;
-  }
+async function reEmbedMismatched(): Promise<boolean> {
+  const cloudAllowed = await areCloudProvidersEnabled();
   const candidates = await prisma.course.findMany({
     where: { materials: { some: { deletedAt: null } } },
     orderBy: { code: "asc" },
@@ -97,12 +93,12 @@ async function reEmbedCloudIndexed(): Promise<boolean> {
       lastEmbeddedAt: true,
     },
   });
-  // Same test RAG uses to skip a course while cloud is off, so this fixes exactly those.
+  // Same test RAG uses to skip a course, so this fixes exactly those.
   const courses = candidates.filter((course) =>
-    isIndexBlockedByCloudPolicy(course, resolveEffectiveEmbeddingSettings(course, false), false),
+    isIndexProviderMismatch(course, resolveEffectiveEmbeddingSettings(course, cloudAllowed)),
   );
   if (courses.length === 0) {
-    console.log("No courses are indexed by a cloud embedding model.");
+    console.log("No courses are indexed by a different embedding provider than queries use.");
     return true;
   }
   let ok = true;
@@ -152,15 +148,15 @@ async function main() {
       console.error("Usage:");
       console.error("  npm run re-embed:course -- --list");
       console.error("  npm run re-embed:course -- <courseId-or-code>");
-      console.error("  npm run re-embed:course -- --cloud-indexed");
+      console.error("  npm run re-embed:course -- --mismatched");
       process.exit(1);
     }
     await listCourses();
     return;
   }
 
-  if (arg === "--cloud-indexed") {
-    if (!(await reEmbedCloudIndexed())) process.exit(1);
+  if (arg === "--mismatched") {
+    if (!(await reEmbedMismatched())) process.exit(1);
     return;
   }
 

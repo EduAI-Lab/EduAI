@@ -79,8 +79,12 @@ export async function handleAiModelsApiRequest(request: Request) {
 
       const where: Prisma.AIModelWhereInput = {};
       if (providerId) where.providerId = providerId;
-      // #2275: extensions only see models they may use; admins keep the full catalogue.
-      if (session?.user?.role !== "ADMIN" && !(await areCloudProvidersEnabled())) {
+      // #2275: only the admin catalogue UI (cookie session) sees cloud models while cloud is off.
+      // An x-api-key call is an extension acting for a user, even though it runs as ADMIN, and
+      // `usable=1` lets an extension forwarding an admin's cookie ask for callable models only.
+      const isAdminCatalogue =
+        !apiKeySession && session?.user?.role === "ADMIN" && url.searchParams.get("usable") !== "1";
+      if (!isAdminCatalogue && !(await areCloudProvidersEnabled())) {
         where.provider = { name: { in: LOCAL_INFERENCE_PROVIDERS } };
       }
       if (search) {

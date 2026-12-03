@@ -284,7 +284,7 @@ function courseRow(embeddingProvider: string | null, embeddedWithProvider: strin
   };
 }
 
-describe("findRelevantContent — cloud providers off (#2275)", () => {
+describe("findRelevantContent — index/query provider mismatch (#2275)", () => {
   beforeEach(() => {
     cloudProvidersState.enabled = false;
     clearCourseEmbeddingSettingsCache();
@@ -304,7 +304,7 @@ describe("findRelevantContent — cloud providers off (#2275)", () => {
     expect(results).toEqual([]);
     expect(embed).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("indexed by a cloud model"),
+      expect.stringContaining("indexed by a different embedding provider"),
       expect.objectContaining({ courseId: "course-cloud" }),
     );
     warn.mockRestore();
@@ -326,5 +326,31 @@ describe("findRelevantContent — cloud providers off (#2275)", () => {
     await findRelevantContent("q", "course-cloud-on");
 
     expect(embed).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a cloud index while cloud is on when queries now resolve to local", async () => {
+    cloudProvidersState.enabled = true;
+    vi.stubEnv("EMBEDDING_PROVIDER", "local");
+    courseFindUniqueMock.mockResolvedValue(courseRow(null, "cloud"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await findRelevantContent("q", "course-env-moved")).toEqual([]);
+    expect(embed).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ courseId: "course-env-moved", queryProvider: "local" }),
+    );
+    warn.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it("skips a local index once the course is switched to cloud", async () => {
+    cloudProvidersState.enabled = true;
+    courseFindUniqueMock.mockResolvedValue(courseRow("cloud", "local"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await findRelevantContent("q", "course-to-cloud")).toEqual([]);
+    expect(embed).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

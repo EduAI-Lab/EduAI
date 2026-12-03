@@ -97,17 +97,16 @@ export function resolveEffectiveEmbeddingSettings(
 }
 
 /**
- * True when the course's vectors came from a cloud model that cloud policy now forbids calling.
- * An index with no recorded provider is assumed to match what was requested.
+ * True when the course was indexed by a different provider than queries now use, so a query
+ * vector would not match it. An index with no recorded provider is assumed to match what was
+ * requested.
  */
-export function isIndexBlockedByCloudPolicy(
+export function isIndexProviderMismatch(
   course: CourseEmbeddingFields | null | undefined,
   effective: EffectiveEmbeddingSettings,
-  cloudAllowed: boolean,
 ): boolean {
-  if (cloudAllowed) return false;
   const indexed = normalizeEmbeddingProvider(course?.embeddedWithProvider);
-  if (indexed) return indexed === "cloud";
+  if (indexed) return indexed !== effective.provider;
   return effective.cloudBlocked === true;
 }
 

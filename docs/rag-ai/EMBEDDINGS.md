@@ -179,7 +179,12 @@ default, #2275). While that switch is off:
   answers, without course materials.
 - Fix: re-embed those courses with the local model, either per course from
   the course search settings ("Reprocess all materials") or all at once with
-  `npm run re-embed:course -- --cloud-indexed` from `apps/core`.
+  `npm run re-embed:course -- --mismatched` from `apps/core`.
+
+The same skip applies with cloud on whenever a course's recorded index
+provider differs from the one queries now use, e.g. a deployment that left
+`EMBEDDING_PROVIDER` unset was indexed by cloud before the default moved to
+local. `--mismatched` re-embeds those too.
 
 For the current 1024-dimensional path:
 

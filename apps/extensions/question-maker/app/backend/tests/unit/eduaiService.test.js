@@ -1019,6 +1019,12 @@ describe("listAIModels", () => {
     expect(out).toEqual(["a", "b"]);
   });
 
+  it("asks Core for usable models only, so cloud models drop out while cloud is off (#2275)", async () => {
+    axios.get.mockResolvedValue({ data: { data: [] } });
+    await eduaiService.listAIModels({ cookie: "session=abc" });
+    expect(new URL(axios.get.mock.calls[0][0]).searchParams.get("usable")).toBe("1");
+  });
+
   it("translates a server error response without relaying its body", async () => {
     axios.get.mockRejectedValue(responseError({ status: 503, data: { error: "busy" } }));
     await expect(eduaiService.listAIModels()).rejects.toThrow(/^EduAI API error \(503\)$/);
