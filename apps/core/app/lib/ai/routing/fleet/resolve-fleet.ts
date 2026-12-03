@@ -1,5 +1,7 @@
+import { providerErrorStatusCode } from "~/lib/ai/provider-errors.server";
 import { parseModelIdentifier } from "~/lib/ai/provider-types";
 import {
+  type FleetFailureKind,
   getServerHealth,
   invalidateFleetHealthCacheForUrl,
   recordFleetHostFailure,
@@ -165,6 +167,20 @@ export async function resolveFleetHost(input: ResolveFleetInput): Promise<FleetP
   };
 }
 
+/** 4xx statuses that still say something about the host (bad key, missing model, stalled). */
+const HOST_FAULT_4XX = new Set([401, 403, 404, 408]);
+
+/**
+ * How a failed request reflects on the host: a client 4xx is the request's
+ * fault, 429/503 means busy, anything else (connection, timeout, 5xx) means down.
+ */
+export function fleetFailureKind(cause: unknown): FleetFailureKind | null {
+  const status = providerErrorStatusCode(cause);
+  if (status === 429 || status === 503) return "overloaded";
+  if (status !== null && status >= 400 && status < 500 && !HOST_FAULT_4XX.has(status)) return null;
+  return "down";
+}
+
 /**
  * Slice 2: after inference fails on `failedPick`, invalidate that host and pick
  * another healthy server once. Returns null when no alternate is available.
@@ -174,9 +190,12 @@ export async function resolveFleetHostAfterFailure(input: {
   resolvedModelId: string;
   jobType: JobType;
   affinityKey?: string;
+  /** The startup failure; decides how long (or whether) the host sits out. */
+  error?: unknown;
 }): Promise<FleetPick | null> {
   invalidateFleetHealthCacheForUrl(input.failedPick.baseUrl);
-  recordFleetHostFailure(input.failedPick.baseUrl);
+  const kind = fleetFailureKind(input.error);
+  if (kind) recordFleetHostFailure(input.failedPick.baseUrl, kind);
   try {
     return await resolveFleetHost({
       jobType: input.jobType,

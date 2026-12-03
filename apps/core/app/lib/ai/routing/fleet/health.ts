@@ -6,6 +6,7 @@ import { resolveVllmApiKey } from "~/lib/ai/vllm-api-key.server";
 const DEFAULT_HEALTH_CACHE_TTL_MS = 30_000;
 const DEFAULT_HEALTH_TIMEOUT_MS = 5_000;
 const DEFAULT_FAILURE_EJECTION_MS = 30_000;
+const DEFAULT_OVERLOAD_EJECTION_MS = 5_000;
 const MIN_HEALTH_DURATION_MS = 100;
 const MAX_HEALTH_DURATION_MS = 120_000;
 
@@ -51,10 +52,18 @@ export function invalidateFleetHealthCacheForUrl(baseUrl: string): void {
   healthCache.delete(normalized);
 }
 
-/** Temporarily remove a host after an inference failure. */
-export function recordFleetHostFailure(baseUrl: string): void {
+export type FleetFailureKind = "down" | "overloaded";
+
+/**
+ * Temporarily remove a host after an inference failure. #2263: an overloaded
+ * host (429/503, e.g. a full vLLM queue) sits out briefly, not the full window.
+ */
+export function recordFleetHostFailure(baseUrl: string, kind: FleetFailureKind = "down"): void {
   const normalized = baseUrl.replace(/\/$/, "");
-  const durationMs = configuredDuration("FLEET_FAILURE_EJECTION_MS", DEFAULT_FAILURE_EJECTION_MS);
+  const durationMs =
+    kind === "overloaded"
+      ? configuredDuration("FLEET_OVERLOAD_EJECTION_MS", DEFAULT_OVERLOAD_EJECTION_MS)
+      : configuredDuration("FLEET_FAILURE_EJECTION_MS", DEFAULT_FAILURE_EJECTION_MS);
   ejectedUntilByUrl.set(normalized, Date.now() + durationMs);
   healthCache.delete(normalized);
 }
