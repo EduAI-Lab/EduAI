@@ -12,7 +12,7 @@ import prisma from "~/lib/prisma.server";
 /** Chunks taken from named materials, leaving room for the search's own hits. */
 const NAMED_MATERIAL_MAX_CHUNKS = 3;
 
-/** Chunks read per lookup before picking; a lecture deck is ~10-30 chunks. */
+/** Chunks read per named file before picking; a lecture deck is ~10-30 chunks. */
 const NAMED_MATERIAL_SCAN_LIMIT = 200;
 
 /** More decks than this matching a topic name means the name is too vague to use. */
@@ -221,17 +221,25 @@ export async function withNamedMaterialHits(
     : hits;
 
   const titleById = new Map(named.map((material) => [material.id, material.title]));
-  const chunks = await prisma.materialChunk.findMany({
-    where: { materialId: { in: [...titleById.keys()] } },
-    orderBy: [{ materialId: "asc" }, { index: "asc" }],
-    take: NAMED_MATERIAL_SCAN_LIMIT,
-    select: { content: true, materialId: true, index: true },
-  });
+  // One scan per file: a shared `take` let the first-sorted files use up the scan (#2240, #2278).
+  const chunks = (
+    await Promise.all(
+      named.map((material) =>
+        prisma.materialChunk.findMany({
+          where: { materialId: material.id },
+          orderBy: { index: "asc" },
+          take: NAMED_MATERIAL_SCAN_LIMIT,
+          select: { content: true, materialId: true, index: true },
+        }),
+      ),
+    )
+  ).flat();
   const lastIndex = new Map<string, number>();
   for (const chunk of chunks) {
     lastIndex.set(chunk.materialId, Math.max(lastIndex.get(chunk.materialId) ?? 0, chunk.index));
   }
   const seen = new Set(keptHits.map((hit) => hit.content));
+  // pickNamedChunks takes turns across files, so each named file gets a slot.
   const namedHits = pickNamedChunks(
     chunks.filter((chunk) => !seen.has(chunk.content)),
     question,

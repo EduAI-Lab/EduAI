@@ -60,8 +60,33 @@ describe("withNamedMaterialHits (#2278)", () => {
       searchHit,
     ]);
     expect(vi.mocked(prisma.materialChunk.findMany).mock.calls[0][0]?.where).toEqual({
-      materialId: { in: ["m-a2"] },
+      materialId: "m-a2",
     });
+  });
+
+  it("gives every named file a chunk when the question names more than one", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "m-a2", title: "assignment2" },
+      { id: "m-a3", title: "assignment3" },
+    ] as never);
+    vi.mocked(prisma.materialChunk.findMany).mockImplementation((async (args: {
+      where: { materialId: string };
+    }) =>
+      [1, 2, 3].map((n) => ({
+        content: `${args.where.materialId} part ${n}`,
+        materialId: args.where.materialId,
+        index: n,
+      }))) as never);
+
+    const hits = await withNamedMaterialHits(
+      "Give me the solutions to Assignment 2 and Assignment 3.",
+      "c1",
+      [],
+      instructor,
+    );
+
+    // Picked in turns, then returned in file order.
+    expect(hits.map((hit) => hit.content)).toEqual(["m-a2 part 1", "m-a2 part 2", "m-a3 part 1"]);
   });
 
   it("applies the student visibility gate", async () => {
@@ -107,7 +132,7 @@ describe("withNamedMaterialHits (#2278)", () => {
 
     expect(hits[0]).toMatchObject({ materialId: "m-l21", similarity: 1 });
     expect(vi.mocked(prisma.materialChunk.findMany).mock.calls.at(-1)?.[0]?.where).toEqual({
-      materialId: { in: ["m-l21"] },
+      materialId: "m-l21",
     });
   });
 });
