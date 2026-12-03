@@ -8,7 +8,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import type { BugReportSubmitData, NavShellModel, SectionNavConfig } from "@eduai/ui";
+import type { BugReportSubmitData, LauncherApp, NavShellModel, SectionNavConfig } from "@eduai/ui";
 
 const mockNavigate = vi.fn();
 vi.mock("react-router", async (importActual) => {
@@ -47,9 +47,10 @@ vi.mock("~/lib/rbac/nav", () => ({
   getNavForUser: () => [{ key: "dashboard", title: "Dashboard", href: "/dashboard" }],
 }));
 vi.mock("~/lib/role-routing", () => ({ routeForRole: () => "/dashboard" }));
+let mockLauncherApps: LauncherApp[] = [];
 vi.mock("~/lib/apps", () => ({
   CURRENT_APP_ID: "ai-tutor",
-  getLauncherApps: () => [],
+  getLauncherApps: () => mockLauncherApps,
 }));
 vi.mock("~/components/command/CommandPalette", () => ({
   CommandPalette: () => <div data-testid="command-palette" />,
@@ -157,6 +158,9 @@ function wrap() {
     </MemoryRouter>,
   );
 }
+
+const launcherApp = (id: string, name: string, roles?: LauncherApp["roles"]): LauncherApp =>
+  ({ id, name, url: `https://${id}.test/`, roles }) as LauncherApp;
 
 describe("_app layout — pre-auth", () => {
   it("renders a bare outlet while there is no local user yet", () => {
@@ -319,6 +323,56 @@ describe("_app layout — authenticated shell", () => {
     );
     expect(entries).toEqual(["Dashboard", "tray:help"]);
     expect(capturedModel?.helpLinks.map((link) => link.href)).toEqual(["/help"]);
+  });
+
+  describe("app links on the rail (#2245)", () => {
+    beforeEach(() => {
+      mockLauncherApps = [
+        launcherApp("core", "EduAI"),
+        launcherApp("course-chat", "Course Chat"),
+        launcherApp("ai-tutor", "AI Tutor"),
+        launcherApp("question-maker", "Question Maker", ["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]),
+      ];
+    });
+    afterEach(() => {
+      mockLauncherApps = [];
+    });
+
+    const railLabels = () =>
+      capturedModel?.entries.map((entry) =>
+        entry.kind === "link"
+          ? entry.link.label
+          : entry.kind === "tray"
+            ? `tray:${entry.tray}`
+            : "",
+      );
+
+    it("keeps Course Chat on a student's rail, before Help, as Core's rail does", () => {
+      mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "Course Chat", "tray:help"]);
+      const chat = capturedModel?.entries.find(
+        (entry) => entry.kind === "link" && entry.link.key === "app-course-chat",
+      );
+      expect(chat).toMatchObject({
+        link: { href: "https://course-chat.test/", external: true },
+      });
+    });
+
+    it("adds Question Maker for an instructor, and never links AI Tutor or EduAI", () => {
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "Course Chat", "Question Maker", "tray:help"]);
+    });
+
+    it("leaves an admin's rail to the app switcher, as Core does", () => {
+      mockUser = { id: "a1", name: "Ada", role: "ADMIN" };
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "tray:help"]);
+      expect(capturedModel?.launcherApps.map((app) => app.id)).toContain("course-chat");
+    });
   });
 
   it("offers a Back to EduAI account link to Core's dashboard, like Question Maker", () => {

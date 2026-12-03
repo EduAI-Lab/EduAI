@@ -12,6 +12,8 @@ import {
   NavShell,
   ThemeToggle,
   TRAY_TITLES,
+  appRailEntries,
+  railListsApps,
   termLabel,
   useAiServiceStatus,
   useHistoryOnOpen,
@@ -120,6 +122,13 @@ function buildAtNavModel({
       });
     }
   }
+  const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user.role);
+  // #2245: the same app links Core's rail carries (Course Chat, and Question
+  // Maker for teaching staff), so switching into AI Tutor never drops them.
+  // EduAI itself stays in the switcher and the Account tray's "Back to EduAI".
+  if (railListsApps(user.role)) {
+    entries.push(...appRailEntries(launcherApps, [CURRENT_APP_ID, "core"]));
+  }
   entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle });
 
   const loadCourses = async (): Promise<NavShellCourse[]> => {
@@ -152,7 +161,7 @@ function buildAtNavModel({
     helpLinks: [{ key: "help", label: "Help & guide", href: "/help", icon: IconHelpCircle }],
     coursesHref,
     loadCourses,
-    launcherApps: visibleAppsForRole(getLauncherApps(launcherCourseId), user.role),
+    launcherApps,
     currentAppId: CURRENT_APP_ID,
     onLogout,
     onReportBug,
