@@ -46,6 +46,7 @@ vi.mock("@eduai/ui", async (importOriginal) => ({
   OnboardingChecklist: (await importOriginal<any>()).OnboardingChecklist,
   GettingStartedButton: (await importOriginal<any>()).GettingStartedButton,
   PageTourButton: (await importOriginal<any>()).PageTourButton,
+  BugReportTriggerButton: (await importOriginal<any>()).BugReportTriggerButton,
   useHistoryOnOpen: (await importOriginal<any>()).useHistoryOnOpen,
   termLabel: (await importOriginal<any>()).termLabel,
   visibleAppsForRole: (await importOriginal<any>()).visibleAppsForRole,
@@ -329,8 +330,14 @@ describe("QmAppLayout", () => {
 
   it("offers the bug report from the Help tray when a BugReportContext is present", () => {
     render(<QmAppLayout />);
-    expect(screen.queryByLabelText("Report a bug")).toBeNull();
     capturedShellProps.model.onReportBug();
+    expect(openBugReport).toHaveBeenCalled();
+  });
+
+  it("offers the bug report from the header's icon button (#2020)", () => {
+    render(<QmAppLayout />);
+    const header = screen.getByTestId("header-actions");
+    fireEvent.click(within(header).getByRole("button", { name: "Report a bug" }));
     expect(openBugReport).toHaveBeenCalled();
   });
 
@@ -338,6 +345,7 @@ describe("QmAppLayout", () => {
     bugReportValue = null;
     render(<QmAppLayout />);
     expect(capturedShellProps.model.onReportBug).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
   });
 
   it("makes Courses and Help trays and puts Back to EduAI in the Account tray", () => {

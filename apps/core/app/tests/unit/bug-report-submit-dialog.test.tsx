@@ -1,10 +1,11 @@
 /**
  * Unit tests for Core's bug-report modal (#1752).
  *
- * Covers: the "Include diagnostics" toggle (present and off
- * by default), diagnostics reaching the submit hook only after opt-in, the
- * submit hook's readable error surfacing in the dialog, the screenshot being
- * dropped when the dialog closes, and no toggle outside the capture provider.
+ * Covers: the screenshot toggle (on by default, previewed, droppable) and the
+ * "Include diagnostics" toggle (off by default) (#2020), diagnostics reaching the
+ * submit hook only after opt-in, the sent confirmation, the submit hook's readable
+ * error surfacing in the dialog, the screenshot being dropped when the dialog
+ * closes, and no toggles outside the capture provider.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
@@ -70,21 +71,44 @@ async function openAndFill() {
 }
 
 describe("BugReportSubmitDialog", () => {
-  it("offers the Include diagnostics toggle, off by default", async () => {
+  it("previews the screenshot by default and leaves diagnostics off", async () => {
     renderDialog();
     fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
-    const toggle = await screen.findByRole("switch", { name: /include diagnostics/i });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(capture.captureScreenshot).not.toHaveBeenCalled();
+    const diagnostics = await screen.findByRole("switch", { name: /include diagnostics/i });
+    expect(diagnostics).toHaveAttribute("aria-checked", "false");
+    expect(
+      screen.getByRole("switch", { name: /screenshot of your current window/i }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByTestId("bug-report-screenshot-preview")).toHaveAttribute(
+      "src",
+      "data:image/jpeg;base64,abc",
+    );
   });
 
-  it("submits without diagnostics when the reporter did not opt in", async () => {
+  it("submits the previewed screenshot without diagnostics, then confirms it was sent", async () => {
     await openAndFill();
+    await screen.findByTestId("bug-report-screenshot-preview");
     fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
 
     await waitFor(() => expect(submitBugReport).toHaveBeenCalled());
-    const payload = submitBugReport.mock.calls[0][0];
-    expect(payload).toEqual({
+    expect(submitBugReport.mock.calls[0][0]).toEqual({
+      description: "Steps to reproduce it",
+      bugType: "OTHER",
+      isAnonymous: false,
+      screenshot: "data:image/jpeg;base64,abc",
+    });
+    expect(await screen.findByText("Report sent")).toBeInTheDocument();
+  });
+
+  it("sends no screenshot once the reporter turns it off", async () => {
+    await openAndFill();
+    await screen.findByTestId("bug-report-screenshot-preview");
+    fireEvent.click(screen.getByRole("switch", { name: /screenshot of your current window/i }));
+    expect(capture.clearScreenshot).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
+
+    await waitFor(() => expect(submitBugReport).toHaveBeenCalled());
+    expect(submitBugReport.mock.calls[0][0]).toEqual({
       description: "Steps to reproduce it",
       bugType: "OTHER",
       isAnonymous: false,
@@ -93,8 +117,8 @@ describe("BugReportSubmitDialog", () => {
 
   it("forwards diagnostics after the reporter opts in", async () => {
     await openAndFill();
+    await screen.findByTestId("bug-report-screenshot-preview");
     fireEvent.click(screen.getByRole("switch", { name: /include diagnostics/i }));
-    expect(capture.captureScreenshot).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
 
     await waitFor(() => expect(submitBugReport).toHaveBeenCalled());
@@ -111,20 +135,25 @@ describe("BugReportSubmitDialog", () => {
     const reason = "Some details were invalid. Please check your description and bug type.";
     submitBugReport.mockResolvedValue({ ok: false, error: reason });
     await openAndFill();
+    await screen.findByTestId("bug-report-screenshot-preview");
     fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
 
     expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText("Report sent")).not.toBeInTheDocument();
   });
 
-  it("offers no diagnostics toggle outside the capture provider", async () => {
+  it("offers no screenshot or diagnostics toggle outside the capture provider", async () => {
     render(<ReportBugHarness />);
     fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     await screen.findByTestId("bug-description");
     expect(screen.queryByRole("switch", { name: /include diagnostics/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: /screenshot/i })).not.toBeInTheDocument();
   });
 
   it("drops the captured screenshot when the dialog closes", async () => {
     await openAndFill();
+    await screen.findByTestId("bug-report-screenshot-preview");
+    capture.clearScreenshot.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(capture.clearScreenshot).toHaveBeenCalled();

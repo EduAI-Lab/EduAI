@@ -1,5 +1,6 @@
 import type { JsonValue } from "~/lib/json-value";
 import { z } from "zod";
+import { BUG_REPORT_SCREENSHOT_MAX_CHARS } from "@eduai/ui/bug-report-limits";
 import { jsonObjectSchema } from "~/lib/json-value";
 import { Prisma, BugReportType } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
@@ -26,7 +27,7 @@ export const BUG_REPORT_FIELD_LIMITS = {
   consoleLogs: 100_000,
   networkLogs: 100_000,
   /** Dropped (not truncated) when oversized — truncating base64 corrupts the image. */
-  screenshot: 512_000,
+  screenshot: BUG_REPORT_SCREENSHOT_MAX_CHARS,
   pageUrl: 2048,
   userAgent: 512,
   contextJson: 8_192,

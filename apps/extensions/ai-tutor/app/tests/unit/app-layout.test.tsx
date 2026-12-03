@@ -132,7 +132,7 @@ vi.mock("@eduai/ui", async (importOriginal) => {
           </button>
           {model.onReportBug && (
             <button type="button" onClick={model.onReportBug}>
-              Report a bug
+              Help tray: Report a bug
             </button>
           )}
           {model.accountLinks.map((link) => (
@@ -203,11 +203,21 @@ describe("_app layout — authenticated shell", () => {
     await waitFor(() => expect(mockStartTour).toHaveBeenCalledWith("student-journey"));
   });
 
-  it("opens the bug report dialog", async () => {
+  it("opens the bug report dialog from the header's icon button", async () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
+    });
+
+    await waitFor(() => expect(screen.getByTestId("bug-report-dialog")).toBeInTheDocument());
+  });
+
+  it("still opens the bug report from the Help tray", async () => {
+    wrap();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Help tray: Report a bug" }));
     });
 
     await waitFor(() => expect(screen.getByTestId("bug-report-dialog")).toBeInTheDocument());
@@ -217,7 +227,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /submit bug report/i }));
@@ -239,7 +249,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /submit bug report/i }));
@@ -256,7 +266,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /close bug report/i }));
