@@ -72,6 +72,7 @@ export function ChatConversationLayout({
   routedModelByMessageId = {},
   streamingRoutedRegistryId = null,
   cappedMessageIds,
+  incompleteMessageIds,
   onContinue,
   adhdAssistByMessageId = {},
   streamingAdhdAssist = false,
@@ -214,6 +215,7 @@ export function ChatConversationLayout({
                         materialTopics={ragTopicsByMessageId[message.id]}
                         learnerView={learnerView}
                         showContinue={cappedMessageIds?.has(message.id) ?? false}
+                        incomplete={incompleteMessageIds?.has(message.id) ?? false}
                         onContinue={onContinue ? () => onContinue(message.id) : undefined}
                         continueDisabled={isLoading}
                       />

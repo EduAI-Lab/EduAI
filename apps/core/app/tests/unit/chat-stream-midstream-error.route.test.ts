@@ -66,8 +66,15 @@ vi.mock("~/lib/user-provider-settings.server", () => ({
 
 vi.mock("~/lib/prisma.server", () => ({
   default: {
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
     chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
-    chatMessage: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn(), createMany: vi.fn() },
+    chatMessage: {
+      count: vi.fn().mockResolvedValue(0),
+      findMany: vi.fn(),
+      findFirst: vi.fn().mockResolvedValue(null),
+      createMany: vi.fn(),
+    },
     course: { findFirst: vi.fn(), findUnique: vi.fn() },
     aIModel: { findFirst: vi.fn() },
     systemConfig: { findUnique: vi.fn() },
@@ -128,8 +135,13 @@ function savedAssistantMessages() {
     .filter((message) => message.role === "assistant");
 }
 
+type TransactionCallback = (tx: typeof prisma) => Promise<boolean>;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // A locked chat write (#2269) runs its callback against the same mocked client.
+  vi.mocked(prisma.$transaction).mockImplementation(((run: TransactionCallback) =>
+    run(prisma)) as never);
   resetAiAdmission();
   resetRateLimitsForTests();
   process.env.VLLM_BASE_URL = "http://localhost:8001";
@@ -193,11 +205,18 @@ describe("course chat mid-stream model disconnect (#2260)", () => {
     },
   );
 
-  // Like other failed turns (startup errors, aborts), no assistant reply is saved.
-  it("saves no partial assistant reply for the failed turn", async () => {
+  // #2269: the partial reply the student saw is saved, marked incomplete.
+  it("saves the partial assistant reply marked incomplete", async () => {
     const res = (await turn("ollama:qwen2.5:3b")) as Response;
     expect(await readBody(res)).toMatch(/3:".*PROVIDER_REQUEST_FAILED/);
-    expect(savedAssistantMessages()).toEqual([]);
+    expect(savedAssistantMessages()).toEqual([
+      expect.objectContaining({
+        content: expect.objectContaining({
+          content: "Sure, here is ",
+          metadata: expect.objectContaining({ incomplete: true }),
+        }),
+      }),
+    ]);
   });
 
   it("answers a non-streaming turn with the provider failure instead of hanging", async () => {

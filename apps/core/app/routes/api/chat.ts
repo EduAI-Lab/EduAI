@@ -147,8 +147,14 @@ import { enforceAdminIfApiKey, requireServiceKey } from "~/lib/auth/guards.serve
 import { isUbcEmail } from "~/lib/auth/ubc-email";
 import { parseMessageAttachments, toModelMessage } from "~/lib/chat/chat-attachments";
 import { CHAT_MAX_ATTACHMENT_CHARS_DEFAULT } from "~/lib/chat/attachment-types";
-import { withoutModelThinking, withoutSourceCitations } from "~/lib/chat/revive-message.server";
+import {
+  isIncompleteReply,
+  withIncompleteReplyNote,
+  withoutModelThinking,
+  withoutSourceCitations,
+} from "~/lib/chat/revive-message.server";
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
+import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
@@ -1446,6 +1452,12 @@ export async function action({ request }: ActionFunctionArgs) {
           }),
         );
 
+        // A failed turn's partial can still land while its user message, or a partial, is latest (#2269).
+        const latestStored = storedMessages.at(-1);
+        const lateReplyMayLand =
+          latestStored !== undefined &&
+          (latestStored.role === "user" || isIncompleteReply(latestStored));
+
         // Turns older than the verbatim window still carry content a "summarize
         // everything" request needs. Load that older span (bounded, memory-safe) and
         // pass its extracted text to the digest so its old/middle topics are
@@ -1473,7 +1485,7 @@ export async function action({ request }: ActionFunctionArgs) {
               });
               // #1963: the digest must not hand a student's model a file name either.
               // Stripped before whitespace is collapsed: citations are line-shaped.
-              const unthought = withoutModelThinking(revived);
+              const unthought = withIncompleteReplyNote(withoutModelThinking(revived));
               const message = isLearnerTurn ? withoutSourceCitations(unthought) : unthought;
               return {
                 role: record.role,
@@ -1509,15 +1521,35 @@ export async function action({ request }: ActionFunctionArgs) {
           latestRawUserMessage = extractMessageText(storedMessages[lastUserIndex]);
         }
 
+        // The user turn this request answers; a cut-off reply to it is saved tied to it (#2269).
+        const lastIncoming = normalizedIncomingMessages.at(-1);
+        const turnUserMessageId =
+          lastIncoming?.role === "user" && isPresentText(lastIncoming.id) ? lastIncoming.id : null;
+        // A retry leaves the saved partial out of the model's history; it is deleted when the new reply is saved.
+        const cutOffReply = storedMessages.at(-1);
+        if (
+          turnUserMessageId &&
+          cutOffReply &&
+          isIncompleteReply(cutOffReply) &&
+          storedMessages.at(-2)?.id === turnUserMessageId
+        ) {
+          storedMessages.pop();
+        }
+
         const mergedMessages = mergeMessages(storedMessages, normalizedIncomingMessages);
         const trimmedMessages =
           mergedMessages.length > maxContextMessages
             ? mergedMessages.slice(-maxContextMessages)
             : mergedMessages;
         // #1963: what the model is given back of this history on a student's turn.
+        // #2269: a cut-off reply goes back with a note, so the model doesn't take it as finished.
         const modelHistory = isLearnerTurn
-          ? trimmedMessages.map((message) => withoutSourceCitations(withoutModelThinking(message)))
-          : trimmedMessages.map(withoutModelThinking);
+          ? trimmedMessages.map((message) =>
+              withIncompleteReplyNote(withoutSourceCitations(withoutModelThinking(message))),
+            )
+          : trimmedMessages.map((message) =>
+              withIncompleteReplyNote(withoutModelThinking(message)),
+            );
 
         // Older turns cut before the digest sees them as *content*: those beyond the
         // digest-source span (loaded above into priorOlderEntries) plus those the
@@ -1937,8 +1969,19 @@ export async function action({ request }: ActionFunctionArgs) {
           | { ragTopics: string[] | null } =>
           isLearnerTurn ? { ragTopics: turnRagTopics } : { ragSources: turnRagSources };
 
+        // Only a turn whose user message is already stored can have a saved partial reply (#2269).
+        const retriedTurnUserId =
+          turnUserMessageId && existingMessageIds.has(turnUserMessageId) ? turnUserMessageId : null;
+
         let regeneratedVariantApplied = false;
-        const appendMessages = async (messages: ChatMessage[]) => {
+        /**
+         * Appends messages. `onlyAfterUserId` saves them only while that user message,
+         * or a partial reply to it, is still the chat's latest row (#2269).
+         */
+        const appendMessages = async (
+          messages: ChatMessage[],
+          { onlyAfterUserId }: { onlyAfterUserId?: string } = {},
+        ) => {
           // Stateless callers never persist messages (no chat row / no real user).
           // regenerateOnly is a read-only content preview (#1246) — it never adds
           // rows, and only replaces the latest reply when committed (#2212).
@@ -2004,12 +2047,21 @@ export async function action({ request }: ActionFunctionArgs) {
             });
           }
 
-          if (rows.length > 0) {
-            await prisma.chatMessage.createMany({
-              data: rows,
-              skipDuplicates: true,
-            });
+          if (rows.length === 0) return;
+          const replacesPartial =
+            retriedTurnUserId !== null && rows.some((row) => row.role === "assistant");
+          const startsTurn = lateReplyMayLand && rows.some((row) => row.role === "user");
+          // Otherwise a late partial for an older turn already sees a newer row and is skipped.
+          if (!replacesPartial && !startsTurn && !onlyAfterUserId) {
+            await prisma.chatMessage.createMany({ data: rows, skipDuplicates: true });
+            return;
           }
+          await appendChatMessagesLocked({
+            chatId: chat.id,
+            rows,
+            replacePartialOf: replacesPartial ? retriedTurnUserId : null,
+            onlyAfterUserId,
+          });
         };
 
         // Persist only client-authored turns (user messages) that remain in the
@@ -3220,6 +3272,22 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         };
 
+        /** Saves the partial reply of a turn that failed mid-stream, marked incomplete (#2269). */
+        const persistIncompleteReply = async (partialText: string, finishReason: string) => {
+          if (!stripThinking(partialText).trim()) return;
+          try {
+            const metadata: JsonObject = { finishReason, incomplete: true };
+            if (turnUserMessageId) metadata.replyTo = turnUserMessageId;
+            // Skipped if a retry or a newer turn already follows its user message.
+            await appendMessages(
+              [{ id: randomUUID(), role: "assistant", content: partialText, metadata }],
+              { onlyAfterUserId: turnUserMessageId ?? undefined },
+            );
+          } catch (err) {
+            console.error("[chat-api] failed to persist incomplete assistant message", err);
+          }
+        };
+
         const fleetStreamProbeMs = parseEnvInt(process.env.FLEET_STREAM_PROBE_MS, 10_000);
         // Probe every fleet vLLM turn (streaming, non-streaming, and oversight) so
         // connection/startup failures throw from runStreamText and Slice 2 can retry.
@@ -3276,6 +3344,12 @@ export async function action({ request }: ActionFunctionArgs) {
                       return;
                     }
                     const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
+                    if (streamErrored) {
+                      await persistIncompleteReply(
+                        text || extractAssistantText(response?.messages),
+                        String(finishReason ?? "error"),
+                      );
+                    }
                     await persistTurnTelemetry({
                       responseText: text ?? "",
                       usage: {
