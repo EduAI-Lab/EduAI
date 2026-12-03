@@ -13,6 +13,9 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/auth/server", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 const FIXED_EMBEDDING = vi.hoisted(() => Array.from({ length: 1024 }, (_, i) => (i + 1) * 0.0001));
