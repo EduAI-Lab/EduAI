@@ -99,6 +99,12 @@ export interface CourseListViewProps<T> {
   searchMaxLength?: number;
   /** Extra bespoke control(s) rendered at the end of the toolbar. */
   filters?: React.ReactNode;
+  /**
+   * The page's main action (e.g. "Create course"), right-aligned on the toolbar
+   * row. Also shown above the loading and empty states, where the toolbar is
+   * hidden, so it stays reachable (and an open dialog stays mounted).
+   */
+  actions?: React.ReactNode;
   /** Shown when the role has no courses at all. */
   emptyState?: React.ReactNode;
   /** Shown when search/filter matches nothing; falls back to `emptyState`. */
@@ -204,6 +210,7 @@ export function CourseListView<T>({
   searchAriaLabel = "Search courses",
   searchMaxLength,
   filters,
+  actions,
   emptyState = null,
   noResultsState,
   gridClassName = DEFAULT_GRID,
@@ -363,6 +370,7 @@ export function CourseListView<T>({
   if (isLoading) {
     return (
       <div className={cn("space-y-6", className)}>
+        {actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>}
         {loadingSlot ?? <DefaultLoading gridClassName={gridClassName} />}
       </div>
     );
@@ -374,7 +382,12 @@ export function CourseListView<T>({
   // would strand the user with no way to clear the query. Uncontrolled callers
   // still hold every course in `courses`, so this reads exactly as before.
   if (courses.length === 0 && !hasActiveQuery) {
-    return <div className={cn("space-y-6", className)}>{emptyState}</div>;
+    return (
+      <div className={cn("space-y-6", className)}>
+        {actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>}
+        {emptyState}
+      </div>
+    );
   }
 
   return (
@@ -413,6 +426,10 @@ export function CourseListView<T>({
               {filters}
             </div>
           ) : null}
+
+          {actions && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:ml-auto">{actions}</div>
+          )}
         </div>
 
         {hasActiveQuery ? (

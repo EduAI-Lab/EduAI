@@ -163,26 +163,8 @@ export function UsersAdminView({
         <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
           <div className="px-4 lg:px-6">
             <PageHeading
-              actions={
-                <Button
-                  onClick={() => {
-                    setEditingUser(null);
-                    setUserDialogOpen(true);
-                  }}
-                >
-                  <IconPlus className="-ms-1 opacity-60" size={16} aria-hidden="true" />
-                  Add User
-                </Button>
-              }
               heading="User management"
-              subheading={
-                <>
-                  Manage users and their access to the platform &mdash;{" "}
-                  <span className="text-foreground font-medium">{stats.total} total</span>
-                  {" · "}
-                  <span className="text-foreground font-medium">{stats.active} active</span>
-                </>
-              }
+              subheading="Manage users and their access to the platform"
             />
           </div>
 
@@ -194,13 +176,22 @@ export function UsersAdminView({
 
           <div className="px-4 lg:px-6">
             <Card>
-              <CardHeader>
+              <CardHeader className="flex-row flex-wrap items-center justify-between gap-4">
                 <div>
                   <CardTitle>Platform Users</CardTitle>
                   <CardDescription>
                     {stats.total} total &middot; {stats.active} active
                   </CardDescription>
                 </div>
+                <Button
+                  onClick={() => {
+                    setEditingUser(null);
+                    setUserDialogOpen(true);
+                  }}
+                >
+                  <IconPlus className="-ms-1 opacity-60" size={16} aria-hidden="true" />
+                  Add User
+                </Button>
               </CardHeader>
               <CardContent>
                 <UsersTable
