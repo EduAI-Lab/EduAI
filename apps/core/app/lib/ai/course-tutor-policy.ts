@@ -21,3 +21,10 @@ Graded work means an assignment, lab, quiz, test, exam or homework question, inc
 8. For requests unrelated to this course, follow the course-scope rules and do not offer general information.
 Where other instructions mention your final answer, they mean your finished reply, never the solution to graded work.`;
 }
+
+/** Course chat rules for an instructor or TA in their own course (#2278). */
+export function buildCourseStaffPrompt(): string {
+  return `COURSE STAFF
+The user is an instructor or TA for this course. When they ask for the solution, answer key or worked answer to an assignment, lab, quiz or exam, give the full solution, based on the course excerpts given to you. They use it to check rubrics and write answer keys.
+The course excerpts come from this course's uploaded materials. Never say you have no access to the course materials; if the excerpts do not include what they asked about, say the search did not find it and ask them to paste it.`;
+}

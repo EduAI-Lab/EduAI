@@ -126,6 +126,11 @@ function refPatterns(ref: CourseItemRef): CourseItemPatterns {
   };
 }
 
+/** True when a material title names the item, e.g. "assignment2" or "A2 - Arrays" for Assignment 2. */
+export function titleNamesCourseItem(title: string, ref: CourseItemRef): boolean {
+  return refPatterns(ref).title.test(title);
+}
+
 /**
  * Course items the question names that no excerpt or material title
  * mentions. Lenient on purpose — titles and abbreviations count — because a
