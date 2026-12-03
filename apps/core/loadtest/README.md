@@ -71,6 +71,10 @@ Stop the monitoring stack when done: `npm run loadtest:monitoring:down`.
 add that flag yourself. The mock LLM can also be started standalone with
 `npm run loadtest:mock-llm` if you're driving `loadtest:instance` manually.
 
+The same mock doubles as a scripted stub for ordinary local dev: `[mock:think]`,
+`[mock:hang]`, `[mock:error:503]` and other directives reproduce chatbot edge
+cases without a real model. See [`mock-llm/README.md`](./mock-llm/README.md).
+
 ## What "browser-level" means here
 
 k6's core engine is HTTP/protocol-level, not a real browser — it replays the
