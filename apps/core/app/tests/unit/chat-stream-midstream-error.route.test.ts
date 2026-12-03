@@ -165,6 +165,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function streamedText(body: string): string {
+  return body
+    .split("\n")
+    .filter((line) => line.startsWith("0:"))
+    .map((line) => JSON.parse(line.slice(2)) as string)
+    .join("");
+}
+
 function turn(model: string, streaming = true) {
   return action(
     makeRequest({
@@ -186,7 +194,8 @@ describe("course chat mid-stream model disconnect (#2260)", () => {
       expect(res.status).toBe(200);
 
       const body = await readBody(res);
-      expect(body).toContain('0:"Sure, "');
+      // Text before the drop still reaches the client, however it is chunked.
+      expect(streamedText(body)).toBe("Sure, here is ");
       expect(body).toMatch(/3:".*PROVIDER_REQUEST_FAILED/);
       expect(body).toMatch(/d:\{"finishReason":"error"/);
       await vi.waitFor(() => expect(getAiAdmissionStats().inflight).toBe(0));
