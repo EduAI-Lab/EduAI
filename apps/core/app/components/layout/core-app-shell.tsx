@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import {
+  BugReportTriggerButton,
   GettingStartedButton,
   CommandSearchButton,
   isNavHrefActive,
@@ -65,9 +66,8 @@ export function resolveCoreHeaderTitle(pathname: string, title?: string): string
  * The header's fixed right-hand action bundle, identical across every Core
  * page: quick search, live AI-service status, and the theme toggle, with the
  * page help (?) button pinned last so it sits in the top-right corner (#1754).
- * The bug report trigger moved into the Help tray. `extraActions` renders
- * BEFORE this bundle, for the rare route that needs its own control there too
- * (e.g. the chat page's mobile history toggle).
+ * `extraActions` renders BEFORE this bundle, for the rare route that needs its
+ * own control there too (e.g. the chat page's mobile history toggle).
  */
 // Server/model health is ops detail; students get the one-line status (#2214).
 const STATUS_DETAIL_ROLES = new Set(["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]);
@@ -234,6 +234,7 @@ export function CoreAppShell({
                   role={user.role}
                   dashboardTour="dashboard"
                 />
+                <BugReportTriggerButton onClick={openBugReport} />
                 <CorePageHelp role={user.role} />
               </>
             }

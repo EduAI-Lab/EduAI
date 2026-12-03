@@ -63,6 +63,8 @@ export async function createApp(options = {}) {
   app.use(cors(corsOptions));
   app.use("/api", requireSameOriginMutation);
 
+  // Bug reports carry a screenshot data URL (Core accepts up to 512k) plus logs.
+  app.use("/api/bug-reports", express.json({ limit: "2mb" }));
   // JSON parser for our own routes
   app.use(express.json());
 

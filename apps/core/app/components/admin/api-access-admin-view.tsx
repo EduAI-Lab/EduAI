@@ -115,16 +115,11 @@ export function ApiAccessAdminView({
       <PageHeading
         heading="API Access"
         subheading="People who aren't admins can only use an API key once you give them access here."
-        actions={
-          <Button onClick={openDialog}>
-            <IconPlus className="mr-1 h-4 w-4" /> Give API access
-          </Button>
-        }
       />
 
       <Card>
-        <CardHeader>
-          <div className="space-y-1.5">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 basis-64 space-y-1.5">
             <CardTitle>Access grants</CardTitle>
             <CardDescription>
               Keys work only for <span className="font-mono">POST /api/completion</span> on the
@@ -132,6 +127,9 @@ export function ApiAccessAdminView({
               hours.
             </CardDescription>
           </div>
+          <Button onClick={openDialog}>
+            <IconPlus className="mr-1 h-4 w-4" /> Give API access
+          </Button>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center gap-2">

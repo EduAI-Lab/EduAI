@@ -10,7 +10,7 @@
  * Path inventory: `docs/end-to-end-user-workflows/ai-tutor-workflows.md`.
  */
 import { test, expect } from "@playwright/test";
-import { loginAsAdmin, openBugReport } from "../helpers/at-ui";
+import { confirmBugReportSent, loginAsAdmin, openBugReport } from "../helpers/at-ui";
 import { seedAtCourse } from "../helpers/at-admin-fixtures";
 
 test.describe("AI Tutor ADMIN — dashboard overview", () => {
@@ -96,7 +96,7 @@ test.describe("AI Tutor ADMIN — needs your attention", () => {
     await page.locator('[role="option"]').first().click();
     await dialog.getByTestId("bug-description").fill(description);
     await dialog.getByRole("button", { name: /submit report/i }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    await confirmBugReportSent(page);
 
     await page.reload();
     // The queue is platform-wide, so other runs' reports count too: at least ours.

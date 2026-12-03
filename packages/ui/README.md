@@ -43,7 +43,7 @@ These are custom, EduAI-specific components (not vanilla shadcn):
 | `CourseCard` | Course list/grid card with color bar and actions. |
 | `CourseHeroCard` | Large course header card for the course-detail screen. |
 | `CourseColorBar` | Deterministic per-course color accent (`COURSE_COLORS`). |
-| `PageHeading` | Standard page title/description block. |
+| `PageHeading` | Standard page title/description block; optional `actions` render right-aligned inside the band and wrap under the title on narrow screens. |
 | `PageTabs` | Tabbed page navigation (`PageTabs`, `PageTabsList`, `PageTabsTrigger`, `PageTabsContent`). |
 
 ### Primitives
