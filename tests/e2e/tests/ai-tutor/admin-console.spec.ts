@@ -64,7 +64,10 @@ test.describe("AI Tutor ADMIN — admin console shell", () => {
       "page",
     );
     await expect(page.getByRole("heading", { name: "Bug reports", exact: true })).toBeVisible();
-    await expect(page.getByRole("tab")).toHaveCount(0);
+    // Sections are links, not tabs (Bug reports' own Active/Archived tabs aside).
+    await expect(
+      page.getByRole("tab", { name: /^(Bug reports|AI settings|AI oversight)$/ }),
+    ).toHaveCount(0);
 
     await menu.getByRole("link", { name: "AI oversight", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\?tab=ai-oversight$/);
