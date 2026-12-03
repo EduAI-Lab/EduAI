@@ -139,6 +139,16 @@ function renderShell(
 }
 
 describe("NavShell — rail", () => {
+  it("pins the page column to the second grid track so hiding the rail keeps it full width", () => {
+    renderShell();
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    // Chat focus mode sets the rail to display:none; without an explicit column the
+    // page column would auto-place into the rail's `auto` track and collapse.
+    const pageColumn = rail.nextElementSibling;
+    expect(pageColumn).toContainElement(screen.getByRole("main"));
+    expect(pageColumn).toHaveClass("md:col-start-2");
+  });
+
   it("routes in-app links through the app's link component and marks the current page", () => {
     renderShell();
     const rail = screen.getByRole("navigation", { name: "Global" });

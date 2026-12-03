@@ -321,118 +321,130 @@ function AdminCoursesBody({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <PageHeading heading={config.heading} subheading="Manage all courses in the system" />
-
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <IconPlus className="w-4 h-4 mr-2" />
-              Create course
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Create new course</DialogTitle>
-              <DialogDescription>
-                The term is set automatically from the course's start date.
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleCreate} className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="create-name">Course name</Label>
-                <Input
-                  id="create-name"
-                  name="name"
-                  placeholder="Introduction to Computer Science"
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="create-dept">Course Code</Label>
-                <DepartmentCombobox
-                  departments={departmentOptions}
-                  value={createDept}
-                  onValueChange={setCreateDept}
-                  disabled={deptLoading}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="create-code">Course number</Label>
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
-                    {createDept || "—"}
-                  </span>
-                  <Input
-                    id="create-code"
-                    name="codeSuffix"
-                    placeholder="101"
-                    className="font-mono"
-                    value={createSuffix}
-                    onChange={(e) => setCreateSuffix(e.target.value)}
-                    required
-                  />
-                </div>
-                {createDept && createSuffix.trim() && (
-                  <p className="text-xs text-muted-foreground">
-                    Full code:{" "}
-                    <span className="font-mono">
-                      {createDept} {createSuffix.trim()}
-                    </span>
-                  </p>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label>Section</Label>
-                  <Input name="section" placeholder="01" defaultValue="01" required />
-                </div>
-                <div className="grid gap-2">
-                  <Label>Start date</Label>
-                  <DatePickerField label="Start date" value={startDate} onChange={setStartDate} />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label>Term</Label>
-                {/* Derived from the start date, not picked: term and its academic-year
-                    label are two halves of one fact and must not disagree (#1088). */}
-                <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                  {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
-                </p>
-              </div>
-              <div className="grid gap-2">
-                <Label>Instructor</Label>
-                <Select value={selectedInstructor} onValueChange={setSelectedInstructor} required>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select instructor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {instructors.map((i) => (
-                      <SelectItem key={i.id} value={i.id}>
-                        {i.name ?? i.email}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>AI instructions</Label>
-                <Textarea name="aiInstructions" rows={2} />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={!selectedInstructor || !createDept || !startDate}>
-                  Create course
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+      <PageHeading heading={config.heading} subheading="Manage all courses in the system" />
 
       <CourseListView<Course>
+        actions={
+          <>
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <IconPlus className="w-4 h-4 mr-2" />
+                  Create course
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create new course</DialogTitle>
+                  <DialogDescription>
+                    The term is set automatically from the course's start date.
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleCreate} className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="create-name">Course name</Label>
+                    <Input
+                      id="create-name"
+                      name="name"
+                      placeholder="Introduction to Computer Science"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="create-dept">Course Code</Label>
+                    <DepartmentCombobox
+                      departments={departmentOptions}
+                      value={createDept}
+                      onValueChange={setCreateDept}
+                      disabled={deptLoading}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="create-code">Course number</Label>
+                    <div className="flex items-center gap-2">
+                      <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
+                        {createDept || "—"}
+                      </span>
+                      <Input
+                        id="create-code"
+                        name="codeSuffix"
+                        placeholder="101"
+                        className="font-mono"
+                        value={createSuffix}
+                        onChange={(e) => setCreateSuffix(e.target.value)}
+                        required
+                      />
+                    </div>
+                    {createDept && createSuffix.trim() && (
+                      <p className="text-xs text-muted-foreground">
+                        Full code:{" "}
+                        <span className="font-mono">
+                          {createDept} {createSuffix.trim()}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label>Section</Label>
+                      <Input name="section" placeholder="01" defaultValue="01" required />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Start date</Label>
+                      <DatePickerField
+                        label="Start date"
+                        value={startDate}
+                        onChange={setStartDate}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Term</Label>
+                    {/* Derived from the start date, not picked: term and its academic-year
+                    label are two halves of one fact and must not disagree (#1088). */}
+                    <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                      {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Instructor</Label>
+                    <Select
+                      value={selectedInstructor}
+                      onValueChange={setSelectedInstructor}
+                      required
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select instructor" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {instructors.map((i) => (
+                          <SelectItem key={i.id} value={i.id}>
+                            {i.name ?? i.email}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>AI instructions</Label>
+                    <Textarea name="aiInstructions" rows={2} />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={!selectedInstructor || !createDept || !startDate}
+                    >
+                      Create course
+                    </Button>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </>
+        }
         courses={courses}
         gridClassName="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
         getKey={(course) => course.id}
@@ -682,140 +694,149 @@ function UnitAdminCoursesBody({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <PageHeading
-          heading={config.heading}
-          subheading={
-            <>
-              Managing: <span className="font-medium">{unitLabel}</span>
-            </>
-          }
-        />
-
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button disabled={authorizedDepts.length === 0}>
-              <IconPlus className="w-4 h-4 mr-2" />
-              Create course
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Create course</DialogTitle>
-              <DialogDescription>
-                New courses will be assigned to one of your authorized course codes.
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleCreate} className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="ua-name">Course name</Label>
-                <Input
-                  id="ua-name"
-                  name="name"
-                  placeholder="Introduction to Computer Science"
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="ua-dept">Course Code</Label>
-                {authorizedDepts.length === 1 ? (
-                  <>
-                    <input type="hidden" name="department" value={authorizedDepts[0].code} />
-                    <Input
-                      id="ua-dept"
-                      value={`${authorizedDepts[0].label} (${authorizedDepts[0].code})`}
-                      readOnly
-                      className="bg-muted"
-                    />
-                  </>
-                ) : (
-                  <DepartmentCombobox
-                    departments={authorizedDepts}
-                    value={selectedDept}
-                    onValueChange={setSelectedDept}
-                    placeholder="Select course code"
-                  />
-                )}
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="ua-code">Course number</Label>
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
-                    {selectedDept || authorizedDepts[0]?.code || "—"}
-                  </span>
-                  <Input
-                    id="ua-code"
-                    name="codeSuffix"
-                    placeholder="101"
-                    className="font-mono"
-                    required
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  The full course code will be e.g.{" "}
-                  <span className="font-mono">
-                    {selectedDept || authorizedDepts[0]?.code || "DEPT"} 101
-                  </span>
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label>Section</Label>
-                  <Input name="section" placeholder="01" defaultValue="01" required />
-                </div>
-                <div className="grid gap-2">
-                  <Label>Start date</Label>
-                  <DatePickerField label="Start date" value={startDate} onChange={setStartDate} />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label>Term</Label>
-                {/* Derived from the start date, not picked: term and its academic-year
-                    label are two halves of one fact and must not disagree (#1088). */}
-                <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                  {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
-                </p>
-              </div>
-              <div className="grid gap-2">
-                <Label>Instructor</Label>
-                <Select value={selectedInstructor} onValueChange={setSelectedInstructor} required>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select instructor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {instructors.map((i) => (
-                      <SelectItem key={i.id} value={i.id}>
-                        {i.name ?? i.email}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>AI instructions</Label>
-                <Textarea name="aiInstructions" rows={2} />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={
-                    !selectedInstructor ||
-                    (authorizedDepts.length > 1 && !selectedDept) ||
-                    !startDate
-                  }
-                >
-                  Create course
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+      <PageHeading
+        heading={config.heading}
+        subheading={
+          <>
+            Managing: <span className="font-medium">{unitLabel}</span>
+          </>
+        }
+      />
 
       <CourseListView<Course>
+        actions={
+          <>
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <DialogTrigger asChild>
+                <Button disabled={authorizedDepts.length === 0}>
+                  <IconPlus className="w-4 h-4 mr-2" />
+                  Create course
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create course</DialogTitle>
+                  <DialogDescription>
+                    New courses will be assigned to one of your authorized course codes.
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleCreate} className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="ua-name">Course name</Label>
+                    <Input
+                      id="ua-name"
+                      name="name"
+                      placeholder="Introduction to Computer Science"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="ua-dept">Course Code</Label>
+                    {authorizedDepts.length === 1 ? (
+                      <>
+                        <input type="hidden" name="department" value={authorizedDepts[0].code} />
+                        <Input
+                          id="ua-dept"
+                          value={`${authorizedDepts[0].label} (${authorizedDepts[0].code})`}
+                          readOnly
+                          className="bg-muted"
+                        />
+                      </>
+                    ) : (
+                      <DepartmentCombobox
+                        departments={authorizedDepts}
+                        value={selectedDept}
+                        onValueChange={setSelectedDept}
+                        placeholder="Select course code"
+                      />
+                    )}
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="ua-code">Course number</Label>
+                    <div className="flex items-center gap-2">
+                      <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
+                        {selectedDept || authorizedDepts[0]?.code || "—"}
+                      </span>
+                      <Input
+                        id="ua-code"
+                        name="codeSuffix"
+                        placeholder="101"
+                        className="font-mono"
+                        required
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      The full course code will be e.g.{" "}
+                      <span className="font-mono">
+                        {selectedDept || authorizedDepts[0]?.code || "DEPT"} 101
+                      </span>
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label>Section</Label>
+                      <Input name="section" placeholder="01" defaultValue="01" required />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Start date</Label>
+                      <DatePickerField
+                        label="Start date"
+                        value={startDate}
+                        onChange={setStartDate}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Term</Label>
+                    {/* Derived from the start date, not picked: term and its academic-year
+                    label are two halves of one fact and must not disagree (#1088). */}
+                    <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                      {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Instructor</Label>
+                    <Select
+                      value={selectedInstructor}
+                      onValueChange={setSelectedInstructor}
+                      required
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select instructor" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {instructors.map((i) => (
+                          <SelectItem key={i.id} value={i.id}>
+                            {i.name ?? i.email}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>AI instructions</Label>
+                    <Textarea name="aiInstructions" rows={2} />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={
+                        !selectedInstructor ||
+                        (authorizedDepts.length > 1 && !selectedDept) ||
+                        !startDate
+                      }
+                    >
+                      Create course
+                    </Button>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </>
+        }
         courses={courses}
         gridClassName="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
         getKey={(course) => course.id}
@@ -1035,103 +1056,110 @@ function InstructorCoursesBody({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-start justify-between gap-4">
-        <PageHeading heading={config.heading} subheading="Courses you are teaching" />
-
-        {!canCreate ? (
-          <PolicyTooltip flag="instructors.canCreateCourses">
-            <Button>
-              <IconPlus className="w-4 h-4 mr-2" />
-              Create course
-            </Button>
-          </PolicyTooltip>
-        ) : (
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <IconPlus className="w-4 h-4 mr-2" />
-                Create course
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create course</DialogTitle>
-                <DialogDescription>
-                  You will be assigned as the instructor for this course.
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleCreate} className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="ins-name">Course name</Label>
-                  <Input
-                    id="ins-name"
-                    name="name"
-                    placeholder="Introduction to Computer Science"
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="ins-dept">Course Code</Label>
-                  <DepartmentCombobox
-                    departments={departmentOptions}
-                    value={selectedDept}
-                    onValueChange={setSelectedDept}
-                    placeholder="No course code"
-                    disabled={deptLoading}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="ins-code">Course number</Label>
-                  <div className="flex items-center gap-2">
-                    <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
-                      {selectedDept || "—"}
-                    </span>
-                    <Input
-                      id="ins-code"
-                      name="codeSuffix"
-                      placeholder="101"
-                      className="font-mono"
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label>Section</Label>
-                    <Input name="section" placeholder="01" defaultValue="01" required />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label>Start date</Label>
-                    <DatePickerField label="Start date" value={startDate} onChange={setStartDate} />
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <Label>Term</Label>
-                  {/* Derived from the start date, not picked: term and its academic-year
-                      label are two halves of one fact and must not disagree (#1088). */}
-                  <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                    {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
-                  </p>
-                </div>
-                <div className="grid gap-2">
-                  <Label>AI instructions</Label>
-                  <Textarea name="aiInstructions" rows={2} />
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={!startDate}>
-                    Create course
-                  </Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
-        )}
-      </div>
+      <PageHeading heading={config.heading} subheading="Courses you are teaching" />
 
       <CourseListView<Course>
+        actions={
+          <>
+            {!canCreate ? (
+              <PolicyTooltip flag="instructors.canCreateCourses">
+                <Button>
+                  <IconPlus className="w-4 h-4 mr-2" />
+                  Create course
+                </Button>
+              </PolicyTooltip>
+            ) : (
+              <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                <DialogTrigger asChild>
+                  <Button>
+                    <IconPlus className="w-4 h-4 mr-2" />
+                    Create course
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create course</DialogTitle>
+                    <DialogDescription>
+                      You will be assigned as the instructor for this course.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <form onSubmit={handleCreate} className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="ins-name">Course name</Label>
+                      <Input
+                        id="ins-name"
+                        name="name"
+                        placeholder="Introduction to Computer Science"
+                        required
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="ins-dept">Course Code</Label>
+                      <DepartmentCombobox
+                        departments={departmentOptions}
+                        value={selectedDept}
+                        onValueChange={setSelectedDept}
+                        placeholder="No course code"
+                        disabled={deptLoading}
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="ins-code">Course number</Label>
+                      <div className="flex items-center gap-2">
+                        <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
+                          {selectedDept || "—"}
+                        </span>
+                        <Input
+                          id="ins-code"
+                          name="codeSuffix"
+                          placeholder="101"
+                          className="font-mono"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="grid gap-2">
+                        <Label>Section</Label>
+                        <Input name="section" placeholder="01" defaultValue="01" required />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label>Start date</Label>
+                        <DatePickerField
+                          label="Start date"
+                          value={startDate}
+                          onChange={setStartDate}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Term</Label>
+                      {/* Derived from the start date, not picked: term and its academic-year
+                      label are two halves of one fact and must not disagree (#1088). */}
+                      <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                        {termInfo
+                          ? termLabelLong(termInfo.term, termInfo.year)
+                          : "Pick a start date"}
+                      </p>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>AI instructions</Label>
+                      <Textarea name="aiInstructions" rows={2} />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={!startDate}>
+                        Create course
+                      </Button>
+                    </div>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            )}
+          </>
+        }
         courses={courses}
         gridClassName="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
         getKey={(course) => course.id}
