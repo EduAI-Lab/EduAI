@@ -17,6 +17,21 @@ describe("ChatTranscriptViewer", () => {
     expect(screen.getByText("View only")).toBeInTheDocument();
   });
 
+  it("notes a saved reply that was cut off (#2269)", () => {
+    renderViewer({
+      messages: [
+        { id: "u1", role: "user", content: "Explain recursion." },
+        {
+          id: "a1",
+          role: "assistant",
+          content: "Recursion is when",
+          metadata: { incomplete: true },
+        },
+      ],
+    });
+    expect(screen.getByText("This reply was cut off.")).toBeInTheDocument();
+  });
+
   it("shows empty state when no messages", () => {
     renderViewer({ messages: [] });
     expect(screen.getByText("No messages")).toBeInTheDocument();
