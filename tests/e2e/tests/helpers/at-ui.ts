@@ -114,6 +114,14 @@ export async function openBugReport(page: Page): Promise<void> {
   await help.getByRole("button", { name: "Report a bug" }).click();
 }
 
+/** After a submit: wait for the "Report sent" confirmation (only shown on success), then close it. */
+export async function confirmBugReportSent(page: Page): Promise<void> {
+  const sent = page.getByRole("dialog", { name: "Report sent" });
+  await expect(sent).toBeVisible({ timeout: 20_000 });
+  await sent.getByRole("button", { name: "Done" }).click();
+  await expect(sent).toBeHidden();
+}
+
 /**
  * Navigate to an AI Tutor path and wait for the SPA to finish its auth
  * bootstrap. Every authenticated route runs `requireClientUser()` in a

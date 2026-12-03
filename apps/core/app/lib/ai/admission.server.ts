@@ -1,9 +1,16 @@
 /**
  * Process-local FIFO admission for interactive local-GPU chat (vLLM / Ollama).
  *
+ * Two lanes share the slots (#2113): "chat" (course chat, help assistant) and
+ * "extension" (`/api/completion`: Question Maker, AI Tutor, API keys). Extension
+ * traffic can never hold the reserved chat slots, and a freed slot goes to a
+ * waiting chat request before a waiting extension request.
+ *
  * Env:
  *   AI_MAX_INFLIGHT           max concurrent LLM slots (default 8; 0 = disabled)
- *   AI_ADMISSION_WAIT_MS      max wait for a slot (default 15000)
+ *   AI_CHAT_RESERVED_SLOTS    slots only the chat lane may use (default 2); the
+ *                             extension lane always keeps at least one slot
+ *   AI_ADMISSION_WAIT_MS      max wait for a slot, either lane (default 15000)
  *   AI_ADMISSION_MAX_HOLD_MS  longest one request may hold a slot before it is
  *                             reclaimed (default 600000; 0 = no limit) (#2009)
  *   AI_REQUEST_TIMEOUT_MS     deadline for one completion request (default 300000)
@@ -26,11 +33,33 @@ type Waiter = {
   cleanup?: () => void;
 };
 
+export type AdmissionLane = "chat" | "extension";
+
 let inflight = 0;
-const waiters: Waiter[] = [];
+let extensionInflight = 0;
+const chatWaiters: Waiter[] = [];
+const extensionWaiters: Waiter[] = [];
 
 function maxInflight(): number {
   return parseEnvInt(process.env.AI_MAX_INFLIGHT, 8);
+}
+
+function chatReservedSlots(): number {
+  return Math.max(0, Math.floor(parseEnvInt(process.env.AI_CHAT_RESERVED_SLOTS, 2)));
+}
+
+/** Slots the extension lane may hold at once: the rest after the chat reserve, at least one. */
+function extensionMaxInflight(max: number): number {
+  return Math.max(1, max - chatReservedSlots());
+}
+
+function waitersFor(lane: AdmissionLane): Waiter[] {
+  return lane === "chat" ? chatWaiters : extensionWaiters;
+}
+
+function hasFreeSlot(lane: AdmissionLane, max: number): boolean {
+  if (inflight >= max) return false;
+  return lane === "chat" || extensionInflight < extensionMaxInflight(max);
 }
 
 function waitMs(): number {
@@ -100,30 +129,64 @@ export function admissionTimeoutResponse(): Response {
 
 /** Unit tests / process reset. */
 export function resetAiAdmission(): void {
-  while (waiters.length > 0) {
-    const w = waiters.shift()!;
-    clearTimeout(w.timer);
-    w.cleanup?.();
-    w.reject(new Error("admission reset"));
+  for (const queue of [chatWaiters, extensionWaiters]) {
+    while (queue.length > 0) {
+      const w = queue.shift()!;
+      clearTimeout(w.timer);
+      w.cleanup?.();
+      w.reject(new Error("admission reset"));
+    }
   }
   inflight = 0;
+  extensionInflight = 0;
 }
 
 /** A snapshot of the admission gate: what is running, what is waiting, the cap. */
-export type AiAdmissionStats = { inflight: number; queued: number; max: number };
+export type AiAdmissionStats = {
+  inflight: number;
+  queued: number;
+  max: number;
+  extensionInflight: number;
+  extensionQueued: number;
+  extensionMax: number;
+};
 
 export function getAiAdmissionStats(): AiAdmissionStats {
-  return { inflight, queued: waiters.length, max: maxInflight() };
+  const max = maxInflight();
+  return {
+    inflight,
+    queued: chatWaiters.length + extensionWaiters.length,
+    max,
+    extensionInflight,
+    extensionQueued: extensionWaiters.length,
+    extensionMax: extensionMaxInflight(max),
+  };
 }
 
-function releaseSlot(): void {
-  inflight = Math.max(0, inflight - 1);
-  const next = waiters.shift();
-  if (!next) return;
-  clearTimeout(next.timer);
-  next.cleanup?.();
+function takeSlot(lane: AdmissionLane): () => void {
   inflight += 1;
-  next.resolve(holdSlot());
+  if (lane === "extension") extensionInflight += 1;
+  return holdSlot(lane);
+}
+
+/** Hand free slots to waiters, chat first. */
+function admitWaiters(): void {
+  const max = maxInflight();
+  for (const lane of ["chat", "extension"] as const) {
+    const queue = waitersFor(lane);
+    while (queue.length > 0 && hasFreeSlot(lane, max)) {
+      const next = queue.shift()!;
+      clearTimeout(next.timer);
+      next.cleanup?.();
+      next.resolve(takeSlot(lane));
+    }
+  }
+}
+
+function releaseSlot(lane: AdmissionLane): void {
+  inflight = Math.max(0, inflight - 1);
+  if (lane === "extension") extensionInflight = Math.max(0, extensionInflight - 1);
+  admitWaiters();
 }
 
 /**
@@ -132,7 +195,7 @@ function releaseSlot(): void {
  * a request that never ends, through a bug like the one that leaked every slot
  * on prod, then costs one slot for a while instead of the gate until a restart.
  */
-function holdSlot(): () => void {
+function holdSlot(lane: AdmissionLane): () => void {
   let released = false;
   const limit = maxHoldMs();
   const timer =
@@ -142,9 +205,10 @@ function holdSlot(): () => void {
           released = true;
           console.warn("[ai-admission] reclaimed a slot held longer than the limit", {
             maxHoldMs: limit,
+            lane,
             ...getAiAdmissionStats(),
           });
-          releaseSlot();
+          releaseSlot(lane);
         }, limit)
       : undefined;
   timer?.unref?.();
@@ -152,7 +216,7 @@ function holdSlot(): () => void {
     if (released) return;
     released = true;
     if (timer) clearTimeout(timer);
-    releaseSlot();
+    releaseSlot(lane);
   };
 }
 
@@ -162,9 +226,13 @@ function holdSlot(): () => void {
  * When AI_MAX_INFLIGHT is 0, returns a no-op release immediately.
  *
  * Pass `signal` (typically `request.signal`) so disconnected clients are
- * removed from the FIFO queue and cannot later consume a slot.
+ * removed from the FIFO queue and cannot later consume a slot. `lane` picks the
+ * chat or extension share of the gate (#2113).
  */
-export async function acquireAiAdmission(signal?: AbortSignal): Promise<{
+export async function acquireAiAdmission(
+  signal?: AbortSignal,
+  lane: AdmissionLane = "chat",
+): Promise<{
   release: () => void;
   waitedMs: number;
 }> {
@@ -178,9 +246,9 @@ export async function acquireAiAdmission(signal?: AbortSignal): Promise<{
   }
 
   const started = Date.now();
-  if (inflight < max) {
-    inflight += 1;
-    return { release: holdSlot(), waitedMs: 0 };
+  const waiters = waitersFor(lane);
+  if (waiters.length === 0 && hasFreeSlot(lane, max)) {
+    return { release: takeSlot(lane), waitedMs: 0 };
   }
 
   const timeout = waitMs();
@@ -201,6 +269,7 @@ export async function acquireAiAdmission(signal?: AbortSignal): Promise<{
         // These used to be silent; a full gate with nothing running is a leak (#2009).
         console.warn("[ai-admission] request turned away: no slot freed in time", {
           waitedMs: timeout,
+          lane,
           ...getAiAdmissionStats(),
         });
         reject(new AdmissionTimeoutError());
