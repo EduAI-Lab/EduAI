@@ -15,7 +15,6 @@ const navigate = vi.fn();
 const startTour = vi.fn();
 const logout = vi.fn();
 const refresh = vi.fn();
-const revalidateCloud = vi.fn().mockResolvedValue(undefined);
 const openBugReport = vi.fn();
 let bugReportValue: { openBugReport: () => void } | null = { openBugReport };
 let coursesValue: any[] = [];
@@ -132,7 +131,6 @@ vi.mock("@/hooks/useCourses", () => ({
 
 vi.mock("@/hooks/useAiServicesStatus", () => ({
   useAiServicesStatus: () => ({ cloud: { state: "online" }, ubc: { state: "online" }, refresh }),
-  revalidateCloud: (...args: unknown[]) => revalidateCloud(...args),
 }));
 
 vi.mock("@/contexts/BugReportContext", () => ({
@@ -356,13 +354,10 @@ describe("QmAppLayout", () => {
     ]);
   });
 
-  // Task 15: clicking the cloud chip now re-validates the key on demand
-  // first (revalidateCloud), then refreshes so the chip picks up the fresh
-  // cached verdict — it no longer just calls refresh() directly.
-  it("clicking the cloud chip revalidates the key, then refreshes", async () => {
+  // #2275: a chip click only refreshes; QM no longer re-validates cloud keys.
+  it("clicking the status chip refreshes without a cloud-key check", async () => {
     render(<QmAppLayout />);
     fireEvent.click(screen.getByTestId("ai-indicators"));
-    expect(revalidateCloud).toHaveBeenCalled();
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 

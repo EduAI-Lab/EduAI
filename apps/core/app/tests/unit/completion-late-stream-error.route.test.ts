@@ -6,6 +6,10 @@
 // text deltas first and then an error part, then consumes the response body.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 const checkRateLimitMock = vi.hoisted(() => vi.fn());
 
 vi.mock("~/lib/auth/rate-limit.server", async (importOriginal) => {

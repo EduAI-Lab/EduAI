@@ -300,6 +300,7 @@ function AppLayoutInner() {
           <AIServiceIndicators
             cloud={aiStatus.cloud}
             cloudLabel="Managed cloud AI"
+            showCloud={aiStatus.cloudEnabled}
             ubc={aiStatus.ubc}
             ubcHistory={
               <AIServiceHistoryPanel

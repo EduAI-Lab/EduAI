@@ -1,6 +1,7 @@
 import prisma from "../prisma.server";
 import { parseModelIdentifier, type SupportedProvider } from "./providers";
-import { PROVIDER_CONFIGS } from "./provider-types";
+import { PROVIDER_CONFIGS, isCloudProvider } from "./provider-types";
+import { areCloudProvidersEnabled } from "./cloud-providers.server";
 
 export type ActiveChatModel = {
   name: string;
@@ -78,7 +79,8 @@ export type ListedChatModel = {
  * provider-name check `parseModelIdentifier` applies: an `AIProvider` row can
  * be named anything, and an unrecognized name would otherwise be advertised
  * here while `/api/chat` 422s it as unparseable. Bedrock is dropped too, since
- * both endpoints refuse it with `BEDROCK_NOT_SELECTABLE`.
+ * both endpoints refuse it with `BEDROCK_NOT_SELECTABLE`. Cloud providers are
+ * dropped while the admin switch is off (#2275).
  *
  * Returns only what a caller needs to choose a model. It does not include the
  * provider row — unlike the admin `/api/ai-models` list — because this endpoint
@@ -90,25 +92,29 @@ function isCallerSelectableProvider(name: string): name is SupportedProvider {
 }
 
 export async function listActiveChatModels(): Promise<ListedChatModel[]> {
-  const models = await prisma.aIModel.findMany({
-    where: {
-      provider: { isActive: true },
-      type: "CHAT",
-      isActive: true,
-    },
-    select: {
-      modelId: true,
-      name: true,
-      supportsTools: true,
-      supportsImages: true,
-      maxTokens: true,
-      provider: { select: { name: true } },
-    },
-    orderBy: [{ provider: { name: "asc" } }, { modelId: "asc" }],
-  });
+  const [models, cloudAllowed] = await Promise.all([
+    prisma.aIModel.findMany({
+      where: {
+        provider: { isActive: true },
+        type: "CHAT",
+        isActive: true,
+      },
+      select: {
+        modelId: true,
+        name: true,
+        supportsTools: true,
+        supportsImages: true,
+        maxTokens: true,
+        provider: { select: { name: true } },
+      },
+      orderBy: [{ provider: { name: "asc" } }, { modelId: "asc" }],
+    }),
+    areCloudProvidersEnabled(),
+  ]);
 
   return models
     .filter((model) => isCallerSelectableProvider(model.provider.name))
+    .filter((model) => cloudAllowed || !isCloudProvider(model.provider.name))
     .map((model) => {
       const providerId = model.provider.name as SupportedProvider;
       return {

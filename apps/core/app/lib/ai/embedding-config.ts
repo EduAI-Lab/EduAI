@@ -19,6 +19,8 @@ export type EffectiveEmbeddingSettings = {
   model: string;
   wantsLocal: boolean;
   source: { provider: "course" | "env"; model: "course" | "env" };
+  /** Cloud was requested but cloud providers are off (#2275), so this resolved to local. */
+  cloudBlocked?: boolean;
 };
 
 export const DEFAULT_OLLAMA_EMBEDDING_MODEL = "mxbai-embed-large";
@@ -26,7 +28,7 @@ export const DEFAULT_OPENROUTER_OPENAI_MODEL = "openai/text-embedding-3-small";
 export const DEFAULT_OPENAI_EMBEDDING_MODEL = "text-embedding-3-small";
 
 export const ALLOWED_LOCAL_EMBEDDING_MODELS = [
-  { id: DEFAULT_OLLAMA_EMBEDDING_MODEL, label: "mxbai-embed-large (Ollama)" },
+  { id: DEFAULT_OLLAMA_EMBEDDING_MODEL, label: "mxbai-embed-large (UBC-hosted)" },
 ] as const;
 
 export const ALLOWED_CLOUD_EMBEDDING_MODELS = [
@@ -53,9 +55,7 @@ export function normalizeEmbeddingProvider(
 }
 
 export function resolveEnvEmbeddingProvider(): EmbeddingProviderSetting {
-  const env = process.env.EMBEDDING_PROVIDER?.trim().toLowerCase();
-  if (env === "local" || env === "ollama") return "local";
-  return "cloud";
+  return normalizeEmbeddingProvider(process.env.EMBEDDING_PROVIDER) === "cloud" ? "cloud" : "local";
 }
 
 export function resolveEnvEmbeddingModel(provider: EmbeddingProviderSetting): string {
@@ -69,18 +69,21 @@ export function resolveEnvEmbeddingModel(provider: EmbeddingProviderSetting): st
   return process.env.OPENROUTER_EMBEDDING_MODEL?.trim() || DEFAULT_OPENROUTER_OPENAI_MODEL;
 }
 
+/** `cloudAllowed` is the `ai.cloudProvidersEnabled` policy; when false, cloud resolves to local. */
 export function resolveEffectiveEmbeddingSettings(
   course: CourseEmbeddingFields | null | undefined,
+  cloudAllowed: boolean,
 ): EffectiveEmbeddingSettings {
   const courseProvider = normalizeEmbeddingProvider(course?.embeddingProvider);
-  const envProvider = resolveEnvEmbeddingProvider();
-  const provider = courseProvider ?? envProvider;
+  const requested = courseProvider ?? resolveEnvEmbeddingProvider();
+  const cloudBlocked = requested === "cloud" && !cloudAllowed;
+  const provider = cloudBlocked ? "local" : requested;
 
   const envModel = resolveEnvEmbeddingModel(provider);
-  const courseModel = course?.embeddingModel?.trim() || null;
+  const courseModel = cloudBlocked ? null : course?.embeddingModel?.trim() || null;
   const model = courseModel || envModel;
 
-  return {
+  const settings: EffectiveEmbeddingSettings = {
     provider,
     model,
     wantsLocal: provider === "local",
@@ -89,6 +92,22 @@ export function resolveEffectiveEmbeddingSettings(
       model: courseModel ? "course" : "env",
     },
   };
+  if (cloudBlocked) settings.cloudBlocked = true;
+  return settings;
+}
+
+/**
+ * True when the course was indexed by a different provider than queries now use, so a query
+ * vector would not match it. An index with no recorded provider is assumed to match what was
+ * requested.
+ */
+export function isIndexProviderMismatch(
+  course: CourseEmbeddingFields | null | undefined,
+  effective: EffectiveEmbeddingSettings,
+): boolean {
+  const indexed = normalizeEmbeddingProvider(course?.embeddedWithProvider);
+  if (indexed) return indexed !== effective.provider;
+  return effective.cloudBlocked === true;
 }
 
 export function isAllowedEmbeddingModel(
@@ -171,17 +190,27 @@ export function parseEmbeddingSettingsUpdate(
 export function validateEmbeddingSettingsUpdate(
   current: CourseEmbeddingFields,
   update: Partial<EmbeddingSettingsUpdate>,
+  cloudAllowed: boolean,
 ): { ok: true; value: EmbeddingSettingsUpdate } | { ok: false; error: string } {
   const nextProvider =
     update.embeddingProvider !== undefined ? update.embeddingProvider : current.embeddingProvider;
   const nextModel =
     update.embeddingModel !== undefined ? update.embeddingModel : current.embeddingModel;
 
-  const effective = resolveEffectiveEmbeddingSettings({
-    ...current,
-    embeddingProvider: nextProvider,
-    embeddingModel: nextModel,
-  });
+  // Resubmitting a course's existing cloud value is allowed; switching to cloud is not.
+  if (
+    !cloudAllowed &&
+    normalizeEmbeddingProvider(nextProvider) === "cloud" &&
+    normalizeEmbeddingProvider(current.embeddingProvider) !== "cloud"
+  ) {
+    return { ok: false, error: "Cloud embedding providers are turned off by your administrator" };
+  }
+
+  const effective = resolveEffectiveEmbeddingSettings(
+    { ...current, embeddingProvider: nextProvider, embeddingModel: nextModel },
+    // Validate the model against the provider actually saved, not the blocked fallback.
+    true,
+  );
 
   if (nextModel && !isAllowedEmbeddingModel(effective.provider, nextModel)) {
     return {

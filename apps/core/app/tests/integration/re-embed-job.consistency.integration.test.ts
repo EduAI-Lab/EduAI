@@ -8,6 +8,9 @@ import { Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
 import { seedUser, seedCourse, enroll, cleanupRbac } from "../helpers/rbac";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/ai/embedding", () => ({
   reEmbedCourseMaterials: vi.fn(async () => ({ processed: 0, failed: [], total: 0 })),
 }));

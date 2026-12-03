@@ -46,7 +46,7 @@ import {
 } from "@/components/layout/QmLayoutContext";
 import { ProfileCoursesDialog } from "@/components/profile/ProfileCoursesDialog";
 import { useCourses } from "@/hooks/useCourses";
-import { useAiServicesStatus, revalidateCloud } from "@/hooks/useAiServicesStatus";
+import { useAiServicesStatus } from "@/hooks/useAiServicesStatus";
 import eduaiService from "@/services/eduaiService";
 import { useBugReport } from "@/contexts/BugReportContext";
 import { getFooterNavForUser, getNavForUser, getNavSecondaryForUser } from "@/lib/rbac/nav";
@@ -334,6 +334,7 @@ function QmAppLayoutInner() {
           <div data-tour="eduai-status">
             <AIServiceIndicators
               cloud={aiStatus.cloud}
+              showCloud={aiStatus.cloudEnabled}
               ubc={aiStatus.ubc}
               ubcHistory={
                 <AIServiceHistoryPanel
@@ -351,14 +352,7 @@ function QmAppLayoutInner() {
                   }}
                 />
               }
-              onRefresh={() => {
-                // Clicking the cloud chip re-validates on demand (task 15) —
-                // the one live provider round-trip this hook otherwise
-                // avoids. revalidateCloud() caches the fresh verdict, then
-                // aiStatus.refresh() re-runs the (synchronous, cache-only)
-                // fetcher so the chip picks it up immediately.
-                void revalidateCloud().then(() => aiStatus.refresh());
-              }}
+              onRefresh={() => aiStatus.refresh()}
               onUbcOpenChange={onAiHistoryOpenChange}
             />
           </div>

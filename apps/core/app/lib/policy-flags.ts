@@ -61,6 +61,12 @@ export const POLICY_FLAGS = {
       'Lets each course\'s "Restrict Course Chat to this course" setting redirect clearly off-topic student questions (a second-pass classifier). When off, that setting has no effect in any course. Courses still opt in one by one.',
     default: true,
   },
+  "ai.cloudProvidersEnabled": {
+    label: "Allow cloud AI providers",
+    description:
+      "Let chat, the help assistant and extensions send prompts to cloud model providers (OpenAI, Google, OpenCode, Amazon Bedrock overflow). Off keeps every model call on UBC-hosted models. Check your privacy impact assessment before turning this on.",
+    default: false,
+  },
   "unitAdmins.canDeleteCourses": {
     label: "Unit admins can delete courses",
     description:

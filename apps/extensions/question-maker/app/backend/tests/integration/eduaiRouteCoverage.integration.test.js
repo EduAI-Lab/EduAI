@@ -167,7 +167,7 @@ describe("POST /api/eduai/chat", () => {
     expect(res.body.data).toEqual({ reply: "hello" });
     expect(res.body.course.coreCourseId).toBe("cuid-core-course");
     expect(eduaiService.chat).toHaveBeenCalledWith(
-      expect.objectContaining({ courseId: "cuid-core-course", model: "google:gemini-2.5-flash" }),
+      expect.objectContaining({ courseId: "cuid-core-course", model: "vllm:qwen3.5-9b-instruct" }),
     );
   });
 
@@ -883,14 +883,17 @@ describe("GET /api/eduai/ai-models", () => {
     expect(res.body).toEqual([{ modelId: "live-model" }]);
   });
 
-  it("falls back to the static catalog when the live list is empty", async () => {
+  it("falls back to the UBC-hosted static catalog when the live list is empty", async () => {
     authAs(INSTRUCTOR);
     eduaiService.listAIModels.mockResolvedValue([]);
 
     const res = await request(app).get("/api/eduai/ai-models").set("Cookie", "session=v");
 
     expect(res.status).toBe(200);
-    expect(res.body.some((m) => m.modelId === "gemini-2.5-flash")).toBe(true);
+    expect(res.body.map((m) => `${m.provider}:${m.modelId}`)).toEqual([
+      "vllm:qwen3.5-2b-instruct",
+      "vllm:qwen3.5-9b-instruct",
+    ]);
   });
 
   it("falls back to the static catalog on a non-auth error", async () => {
@@ -900,7 +903,7 @@ describe("GET /api/eduai/ai-models", () => {
     const res = await request(app).get("/api/eduai/ai-models").set("Cookie", "session=v");
 
     expect(res.status).toBe(200);
-    expect(res.body.some((m) => m.modelId === "gemini-2.5-flash")).toBe(true);
+    expect(res.body.every((m) => m.provider === "vllm")).toBe(true);
   });
 
   it("surfaces a 401/403 auth failure instead of falling back", async () => {

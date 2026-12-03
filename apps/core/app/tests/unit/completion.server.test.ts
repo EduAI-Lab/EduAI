@@ -5,6 +5,14 @@ vi.mock("~/lib/ai/providers.server", () => ({
   resolveActiveChatModel: vi.fn(),
 }));
 
+const cloudEnabled = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("~/lib/ai/cloud-providers.server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/lib/ai/cloud-providers.server")>()),
+  areCloudProvidersEnabled: cloudEnabled,
+  isModelBlockedByCloudPolicy: async (id: string) =>
+    !(await cloudEnabled()) && !/^(vllm|ollama):/.test(id),
+}));
+
 import {
   resolveCompletionModelPolicy,
   resolveCompletionPrompt,
@@ -197,6 +205,20 @@ describe("resolveCompletionModelPolicy", () => {
     });
   });
 
+  it("refuses a cloud model with 403 while cloud providers are off (#2275)", async () => {
+    cloudEnabled.mockResolvedValue(false);
+    try {
+      const result = await resolveCompletionModelPolicy("opencode:deepseek-v4-flash");
+      expect(result).toMatchObject({ ok: false, status: 403 });
+      expect(resolveActiveChatModel).not.toHaveBeenCalled();
+      await expect(resolveCompletionModelPolicy("vllm:qwen3.5-2b-instruct")).resolves.toMatchObject(
+        { ok: true },
+      );
+    } finally {
+      cloudEnabled.mockResolvedValue(true);
+    }
+  });
+
   it("rejects an unknown provider:model shape before catalog lookup", async () => {
     await expect(resolveCompletionModelPolicy("not-a-provider-model")).resolves.toEqual({
       ok: false,
@@ -212,6 +234,14 @@ describe("resolveFleetFallbackModel (#1645)", () => {
   afterEach(() => {
     if (ORIGINAL_ENV === undefined) delete process.env.COMPLETION_FLEET_FALLBACK_MODELS;
     else process.env.COMPLETION_FLEET_FALLBACK_MODELS = ORIGINAL_ENV;
+  });
+
+  it("never falls back to a cloud provider while cloud providers are off (#2275)", async () => {
+    delete process.env.COMPLETION_FLEET_FALLBACK_MODELS;
+    cloudEnabled.mockResolvedValueOnce(false);
+    await expect(
+      resolveFleetFallbackModel({ openai: { isEnabled: true, apiKey: "sk-openai" } }),
+    ).resolves.toBeNull();
   });
 
   it("returns null when the caller holds no BYOK key", async () => {
