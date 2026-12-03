@@ -12,7 +12,7 @@ vi.mock("~/lib/materials/viewable-material.server", () => ({
   ),
 }));
 
-import { withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
+import { pickNamedChunks, withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
 import type { AccessLevel } from "~/lib/auth/course-access.server";
 import prisma from "~/lib/prisma.server";
 
@@ -79,5 +79,52 @@ describe("withNamedMaterialHits (#2278)", () => {
     );
     expect(await withNamedMaterialHits(ASK, "c1", [covered], instructor)).toEqual([covered]);
     expect(prisma.courseMaterial.findMany).not.toHaveBeenCalled();
+  });
+
+  it("pulls in the deck a question names by number (#2240)", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "m-l12", title: "L1.2_IntroToComputers_FirstProgram_(ch1_part1)" },
+      { id: "m-l21", title: "L2.1_ErrorTypes_SW_Java_(ch1_part2)" },
+    ] as never);
+    vi.mocked(prisma.materialChunk.findMany).mockResolvedValue([
+      { content: "Clicker Question: what is a syntax error?", materialId: "m-l21", index: 3 },
+    ] as never);
+
+    const hits = await withNamedMaterialHits(
+      "iclicker answers in slide deck 2",
+      "c1",
+      [searchHit],
+      student,
+    );
+
+    expect(hits[0]).toMatchObject({ materialId: "m-l21", similarity: 1 });
+    expect(vi.mocked(prisma.materialChunk.findMany).mock.calls[0][0]?.where).toEqual({
+      materialId: { in: ["m-l21"] },
+    });
+  });
+});
+
+describe("pickNamedChunks (#2240)", () => {
+  const deck = [
+    { content: "Outline", materialId: "m", index: 0 },
+    { content: "Clicker Question: Java source is written in", materialId: "m", index: 1 },
+    { content: "Simple Java Program", materialId: "m", index: 2 },
+    { content: "Clicker Question: CPU", materialId: "m", index: 3 },
+    { content: "Eclipse Perspectives and Views", materialId: "m", index: 4 },
+    { content: "Eclipse Creating a Program File", materialId: "m", index: 5 },
+  ];
+
+  it("prefers slides that share the question's words, in slide order", () => {
+    const picked = pickNamedChunks(deck, "answers to the iclicker questions", 2);
+    expect(picked.map((chunk) => chunk.index)).toEqual([1, 3]);
+  });
+
+  it("takes the last slides for 'the end of' when no slide matches", () => {
+    const picked = pickNamedChunks(deck, "the practice at the end of these slides", 2);
+    expect(picked.map((chunk) => chunk.index)).toEqual([4, 5]);
+  });
+
+  it("takes the first slides when the question gives nothing to match", () => {
+    expect(pickNamedChunks(deck, "assignment 2", 2).map((chunk) => chunk.index)).toEqual([0, 1]);
   });
 });

@@ -1326,6 +1326,11 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`named-material-hits.test.ts`](apps/core/app/tests/unit/named-material-hits.test.ts) | (#2278) A question that names a course item ("Assignment 2") no search hit covers gets that material's chunks first; students only get materials visible to them; no database call when nothing is named or a hit already covers it. |
 | [`course-tutor-policy.test.ts`](apps/core/app/tests/unit/course-tutor-policy.test.ts) | (#2278) Course staff rules: instructors and TAs get full solutions grounded in the excerpts, and the model never claims it has no access to the course materials. |
 | [`course-grounding.test.ts`](apps/core/app/tests/unit/course-grounding.test.ts) | (#2278) A material title names a course item (`assignment2`, `A2 - …`) but not a different number or a lecture file. |
+| [`named-material-hits.test.ts`](apps/core/app/tests/unit/named-material-hits.test.ts) | (#2240) A question naming a lecture deck ("slide deck 2") pulls in that deck's chunks; chunks sharing the question's words come first ("iClicker" matches "Clicker"), "the end of" takes the last slides, and picks stay in slide order. |
+| [`course-grounding.test.ts`](apps/core/app/tests/unit/course-grounding.test.ts) | (#2240) Deck references ("L1.2", "lecture 10", "slide deck 2") are read from a question and matched to `L<n>`-prefixed deck titles, not to other numbers. |
+| [`learner-sources.test.ts`](apps/core/app/tests/unit/learner-sources.test.ts) | (#2240) Student excerpt headers number each file ("Source 1", "Source 2") so decks can be told apart, and still name no file. |
+| [`chat-rag.test.ts`](apps/core/app/tests/unit/chat-rag.test.ts) | (#2240) The student grounding rules keep one source's content from being presented as another's. |
+| [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2240) A student's numbered excerpt headers still carry topics and no file names. |
 
 ## EduAI Integration Tests
 

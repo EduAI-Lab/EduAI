@@ -11,7 +11,7 @@ vi.mock("~/lib/auth/course-access.server", () => ({
 import prisma from "~/lib/prisma.server";
 import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
 import {
-  LEARNER_EXCERPT_FALLBACK_HEADER,
+  LEARNER_EXCERPT_FALLBACK_LABEL,
   learnerExcerptHeader,
   learnerTopicLabels,
   loadLearnerTopicsByMaterial,
@@ -44,9 +44,18 @@ describe("learner labels (#1963)", () => {
   it("heads an excerpt with its topics, or a neutral label, never the file", () => {
     const header = learnerExcerptHeader(TOPICS);
 
-    expect(header(HITS[0])).toBe("**Topics**: Data cleaning, Labs\n");
-    expect(header(HITS[2])).toBe(LEARNER_EXCERPT_FALLBACK_HEADER);
+    expect(header(HITS[0])).toBe("**Source 1** · **Topics**: Data cleaning, Labs\n");
+    expect(header(HITS[2])).toBe(`**Source 2** · ${LEARNER_EXCERPT_FALLBACK_LABEL}\n`);
     expect(HITS.map(header).join("")).not.toMatch(/\.pdf/);
+  });
+
+  it("numbers each file once so decks can be told apart (#2240)", () => {
+    const header = learnerExcerptHeader(TOPICS);
+    const sameFile = { ...HITS[0], content: "Another slide." };
+
+    expect(header(HITS[0])).toMatch(/^\*\*Source 1\*\*/);
+    expect(header(HITS[2])).toMatch(/^\*\*Source 2\*\*/);
+    expect(header(sameFile)).toMatch(/^\*\*Source 1\*\*/);
   });
 
   it("turns tool hits into topic-labelled hits with no file title", () => {

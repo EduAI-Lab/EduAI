@@ -65,13 +65,14 @@ export const RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 4. If the excerpts are insufficient, say what they cover and what is missing; do not guess.
 ${SHARED_RAG_ANSWER_RULES}`;
 
-/** Rules 1-4 reworded to fit the course tutoring rules; 5-7 are shared. */
+/** Rules 1-4 reworded to fit the course tutoring rules; 5-7 are shared; 8 is for student source numbers. */
 const TUTOR_RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 1. Take factual claims about this course only from the excerpts below or course material already discussed in this chat.
 2. Do not use general world knowledge for course content unless the student said yes to general information.
 3. Numbers and scenarios in a student's pasted question are not course facts; use them even if the excerpts do not mention them. If a question assumes a course fact (a date, a lab, a policy) that is not stated, say the materials do not support that premise.
 4. If the excerpts are insufficient, do not guess; follow the course tutoring rules above.
-${SHARED_RAG_ANSWER_RULES}`;
+${SHARED_RAG_ANSWER_RULES}
+8. Each excerpt is headed by its source number; excerpts with different numbers come from different files (#2240). When the student asks about one set of slides or one file, use only that source's excerpts, never present another source's content as part of it, and say plainly if it does not contain what was asked (for example, no practice section). Never say you have no access to the course files.`;
 
 export type BuildRagAnswerInstructionsOptions = {
   /** Tool-calling path may fall back to getInformation when excerpts are thin. */
