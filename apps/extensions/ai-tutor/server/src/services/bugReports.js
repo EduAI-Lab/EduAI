@@ -24,7 +24,9 @@ import { prisma } from "../config/database.js";
 import {
   listCoreAdminBugReports,
   getCoreAdminBugReport,
+  patchCoreAdminBugReportArchived,
   patchCoreAdminBugReportStatus,
+  postCoreArchiveResolvedBugReports,
   postCoreBugReport,
 } from "./eduaiClient.js";
 import { mapCoreAdminBugReportRow, UI_TO_CORE_BUG_STATUS } from "../utils/bugReportMappers.js";
@@ -326,13 +328,39 @@ export async function createBugReport(user, payload) {
  * Load AI Tutor-scoped bug reports from Core admin triage API (#648).
  */
 export async function listAdminBugReports(cookie) {
-  const payload = await listCoreAdminBugReports(cookie, {
-    source: "AI_TUTOR",
-    limit: 100,
-    offset: 0,
-  });
-  const reports = Array.isArray(payload?.reports) ? payload.reports : [];
-  return reports.map(mapCoreAdminBugReportRow);
+  // Active and archived pages are fetched apart so archived rows never crowd out active ones (#2210).
+  const pages = await Promise.all(
+    [false, true].map((archived) =>
+      listCoreAdminBugReports(cookie, { source: "AI_TUTOR", limit: 100, offset: 0, archived }),
+    ),
+  );
+  return pages
+    .flatMap((payload) => (Array.isArray(payload?.reports) ? payload.reports : []))
+    .map(mapCoreAdminBugReportRow);
+}
+
+/** Archive or unarchive one AI Tutor bug report (#2210). */
+export async function setAdminBugReportArchived(bugReportId, archived, cookie) {
+  if (typeof bugReportId !== "string" || bugReportId.trim().length === 0) {
+    throw new BugReportError(400, "Invalid bug report id");
+  }
+  try {
+    const report = await getCoreAdminBugReport(cookie, bugReportId.trim());
+    if (report?.source !== "AI_TUTOR") {
+      throw new BugReportError(404, "Bug report not found");
+    }
+  } catch (error) {
+    if (error?.status === 404) throw new BugReportError(404, "Bug report not found");
+    throw error;
+  }
+  const updated = await patchCoreAdminBugReportArchived(cookie, bugReportId.trim(), archived);
+  return { id: updated.id, archivedAt: updated.archivedAt ?? null };
+}
+
+/** Archive every resolved AI Tutor bug report (#2210). */
+export async function archiveResolvedAdminBugReports(cookie) {
+  const result = await postCoreArchiveResolvedBugReports(cookie, "AI_TUTOR");
+  return { ids: Array.isArray(result?.ids) ? result.ids : [], archivedAt: result?.archivedAt };
 }
 
 /**

@@ -280,6 +280,7 @@ type ListBugReportRow = {
   reporterNote: string | null;
   reporterNoteUpdatedAt: Date | null;
   reporterNoteEmailedAt: Date | null;
+  archivedAt: Date | null;
 };
 
 /**
@@ -315,15 +316,18 @@ function reporterNoteFields(r: {
 export async function listBugReports(params: {
   source?: (typeof ADMIN_LIST_SOURCES)[number];
   status?: BugReportStatus;
+  /** true: archived only; false: active only; omitted: both (#2210). */
+  archived?: boolean;
   limit?: number;
   offset?: number;
 }) {
-  const { source, status, limit = 50, offset = 0 } = params;
+  const { source, status, archived, limit = 50, offset = 0 } = params;
   const clampedLimit = Math.min(Math.max(limit, 1), 200);
 
   const where = {
     ...(source !== undefined && { source }),
     ...(status !== undefined && { status }),
+    ...(archived !== undefined && { archivedAt: archived ? { not: null } : null }),
   };
 
   const conditions: Prisma.Sql[] = [];
@@ -332,6 +336,11 @@ export async function listBugReports(params: {
   }
   if (status !== undefined) {
     conditions.push(Prisma.sql`br.status = ${status}::"BugReportStatus"`);
+  }
+  if (archived !== undefined) {
+    conditions.push(
+      archived ? Prisma.sql`br."archivedAt" IS NOT NULL` : Prisma.sql`br."archivedAt" IS NULL`,
+    );
   }
   const whereSql =
     conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.sql``;
@@ -359,7 +368,8 @@ export async function listBugReports(params: {
         br."reporterNoteSubject",
         br."reporterNote",
         br."reporterNoteUpdatedAt",
-        br."reporterNoteEmailedAt"
+        br."reporterNoteEmailedAt",
+        br."archivedAt"
       FROM bug_reports br
       LEFT JOIN "user" u ON u.id = br."userId"
       ${whereSql}
@@ -391,6 +401,7 @@ export async function listBugReports(params: {
       context: r.context,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
+      archivedAt: r.archivedAt,
       ...reporterNoteFields({ ...r, reporterEmail: r.userEmail }),
     })),
     total,
@@ -428,6 +439,7 @@ export async function getBugReportById(id: string) {
     context: r.context,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
+    archivedAt: r.archivedAt,
     ...reporterNoteFields({ ...r, reporterEmail: r.user?.email ?? null }),
   };
 }
@@ -519,7 +531,8 @@ export async function updateBugReportStatus(id: string, status: BugReportStatus)
   try {
     return await prisma.bugReport.update({
       where: { id },
-      data: { status },
+      // Reopening un-archives, so an archived row never counts as open (#2210).
+      data: { status, ...(status !== "RESOLVED" && { archivedAt: null }) },
       select: { id: true, status: true },
     });
   } catch (err) {
@@ -528,6 +541,56 @@ export async function updateBugReportStatus(id: string, status: BugReportStatus)
     }
     throw err;
   }
+}
+
+/** PATCH /api/admin/bug-reports/:id with `archived` — archive or unarchive one report (#2210). */
+export async function setBugReportArchived(id: string, archived: boolean, now: Date = new Date()) {
+  try {
+    return await prisma.bugReport.update({
+      where: { id },
+      data: { archivedAt: archived ? now : null },
+      select: { id: true, archivedAt: true },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * POST /api/admin/bug-reports `{ archiveResolved: true }` (#2210) — archives every
+ * active RESOLVED report, optionally for one source, and returns their ids.
+ */
+export async function archiveResolvedBugReports(
+  params: { source?: (typeof ADMIN_LIST_SOURCES)[number] },
+  now: Date = new Date(),
+) {
+  const where = {
+    status: "RESOLVED" as const,
+    archivedAt: null,
+    ...(params.source !== undefined && { source: params.source }),
+  };
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.bugReport.findMany({ where, select: { id: true } });
+    let ids = rows.map((row) => row.id);
+    if (ids.length > 0) {
+      // Re-apply the filter so a row reopened since the read is skipped.
+      const { count } = await tx.bugReport.updateMany({
+        where: { ...where, id: { in: ids } },
+        data: { archivedAt: now },
+      });
+      if (count < ids.length) {
+        const archived = await tx.bugReport.findMany({
+          where: { id: { in: ids }, archivedAt: now },
+          select: { id: true },
+        });
+        ids = archived.map((row) => row.id);
+      }
+    }
+    return { ids, archivedAt: now };
+  });
 }
 
 /** GET /api/bug-reports?mine=true (#304, §11) — own reports for any user. */
