@@ -19,6 +19,7 @@ import {
   gotoAiTutor,
   loginAsStudent,
   openAppSwitcher,
+  confirmBugReportSent,
   openBugReport,
   openHelpTourEntry,
   openRailTray,
@@ -128,7 +129,7 @@ test.describe("AI Tutor STUDENT — suite switcher and chrome", () => {
   test("the app launcher lists the suite and marks AI Tutor as current", async ({ page }) => {
     await loginAsStudent(page, "at-student-launcher");
     const menu = await openAppSwitcher(page);
-    await expect(menu.getByRole("link", { name: /EduAI Core/ })).toHaveAttribute(
+    await expect(menu.getByRole("link", { name: /^EduAI/ })).toHaveAttribute(
       "href",
       /localhost:3000/,
     );
@@ -161,7 +162,7 @@ test.describe("AI Tutor STUDENT — suite switcher and chrome", () => {
     await page.locator('[role="option"]').first().click();
     await dialog.getByTestId("bug-description").fill(`E2E student bug probe ${Date.now()}`);
     await dialog.getByRole("button", { name: /submit report/i }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    await confirmBugReportSent(page);
   });
 });
 

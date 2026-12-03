@@ -164,7 +164,7 @@ test.describe("INSTRUCTOR settings", () => {
     // account, sent through EduAI services to the provider only when a key is
     // validated or used. A key is credential material, so this cannot be left
     // implicit.
-    await expect(page.getByText(/stored securely in Core for this account/)).toBeVisible();
+    await expect(page.getByText(/stored securely in EduAI for this account/)).toBeVisible();
     await expect(page.getByText(/sent through EduAI services/)).toBeVisible();
     for (const provider of ["Gemini", "OpenAI"]) {
       await expect(page.getByText(provider, { exact: true }).first()).toBeVisible();

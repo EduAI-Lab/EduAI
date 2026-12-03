@@ -20,6 +20,8 @@ export type StoredChatMessageMetadata = {
   resolvedModelId?: string;
   wasAutoRouted?: boolean;
   hitLongOutputCap?: boolean;
+  /** The reply was cut off mid-stream and saved as far as it got (#2269). */
+  incomplete?: boolean;
   courseScopeRedirect?: boolean;
   adhdAssist?: boolean;
   ragSources?: string[];
@@ -157,6 +159,7 @@ export function reviveStoredMessage(record: {
     metadata.wasAutoRouted = wasAutoRouted;
   }
   if (hitLongOutputCap) metadata.hitLongOutputCap = true;
+  if (role === "assistant" && isIncompleteReply(parsed)) metadata.incomplete = true;
   if (courseScopeRedirect) metadata.courseScopeRedirect = true;
   if (adhdAssist !== undefined) metadata.adhdAssist = adhdAssist;
   if (ragSources !== undefined) metadata.ragSources = ragSources;
@@ -227,6 +230,49 @@ export function withoutSourceCitations<M extends CitableMessage>(message: M): M 
           : part;
       }),
     };
+  }
+  return next;
+}
+
+const incompleteReplySchema = z.object({
+  role: z.literal("assistant"),
+  metadata: z.object({ incomplete: z.literal(true) }),
+});
+
+/** A saved assistant reply that was cut off mid-stream (#2269). */
+export function isIncompleteReply(message: { role?: unknown; metadata?: unknown }): boolean {
+  return incompleteReplySchema.safeParse(message).success;
+}
+
+/** Appended to a cut-off reply in the model's history, so it isn't read as a finished answer. */
+export const INCOMPLETE_REPLY_MODEL_NOTE = "[This reply was cut off before it finished.]";
+
+/** A cut-off assistant reply with the model note after its text (#2269); other turns unchanged. */
+export function withIncompleteReplyNote<M extends CitableMessage & { metadata?: unknown }>(
+  message: M,
+): M {
+  if (!isIncompleteReply(message)) return message;
+  const noted = (text: string) => `${text}
+
+${INCOMPLETE_REPLY_MODEL_NOTE}`;
+  let next = message;
+  const content = z.string().safeParse(message.content);
+  if (content.success) next = { ...next, content: noted(content.data) };
+  const parts = z.array(z.unknown()).safeParse(message.parts);
+  if (parts.success) {
+    let lastText = parts.data.length - 1;
+    while (lastText >= 0 && !textPartSchema.safeParse(parts.data[lastText]).success) lastText--;
+    if (lastText >= 0) {
+      next = {
+        ...next,
+        parts: parts.data.map((part, index) => {
+          const text = textPartSchema.safeParse(part);
+          return index === lastText && text.success
+            ? { ...text.data, text: noted(text.data.text) }
+            : part;
+        }),
+      };
+    }
   }
   return next;
 }

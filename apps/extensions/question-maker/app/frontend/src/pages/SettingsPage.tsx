@@ -383,9 +383,9 @@ export default function SettingsPage() {
                 <CardHeader>
                   <CardTitle>Model Providers</CardTitle>
                   <CardDescription>
-                    Keys are stored securely in EduAI Core for this account and sent through EduAI
+                    Keys are stored securely in EduAI for this account and sent through EduAI
                     services to the selected provider when you use AI. An encrypted browser fallback
-                    is used only while Core is unavailable.
+                    is used only while EduAI is unavailable.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">

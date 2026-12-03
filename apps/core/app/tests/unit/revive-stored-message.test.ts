@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  INCOMPLETE_REPLY_MODEL_NOTE,
   messageToText,
   reviveStoredMessage,
   toLearnerTranscript,
+  withIncompleteReplyNote,
 } from "~/lib/chat/revive-message.server";
 import { encodeTextDataUrl } from "~/lib/chat/chat-attachments";
 
@@ -465,5 +467,42 @@ describe("ragTopics and the learner transcript (#1963)", () => {
     );
 
     expect(turn.metadata).toEqual({ ragTopics: ["Labs"] });
+  });
+});
+
+describe("a reply cut off mid-stream (#2269)", () => {
+  const stored = {
+    id: "a1",
+    role: "assistant",
+    content: "Recursion is when",
+    metadata: { finishReason: "error", incomplete: true },
+  };
+
+  it("revives the incomplete marker", () => {
+    const revived = reviveStoredMessage({ messageId: "a1", role: "assistant", content: stored });
+    expect(revived.metadata).toEqual({ incomplete: true });
+  });
+
+  it("gives the model the reply with a cut-off note, in content and the last text part", () => {
+    const noted = withIncompleteReplyNote({
+      ...stored,
+      parts: [
+        { type: "text", text: "Recursion is when" },
+        { type: "tool-invocation", toolInvocation: {} },
+      ],
+    });
+    expect(noted.content).toBe(`Recursion is when\n\n${INCOMPLETE_REPLY_MODEL_NOTE}`);
+    expect(noted.parts[0]).toEqual({
+      type: "text",
+      text: `Recursion is when\n\n${INCOMPLETE_REPLY_MODEL_NOTE}`,
+    });
+    expect(noted.parts[1]).toEqual({ type: "tool-invocation", toolInvocation: {} });
+  });
+
+  it("leaves finished replies and user turns unchanged", () => {
+    const finished = { ...stored, metadata: { finishReason: "stop" } };
+    expect(withIncompleteReplyNote(finished)).toBe(finished);
+    const user = { ...stored, role: "user" };
+    expect(withIncompleteReplyNote(user)).toBe(user);
   });
 });

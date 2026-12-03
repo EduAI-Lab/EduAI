@@ -146,7 +146,7 @@ export function currentLauncherApp(model: NavShellModel): LauncherApp | undefine
   return model.launcherApps.find((app) => app.id === model.currentAppId);
 }
 
-/** "Core", "AI Tutor", … for the rail tile and the mobile header. */
+/** "EduAI", "AI Tutor", … for the rail tile and the mobile header. */
 export function launcherShortName(app: LauncherApp | undefined): string {
   return app?.shortName ?? app?.name ?? "Apps";
 }

@@ -222,6 +222,13 @@ describe("CoreAppShell — course pages (desktop)", () => {
     expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument();
   });
 
+  it("opens the bug report from the header's icon button (#2020)", async () => {
+    renderShell({ path: "/dashboard" });
+    // Help tray and drawer are closed, so this is the header button.
+    fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
+    expect(await screen.findByRole("dialog", { name: "Report a bug" })).toBeInTheDocument();
+  });
+
   it("closes an open tray on navigation", async () => {
     const router = renderShell({ path: "/dashboard" });
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
@@ -251,7 +258,7 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
     });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
+      within(rail).getByRole("button", { name: "Switch app, current app: EduAI" }),
     ).toBeInTheDocument();
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
     expect(within(rail).queryByRole("link", { name: "New chat" })).toBeNull();
@@ -275,7 +282,7 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
     renderShell({ path: "/dashboard" });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
+      within(rail).getByRole("button", { name: "Switch app, current app: EduAI" }),
     ).toBeInTheDocument();
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
   });
