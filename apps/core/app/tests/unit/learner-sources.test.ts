@@ -58,6 +58,15 @@ describe("learner labels (#1963)", () => {
     expect(header(sameFile)).toMatch(/^\*\*Source 1\*\*/);
   });
 
+  it("marks the deck the student named and where it ends", () => {
+    const header = learnerExcerptHeader(TOPICS);
+    const named = { ...HITS[0], namedInQuestion: true, lastOfMaterial: true };
+
+    expect(header(named)).toBe(
+      "**Source 1** · named in the question · last slides · **Topics**: Data cleaning, Labs\n",
+    );
+  });
+
   it("turns tool hits into topic-labelled hits with no file title", () => {
     const learnerHits = toLearnerRagHits(HITS, TOPICS);
 

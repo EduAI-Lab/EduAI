@@ -90,7 +90,10 @@ export function learnerExcerptHeader(topicsByMaterial: LearnerTopicsByMaterial):
     const topics = topicsFor(hit, topicsByMaterial);
     const label =
       topics.length > 0 ? `**Topics**: ${topics.join(", ")}` : LEARNER_EXCERPT_FALLBACK_LABEL;
-    return `**Source ${number}** · ${label}\n`;
+    const named =
+      (hit.namedInQuestion ? " · named in the question" : "") +
+      (hit.lastOfMaterial ? " · last slides" : "");
+    return `**Source ${number}**${named} · ${label}\n`;
   };
 }
 

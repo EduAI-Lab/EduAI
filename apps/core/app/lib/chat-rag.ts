@@ -21,6 +21,10 @@ export type HybridRagHit = {
    * to no topic, so it can never surface a file name in a student's chat.
    */
   materialId?: string;
+  /** Pulled in because the question named its file or deck (#2240), not by similarity. */
+  namedInQuestion?: boolean;
+  /** The material's final chunk, so the model can say how a deck ends (#2240). */
+  lastOfMaterial?: boolean;
 };
 
 /** The header line written above one excerpt in the prompt. */
@@ -72,7 +76,7 @@ const TUTOR_RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 3. Numbers and scenarios in a student's pasted question are not course facts; use them even if the excerpts do not mention them. If a question assumes a course fact (a date, a lab, a policy) that is not stated, say the materials do not support that premise.
 4. If the excerpts are insufficient, do not guess; follow the course tutoring rules above.
 ${SHARED_RAG_ANSWER_RULES}
-8. Each excerpt is headed by its source number; excerpts with different numbers come from different files (#2240). When the student asks about one set of slides or one file, use only that source's excerpts, never present another source's content as part of it, and say plainly if it does not contain what was asked (for example, no practice section). Never say you have no access to the course files.`;
+8. Each excerpt is headed by its source number; excerpts with different numbers come from different files (#2240), and "named in the question" marks the slides or file the student asked about ("last slides" marks where that file ends). When the student asks about one set of slides or one file, use only those excerpts, never present another source's content as part of it, and if the student asks for a part (such as a practice section) that those excerpts do not show, say what the slides do show there (for "last slides", how they end) and that you do not see that part; do not ask them to paste it. Never say you have no access to the course files.`;
 
 export type BuildRagAnswerInstructionsOptions = {
   /** Tool-calling path may fall back to getInformation when excerpts are thin. */

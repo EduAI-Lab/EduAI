@@ -12,7 +12,13 @@ vi.mock("~/lib/materials/viewable-material.server", () => ({
   ),
 }));
 
-import { pickNamedChunks, withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
+import {
+  deckHeadline,
+  deckNameWords,
+  headlineNamesDeck,
+  pickNamedChunks,
+  withNamedMaterialHits,
+} from "~/lib/ai/named-material-hits.server";
 import type { AccessLevel } from "~/lib/auth/course-access.server";
 import prisma from "~/lib/prisma.server";
 
@@ -37,7 +43,7 @@ describe("withNamedMaterialHits (#2278)", () => {
       { id: "m-l15", title: "L15_nDArrays" },
     ] as never);
     vi.mocked(prisma.materialChunk.findMany).mockResolvedValue([
-      { content: "Question 1 (5 marks): countPeaks", materialId: "m-a2" },
+      { content: "Question 1 (5 marks): countPeaks", materialId: "m-a2", index: 0 },
     ] as never);
 
     const hits = await withNamedMaterialHits(ASK, "c1", [searchHit], instructor);
@@ -48,6 +54,8 @@ describe("withNamedMaterialHits (#2278)", () => {
         similarity: 1,
         materialTitle: "assignment2",
         materialId: "m-a2",
+        namedInQuestion: true,
+        lastOfMaterial: true,
       },
       searchHit,
     ]);
@@ -98,7 +106,7 @@ describe("withNamedMaterialHits (#2278)", () => {
     );
 
     expect(hits[0]).toMatchObject({ materialId: "m-l21", similarity: 1 });
-    expect(vi.mocked(prisma.materialChunk.findMany).mock.calls[0][0]?.where).toEqual({
+    expect(vi.mocked(prisma.materialChunk.findMany).mock.calls.at(-1)?.[0]?.where).toEqual({
       materialId: { in: ["m-l21"] },
     });
   });
@@ -126,5 +134,86 @@ describe("pickNamedChunks (#2240)", () => {
 
   it("takes the first slides when the question gives nothing to match", () => {
     expect(pickNamedChunks(deck, "assignment 2", 2).map((chunk) => chunk.index)).toEqual([0, 1]);
+  });
+});
+
+describe("decks named by topic (#2240)", () => {
+  const L12 = deckHeadline(
+    "L1.2_IntroToComputers_FirstProgram_(ch1_part1)",
+    "# Computers **Dr. Abdallah Mohamed Introduction to Computers, Programs, and Java Part 1/2** <!-- PAGE_BREAK --> Clicker Question",
+  );
+  const L11 = deckHeadline(
+    "L1.1_Intro_to_the_course",
+    "**Acknowledgement:** Slides rely on the textbook “Introduction to Java Programming, 10th Ed.” Course Introduction <!-- PAGE_BREAK --> Java",
+  );
+  const L22 = deckHeadline(
+    "L2.2_DataTypes_Variables_Literals_(ch2_part1)",
+    "# Clicker Question Dr. Abdallah Mohamed # Elementary Programming Part 1 <!-- PAGE_BREAK -->",
+  );
+
+  it("reads the topic a student calls a deck, not its number", () => {
+    expect(
+      deckNameWords("Can you solve the practice at the end of the introduction to java slides?"),
+    ).toEqual(["introduction", "java"]);
+    expect(deckNameWords("what's in the intro to java lecture")).toEqual(["intro", "java"]);
+    expect(deckNameWords("clicker questions in the loops slides")).toEqual(["loops"]);
+    expect(deckNameWords("the iclicker questions in slide deck 2")).toEqual([]);
+    expect(deckNameWords("What is a for loop?")).toEqual([]);
+  });
+
+  it("matches the deck whose title slide says it, ignoring a quoted textbook title", () => {
+    expect(headlineNamesDeck(["intro", "java"], L12)).toBe(true);
+    expect(headlineNamesDeck(["introduction", "java"], L11)).toBe(false);
+    expect(headlineNamesDeck(["introduction", "java"], L22)).toBe(false);
+    expect(headlineNamesDeck(["elementary", "programming"], L22)).toBe(true);
+    expect(headlineNamesDeck([], L12)).toBe(false);
+  });
+
+  it("pulls in the named deck, marks it, and drops other decks' search hits", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "m-l12", title: "L1.2_IntroToComputers_FirstProgram_(ch1_part1)" },
+      { id: "m-l22", title: "L2.2_DataTypes_Variables_Literals_(ch2_part1)" },
+    ] as never);
+    vi.mocked(prisma.materialChunk.findMany)
+      .mockResolvedValueOnce([
+        { materialId: "m-l12", content: "Introduction to Computers, Programs, and Java Part 1/2" },
+        { materialId: "m-l22", content: "Elementary Programming Part 1" },
+      ] as never)
+      .mockResolvedValueOnce([
+        { content: "Introduction to Computers", materialId: "m-l12", index: 0 },
+        { content: "Eclipse Creating a Program File", materialId: "m-l12", index: 13 },
+      ] as never);
+    const otherDeck = { ...searchHit, content: "Practice: Algorithm 1", materialId: "m-l22" };
+
+    const hits = await withNamedMaterialHits(
+      "the practice at the end of the intro to java slides",
+      "c1",
+      [otherDeck],
+      student,
+    );
+
+    expect(hits.map((hit) => hit.content)).toEqual([
+      "Introduction to Computers",
+      "Eclipse Creating a Program File",
+    ]);
+    expect(hits[1]).toMatchObject({ namedInQuestion: true, lastOfMaterial: true });
+  });
+});
+
+describe("pickNamedChunks across decks (#2240)", () => {
+  it("takes turns across named decks and ignores the deck's own name", () => {
+    const chunks = [
+      { content: "Introduction to Java Part 1/2", materialId: "a", index: 0 },
+      { content: "Eclipse views", materialId: "a", index: 12 },
+      { content: "Eclipse program file", materialId: "a", index: 13 },
+      { content: "Introduction to Java Part 2/2", materialId: "b", index: 0 },
+      { content: "Developing Java programs: JDK", materialId: "b", index: 10 },
+    ];
+    const picked = pickNamedChunks(
+      chunks,
+      "the practice at the end of the introduction to java slides",
+      2,
+    );
+    expect(picked.map((chunk) => `${chunk.materialId}${chunk.index}`)).toEqual(["a13", "b10"]);
   });
 });

@@ -15,10 +15,13 @@ const NAMED_MATERIAL_MAX_CHUNKS = 3;
 /** Chunks read per lookup before picking; a lecture deck is ~10-30 chunks. */
 const NAMED_MATERIAL_SCAN_LIMIT = 200;
 
+/** More decks than this matching a topic name means the name is too vague to use. */
+const MAX_DECKS_PER_NAME = 3;
+
 /** A chunk of a named material, with its position in the file. */
 export type NamedChunk = { content: string; materialId: string; index: number };
 
-/** Words that say nothing about which slide is meant. */
+/** Words that say nothing about which slide or deck is meant. */
 const IGNORED_WORDS = new Set([
   "what",
   "which",
@@ -57,44 +60,110 @@ const IGNORED_WORDS = new Set([
   "end",
   "last",
   "final",
+  "part",
 ]);
 
-/** Question words worth finding in a slide. Students say "iClicker"; the slides say "Clicker". */
-function questionWords(question: string): string[] {
-  const words = question.toLowerCase().match(/[a-z]{4,}/g) ?? [];
+/** Words worth matching, lowercased. Students say "iClicker"; the slides say "Clicker". */
+function contentWords(text: string): string[] {
+  const words = text.toLowerCase().match(/[a-z]{4,}/g) ?? [];
   return [...new Set(words.map((word) => (word === "iclicker" ? "clicker" : word)))].filter(
     (word) => !IGNORED_WORDS.has(word),
+  );
+}
+
+/** "intro" names "introduction"; either word may be the short one. */
+function sameWord(a: string, b: string): boolean {
+  return a.startsWith(b) || b.startsWith(a);
+}
+
+/**
+ * The words a student uses to name a deck by its topic, from the few words
+ * before "slides", "deck" or "lecture": "the end of the intro to java slides"
+ * gives ["intro", "java"]. Students only know a deck by what its slides say,
+ * never by the uploaded file's name or number (#2240).
+ */
+export function deckNameWords(question: string): string[] {
+  const match =
+    /((?:[\w'’,.-]+\s+){1,6}?)(?:slides?|slide\s*deck|deck|lecture(?:\s+notes)?|powerpoint|ppt)\b/i.exec(
+      question,
+    );
+  if (!match) return [];
+  // "clicker questions in the loops slides": the name starts after the last "in"/"of".
+  const name = match[1].split(/\b(?:in|of|from|on|at|about|for|within)\b/i).at(-1) ?? "";
+  return contentWords(name);
+}
+
+/**
+ * What a deck is called: its file title split into words, plus its title
+ * slide (the first chunk up to the first page break). Quoted text is dropped so
+ * a textbook title in the acknowledgement ("Introduction to Java Programming")
+ * doesn't name every deck.
+ */
+export function deckHeadline(title: string, firstChunk: string): string[] {
+  const titleSlide = firstChunk.split("<!-- PAGE_BREAK -->")[0].replace(/[“"][^”"]*[”"]/g, " ");
+  const titleWords = title.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_()-]/g, " ");
+  return contentWords(`${titleWords} ${titleSlide}`);
+}
+
+/** True when every word the student used appears in the deck's headline. */
+export function headlineNamesDeck(
+  nameWords: readonly string[],
+  headline: readonly string[],
+): boolean {
+  return (
+    nameWords.length > 0 &&
+    nameWords.every((word) => headline.some((headlineWord) => sameWord(word, headlineWord)))
   );
 }
 
 /**
  * The chunks of the named materials that best fit the question (#2240): the
  * ones sharing most of its words, and for "the end of" / "the last" the latest
- * slides. Returned in slide order so the model reads them as the deck runs.
+ * slides. Picks take turns across materials so two named decks both show, and
+ * come back in slide order so the model reads them as each deck runs.
  */
 export function pickNamedChunks(
   chunks: readonly NamedChunk[],
   question: string,
   max: number,
 ): NamedChunk[] {
-  const words = questionWords(question);
+  // The deck's own name is on its title slide; it says nothing about which slide is meant.
+  const nameWords = deckNameWords(question);
+  const words = contentWords(question).filter((word) => !nameWords.includes(word));
   const fromEnd = /\b(?:end|last|final)\b/i.test(question);
   const score = (chunk: NamedChunk) => {
     const text = chunk.content.toLowerCase();
     return words.filter((word) => text.includes(word)).length;
   };
-  return [...chunks]
-    .sort((a, b) => score(b) - score(a) || (fromEnd ? b.index - a.index : a.index - b.index))
-    .slice(0, max)
-    .sort((a, b) => a.materialId.localeCompare(b.materialId) || a.index - b.index);
+  const ranked = new Map<string, NamedChunk[]>();
+  for (const chunk of chunks) {
+    ranked.set(chunk.materialId, [...(ranked.get(chunk.materialId) ?? []), chunk]);
+  }
+  for (const list of ranked.values()) {
+    list.sort((a, b) => score(b) - score(a) || (fromEnd ? b.index - a.index : a.index - b.index));
+  }
+  // The materials with the best-fitting chunk go first.
+  const queues = [...ranked.values()].sort((a, b) => score(b[0]) - score(a[0]));
+  const picked: NamedChunk[] = [];
+  for (
+    let round = 0;
+    picked.length < max && queues.some((queue) => round < queue.length);
+    round++
+  ) {
+    for (const queue of queues) {
+      if (round < queue.length && picked.length < max) picked.push(queue[round]);
+    }
+  }
+  return picked.sort((a, b) => a.materialId.localeCompare(b.materialId) || a.index - b.index);
 }
 
 /**
- * "Give me the solution to Assignment 2 Question 1" or "the clicker questions
- * in slide deck 2" names a file but says little about its content, so the
- * similarity search misses it or mixes in other decks (#2278, #2240). When the
- * question names a graded item no hit covers, or a lecture deck, and a
- * material's title names it, put that material's best-fitting chunks first.
+ * "Give me the solution to Assignment 2 Question 1" or "the practice at the end
+ * of the intro to java slides" names a file but says little about its content,
+ * so the similarity search misses it or mixes in other decks (#2278, #2240).
+ * When the question names a graded item no hit covers, or a lecture deck by
+ * number or by its topic, put that material's best-fitting chunks first,
+ * marked as the material the student named.
  */
 export async function withNamedMaterialHits(
   question: string,
@@ -105,7 +174,8 @@ export async function withNamedMaterialHits(
 ): Promise<HybridRagHit[]> {
   const items = findUncoveredCourseItemRefs(question, hits);
   const decks = extractDeckRefs(question);
-  if (items.length === 0 && decks.length === 0) return hits;
+  const nameWords = deckNameWords(question);
+  if (items.length === 0 && decks.length === 0 && nameWords.length === 0) return hits;
 
   const materials = await prisma.courseMaterial.findMany({
     where: {
@@ -121,7 +191,34 @@ export async function withNamedMaterialHits(
       items.some((ref) => titleNamesCourseItem(material.title, ref)) ||
       decks.some((ref) => titleNamesDeck(material.title, ref)),
   );
+  if (nameWords.length > 0) {
+    const titleSlides = await prisma.materialChunk.findMany({
+      where: { materialId: { in: materials.map((material) => material.id) }, index: 0 },
+      select: { materialId: true, content: true },
+    });
+    const titleById = new Map(materials.map((material) => [material.id, material.title]));
+    const byTopic = titleSlides.filter((slide) =>
+      headlineNamesDeck(
+        nameWords,
+        deckHeadline(titleById.get(slide.materialId) ?? "", slide.content),
+      ),
+    );
+    if (byTopic.length <= MAX_DECKS_PER_NAME) {
+      for (const slide of byTopic) {
+        const material = materials.find((candidate) => candidate.id === slide.materialId);
+        if (material && !named.includes(material)) named.push(material);
+      }
+    }
+  }
   if (named.length === 0) return hits;
+  // A named deck answers the question; other decks' search hits only get mixed in (#2240).
+  const namesDeck = named.some(
+    (material) => !items.some((ref) => titleNamesCourseItem(material.title, ref)),
+  );
+  const namedIds = new Set(named.map((material) => material.id));
+  const keptHits = namesDeck
+    ? hits.filter((hit) => hit.materialId && namedIds.has(hit.materialId))
+    : hits;
 
   const titleById = new Map(named.map((material) => [material.id, material.title]));
   const chunks = await prisma.materialChunk.findMany({
@@ -130,7 +227,11 @@ export async function withNamedMaterialHits(
     take: NAMED_MATERIAL_SCAN_LIMIT,
     select: { content: true, materialId: true, index: true },
   });
-  const seen = new Set(hits.map((hit) => hit.content));
+  const lastIndex = new Map<string, number>();
+  for (const chunk of chunks) {
+    lastIndex.set(chunk.materialId, Math.max(lastIndex.get(chunk.materialId) ?? 0, chunk.index));
+  }
+  const seen = new Set(keptHits.map((hit) => hit.content));
   const namedHits = pickNamedChunks(
     chunks.filter((chunk) => !seen.has(chunk.content)),
     question,
@@ -141,6 +242,8 @@ export async function withNamedMaterialHits(
     similarity: 1,
     materialTitle: titleById.get(chunk.materialId) ?? "",
     materialId: chunk.materialId,
+    namedInQuestion: true,
+    lastOfMaterial: chunk.index === lastIndex.get(chunk.materialId),
   }));
-  return [...namedHits, ...hits];
+  return [...namedHits, ...keptHits];
 }
