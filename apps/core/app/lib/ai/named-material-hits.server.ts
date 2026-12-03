@@ -71,9 +71,15 @@ function contentWords(text: string): string[] {
   );
 }
 
-/** "intro" names "introduction"; either word may be the short one. */
+/**
+ * "intro" names "introduction" and "loop" names "loops"; either word may be the
+ * short one. A prefix under 5 letters only counts as a plural, so "java" doesn't
+ * name "javascript".
+ */
 function sameWord(a: string, b: string): boolean {
-  return a.startsWith(b) || b.startsWith(a);
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (!long.startsWith(short)) return false;
+  return short.length >= 5 || ["", "s", "es"].includes(long.slice(short.length));
 }
 
 /**

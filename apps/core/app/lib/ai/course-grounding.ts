@@ -134,16 +134,18 @@ export function titleNamesCourseItem(title: string, ref: CourseItemRef): boolean
 /** A lecture deck the question names: "L1.2", "lecture 10", "slide deck 2" (#2240). */
 export type DeckRef = { major: number; minor: number | null };
 
+// A bare "L<n>" needs the ".<minor>" ("L1.2"): "L1 and L2 cache" is not about decks.
 const DECK_REF_RE =
-  /(?:\b(?:lecture|lec|slide\s*deck|deck)\s*#?\s*|\bL)0*(\d{1,2})(?:\.(\d{1,2}))?(?!\d|\.\d)/gi;
+  /(?:\b(?:lecture|lec|slide\s*deck|deck)\s*#?\s*0*(\d{1,2})(?:\.(\d{1,2}))?|\bL0*(\d{1,2})\.(\d{1,2}))(?!\d|\.\d)/gi;
 
 /** Lecture decks the question names, de-duplicated. */
 export function extractDeckRefs(question: string): DeckRef[] {
   const refs: DeckRef[] = [];
   for (const match of question.matchAll(DECK_REF_RE)) {
+    const minor = match[2] ?? match[4];
     const ref = {
-      major: Number(match[1]),
-      minor: match[2] === undefined ? null : Number(match[2]),
+      major: Number(match[1] ?? match[3]),
+      minor: minor === undefined ? null : Number(minor),
     };
     if (!refs.some((seen) => seen.major === ref.major && seen.minor === ref.minor)) refs.push(ref);
   }

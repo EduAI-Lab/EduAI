@@ -65,6 +65,11 @@ describe("lecture deck references (#2240)", () => {
     expect(extractDeckRefs("What is a for loop?")).toEqual([]);
   });
 
+  it("does not read a bare L<number> without a section as a deck", () => {
+    expect(extractDeckRefs("what's the difference between L1 and L2 cache")).toEqual([]);
+    expect(extractDeckRefs("is L10 in the notes?")).toEqual([]);
+  });
+
   it("matches the L-prefixed deck titles the course uses", () => {
     const deck2 = { major: 2, minor: null };
     expect(titleNamesDeck("L2.1_ErrorTypes_SW_Java_(ch1_part2)", deck2)).toBe(true);

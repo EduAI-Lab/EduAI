@@ -194,6 +194,13 @@ describe("decks named by topic (#2240)", () => {
     expect(headlineNamesDeck([], L12)).toBe(false);
   });
 
+  it("takes plurals and long prefixes as the same word, but not java for javascript", () => {
+    expect(headlineNamesDeck(["loop"], ["loops"])).toBe(true);
+    expect(headlineNamesDeck(["classes"], ["class"])).toBe(true);
+    expect(headlineNamesDeck(["java"], ["javascript"])).toBe(false);
+    expect(headlineNamesDeck(["javascript"], ["java"])).toBe(false);
+  });
+
   it("pulls in the named deck, marks it, and drops other decks' search hits", async () => {
     vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
       { id: "m-l12", title: "L1.2_IntroToComputers_FirstProgram_(ch1_part1)" },
