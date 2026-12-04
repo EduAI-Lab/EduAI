@@ -115,6 +115,21 @@ test.describe("Course Chat as its own app", () => {
     expect(width).toBeLessThanOrEqual(375);
   });
 
+  test("on a phone the composer toolbar keeps Assistive Mode in view (#2246)", async ({
+    page,
+    request,
+  }) => {
+    const user = await createInstructor(request, { prefix: "chat-app-composer" });
+    await page.setViewportSize({ width: 360, height: 760 });
+    await signInThroughPage(page, user, `${CORE_URL}/chat`);
+    await page.waitForLoadState("networkidle");
+
+    // The larger chips (#2249) once filled a sideways-scrolling row and hid this toggle.
+    for (const name of ["Assistive Mode", "Focus mode", "Chat settings"]) {
+      await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+    }
+  });
+
   test("on a phone an instructor's header switcher links to Course Chat", async ({
     page,
     request,
