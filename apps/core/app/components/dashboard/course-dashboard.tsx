@@ -499,17 +499,7 @@ function SidePanel({
   );
 }
 
-function AtAGlance({
-  stats,
-  data,
-  flagMaterials,
-}: {
-  stats: DashboardStatDef[];
-  data: DashboardData;
-  /** Off for instructors, whose Material status panel already shows these counts. */
-  flagMaterials: boolean;
-}) {
-  const status = flagMaterials ? data.stats.materialsByStatus : undefined;
+function AtAGlance({ stats }: { stats: DashboardStatDef[] }) {
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
       {stats.map((s) => (
@@ -518,16 +508,25 @@ function AtAGlance({
           <dd className="font-semibold text-foreground">{s.value}</dd>
         </div>
       ))}
-      {status && (status.processing > 0 || status.failed > 0) && (
-        <div className="col-span-2 rounded-md bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
-          {status.processing > 0 && <span>{status.processing} processing</span>}
-          {status.processing > 0 && status.failed > 0 && " · "}
-          {status.failed > 0 && (
-            <span className="font-medium text-destructive">{status.failed} failed</span>
-          )}
-        </div>
-      )}
     </dl>
+  );
+}
+
+/**
+ * Processing/failed materials, kept outside the collapsible At a glance (#2248)
+ * so folding the stats away never hides a material that needs attention.
+ */
+function MaterialsNeedingAttention({ data }: { data: DashboardData }) {
+  const status = data.stats.materialsByStatus;
+  if (!status || (status.processing === 0 && status.failed === 0)) return null;
+  return (
+    <div className="rounded-md bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
+      {status.processing > 0 && <span>{status.processing} processing</span>}
+      {status.processing > 0 && status.failed > 0 && " · "}
+      {status.failed > 0 && (
+        <span className="font-medium text-destructive">{status.failed} failed</span>
+      )}
+    </div>
   );
 }
 
@@ -674,13 +673,19 @@ export function CourseDashboard({
               <RecentChatsPanel chats={data.recentChats.slice(0, 4)} loading={false} />
             </div>
           </SidePanel>
-          <CollapsibleSection
-            title="At a glance"
-            storageKey="eduai.dashboard.analyticsCollapsed"
-            headerClassName="border-b border-border pb-1.5"
-          >
-            <AtAGlance stats={stats} data={data} flagMaterials={role !== "INSTRUCTOR"} />
-          </CollapsibleSection>
+          <div className="flex flex-col gap-3">
+            <CollapsibleSection
+              title="At a glance"
+              storageKey="eduai.dashboard.analyticsCollapsed"
+              headerClassName="border-b border-border pb-1.5"
+              // #2248: folded away by default so the course grid has the page.
+              defaultCollapsed
+            >
+              <AtAGlance stats={stats} />
+            </CollapsibleSection>
+            {/* Instructors' Material status panel below already shows these counts. */}
+            {role !== "INSTRUCTOR" && <MaterialsNeedingAttention data={data} />}
+          </div>
           {role === "INSTRUCTOR" && data.stats.materialsByStatus && (
             <SidePanel title="Material status">
               <dl className="grid grid-cols-3 gap-x-4 text-sm">

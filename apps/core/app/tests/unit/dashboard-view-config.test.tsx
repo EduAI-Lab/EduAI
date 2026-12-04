@@ -77,6 +77,16 @@ describe("DASHBOARD_CONFIG statBuilders", () => {
     expect(Object.keys(stats).some((label) => /material/i.test(label))).toBe(false);
   });
 
+  // #2248: the course grid already shows how many courses there are, so the
+  // side panel keeps only the two numbers a student acts on.
+  it("STUDENT gets two stats: sessions this week and topics to explore", () => {
+    const stats = statsFor("STUDENT", {
+      stats: { chatCount: 9, chatCountWeek: 2, topicCount: 7 } as never,
+    });
+
+    expect(stats).toEqual({ "AI sessions / week": "2", "Topics to explore": "7" });
+  });
+
   it("TA keeps its Materials tile", () => {
     const stats = statsFor("TA", { stats: { materialCount: 41 } as never });
 

@@ -340,8 +340,10 @@ describe("DashboardView", () => {
     expect(screen.queryByText("Analytics content")).not.toBeInTheDocument();
   });
 
-  it("renders the analytics slot when provided", () => {
+  it("renders the analytics slot when provided, collapsed until expanded (#2248)", () => {
     renderDashboard({ analytics: <div>Analytics content</div> });
+    expect(screen.queryByText("Analytics content")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
     expect(screen.getByText("Analytics content")).toBeInTheDocument();
   });
 
