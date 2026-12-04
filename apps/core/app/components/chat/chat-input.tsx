@@ -88,10 +88,19 @@ interface ChatInputProps {
   attachmentsEnabled?: boolean;
 }
 
+// #2249: sized up from h-7/11px — testers found the composer controls too small.
 const TOOLBAR_CHIP =
-  "inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-border/50 bg-background/80 px-2 text-[11px] font-medium text-foreground/80 transition-colors hover:border-border hover:bg-muted hover:text-foreground";
+  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border/50 bg-background/80 px-2.5 text-[13px] font-medium text-foreground/80 transition-colors hover:border-border hover:bg-muted hover:text-foreground";
 
 const ATTACHMENT_HINT_ID = "chat-attachment-send-hint";
+
+const ASSISTIVE_MODE_HINT_ID = "chat-assistive-mode-hint";
+/** #2246: testers didn't know what the toggle does, so say it on the control itself. */
+const ASSISTIVE_MODE_DESCRIPTION =
+  "Gives each answer a short summary, short steps and a clear next step, so it's easier to read and stay focused. Replies may take a little longer.";
+
+const TOOLBAR_ICON_BUTTON =
+  "h-9 w-9 rounded-lg border border-border/50 bg-background/80 p-0 text-foreground/75 hover:bg-muted hover:text-foreground";
 
 const TOOLBAR_CHIP_ACTIVE = "border-border bg-muted text-foreground";
 
@@ -261,7 +270,7 @@ export function ChatInput({
                   if (!attachmentsEnabled || controlsDisabled || isLoading) return;
                   if (attachments.paste(e.clipboardData)) e.preventDefault();
                 }}
-                className="max-h-[120px] min-h-[52px] resize-none border-none bg-transparent px-4 py-3.5 text-[15px] text-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:opacity-60"
+                className="max-h-[144px] min-h-[56px] resize-none border-none bg-transparent px-4 py-3.5 text-[17px] text-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:opacity-60"
               />
             </PromptInput>
 
@@ -279,11 +288,11 @@ export function ChatInput({
                           selectedCourseId && TOOLBAR_CHIP_ACTIVE,
                         )}
                       >
-                        <IconBooks size={12} stroke={2} />
-                        <span className="max-w-[88px] truncate">
+                        <IconBooks size={15} stroke={2} />
+                        <span className="max-w-[110px] truncate">
                           {selectedCourseLabel ?? "Course"}
                         </span>
-                        <IconChevronDown size={10} stroke={2.5} />
+                        <IconChevronDown size={12} stroke={2.5} />
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" side="top" className="min-w-[220px]">
@@ -310,11 +319,11 @@ export function ChatInput({
                       disabled={controlsDisabled}
                       className={cn(TOOLBAR_CHIP, chipPress, TOOLBAR_CHIP_ACTIVE)}
                     >
-                      <IconRobot size={12} stroke={2} />
-                      <span className="max-w-[120px] truncate">
+                      <IconRobot size={15} stroke={2} />
+                      <span className="max-w-[150px] truncate">
                         {selectedModelInfo?.name ?? "Model"}
                       </span>
-                      <IconChevronDown size={10} stroke={2.5} />
+                      <IconChevronDown size={12} stroke={2.5} />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" side="top" className="min-w-[200px]">
@@ -331,7 +340,7 @@ export function ChatInput({
                 </DropdownMenu>
 
                 {(onAdhdAssistChange || onFocusModeChange) && (
-                  <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border/60" />
+                  <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border/60" />
                 )}
 
                 {onAdhdAssistChange && (
@@ -344,6 +353,7 @@ export function ChatInput({
                           aria-pressed={adhdAssist}
                           aria-busy={assistBusy}
                           aria-label="Assistive Mode"
+                          aria-describedby={ASSISTIVE_MODE_HINT_ID}
                           onClick={() => onAdhdAssistChange(!adhdAssist)}
                           className={cn(
                             TOOLBAR_CHIP,
@@ -352,18 +362,21 @@ export function ChatInput({
                           )}
                         >
                           {assistBusy ? (
-                            <IconLoader2 size={12} stroke={2} className="animate-spin" />
+                            <IconLoader2 size={15} stroke={2} className="animate-spin" />
                           ) : (
-                            <IconBrain size={12} stroke={2} />
+                            <IconBrain size={15} stroke={2} />
                           )}
-                          <span className="hidden sm:inline">Assistive Mode</span>
+                          <span>Assistive Mode</span>
+                          <span id={ASSISTIVE_MODE_HINT_ID} className="sr-only">
+                            {ASSISTIVE_MODE_DESCRIPTION}
+                          </span>
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-[220px]">
+                      <TooltipContent side="top" className="max-w-[260px]">
                         <p>
                           {assistBusy
                             ? "Re-generating the response for this mode…"
-                            : "Formats AI responses for improved focus and readability."}
+                            : ASSISTIVE_MODE_DESCRIPTION}
                         </p>
                       </TooltipContent>
                     </Tooltip>
@@ -386,7 +399,7 @@ export function ChatInput({
                             focusMode && TOOLBAR_TOGGLE_ACTIVE,
                           )}
                         >
-                          <IconFocusCentered size={12} stroke={2} />
+                          <IconFocusCentered size={15} stroke={2} />
                           <span className="hidden sm:inline">Focus</span>
                         </button>
                       </TooltipTrigger>
@@ -419,13 +432,10 @@ export function ChatInput({
                       size="sm"
                       disabled={controlsDisabled || isLoading}
                       onClick={() => fileInputRef.current?.click()}
-                      className={cn(
-                        "h-7 w-7 rounded-lg border border-border/50 bg-background/80 p-0 text-foreground/75 hover:bg-muted hover:text-foreground",
-                        chipPress,
-                      )}
+                      className={cn(TOOLBAR_ICON_BUTTON, chipPress)}
                       aria-label="Attach files"
                     >
-                      <IconPaperclip size={14} stroke={2} />
+                      <IconPaperclip size={17} stroke={2} />
                     </Button>
                   </>
                 )}
@@ -435,13 +445,10 @@ export function ChatInput({
                   size="sm"
                   disabled={controlsDisabled}
                   onClick={() => setSettingsOpen(true)}
-                  className={cn(
-                    "h-7 w-7 rounded-lg border border-border/50 bg-background/80 p-0 text-foreground/75 hover:bg-muted hover:text-foreground",
-                    chipPress,
-                  )}
+                  className={cn(TOOLBAR_ICON_BUTTON, chipPress)}
                   aria-label="Chat settings"
                 >
-                  <IconSettings size={14} stroke={2} />
+                  <IconSettings size={17} stroke={2} />
                 </Button>
 
                 {isLoading && onStop ? (
@@ -450,11 +457,11 @@ export function ChatInput({
                     onClick={onStop}
                     aria-label="Stop generating"
                     className={cn(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/40 text-muted-foreground transition-colors hover:bg-muted/70",
+                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/40 text-muted-foreground transition-colors hover:bg-muted/70",
                       chipPress,
                     )}
                   >
-                    <IconPlayerStop size={15} stroke={2} />
+                    <IconPlayerStop size={18} stroke={2} />
                   </button>
                 ) : (
                   <button
@@ -465,14 +472,14 @@ export function ChatInput({
                     title={attachmentHint ?? undefined}
                     aria-describedby={showAttachmentHint ? ATTACHMENT_HINT_ID : undefined}
                     className={cn(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ease-[cubic-bezier(0.34,1.2,0.64,1)]",
+                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ease-[cubic-bezier(0.34,1.2,0.64,1)]",
                       !motionReduced && canSend && "hover:scale-105 active:scale-95",
                       canSend
                         ? "bg-primary text-primary-foreground hover:opacity-90"
                         : "border border-border/50 bg-muted text-muted-foreground",
                     )}
                   >
-                    <IconSend size={15} stroke={2.5} />
+                    <IconSend size={18} stroke={2.5} />
                   </button>
                 )}
               </div>
