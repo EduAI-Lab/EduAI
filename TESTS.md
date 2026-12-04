@@ -1342,6 +1342,11 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`chat-intent.test.ts`](apps/core/app/tests/unit/chat-intent.test.ts) | (#2243) A misspelled generic "what is" ("waht is", "wat is", "whta is") is treated like the correct spelling, unless it names course content or a word is a near-miss of a course keyword ("waht is the cours polisy on late asignments?" stays on course RAG); short or unrelated words never near-match. |
 | [`chat-rag.test.ts`](apps/core/app/tests/unit/chat-rag.test.ts) | (#2243) The misspelling instruction asks for the likely intended question and a short best reading, never a refusal. |
 | [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2243) Both the hybrid and tool-path course prompts carry the misspelling instruction, and "waht is twenty foor plus twendy foor?" with no hits reaches the model instead of the fixed no-coverage reply. |
+| [`ChatInput.test.tsx`](apps/core/app/tests/unit/ChatInput.test.tsx) | (#2246) The Assistive Mode chip says what it does (summary, short steps, next step) as its accessible description, and keeps its label visible on small screens. |
+| [`page-help-content.test.tsx`](apps/core/app/tests/unit/page-help-content.test.tsx) | (#2246) The chat page help explains Assistive Mode. |
+| [`course-dashboard.test.tsx`](apps/core/app/tests/unit/course-dashboard.test.tsx) | (#2248) At a glance starts collapsed, and processing or failed materials are still flagged outside it. |
+| [`dashboard-view.test.tsx`](apps/core/app/tests/unit/dashboard-view.test.tsx) | (#2248) The analytics slot starts collapsed and shows once expanded. |
+| [`dashboard-view-config.test.tsx`](apps/core/app/tests/unit/dashboard-view-config.test.tsx) | (#2248) A student gets two stats: AI sessions this week and topics to explore. |
 
 ## EduAI Integration Tests
 
@@ -1544,6 +1549,7 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`onboarding.test.tsx`](packages/ui/src/tests/onboarding.test.tsx) | (#2214) The "Bring it back anytime" toast is dismissed once the Getting started checklist reopens. |
 | [`tour-provider.test.tsx`](packages/ui/src/tests/tour-provider.test.tsx) | (#2214) The page tour counter counts only the steps actually shown ("2 of 2"). |
 | [`settings-page-scaffold.test.tsx`](packages/ui/src/tests/settings-page-scaffold.test.tsx) | (#2213) Clicking a tab reports the change through `onTabChange`. |
+| [`collapsible-section.test.tsx`](packages/ui/src/tests/collapsible-section.test.tsx) | (#2248) `defaultCollapsed` starts the section folded, and a saved choice still wins. |
 
 ---
 
