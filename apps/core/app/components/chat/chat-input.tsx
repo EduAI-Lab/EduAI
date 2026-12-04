@@ -274,8 +274,11 @@ export function ChatInput({
               />
             </PromptInput>
 
-            <div className="flex items-center gap-1.5 border-t border-border/40 px-2 py-1.5">
-              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-none">
+            {/* The toolbar wraps instead of scrolling sideways: in a narrow composer (a
+                phone, or beside the chat history) the larger course and model chips would
+                otherwise push Assistive Mode out of view (#2246). */}
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/40 px-2 py-1.5">
+              <div className="contents">
                 {showCourseSelector && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -340,7 +343,10 @@ export function ChatInput({
                 </DropdownMenu>
 
                 {(onAdhdAssistChange || onFocusModeChange) && (
-                  <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border/60" />
+                  <span
+                    aria-hidden
+                    className="mx-0.5 hidden h-5 w-px shrink-0 bg-border/60 sm:block"
+                  />
                 )}
 
                 {onAdhdAssistChange && (
@@ -411,7 +417,7 @@ export function ChatInput({
                 )}
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="ml-auto flex shrink-0 items-center gap-1">
                 {attachmentsEnabled && (
                   <>
                     <input
