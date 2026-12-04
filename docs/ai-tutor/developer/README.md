@@ -25,6 +25,7 @@ Platform-wide contracts are owned by Core. Existing specs, research protocols an
 
 ## References and verification
 
+- [AI Tutor codebase walkthrough](reference/codebase-walkthrough.md)
 - [API Reference — current claimed](reference/api-reference.md)
 - [Course Feedback Viewer (#784) — Screenshots — dated qa evidence](reference/qa/feedback-784/README.md)
 - [AI Tutor RBAC Endpoint Map — current claimed](reference/rbac-endpoints.md)

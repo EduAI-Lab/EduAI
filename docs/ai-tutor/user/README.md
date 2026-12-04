@@ -9,7 +9,7 @@
 - [Shared cross-role user guide (including Penny)](../../core/user/user-guide.md)
 - [Shared getting-started checklist and page tours](../../core/user/onboarding.md)
 - [Cross-module instructor onboarding](../../core/user/admin/instructor-onboarding.md)
-- [Whole system overview (staff, student and technical sections)](system-overview.md)
+- [AI Tutor system overview for staff and students](system-overview.md)
 
 ## Shared guides
 

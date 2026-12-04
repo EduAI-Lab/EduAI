@@ -424,133 +424,36 @@ reads elsewhere auto-sync on a 30-second TTL so the mirror doesn't drift far eve
 
 ## 6. Codebase Walkthrough
 
-### Repository Map
+See the [AI Tutor codebase walkthrough](../developer/reference/codebase-walkthrough.md) for the repository map and developer entry points.
 
-```text
-app/                 React Router v7 SPA
-server/              Express 5 API, Prisma, Core session/course integration
-shared/schemas/      Zod schemas shared by frontend and backend
-docs/                Architecture, API, deployment, and system notes
-public/              Static assets
-scripts/             E2E and automation scripts
-```
+<a name="repository-map"></a>
 
-The frontend and backend are two independently running processes; the frontend calls the backend with
-cookie credentials, and the backend is the only thing that talks to Core.
+- [Repository map](../developer/reference/codebase-walkthrough.md#repository-map)
 
-### Frontend tour (`app/`)
+<a name="frontend-tour-app"></a>
 
-| Path | Purpose |
-| --- | --- |
-| `app/root.tsx` | HTML shell and provider stack: auth, bug reports, guided tours, assistive mode, UI preferences |
-| `app/routes.ts` | Route map: a public `home`/`unsupported-role` pair plus a `_app` layout wrapping every authenticated route |
-| `app/routes/` | Page-level route modules — dashboard, admin, settings, help, and the student/instructor content trees |
-| `app/components/` | Chat UI, activity editors, dashboards, guided tours, bug reports, RBAC banners, layout chrome |
-| `app/hooks/useLocalUser.tsx` | Session state exposed through React context (calls `GET /api/me`) |
-| `app/lib/api.ts` | Central API client; every request uses `credentials: 'include'` |
-| `app/lib/api-schemas.ts` | Zod decode boundary for every server response |
-| `app/lib/client-auth.ts` | `requireClientUser(role)` route-loader guard |
-| `app/lib/rbac/` | Role predicates and role-aware nav — the frontend's single source of truth for "what can this role do" |
-| `app/lib/tours/` | Guided tour definitions, engine, and storage |
-| `app/app.css` | Tailwind v4 theme and custom utility classes |
+- [Frontend](../developer/reference/codebase-walkthrough.md#frontend)
 
-See [`README.md`](../../../apps/extensions/ai-tutor/app/README.md) for the full file inventory.
+<a name="backend-tour-server"></a>
 
-### Backend tour (`server/`)
+- [Backend](../developer/reference/codebase-walkthrough.md#backend)
 
-| Path | Purpose |
-| --- | --- |
-| `server/src/index.js` | Loads env, creates the app, listens on `PORT` |
-| `server/src/app.js` | Express app factory: middleware order, route mounting, admin-isolation gate |
-| `server/src/middleware/auth.js` | `requireAuth` (Core session validation), `requireRole`, live course-authorization helpers |
-| `server/src/routes/` | HTTP route handlers |
-| `server/src/services/` | Business logic — AI guidance, analytics, cloning, Core sync, model policy, settings |
-| `server/src/utils/mappers.js` | Response shape mappers mirrored by frontend types |
-| `server/prisma/schema.prisma` | Database schema — a content-tree anchor, not a course-metadata mirror |
-| `server/prisma/seed.ts` | Destructive demo-data seed script |
-| `server/tests/` | Vitest unit and integration tests |
+<a name="database-model"></a>
 
-See [`README.md`](../../../apps/extensions/ai-tutor/server/README.md) for the full request-flow breakdown.
+- [Database model](../developer/architecture/overview.md#data-model-overview-prisma), [migrations](../../../apps/extensions/ai-tutor/server/README.md#migrations), and [seed data](../../../apps/extensions/ai-tutor/server/README.md#seed-data)
 
-Request handling, in order (`app.js`): CORS → JSON parsing → health check (exempt) →
-`requireAuth` (cookie forwarded to Core) → admin-isolation gate → route modules → service handlers →
-`utils/mappers.js` shapes the response.
+<a name="authentication-path"></a>
 
-### Database model
+- [Authentication flow](../developer/architecture/overview.md#authentication-flow)
 
-```text
-CourseOffering -> Module -> Lesson -> Activity
-```
+<a name="ai-tutoring-path"></a>
 
-`CourseOffering` itself carries no course metadata — see
-[`overview.md`](../developer/architecture/overview.md#data-model-overview-prisma) for the full read-through model.
-Related records track enrollments, instructors, submissions, activity feedback, topics, AI chat
-sessions, AI interaction traces, analytics, and system settings.
+- [Tutor and supervisor data flow](../developer/architecture/two-agent-supervisor-system.md#data-flow) and API references for [teach](../developer/reference/api-reference.md#post-apiactivitiesactivityidteach), [guide](../developer/reference/api-reference.md#post-apiactivitiesactivityidguide), and [custom](../developer/reference/api-reference.md#post-apiactivitiesactivityidcustom)
 
-```bash
-cd server
-npx prisma migrate dev --name description_of_change
-npm run seed   # destructive — clears existing rows before inserting demo data
-```
+<a name="local-development"></a>
 
-### Authentication path
+- [Monorepo setup](../../../apps/extensions/ai-tutor/README.md#develop-from-the-monorepo-root), [AI Tutor scripts](../../../apps/extensions/ai-tutor/README.md#scripts), and the [canonical test inventory](../../../TESTS.md)
 
-There is no local login, JWT, or OAuth client in this app — see
-[`overview.md`](../developer/architecture/overview.md#authentication-flow) for the full mechanics. In short: sign-in
-happens at Core, the browser carries Core's session cookie, and every AI Tutor API request
-re-validates that cookie against Core on every call.
+<a name="recommended-reading-order"></a>
 
-### AI tutoring path
-
-Lives primarily in `server/src/services/aiGuidance.js`. Student chat requests arrive at:
-
-- `POST /api/activities/:activityId/teach`
-- `POST /api/activities/:activityId/guide`
-- `POST /api/activities/:activityId/custom`
-
-Each builds context from the activity, topic, knowledge level, and model policy, then runs the
-tutor→supervisor loop described in [`two-agent-supervisor-system.md`](../developer/architecture/two-agent-supervisor-system.md).
-
-### Local development
-
-```bash
-npm install
-cd server && npm install
-
-docker compose up -d db
-
-cd server
-npx prisma migrate deploy
-npm run seed
-
-# Terminal 1: backend API
-cd server && npm run dev
-
-# Terminal 2: frontend SPA
-npm run dev
-```
-
-Verification commands:
-
-```bash
-npm run typecheck
-npm run lint
-npm run format:check
-npm run test
-cd server && npm run test
-```
-
-### Recommended reading order
-
-1. `README.md` for setup and the shortest project summary.
-2. This document for product context, roles, workflows, and the codebase map.
-3. `docs/core/developer/architecture/overview.md` for runtime architecture and core contracts.
-4. `app/README.md` for frontend details.
-5. `server/README.md` for backend details.
-6. `../developer/reference/api-reference.md` and `../developer/reference/rbac-endpoints.md` for endpoint shapes and auth gates.
-7. `docs/core/developer/how-to/deployment.md` for the production layout.
-
----
-
-_This document is generated from the code, not the other way around — if a claim here disagrees with
-`app/` or `server/`, the code is right and this file needs an update._
+- [Further reading](../developer/reference/codebase-walkthrough.md#further-reading)
