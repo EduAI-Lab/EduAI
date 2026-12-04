@@ -13,6 +13,8 @@ export interface CollapsibleSectionProps {
   headerClassName?: string;
   /** Replaces the default `text-lg font-semibold text-foreground` title style. */
   titleClassName?: string;
+  /** Start collapsed until the user expands it; a saved choice still wins. */
+  defaultCollapsed?: boolean;
 }
 
 export function CollapsibleSection({
@@ -21,8 +23,9 @@ export function CollapsibleSection({
   children,
   headerClassName,
   titleClassName,
+  defaultCollapsed = false,
 }: CollapsibleSectionProps) {
-  const [collapsed, setCollapsed] = usePersistedFlag(storageKey, false);
+  const [collapsed, setCollapsed] = usePersistedFlag(storageKey, defaultCollapsed);
   // The saved flag is only read after mount. Hold the body back until then so a
   // section saved as collapsed never mounts (and fetches) its content first.
   const [ready, setReady] = React.useState(false);
