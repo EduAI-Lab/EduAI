@@ -67,6 +67,12 @@ describe("getCorePageHelp", () => {
     expect(staffTips).toMatch(/open the cited source/i);
   });
 
+  it("explains Assistive Mode on the chat page help (#2246)", () => {
+    const tips = (getCorePageHelp("/chat", "STUDENT").tips ?? []).map(String).join(" ");
+    expect(tips).toMatch(/Assistive Mode/);
+    expect(tips).toMatch(/summary/i);
+  });
+
   it("does not mistake /courses/self-enroll-style nested paths for the workspace", () => {
     expect(getCorePageHelp("/courses/abc/extra", "ADMIN").title).toBe(FALLBACK_TITLE);
   });
