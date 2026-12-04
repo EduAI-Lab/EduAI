@@ -89,6 +89,17 @@ describe("withNamedMaterialHits (#2278)", () => {
     expect(hits.map((hit) => hit.content)).toEqual(["m-a2 part 1", "m-a2 part 2", "m-a3 part 1"]);
   });
 
+  it("does not take a lecture deck named L15 for Lab 15", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "m-l15", title: "L15_nDArrays" },
+    ] as never);
+
+    const hits = await withNamedMaterialHits("When is Lab 15 due?", "c1", [], student);
+
+    expect(hits).toEqual([]);
+    expect(prisma.materialChunk.findMany).not.toHaveBeenCalled();
+  });
+
   it("applies the student visibility gate", async () => {
     vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([] as never);
 

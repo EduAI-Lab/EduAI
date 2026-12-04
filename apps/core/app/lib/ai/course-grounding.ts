@@ -110,12 +110,12 @@ function prefixAlternation(word: string, minPrefix: number): string {
 /** What counts as a mention of one item, in excerpt text and in a material title. */
 type CourseItemPatterns = { content: RegExp[]; title: RegExp };
 
-function refPatterns(ref: CourseItemRef): CourseItemPatterns {
+function refPatterns(ref: CourseItemRef, titleMinPrefix = 1): CourseItemPatterns {
   const number = String.raw`s?\.?[\s_-]*(?:#|no\.?\s*)?0*${ref.number}(?!\d)`;
   const itemAliases = COURSE_ITEMS.find((item) => item.kind === ref.kind)?.aliases ?? [ref.kind];
   const aliases = itemAlternation(itemAliases);
   const contentWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 2), aliases];
-  const titleWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 1), aliases];
+  const titleWords = [prefixAlternation(ref.kind.replace(/ /g, ""), titleMinPrefix), aliases];
   const initial = ref.kind[0].toUpperCase();
   return {
     content: [
@@ -126,9 +126,14 @@ function refPatterns(ref: CourseItemRef): CourseItemPatterns {
   };
 }
 
-/** True when a material title names the item, e.g. "assignment2" or "A2 - Arrays" for Assignment 2. */
+/**
+ * True when a material title names the item, e.g. "assignment2" or "A2 - Arrays"
+ * for Assignment 2. Stricter than the coverage check, because a match pulls the
+ * file in: a lone "L" is the lecture-deck prefix ("L15_nDArrays"), so a lab
+ * needs at least "La" (#2278).
+ */
 export function titleNamesCourseItem(title: string, ref: CourseItemRef): boolean {
-  return refPatterns(ref).title.test(title);
+  return refPatterns(ref, ref.kind === "lab" ? 2 : 1).title.test(title);
 }
 
 /** A lecture deck the question names: "L1.2", "lecture 10", "slide deck 2" (#2240). */
@@ -230,6 +235,11 @@ export type NoCoverageInput = {
    * attached file, and no tool loop that could search again or go to the web.
    */
   eligible: boolean;
+  /**
+   * The turn gets the course tutor rules (a student), which refuse answer
+   * requests themselves. Staff don't, so their answer requests keep the fixed reply.
+   */
+  tutorPolicy: boolean;
   courseRagNeeded: boolean;
   /**
    * The chat already has an assistant turn. Retrieval runs on the latest
@@ -248,7 +258,11 @@ export function resolveNoCoverageReason(
   input: NoCoverageInput,
 ): "no-hits" | "uncovered-item" | null {
   if (!input.eligible || !input.courseRagNeeded) return null;
-  if (ANSWER_REQUEST_RE.test(input.question) && !ANSWER_LOGISTICS_RE.test(input.question)) {
+  if (
+    input.tutorPolicy &&
+    ANSWER_REQUEST_RE.test(input.question) &&
+    !ANSWER_LOGISTICS_RE.test(input.question)
+  ) {
     return null;
   }
   // A pasted question brings its own content, so neither hits nor its label are needed (#1918).
