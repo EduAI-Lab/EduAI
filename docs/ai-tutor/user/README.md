@@ -5,12 +5,10 @@
 
 - [Staff tasks](admin/README.md)
 - [Student tasks](student/README.md)
-
-- [Shared cross-role user guide (including Penny)](../../core/user/user-guide.md)
-- [Shared getting-started checklist and page tours](../../core/user/onboarding.md)
-- [Cross-module instructor onboarding](../../core/user/admin/instructor-onboarding.md)
 - [AI Tutor system overview for staff and students](system-overview.md)
 
 ## Shared guides
 
-- [AI Tutor — System Overview — current claimed](system-overview.md)
+- [Shared cross-role user guide (including Penny)](../../core/user/user-guide.md)
+- [Shared getting-started checklist and page tours](../../core/user/onboarding.md)
+- [Cross-module instructor onboarding](../../core/user/admin/instructor-onboarding.md)
