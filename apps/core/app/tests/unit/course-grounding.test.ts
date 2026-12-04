@@ -58,6 +58,11 @@ describe("titleNamesCourseItem (#2278)", () => {
     expect(titleNamesCourseItem("A2 - Ragged arrays", a2)).toBe(true);
     expect(titleNamesCourseItem("Assignment 12", a2)).toBe(false);
     expect(titleNamesCourseItem("L2.1_ErrorTypes", a2)).toBe(false);
+    // A lone "L" is a lecture deck, not a lab (#1936: an invented Lab 15 due date).
+    expect(titleNamesCourseItem("L15_nDArrays", { kind: "lab", number: 15 })).toBe(false);
+    expect(titleNamesCourseItem("L2.1_ErrorTypes", { kind: "lab", number: 2 })).toBe(false);
+    expect(titleNamesCourseItem("Lab 15 - Recursion", { kind: "lab", number: 15 })).toBe(true);
+    expect(titleNamesCourseItem("lab15", { kind: "lab", number: 15 })).toBe(true);
   });
 });
 
