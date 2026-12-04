@@ -58,19 +58,23 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     await expect(account.getByText("Admin", { exact: true })).toHaveCount(0);
   });
 
-  test("the rail offers exactly Dashboard, Courses, the other apps, Help and Back to EduAI", async ({
+  test("the rail offers exactly Dashboard, Courses, EduAI and the other apps, Help and Back to EduAI", async ({
     page,
   }) => {
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
 
-    // The links are the Dashboard entry plus the other apps Core's rail lists
-    // for teaching staff — Course Chat and Question Maker (#2245). The top
+    // The links are the Dashboard entry, a way back to EduAI, and the other apps
+    // Core's rail lists for teaching staff — Course Chat and Question Maker (#2245). The top
     // tile opens the app switcher, and Courses and Help open trays, so they
     // are buttons. App origins come from AI Tutor's build-time URLs, which
     // need not match this runner's, so only their shape is pinned.
     const hrefs = await sidebarHrefs(page);
-    expect(hrefs).toHaveLength(3);
+    expect(hrefs).toHaveLength(4);
     expect(hrefs[0]).toBe("/dashboard");
+    await expect(sidebar(page).getByRole("link", { name: "EduAI", exact: true })).toHaveAttribute(
+      "href",
+      /^https?:\/\/[^/]+\/?$/,
+    );
     await expect(sidebar(page).getByRole("link", { name: "Course Chat" })).toHaveAttribute(
       "href",
       /^https?:\/\/[^/]+\/chat$/,
