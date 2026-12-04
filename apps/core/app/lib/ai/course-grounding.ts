@@ -197,6 +197,11 @@ export type NoCoverageInput = {
    * attached file, and no tool loop that could search again or go to the web.
    */
   eligible: boolean;
+  /**
+   * The turn gets the course tutor rules (a student), which refuse answer
+   * requests themselves. Staff don't, so their answer requests keep the fixed reply.
+   */
+  tutorPolicy: boolean;
   courseRagNeeded: boolean;
   /**
    * The chat already has an assistant turn. Retrieval runs on the latest
@@ -215,7 +220,11 @@ export function resolveNoCoverageReason(
   input: NoCoverageInput,
 ): "no-hits" | "uncovered-item" | null {
   if (!input.eligible || !input.courseRagNeeded) return null;
-  if (ANSWER_REQUEST_RE.test(input.question) && !ANSWER_LOGISTICS_RE.test(input.question)) {
+  if (
+    input.tutorPolicy &&
+    ANSWER_REQUEST_RE.test(input.question) &&
+    !ANSWER_LOGISTICS_RE.test(input.question)
+  ) {
     return null;
   }
   // A pasted question brings its own content, so neither hits nor its label are needed (#1918).

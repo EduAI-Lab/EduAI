@@ -102,7 +102,7 @@ describe("findUncoveredCourseItemRefs", () => {
 });
 
 describe("resolveNoCoverageReason", () => {
-  const base = { eligible: true, courseRagNeeded: true, isFollowUp: false };
+  const base = { eligible: true, tutorPolicy: true, courseRagNeeded: true, isFollowUp: false };
 
   it("is null when the turn is not eligible or not a course question", () => {
     expect(
@@ -153,7 +153,7 @@ describe("resolveNoCoverageReason", () => {
 });
 
 describe("resolveNoCoverageReason on graded work (#1918)", () => {
-  const base = { eligible: true, courseRagNeeded: true, isFollowUp: false };
+  const base = { eligible: true, tutorPolicy: true, courseRagNeeded: true, isFollowUp: false };
   // Excerpts that hold the content but never the assignment label.
   const excerpts = [
     hit("Binary search takes 6 steps, linear search 41. A nibble is 4 bits.", "L11"),
@@ -203,6 +203,14 @@ describe("resolveNoCoverageReason on graded work (#1918)", () => {
   ])("lets an answer request reach the model so it can refuse: %s", (question) => {
     expect(reason(question)).toBe(null);
     expect(reason(question, [])).toBe(null);
+  });
+
+  it("keeps the fixed reply for a staff answer request with nothing retrieved", () => {
+    // Staff get no tutor rules, so nothing else would stop an invented answer (#1936).
+    const staff = (question: string, found: typeof excerpts) =>
+      resolveNoCoverageReason({ ...base, tutorPolicy: false, question, excerpts: found });
+    expect(staff("What's the answer to Lab 15?", [])).toBe("no-hits");
+    expect(staff("Please give me the final answers for Lab 15", excerpts)).toBe("uncovered-item");
   });
 
   it.each([
