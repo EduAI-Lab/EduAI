@@ -19,6 +19,8 @@ import {
   useHistoryOnOpen,
   AIServiceIndicators,
   PageHelpButton,
+  appRailEntries,
+  railListsApps,
   termLabel,
   visibleAppsForRole,
   type HistoryPayload,
@@ -185,6 +187,7 @@ function buildQmNavModel({
   onLogout: () => void;
   onReportBug?: () => void;
 }): NavShellModel {
+  const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user?.role);
   const entries: NavShellEntry[] = [];
   for (const item of getNavForUser(user)) {
     if (item.key === "courses") {
@@ -192,6 +195,15 @@ function buildQmNavModel({
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });
     }
+  }
+  // A rail link back to EduAI, as AI Tutor's rail has; admins keep the app switcher.
+  if (user && railListsApps(user.role)) {
+    entries.push(
+      ...appRailEntries(
+        launcherApps.filter((app) => app.id === "core"),
+        [CURRENT_APP_ID],
+      ),
+    );
   }
   const helpLinks: NavShellLink[] = [];
   for (const item of getNavSecondaryForUser(user)) {
@@ -226,7 +238,7 @@ function buildQmNavModel({
         subtitle: termLabel(course.term, course.year),
       })),
     },
-    launcherApps: visibleAppsForRole(getLauncherApps(launcherCourseId), user?.role),
+    launcherApps,
     currentAppId: CURRENT_APP_ID,
     onLogout,
     onReportBug,
