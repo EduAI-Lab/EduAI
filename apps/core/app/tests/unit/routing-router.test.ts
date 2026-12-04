@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   tierFromLlmClassification: vi.fn(),
 }));
 
-vi.mock("~/lib/ai/routing/rules", () => ({
+vi.mock("~/lib/ai/routing/rules", async (importOriginal) => ({
+  isWebLookupPrompt: (await importOriginal<typeof import("~/lib/ai/routing/rules")>())
+    .isWebLookupPrompt,
   matchPhase1Rules: mocks.matchPhase1Rules,
 }));
 
@@ -299,6 +301,25 @@ describe("Coding questions in course chat (#2238)", () => {
     const decision = await resolveRoutedModel(prompt, context);
 
     expect(decision.features).not.toMatchObject({ codingAutoPinned: true });
+  });
+
+  it("leaves a web-search request with code to the tool-capable rules", async () => {
+    const webCoding =
+      "search the web for why my code throws NullPointerException: ```java\nint[] a = new int[5];\na[5] = 1;\n```";
+    const decision = await resolveRoutedModel(webCoding, courseContext);
+
+    expect(decision.features).not.toMatchObject({ codingAutoPinned: true });
+    expect(mocks.matchPhase1Rules).toHaveBeenCalled();
+  });
+
+  it("still pins a web-search coding request when tools can't run", async () => {
+    const webCoding = "search the web for why this throws: ```java\nint[] a = new int[5];\n```";
+    const decision = await resolveRoutedModel(webCoding, {
+      ...courseContext,
+      toolsEffectivelyAvailable: false,
+    });
+
+    expect(decision.features).toMatchObject({ codingAutoPinned: true });
   });
 
   it("leaves Assist Auto on its own pinned model", async () => {

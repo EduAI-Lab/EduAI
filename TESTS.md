@@ -1323,6 +1323,7 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`core-nav-model.test.ts`](apps/core/app/tests/unit/core-nav-model.test.ts) | (#2206) The AI Tutor rail link carries AI Tutor's colour, as in the app switcher. |
 | [`coding-question.test.ts`](apps/core/app/tests/unit/coding-question.test.ts) | (#2238) Spotting a coding question for Auto routing: the Ragged Grid beta prompt, requests to write, fix or debug code, and messages containing Java code count as coding questions; concept questions, logistics, summaries and greetings do not. |
 | [`routing-tiers.test.ts`](apps/core/app/tests/unit/routing-tiers.test.ts) | (#2238) The coding-model check is cached until the tier cache is invalidated, and refuses a non-vLLM model while routing is local-vLLM-only. |
+| [`routing-router.test.ts`](apps/core/app/tests/unit/routing-router.test.ts) | (#2238) A coding question that asks to search the web is left to the tool-capable rules when tools can run, and still goes to the coding model when they can't. |
 
 ## EduAI Integration Tests
 
