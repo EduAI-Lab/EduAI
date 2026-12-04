@@ -2706,6 +2706,7 @@ export async function action({ request }: ActionFunctionArgs) {
             // the tool loop can search again or go to the web.
             const noCoverageReason = resolveNoCoverageReason({
               eligible: !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling,
+              tutorPolicy: usesCourseTutorPolicy,
               courseRagNeeded,
               isFollowUp: trimmedMessages.some((message) => message.role === "assistant"),
               question: userQuestion,
