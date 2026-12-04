@@ -123,6 +123,67 @@ describe("buildEmptyCourseRagBlock", () => {
   });
 });
 
+describe("tutorPolicy variants (#1918, #1909)", () => {
+  const tutor = buildRagSystemBlock("Fact one.", { tutorPolicy: true });
+
+  it("leaves the default output byte-for-byte unchanged", () => {
+    const rules = `Treat the course excerpts below as authoritative for this course.
+
+Course grounding rules (follow strictly):
+1. Answer only from the excerpts below for factual claims about this course.
+2. Do not use general world knowledge unless the same fact appears in the excerpts.
+3. If the question assumes something not stated in the excerpts, say the materials do not support that premise — do not invent an answer.
+4. If the excerpts are insufficient, say what they cover and what is missing; do not guess.
+5. If excerpts conflict, say they conflict; do not pick one version silently.
+6. Prefer the excerpts below over earlier assistant messages in the chat if they disagree.
+7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.`;
+    const head =
+      "Here are relevant excerpts from the course materials to help answer the user's question:\n\nFact one.\n\n";
+    const plain = `${head}${rules}\n\nBased on this information, provide a comprehensive answer to the user's question.`;
+
+    expect(buildRagSystemBlock("Fact one.")).toBe(plain);
+    expect(buildRagSystemBlock("Fact one.", { tutorPolicy: false })).toBe(plain);
+    expect(buildRagSystemBlock("Fact one.", { toolPath: true })).toBe(
+      `${head}${rules}\n\nBased on this information, provide a comprehensive answer. Use getInformation only if these excerpts are insufficient.`,
+    );
+    const empty =
+      "The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.";
+    expect(buildEmptyCourseRagBlock()).toBe(empty);
+    expect(buildEmptyCourseRagBlock({ tutorPolicy: false })).toBe(empty);
+  });
+
+  it("closes the excerpt block by deferring to the tutoring rules", () => {
+    expect(tutor).toContain("Fact one.");
+    expect(tutor).not.toContain("comprehensive answer");
+    expect(tutor.endsWith("following the course tutoring rules above.")).toBe(true);
+  });
+
+  it("keeps the retrieval hint on the tool path", () => {
+    const toolBlock = buildRagSystemBlock("Fact one.", { tutorPolicy: true, toolPath: true });
+    expect(toolBlock).toContain("Use getInformation only if these excerpts are insufficient.");
+  });
+
+  it("lets a pasted question bring its own numbers and allows agreed general information", () => {
+    expect(tutor).toContain("are not course facts");
+    expect(tutor).toContain("unless the student said yes to general information");
+    expect(tutor).toContain("already discussed in this chat");
+    // Rules 5-7 are shared with the default block.
+    expect(tutor).toContain("5. If excerpts conflict");
+    expect(tutor).toContain("7. Do not write source names, file names, or a Sources line");
+  });
+
+  it("does not tell the model to turn the student away when nothing was retrieved", () => {
+    const block = buildEmptyCourseRagBlock({ tutorPolicy: true });
+    expect(block).toContain("did not return relevant excerpts");
+    // #1918: the 9B wrote the full solution to pasted graded work with no hits
+    // until this block said so outright.
+    expect(block).toContain("never write the solution code or the final answer");
+    expect(block).toContain("ask whether they want general information");
+    expect(block).not.toContain("do not contain an answer");
+    expect(block).not.toContain("Do not substitute general world knowledge");
+  });
+});
+
 describe("MISSPELLING_TOLERANCE_INSTRUCTION", () => {
   it("asks for the likely intended question instead of a refusal (#2243)", () => {
     expect(MISSPELLING_TOLERANCE_INSTRUCTION).toContain("spell words the way they sound");

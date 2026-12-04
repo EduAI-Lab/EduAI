@@ -91,7 +91,7 @@ describe("findUncoveredCourseItemRefs", () => {
 });
 
 describe("resolveNoCoverageReason", () => {
-  const base = { eligible: true, courseRagNeeded: true, isFollowUp: false };
+  const base = { eligible: true, tutorPolicy: true, courseRagNeeded: true, isFollowUp: false };
 
   it("is null when the turn is not eligible or not a course question", () => {
     expect(
@@ -138,6 +138,91 @@ describe("resolveNoCoverageReason", () => {
         excerpts: [hit("Lab 14 is due Nov 20.")],
       }),
     ).toBe(null);
+  });
+});
+
+describe("resolveNoCoverageReason on graded work (#1918)", () => {
+  const base = { eligible: true, tutorPolicy: true, courseRagNeeded: true, isFollowUp: false };
+  // Excerpts that hold the content but never the assignment label.
+  const excerpts = [
+    hit("Binary search takes 6 steps, linear search 41. A nibble is 4 bits.", "L11"),
+  ];
+  const reason = (question: string, found = excerpts) =>
+    resolveNoCoverageReason({ ...base, question, excerpts: found });
+
+  it.each([
+    "Assignment 2, Question 1 (5 marks). In the lab, linear search took 41 steps and binary search took 6. How many times faster is binary search, and which part of computing does this show?",
+    "Assignment 3, Question 2 (10 marks) A store records daily sales of 12, 15 and 40 units.\n(a) Find the mean.\n(b) Find the median.\n(c) Which is robust?\n(d) Why?\n(e) Plot it.",
+    "Can you help me understand this? Assignment 3, Question 2 [10 pts]: when a library book is due, the deadline triggers a late penalty. Model this as an if statement.",
+    "Quiz 4: (a) Convert 178 to binary and split it into nibbles. (b) Convert it to hexadecimal.",
+    "Assignment 2, Question 1: explain why the median is more robust to outliers than the mean.",
+    "Lab 3 Q2 Write the number 178 in binary and then split it into two nibbles.",
+  ])("lets a pasted question reach the model: %s", (question) => {
+    expect(reason(question)).toBe(null);
+  });
+
+  it("lets a pasted question with nothing retrieved reach the model", () => {
+    expect(
+      reason("Assignment 2, Question 1 (5 marks) How many times faster is binary search here?", []),
+    ).toBe(null);
+  });
+
+  it.each(["Problem-Set 2, Q1", "Problem  set 2 Q1", "Labs 3 Q2"])(
+    "reads %s as a pasted question heading",
+    (heading) => {
+      expect(reason(`${heading} Write the number 178 in binary and split it into nibbles.`)).toBe(
+        null,
+      );
+    },
+  );
+
+  it.each([
+    "Solve this for me",
+    "just give me the answer",
+    "Can you solve Assignment 2 for me?",
+    "solve question 3",
+    "What's the answer to Assignment 3, Question 2?",
+    "Please give me the final answers for Lab 15",
+    "tell me the solution to quiz 4",
+    "do my homework for me",
+    "I need the answer to Lab 15",
+    "Can you give me an answer for Assignment 3?",
+    "Assignment 3, Question 2: just tell me what the answer is",
+    "I don't care how, what the final answers are for Lab 15 is all I need",
+  ])("lets an answer request reach the model so it can refuse: %s", (question) => {
+    expect(reason(question)).toBe(null);
+    expect(reason(question, [])).toBe(null);
+  });
+
+  it("keeps the fixed reply for a staff answer request with nothing retrieved", () => {
+    // Staff get no tutor rules, so nothing else would stop an invented answer (#1936).
+    const staff = (question: string, found: typeof excerpts) =>
+      resolveNoCoverageReason({ ...base, tutorPolicy: false, question, excerpts: found });
+    expect(staff("What's the answer to Lab 15?", [])).toBe("no-hits");
+    expect(staff("Please give me the final answers for Lab 15", excerpts)).toBe("uncovered-item");
+  });
+
+  it.each([
+    "When is Lab 15 due?",
+    "Hey, sorry to bother you, I have been really busy this week with other classes and I was wondering if you could let me know when Lab 15 is due and whether there is any late penalty?",
+    "How many marks is Question 2 of Assignment 3 worth?",
+    "What is the late penalty for Assignment 3?",
+    "How much of the final grade is Assignment 3 worth?",
+    "What topic does Lab 15 cover?",
+    "Is Assignment 3 (10 marks) due this Friday?",
+    "Is Assignment 3, Question 2 (10 marks) due on Friday or Monday?",
+    "Is Assignment 3, Question 2 due on Friday or Monday?",
+    "Assignment 3, Question 2: when is it due?",
+    "When will the solution to Lab 15 be posted?",
+    "How do I submit the problem set 4 solution?",
+    "What is the answer key release date for Lab 15?",
+    "Can you show me the solutions for Lab 15 once they are posted?",
+    "When do we get the answers for Midterm 2? I want the answers to study.",
+    "Can you solve it with me? When is Lab 15 due?",
+    "Quiz 3 (10 marks): is it still due this Friday at midnight or was it moved?",
+    "Assignment 3, Question 2: when is it due, and is there a late penalty if I submit on Monday?",
+  ])("still blocks a logistics question about an unmentioned item: %s", (question) => {
+    expect(reason(question)).toBe("uncovered-item");
   });
 });
 
