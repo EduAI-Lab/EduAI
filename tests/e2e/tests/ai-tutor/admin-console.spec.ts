@@ -12,7 +12,13 @@
  */
 import { test, expect } from "@playwright/test";
 import { createAdmin } from "../helpers/auth";
-import { gotoAiTutor, loginAsAdmin, openBugReport, openTab } from "../helpers/at-ui";
+import {
+  confirmBugReportSent,
+  gotoAiTutor,
+  loginAsAdmin,
+  openBugReport,
+  openTab,
+} from "../helpers/at-ui";
 import {
   captureAiPolicy,
   seedAiModelCatalogue,
@@ -44,7 +50,7 @@ async function submitBugReport(
     await expect(dialog.locator("#bug-report-anonymous")).toHaveAttribute("data-state", "checked");
   }
   await dialog.getByRole("button", { name: /submit report/i }).click();
-  await expect(dialog).toBeHidden({ timeout: 20_000 });
+  await confirmBugReportSent(page);
 }
 
 test.describe("AI Tutor ADMIN — admin console shell", () => {
@@ -64,7 +70,10 @@ test.describe("AI Tutor ADMIN — admin console shell", () => {
       "page",
     );
     await expect(page.getByRole("heading", { name: "Bug reports", exact: true })).toBeVisible();
-    await expect(page.getByRole("tab")).toHaveCount(0);
+    // Sections are links, not tabs (Bug reports' own Active/Archived tabs aside).
+    await expect(
+      page.getByRole("tab", { name: /^(Bug reports|AI settings|AI oversight)$/ }),
+    ).toHaveCount(0);
 
     await menu.getByRole("link", { name: "AI oversight", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\?tab=ai-oversight$/);

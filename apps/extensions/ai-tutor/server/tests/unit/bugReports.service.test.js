@@ -17,12 +17,16 @@ vi.mock("../../src/config/database.js", () => ({
 const mockListCoreAdminBugReports = vi.fn();
 const mockGetCoreAdminBugReport = vi.fn();
 const mockPatchCoreAdminBugReportStatus = vi.fn();
+const mockPatchCoreAdminBugReportArchived = vi.fn();
+const mockPostCoreArchiveResolvedBugReports = vi.fn();
 const mockPostCoreBugReport = vi.fn();
 
 vi.mock("../../src/services/eduaiClient.js", () => ({
   listCoreAdminBugReports: (...args) => mockListCoreAdminBugReports(...args),
   getCoreAdminBugReport: (...args) => mockGetCoreAdminBugReport(...args),
   patchCoreAdminBugReportStatus: (...args) => mockPatchCoreAdminBugReportStatus(...args),
+  patchCoreAdminBugReportArchived: (...args) => mockPatchCoreAdminBugReportArchived(...args),
+  postCoreArchiveResolvedBugReports: (...args) => mockPostCoreArchiveResolvedBugReports(...args),
   postCoreBugReport: (...args) => mockPostCoreBugReport(...args),
 }));
 
@@ -33,6 +37,8 @@ const {
   getAdminBugReport,
   validateBugReportStatus,
   updateBugReportStatus,
+  setAdminBugReportArchived,
+  archiveResolvedAdminBugReports,
   BUG_REPORT_STATUSES,
 } = await import("../../src/services/bugReports.js");
 
@@ -44,6 +50,8 @@ beforeEach(() => {
   mockListCoreAdminBugReports.mockReset();
   mockGetCoreAdminBugReport.mockReset();
   mockPatchCoreAdminBugReportStatus.mockReset();
+  mockPatchCoreAdminBugReportArchived.mockReset();
+  mockPostCoreArchiveResolvedBugReports.mockReset();
   mockPostCoreBugReport.mockReset();
 });
 
@@ -379,29 +387,36 @@ describe("createBugReport — bare courseOfferingId context branch", () => {
 });
 
 describe("listAdminBugReports", () => {
-  it("requests AI_TUTOR-scoped reports and maps each row", async () => {
-    mockListCoreAdminBugReports.mockResolvedValue({
-      reports: [
-        {
-          id: "br-1",
-          status: "UNHANDLED",
-          description: "desc",
-          isAnonymous: false,
-          userId: "u1",
-          createdAt: "2026-01-01T00:00:00.000Z",
-        },
-      ],
-    });
+  it("requests AI_TUTOR-scoped active and archived reports and maps each row", async () => {
+    mockListCoreAdminBugReports.mockImplementation((_cookie, { archived }) =>
+      Promise.resolve({
+        reports: [
+          {
+            id: archived ? "br-2" : "br-1",
+            status: "UNHANDLED",
+            description: "desc",
+            isAnonymous: false,
+            userId: "u1",
+            createdAt: "2026-01-01T00:00:00.000Z",
+            archivedAt: archived ? "2026-02-01T00:00:00.000Z" : null,
+          },
+        ],
+      }),
+    );
 
     const rows = await listAdminBugReports("cookie=abc");
 
-    expect(mockListCoreAdminBugReports).toHaveBeenCalledWith("cookie=abc", {
-      source: "AI_TUTOR",
-      limit: 100,
-      offset: 0,
-    });
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: "br-1", status: "unhandled" });
+    for (const archived of [false, true]) {
+      expect(mockListCoreAdminBugReports).toHaveBeenCalledWith("cookie=abc", {
+        source: "AI_TUTOR",
+        limit: 100,
+        offset: 0,
+        archived,
+      });
+    }
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ id: "br-1", status: "unhandled", archivedAt: null });
+    expect(rows[1]).toMatchObject({ id: "br-2", archivedAt: "2026-02-01T00:00:00.000Z" });
   });
 
   it("returns an empty array when Core answers without a reports array", async () => {
@@ -518,5 +533,48 @@ describe("updateBugReportStatus", () => {
     await expect(updateBugReportStatus("br-1", "resolved", "cookie=abc")).rejects.toMatchObject({
       status: 404,
     });
+  });
+});
+
+describe("setAdminBugReportArchived (#2210)", () => {
+  it("archives an AI Tutor report through Core", async () => {
+    mockGetCoreAdminBugReport.mockResolvedValue({ id: "br-1", source: "AI_TUTOR" });
+    mockPatchCoreAdminBugReportArchived.mockResolvedValue({
+      id: "br-1",
+      archivedAt: "2026-11-30T00:00:00.000Z",
+    });
+
+    const result = await setAdminBugReportArchived("br-1", true, "cookie=abc");
+
+    expect(mockPatchCoreAdminBugReportArchived).toHaveBeenCalledWith("cookie=abc", "br-1", true);
+    expect(result).toEqual({ id: "br-1", archivedAt: "2026-11-30T00:00:00.000Z" });
+  });
+
+  it("refuses another app's report with 404", async () => {
+    mockGetCoreAdminBugReport.mockResolvedValue({ id: "br-1", source: "QUESTION_MAKER" });
+    await expect(setAdminBugReportArchived("br-1", true, "cookie=abc")).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(mockPatchCoreAdminBugReportArchived).not.toHaveBeenCalled();
+  });
+
+  it("throws 400 for an empty id", async () => {
+    await expect(setAdminBugReportArchived(" ", true, "cookie=abc")).rejects.toMatchObject({
+      status: 400,
+    });
+  });
+});
+
+describe("archiveResolvedAdminBugReports (#2210)", () => {
+  it("archives only AI Tutor's resolved reports", async () => {
+    mockPostCoreArchiveResolvedBugReports.mockResolvedValue({
+      ids: ["a", "b"],
+      archivedAt: "2026-11-30T00:00:00.000Z",
+    });
+
+    const result = await archiveResolvedAdminBugReports("cookie=abc");
+
+    expect(mockPostCoreArchiveResolvedBugReports).toHaveBeenCalledWith("cookie=abc", "AI_TUTOR");
+    expect(result).toEqual({ ids: ["a", "b"], archivedAt: "2026-11-30T00:00:00.000Z" });
   });
 });

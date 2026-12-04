@@ -46,7 +46,7 @@ describe("resolveCoreHeaderTitle", () => {
 });
 
 describe("CoreHeaderActions", () => {
-  it("renders the common action bundle: search and theme toggle, without the bug report (now in the Help tray)", () => {
+  it("renders the common action bundle: search and theme toggle, without the bug report (the shell adds it beside page help)", () => {
     render(
       <ThemeProvider>
         <CoreHeaderActions />

@@ -3,7 +3,12 @@
  */
 import api, { type QueryParams } from "./api";
 import { normalizeAdminBugReportRow, UI_STATUS_TO_CORE } from "@eduai/ui";
-import type { AdminBugReportRow, BugReportStatus, RawAdminBugReport } from "@eduai/ui";
+import type {
+  AdminBugReportRow,
+  ArchiveResolvedResult,
+  BugReportStatus,
+  RawAdminBugReport,
+} from "@eduai/ui";
 
 export type BugReportType =
   | "UI_DISPLAY"
@@ -44,11 +49,18 @@ export const bugReportApi = {
     return res.data.data;
   },
 
-  async list(options?: { source?: string; limit?: number }): Promise<BugReportRow[]> {
+  async list(options?: {
+    source?: string;
+    limit?: number;
+    archived?: boolean;
+  }): Promise<BugReportRow[]> {
     const params: QueryParams = {};
     params.limit = options?.limit ?? 100;
     if (options?.source) {
       params.source = options.source;
+    }
+    if (options?.archived !== undefined) {
+      params.archived = String(options.archived);
     }
     const res = await api.get("/api/admin/bug-reports", { params });
     const payload = res.data.data;
@@ -65,5 +77,16 @@ export const bugReportApi = {
   async updateStatus(bugId: string, status: string): Promise<void> {
     const coreStatus = UI_STATUS_TO_CORE[status as BugReportStatus] ?? status;
     await api.patch(`/api/admin/bug-reports/${bugId}`, { status: coreStatus });
+  },
+
+  async setArchived(bugId: string, archived: boolean): Promise<Partial<BugReportRow>> {
+    const res = await api.patch(`/api/admin/bug-reports/${bugId}`, { archived });
+    return { archivedAt: res.data.data?.archivedAt ?? null };
+  },
+
+  /** Archives every resolved QM report; the backend pins the source. */
+  async archiveResolved(): Promise<ArchiveResolvedResult> {
+    const res = await api.post("/api/admin/bug-reports/archive-resolved", {});
+    return res.data.data;
   },
 };
