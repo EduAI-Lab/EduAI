@@ -17,6 +17,7 @@ import {
   deckNameWords,
   headlineNamesDeck,
   pickNamedChunks,
+  topSearchSimilarity,
   withNamedMaterialHits,
 } from "~/lib/ai/named-material-hits.server";
 import type { AccessLevel } from "~/lib/auth/course-access.server";
@@ -55,7 +56,8 @@ describe("withNamedMaterialHits (#2278)", () => {
         materialTitle: "assignment2",
         materialId: "m-a2",
         namedInQuestion: true,
-        lastOfMaterial: true,
+        // "last slides" is for decks only, not an assignment file.
+        lastOfMaterial: false,
       },
       searchHit,
     ]);
@@ -200,6 +202,38 @@ describe("decks named by topic (#2240)", () => {
   it("ignores request verbs around the deck's name", () => {
     expect(deckNameWords("Summarize the recursion lecture notes for me")).toEqual(["recursion"]);
     expect(deckNameWords("Can you explain the slides?")).toEqual([]);
+    expect(deckNameWords("Can you go through the loops slides?")).toEqual(["loops"]);
+    expect(deckNameWords("walk through the methods lecture")).toEqual(["methods"]);
+  });
+
+  it("reads plural decks and lectures", () => {
+    expect(deckNameWords("What did the recursion lectures say?")).toEqual(["recursion"]);
+    expect(deckNameWords("the two loops decks")).toEqual(["loops"]);
+  });
+
+  it("only looks for a topic among lecture decks, not assignments or labs", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockReset();
+    vi.mocked(prisma.materialChunk.findMany).mockReset();
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "m-a5", title: "A5_Recursion" },
+      { id: "m-l16", title: "L16_Recursion" },
+    ] as never);
+    vi.mocked(prisma.materialChunk.findMany)
+      .mockResolvedValueOnce([{ materialId: "m-l16", content: "Recursion" }] as never)
+      .mockResolvedValueOnce([{ content: "Recursion", materialId: "m-l16", index: 0 }] as never);
+
+    const hits = await withNamedMaterialHits(
+      "What are the recursion lecture's key points?",
+      "c1",
+      [],
+      student,
+    );
+
+    expect(vi.mocked(prisma.materialChunk.findMany).mock.calls[0][0]?.where).toEqual({
+      materialId: { in: ["m-l16"] },
+      index: 0,
+    });
+    expect(hits.map((hit) => hit.materialId)).toEqual(["m-l16"]);
   });
 
   it("reads only the first slide of a PowerPoint upload", () => {
@@ -279,5 +313,26 @@ describe("pickNamedChunks across decks (#2240)", () => {
       2,
     );
     expect(picked.map((chunk) => `${chunk.materialId}${chunk.index}`)).toEqual(["a13", "b10"]);
+  });
+});
+
+describe("named-hit bookkeeping (#2240 review)", () => {
+  it("reads the end of a deck only when the question asks for it", () => {
+    const deck = [
+      { content: "Loops intro", materialId: "a", index: 0 },
+      { content: "Loops practice", materialId: "a", index: 9 },
+    ];
+    const first = (question: string) => pickNamedChunks(deck, question, 1)[0].index;
+    expect(first("the end of the loops slides")).toBe(9);
+    expect(first("the last slides of the loops deck")).toBe(9);
+    expect(first("Which of the loops slides are on the final exam?")).toBe(0);
+    expect(first("what did we cover last week in the loops slides")).toBe(0);
+  });
+
+  it("takes the top similarity from search hits, not the fixed 1 of named hits", () => {
+    const named = { content: "a", similarity: 1, materialTitle: "x", namedInQuestion: true };
+    const found = { content: "b", similarity: 0.62, materialTitle: "y" };
+    expect(topSearchSimilarity([named, found])).toBe(0.62);
+    expect(topSearchSimilarity([named])).toBe(null);
   });
 });

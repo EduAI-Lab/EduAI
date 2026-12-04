@@ -43,6 +43,16 @@ const IGNORED_WORDS = new Set([
   "show",
   "tell",
   "solve",
+  "through",
+  "walk",
+  "over",
+  "going",
+  "cover",
+  "discuss",
+  "look",
+  "teach",
+  "find",
+  "mean",
   "explain",
   "summarize",
   "summarise",
@@ -102,7 +112,7 @@ function sameWord(a: string, b: string): boolean {
  */
 export function deckNameWords(question: string): string[] {
   const match =
-    /((?:[\w'’,.-]+\s+){1,6}?)(?:slides?|slide\s*deck|deck|lecture(?:\s+notes)?|powerpoint|ppt)\b/i.exec(
+    /((?:[\w'’,.-]+\s+){1,6}?)(?:slides?|slide\s*decks?|decks?|lectures?(?:\s+notes)?|powerpoint|ppt)\b/i.exec(
       question,
     );
   if (!match) return [];
@@ -151,7 +161,10 @@ export function pickNamedChunks(
   // The deck's own name is on its title slide; it says nothing about which slide is meant.
   const nameWords = deckNameWords(question);
   const words = contentWords(question).filter((word) => !nameWords.includes(word));
-  const fromEnd = /\b(?:end|last|final)\b/i.test(question);
+  // "the end of the loops slides", not "on the final exam" or "last week".
+  const fromEnd = /\bend\s+of\b|\b(?:last|final)\s+(?:slides?|pages?|part|section)\b/i.test(
+    question,
+  );
   const score = (chunk: NamedChunk) => {
     const text = chunk.content.toLowerCase();
     return words.filter((word) => text.includes(word)).length;
@@ -212,9 +225,11 @@ export async function withNamedMaterialHits(
       items.some((ref) => titleNamesCourseItem(material.title, ref)) ||
       decks.some((ref) => titleNamesDeck(material.title, ref)),
   );
-  if (nameWords.length > 0) {
+  // Only lecture decks are named by topic; an assignment or lab titled "Recursion" is not one.
+  const deckMaterials = materials.filter((material) => isDeckTitle(material.title));
+  if (nameWords.length > 0 && deckMaterials.length > 0) {
     const titleSlides = await prisma.materialChunk.findMany({
-      where: { materialId: { in: materials.map((material) => material.id) }, index: 0 },
+      where: { materialId: { in: deckMaterials.map((material) => material.id) }, index: 0 },
       select: { materialId: true, content: true },
     });
     const titleById = new Map(materials.map((material) => [material.id, material.title]));
@@ -261,10 +276,16 @@ export async function withNamedMaterialHits(
       ),
     )
   ).flat();
+  // "last slides" only for decks, and not for a file cut off at the scan limit.
   const lastIndex = new Map<string, number>();
+  const counts = new Map<string, number>();
   for (const chunk of chunks) {
     lastIndex.set(chunk.materialId, Math.max(lastIndex.get(chunk.materialId) ?? 0, chunk.index));
+    counts.set(chunk.materialId, (counts.get(chunk.materialId) ?? 0) + 1);
   }
+  const endsKnown = (materialId: string) =>
+    isDeckTitle(titleById.get(materialId) ?? "") &&
+    (counts.get(materialId) ?? 0) < NAMED_MATERIAL_SCAN_LIMIT;
   const seen = new Set(keptHits.map((hit) => hit.content));
   // pickNamedChunks takes turns across files, so each named file gets a slot.
   const namedHits = pickNamedChunks(
@@ -278,7 +299,12 @@ export async function withNamedMaterialHits(
     materialTitle: titleById.get(chunk.materialId) ?? "",
     materialId: chunk.materialId,
     namedInQuestion: true,
-    lastOfMaterial: chunk.index === lastIndex.get(chunk.materialId),
+    lastOfMaterial: endsKnown(chunk.materialId) && chunk.index === lastIndex.get(chunk.materialId),
   }));
   return [...namedHits, ...keptHits];
+}
+
+/** The best similarity the search itself found; named hits carry a fixed 1 that isn't one. */
+export function topSearchSimilarity(hits: readonly HybridRagHit[]): number | null {
+  return hits.find((hit) => !hit.namedInQuestion)?.similarity ?? null;
 }

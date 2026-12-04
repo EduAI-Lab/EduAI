@@ -84,7 +84,8 @@ export function learnerTopicLabels(
 export function learnerExcerptHeader(topicsByMaterial: LearnerTopicsByMaterial): RagExcerptHeader {
   const sourceNumbers = new Map<string, number>();
   return (hit) => {
-    const key = hit.materialId ?? hit.content;
+    // The capped copy of a long hit is cut short and ends in "…", so key on its opening.
+    const key = hit.materialId ?? `content:${hit.content.slice(0, 80)}`;
     const number = sourceNumbers.get(key) ?? sourceNumbers.size + 1;
     sourceNumbers.set(key, number);
     const topics = topicsFor(hit, topicsByMaterial);

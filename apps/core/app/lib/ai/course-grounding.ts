@@ -157,16 +157,16 @@ export function extractDeckRefs(question: string): DeckRef[] {
   return refs;
 }
 
-/**
- * True when a deck title starts with the lecture code: "L1.2_Intro…" for L1.2,
- * and "L2.1_…" or "L2_…" for deck 2.
- * shortcut: needs the "L<n>" title prefix COSC 111 uses; match slide headings if other courses name decks differently.
- */
 /** True when a title starts with a lecture-deck code ("L1.2_…", "Lec 3 …"), like `titleNamesDeck`. */
 export function isDeckTitle(title: string): boolean {
   return /^\s*L(?:ec(?:ture)?)?[\s_-]*\d/i.test(title);
 }
 
+/**
+ * True when a deck title starts with the lecture code: "L1.2_Intro…" for L1.2,
+ * and "L2.1_…" or "L2_…" for deck 2.
+ * shortcut: needs the "L<n>" title prefix COSC 111 uses; match slide headings if other courses name decks differently.
+ */
 export function titleNamesDeck(title: string, ref: DeckRef): boolean {
   const minor = ref.minor === null ? "(?:\\.\\d+)?" : `\\.0*${ref.minor}`;
   return new RegExp(`^\\s*L(?:ec(?:ture)?)?[\\s_-]*0*${ref.major}${minor}(?![\\d.])`, "i").test(

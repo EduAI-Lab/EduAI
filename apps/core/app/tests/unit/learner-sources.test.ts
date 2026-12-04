@@ -58,6 +58,15 @@ describe("learner labels (#1963)", () => {
     expect(header(sameFile)).toMatch(/^\*\*Source 1\*\*/);
   });
 
+  it("keeps a file-less hit's number when the cap cuts it short", () => {
+    const header = learnerExcerptHeader(TOPICS);
+    const loose = { content: "x".repeat(200), similarity: 0.5, materialTitle: "" };
+
+    expect(header(HITS[0])).toMatch(/^\*\*Source 1\*\*/);
+    expect(header(loose)).toMatch(/^\*\*Source 2\*\*/);
+    expect(header({ ...loose, content: `${"x".repeat(120)}…` })).toMatch(/^\*\*Source 2\*\*/);
+  });
+
   it("marks the deck the student named and where it ends", () => {
     const header = learnerExcerptHeader(TOPICS);
     const named = { ...HITS[0], namedInQuestion: true, lastOfMaterial: true };
