@@ -8,8 +8,9 @@
  */
 
 import type { JsonObject } from "~/lib/json-value";
-import { matchPhase1Rules, type Phase1RouterContext } from "./rules";
-import { pickModelForSpec, type TierModelRow, type PickSpec } from "./tiers";
+import { isWebLookupPrompt, matchPhase1Rules, type Phase1RouterContext } from "./rules";
+import { isActiveChatModel, pickModelForSpec, type TierModelRow, type PickSpec } from "./tiers";
+import { isCodingQuestion } from "./coding-question";
 import {
   parseCarbonPolicyByCourse,
   parseCarbonPolicyMode,
@@ -30,6 +31,7 @@ export const ROUTER_VERSION_KNN = "v2-knn";
 export const ROUTER_VERSION_HYBRID = "v2-hybrid";
 export const ROUTER_VERSION_LLM = "v2-llm";
 export const ROUTER_VERSION_ASSIST = "v1-assist-pinned";
+export const ROUTER_VERSION_CODING = "v1-coding-pinned";
 
 /** @deprecated Use `ROUTER_VERSION_RULES` — kept for chat telemetry compatibility */
 export const ROUTER_VERSION = ROUTER_VERSION_RULES;
@@ -447,6 +449,33 @@ export async function resolveRoutedModel(
         mode: "assist-pinned",
         assistAutoPinned: true,
         assistAutoModel: modelId,
+      },
+    };
+  }
+
+  // #2238: coding questions in course chat go to the larger model when one is
+  // configured and active; otherwise they fall through to the normal tiers.
+  // A "search the web" request keeps the tool-capable pick when tools can run.
+  const codingModelId = process.env.CODING_AUTO_MODEL?.trim();
+  const wantsWebTools =
+    (context.toolsEffectivelyAvailable ?? true) && isWebLookupPrompt(prompt.toLowerCase());
+  if (
+    codingModelId &&
+    context.courseId &&
+    !context.imagesPresent &&
+    !wantsWebTools &&
+    isCodingQuestion(prompt) &&
+    (await isActiveChatModel(codingModelId))
+  ) {
+    return {
+      modelId: codingModelId,
+      tier: 3,
+      features: {
+        routerVersion: ROUTER_VERSION_CODING,
+        rule: "coding_auto_pinned",
+        mode: "coding-pinned",
+        codingAutoPinned: true,
+        codingAutoModel: codingModelId,
       },
     };
   }
