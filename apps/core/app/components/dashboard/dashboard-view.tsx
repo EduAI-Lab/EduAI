@@ -467,7 +467,12 @@ export function DashboardView({
       {/* Analytics charts */}
       {analytics && (
         <ScrollReveal index={3} parallax={false}>
-          <CollapsibleSection title="At a glance" storageKey="eduai.dashboard.analyticsCollapsed">
+          <CollapsibleSection
+            title="At a glance"
+            storageKey="eduai.dashboard.analyticsCollapsed"
+            // #2248: folded away by default so the dashboard isn't crowded.
+            defaultCollapsed
+          >
             {/* On the charts, not the header: collapsed, the tour step has no target and is skipped. */}
             <div data-tour="dashboard-analytics">{analytics}</div>
           </CollapsibleSection>
