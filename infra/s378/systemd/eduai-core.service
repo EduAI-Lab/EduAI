@@ -18,7 +18,7 @@ UMask=0002
 
 WorkingDirectory=/srv/www/dev.eduai.ok.ubc.ca/EduAICore/EduAICore/apps/core
 # Defaults first, so an absent or unreadable env file cannot silently change
-# behaviour: @react-router/serve does `NODE_ENV ??= "production"`, which would
+# behaviour: server/index.js does `NODE_ENV ??= "production"`, which would
 # flip on Core's isProd gates and start pinning a 1-year HSTS header on the dev
 # host. The EnvironmentFile below still wins when it is present.
 Environment=NODE_ENV=development
@@ -32,11 +32,13 @@ Environment=PORT=3000
 # and MainPID is the server rather than an npm wrapper.
 # Migrations and the build both live in go-live-build.sh, deliberately not here:
 # Restart=always would re-run a migration on every crash-loop iteration.
-ExecStart=/usr/local/bin/node /srv/www/dev.eduai.ok.ubc.ca/EduAICore/EduAICore/node_modules/@react-router/serve/bin.js ./build/server/index.js
+ExecStart=/usr/local/bin/node /srv/www/dev.eduai.ok.ubc.ca/EduAICore/EduAICore/apps/core/server/index.js ./build/server/index.js
 
 Restart=always
 RestartSec=5
 TimeoutStartSec=120
+# #2194: server/index.js drains for 25s, then cleans up for at most 5s; SIGKILL is the backstop.
+TimeoutStopSec=45
 KillMode=control-group
 
 [Install]

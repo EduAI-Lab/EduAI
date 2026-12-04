@@ -21,6 +21,7 @@
     "./primitive-union": "./src/lib/primitive-union.ts",
     "./math-markdown": "./src/lib/math-markdown.ts",
     "./bug-report-capture": "./src/bug-report-capture.ts",
+    "./bug-report-limits": "./src/bug-reports/limits.ts",
     "./assistant/shared": "./src/assistant/shared.ts",
     "./assistant": "./src/assistant/index.ts",
     "./weekly-usage-chart": "./src/charts/weekly-usage-chart.tsx"

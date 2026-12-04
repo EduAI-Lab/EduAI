@@ -33,7 +33,12 @@ export function BugReportsAdminPage() {
       setLoading(true);
       // `bugReportApi` already normalises Core's payload into the shared row
       // shape (reporter fields, flattened context, UI status casing).
-      setRows(await bugReportApi.list({ source: QM_SOURCE }));
+      // Active and archived are fetched apart so archived rows never crowd out active ones.
+      const [active, archived] = await Promise.all([
+        bugReportApi.list({ source: QM_SOURCE, archived: false }),
+        bugReportApi.list({ source: QM_SOURCE, archived: true }),
+      ]);
+      setRows([...active, ...archived]);
     } catch {
       toast.error("Could not load bug reports", { description: "You may not have admin access." });
       navigate("/home");
@@ -72,6 +77,10 @@ export function BugReportsAdminPage() {
           await bugReportApi.updateStatus(reportId, status);
         }}
         onLoadDetail={(reportId: string) => bugReportApi.get(reportId)}
+        onSetArchived={(reportId: string, archived: boolean) =>
+          bugReportApi.setArchived(reportId, archived)
+        }
+        onArchiveResolved={() => bugReportApi.archiveResolved()}
       />
     </div>
   );

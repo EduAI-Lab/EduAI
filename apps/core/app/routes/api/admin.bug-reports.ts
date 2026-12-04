@@ -1,14 +1,16 @@
 /**
  * /api/admin/bug-reports (#304, §11) — ADMIN-only triage surface.
  *
- * GET  /api/admin/bug-reports?source=&status=&limit=&offset=
- *      Lists reports across all three apps. Heavy diagnostic blobs are omitted;
+ * GET  /api/admin/bug-reports?source=&status=&archived=&limit=&offset=
+ *      Lists reports across all three apps (`archived=true|false` splits archived/active). Heavy diagnostic blobs are omitted;
  *      use GET /api/admin/bug-reports/:id for full attachments (#979).
  *      Anonymous reports surface with userId/email/name masked.
  * GET  /api/admin/bug-reports/:id — single report including console/network/screenshot.
  * PATCH /api/admin/bug-reports/:id — change BugReportStatus, or, with
  *      `{ reporterNote: { subject, body } }`, save the admin's status note to
- *      the reporter and email it to them.
+ *      the reporter and email it to them, or, with `{ archived }`, archive/unarchive it.
+ * POST /api/admin/bug-reports `{ archiveResolved: true, source? }` — archive every
+ *      active resolved report (#2210).
  *
  * AI Tutor's admin bug-report routes proxy here once wired.
  */
@@ -18,12 +20,14 @@ import { z } from "zod";
 import { jsonObjectSchema } from "~/lib/json-value";
 
 import {
+  archiveResolvedBugReports,
   getBugReportById,
   isBugReportSource,
   isBugReportStatus,
   listBugReports,
   reporterNoteSchema,
   saveReporterNote,
+  setBugReportArchived,
   updateBugReportStatus,
 } from "~/lib/bug-reports/server";
 import { fireAndForget, logAuditAction, logSecurityEvent } from "~/lib/logging.server";
@@ -34,6 +38,11 @@ import type { JsonResponseBody } from "~/lib/api/json-response.server";
 import { withErrorResponse } from "~/lib/errors.server";
 
 const noteRequestSchema = z.object({ reporterNote: jsonObjectSchema });
+const archiveRequestSchema = z.object({ archived: z.boolean() });
+const archiveResolvedRequestSchema = z.object({
+  archiveResolved: z.literal(true),
+  source: z.string().optional(),
+});
 
 function json(status: number, body: JsonResponseBody) {
   return new Response(JSON.stringify(body), {
@@ -100,6 +109,12 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         source = sourceParam;
       }
 
+      const archivedParam = url.searchParams.get("archived");
+      if (archivedParam !== null && archivedParam !== "true" && archivedParam !== "false") {
+        return json(400, { error: "INVALID_ARCHIVED" });
+      }
+      const archived = archivedParam === null ? undefined : archivedParam === "true";
+
       let status: Parameters<typeof listBugReports>[0]["status"];
       if (statusParam !== null) {
         if (!isBugReportStatus(statusParam)) {
@@ -111,7 +126,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       const limit = parseInt(url.searchParams.get("limit") ?? "50", 10) || 50;
       const offset = parseInt(url.searchParams.get("offset") ?? "0", 10) || 0;
 
-      const result = await listBugReports({ source, status, limit, offset });
+      const result = await listBugReports({ source, status, archived, limit, offset });
 
       return json(200, result);
     },
@@ -122,7 +137,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 export async function action({ request, params }: ActionFunctionArgs) {
   return withErrorResponse(
     async () => {
-      if (request.method !== "PATCH") {
+      const isBulk = request.method === "POST" && !params.id;
+      if (request.method !== "PATCH" && !isBulk) {
         return json(405, { error: "Method not allowed" });
       }
 
@@ -130,13 +146,59 @@ export async function action({ request, params }: ActionFunctionArgs) {
       if (response) return response;
 
       const requestContext = getRequestContext(request);
+      const body = await request.json().catch(() => ({}));
+
+      if (isBulk) {
+        const parsed = archiveResolvedRequestSchema.safeParse(body);
+        if (!parsed.success) {
+          return json(422, {
+            error: "VALIDATION_ERROR",
+            fields: { archiveResolved: "must be true" },
+          });
+        }
+        const { source } = parsed.data;
+        if (source !== undefined && !isBugReportSource(source)) {
+          return json(400, { error: "INVALID_SOURCE" });
+        }
+        const result = await archiveResolvedBugReports({ source });
+        fireAndForget(
+          logAuditAction({
+            ...getActorContext(session?.user ?? null),
+            ...requestContext,
+            actionCode: "BUG_REPORTS_RESOLVED_ARCHIVED",
+            category: "BUG_REPORT",
+            entityType: "BugReport",
+            details: { count: result.ids.length, source: source ?? null },
+          }),
+        );
+        return json(200, { ids: result.ids, archivedAt: result.archivedAt.toISOString() });
+      }
 
       const reportId = params.id;
       if (!reportId) {
         return json(400, { error: "REPORT_ID_REQUIRED" });
       }
 
-      const body = await request.json().catch(() => ({}));
+      const archiveRequest = archiveRequestSchema.safeParse(body);
+      if (archiveRequest.success) {
+        const archived = await setBugReportArchived(reportId, archiveRequest.data.archived);
+        if (!archived) {
+          return json(404, { error: "REPORT_NOT_FOUND" });
+        }
+        fireAndForget(
+          logAuditAction({
+            ...getActorContext(session?.user ?? null),
+            ...requestContext,
+            actionCode: archiveRequest.data.archived
+              ? "BUG_REPORT_ARCHIVED"
+              : "BUG_REPORT_UNARCHIVED",
+            category: "BUG_REPORT",
+            entityType: "BugReport",
+            entityId: reportId,
+          }),
+        );
+        return json(200, archived);
+      }
 
       // A body carrying `reporterNote` saves the note; anything else is a status change.
       const noteRequest = noteRequestSchema.safeParse(body);

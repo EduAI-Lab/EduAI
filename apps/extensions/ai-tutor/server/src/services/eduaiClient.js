@@ -275,7 +275,7 @@ function getCoreBaseUrl() {
  */
 export async function listCoreAdminBugReports(
   cookie,
-  { source = "AI_TUTOR", limit = 100, offset = 0 } = {},
+  { source = "AI_TUTOR", limit = 100, offset = 0, archived } = {},
 ) {
   if (!cookie) {
     const error = new Error("Session cookie is required to list Core bug reports");
@@ -288,6 +288,7 @@ export async function listCoreAdminBugReports(
     limit: String(limit),
     offset: String(offset),
   });
+  if (typeof archived === "boolean") params.set("archived", String(archived));
   const url = `${getCoreBaseUrl()}/api/admin/bug-reports?${params}`;
   const response = await fetch(url, {
     headers: { cookie },
@@ -412,6 +413,22 @@ async function fetchCoreUsers(cookie, params, signal) {
  * enrollments) pairs the two for the same reason.
  */
 export async function patchCoreAdminBugReportStatus(cookie, bugReportId, coreStatus) {
+  return sendCoreAdminBugReportWrite(cookie, `/${bugReportId}`, "PATCH", { status: coreStatus });
+}
+
+/** PATCH Core admin bug report archive flag (#2210). */
+export async function patchCoreAdminBugReportArchived(cookie, bugReportId, archived) {
+  return sendCoreAdminBugReportWrite(cookie, `/${encodeURIComponent(bugReportId)}`, "PATCH", {
+    archived,
+  });
+}
+
+/** POST Core "archive resolved" for one source (#2210). */
+export async function postCoreArchiveResolvedBugReports(cookie, source = "AI_TUTOR") {
+  return sendCoreAdminBugReportWrite(cookie, "", "POST", { archiveResolved: true, source });
+}
+
+async function sendCoreAdminBugReportWrite(cookie, path, method, payload) {
   if (!cookie) {
     const error = new Error("Session cookie is required to update Core bug reports");
     error.status = 401;
@@ -425,21 +442,22 @@ export async function patchCoreAdminBugReportStatus(cookie, bugReportId, coreSta
     throw error;
   }
 
-  const url = `${getCoreBaseUrl()}/api/admin/bug-reports/${bugReportId}`;
-  const response = await fetch(url, {
-    method: "PATCH",
+  const url = `${getCoreBaseUrl()}/api/admin/bug-reports${path}`;
+  const init = {
+    method,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${serviceKey}`,
       cookie,
     },
-    body: JSON.stringify({ status: coreStatus }),
-  });
+    body: JSON.stringify(payload),
+  };
+  const response = await fetch(url, init);
 
   if (!response.ok) {
     const errorText = await response.text();
     const error = new Error(
-      errorText || `Core bug report PATCH failed with status ${response.status}`,
+      errorText || `Core bug report ${method} failed with status ${response.status}`,
     );
     error.status = response.status;
     throw error;
