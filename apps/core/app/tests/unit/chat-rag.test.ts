@@ -170,6 +170,9 @@ Course grounding rules (follow strictly):
     // Rules 5-7 are shared with the default block.
     expect(tutor).toContain("5. If excerpts conflict");
     expect(tutor).toContain("7. Do not write source names, file names, or a Sources line");
+    // #2240: keep one deck's content from being presented as another's.
+    expect(tutor).toContain("8. Each excerpt is headed by its source number");
+    expect(tutor).toContain("never present another source's content as part of it");
   });
 
   it("does not tell the model to turn the student away when nothing was retrieved", () => {
