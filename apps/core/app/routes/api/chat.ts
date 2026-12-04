@@ -223,7 +223,8 @@ import {
   ragSourceTitles,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
-import { buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
+import { buildCourseStaffPrompt, buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
+import { withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import {
   readBoundedChatJson,
@@ -2609,10 +2610,16 @@ export async function action({ request }: ActionFunctionArgs) {
           // before the course style so course staff can loosen them, but move
           // after a saved system prompt so it cannot override them.
           const usesCourseTutorPolicy = isLearnerTurn && !isServiceKeyCaller;
+          // #2278: staff get full solutions instead of the tutor rules.
+          const isCourseStaffTurn =
+            !isServiceKeyCaller &&
+            (courseAccess?.level === "instructor" || courseAccess?.level === "ta");
           const layerCoursePrompt = (basePrompt: string, webSearch: boolean) => {
             const tutorRules = usesCourseTutorPolicy
               ? buildCourseTutorPolicyPrompt({ webSearch })
-              : "";
+              : isCourseStaffTurn
+                ? buildCourseStaffPrompt()
+                : "";
             const rulesLast = Boolean(resolvedSystemPrompt);
             const layered = appendCustomInstructions(
               appendCourseStyleToSystemPrompt(
@@ -2658,6 +2665,18 @@ export async function action({ request }: ActionFunctionArgs) {
               );
             }
             courseRagHits = courseRagResult.hits;
+            // #2278: "Assignment 2" names a file the similarity search misses.
+            if (courseAccess) {
+              courseRagHits = await withNamedMaterialHits(
+                userQuestion,
+                effectiveCourseId,
+                courseRagHits,
+                courseAccess,
+              ).catch((error) => {
+                console.warn("[course-rag] named material lookup failed", error);
+                return courseRagHits;
+              });
+            }
             courseRagInject = shouldInjectCourseRag({
               hasCourse,
               courseRagNeeded,
