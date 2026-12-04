@@ -1,5 +1,6 @@
 import {
   extractDeckRefs,
+  isDeckTitle,
   findUncoveredCourseItemRefs,
   titleNamesCourseItem,
   titleNamesDeck,
@@ -42,6 +43,17 @@ const IGNORED_WORDS = new Set([
   "show",
   "tell",
   "solve",
+  "explain",
+  "summarize",
+  "summarise",
+  "review",
+  "understand",
+  "describe",
+  "help",
+  "need",
+  "want",
+  "could",
+  "would",
   "please",
   "answer",
   "answers",
@@ -106,7 +118,10 @@ export function deckNameWords(question: string): string[] {
  * doesn't name every deck.
  */
 export function deckHeadline(title: string, firstChunk: string): string[] {
-  const titleSlide = firstChunk.split("<!-- PAGE_BREAK -->")[0].replace(/[“"][^”"]*[”"]/g, " ");
+  // PDFs (pdf2md) mark pages with PAGE_BREAK; PPTX extraction opens each slide with "--- Slide N ---".
+  const titleSlide = (
+    firstChunk.split(/<!-- PAGE_BREAK -->|\n?--- Slide \d+ ---\n/).find((part) => part.trim()) ?? ""
+  ).replace(/[“"][^”"]*[”"]/g, " ");
   const titleWords = title.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_()-]/g, " ");
   return contentWords(`${titleWords} ${titleSlide}`);
 }
@@ -217,13 +232,19 @@ export async function withNamedMaterialHits(
     }
   }
   if (named.length === 0) return hits;
-  // A named deck answers the question; other decks' search hits only get mixed in (#2240).
+  // A named deck answers the question, so drop other decks' search hits; they only get
+  // mixed in (#2240). Hits from the syllabus, assignments or no single file stay.
   const namesDeck = named.some(
     (material) => !items.some((ref) => titleNamesCourseItem(material.title, ref)),
   );
   const namedIds = new Set(named.map((material) => material.id));
+  const otherDeckIds = new Set(
+    materials
+      .filter((material) => !namedIds.has(material.id) && isDeckTitle(material.title))
+      .map((material) => material.id),
+  );
   const keptHits = namesDeck
-    ? hits.filter((hit) => hit.materialId && namedIds.has(hit.materialId))
+    ? hits.filter((hit) => !hit.materialId || !otherDeckIds.has(hit.materialId))
     : hits;
 
   const titleById = new Map(named.map((material) => [material.id, material.title]));

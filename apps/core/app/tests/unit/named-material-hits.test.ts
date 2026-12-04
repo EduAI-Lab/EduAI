@@ -197,6 +197,21 @@ describe("decks named by topic (#2240)", () => {
     expect(deckNameWords("What is a for loop?")).toEqual([]);
   });
 
+  it("ignores request verbs around the deck's name", () => {
+    expect(deckNameWords("Summarize the recursion lecture notes for me")).toEqual(["recursion"]);
+    expect(deckNameWords("Can you explain the slides?")).toEqual([]);
+  });
+
+  it("reads only the first slide of a PowerPoint upload", () => {
+    const pptx = deckHeadline(
+      "L3.1_Loops",
+      "\n--- Slide 1 ---\nLoops Dr X\n\n--- Slide 2 ---\nwhile loops in Java with arrays and recursion",
+    );
+    expect(pptx).toContain("loops");
+    expect(pptx).not.toContain("arrays");
+    expect(pptx).not.toContain("recursion");
+  });
+
   it("matches the deck whose title slide says it, ignoring a quoted textbook title", () => {
     expect(headlineNamesDeck(["intro", "java"], L12)).toBe(true);
     expect(headlineNamesDeck(["introduction", "java"], L11)).toBe(false);
@@ -216,6 +231,7 @@ describe("decks named by topic (#2240)", () => {
     vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
       { id: "m-l12", title: "L1.2_IntroToComputers_FirstProgram_(ch1_part1)" },
       { id: "m-l22", title: "L2.2_DataTypes_Variables_Literals_(ch2_part1)" },
+      { id: "m-syl", title: "COSC 111 Syllabus" },
     ] as never);
     vi.mocked(prisma.materialChunk.findMany)
       .mockResolvedValueOnce([
@@ -227,17 +243,22 @@ describe("decks named by topic (#2240)", () => {
         { content: "Eclipse Creating a Program File", materialId: "m-l12", index: 13 },
       ] as never);
     const otherDeck = { ...searchHit, content: "Practice: Algorithm 1", materialId: "m-l22" };
+    // Not decks, so naming a deck keeps them (#2240 review).
+    const syllabus = { ...searchHit, content: "Late policy: 10% a day", materialId: "m-syl" };
+    const noFile = { ...searchHit, content: "Office hours" };
 
     const hits = await withNamedMaterialHits(
       "the practice at the end of the intro to java slides",
       "c1",
-      [otherDeck],
+      [otherDeck, syllabus, noFile],
       student,
     );
 
     expect(hits.map((hit) => hit.content)).toEqual([
       "Introduction to Computers",
       "Eclipse Creating a Program File",
+      "Late policy: 10% a day",
+      "Office hours",
     ]);
     expect(hits[1]).toMatchObject({ namedInQuestion: true, lastOfMaterial: true });
   });
