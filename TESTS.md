@@ -1370,6 +1370,7 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`course-dashboard.test.tsx`](apps/core/app/tests/unit/course-dashboard.test.tsx) | (#2248) At a glance starts collapsed, and processing or failed materials are still flagged outside it. |
 | [`dashboard-view.test.tsx`](apps/core/app/tests/unit/dashboard-view.test.tsx) | (#2248) The analytics slot starts collapsed and shows once expanded. |
 | [`dashboard-view-config.test.tsx`](apps/core/app/tests/unit/dashboard-view-config.test.tsx) | (#2248) A student gets two stats: AI sessions this week and topics to explore. |
+| [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2242) Course chat on both the plain and tool-calling paths tells the model to write code with only the features the course teaches and to print the sample output exactly. |
 
 ## EduAI Integration Tests
 
