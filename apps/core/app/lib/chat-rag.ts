@@ -42,6 +42,13 @@ export const MISSPELLING_TOLERANCE_INSTRUCTION =
 export const FINAL_ANSWER_ONLY_INSTRUCTION =
   'Work out your answer before you reply. Show only the clean solution steps, and when you give a numeric result, state it once at the end. Leave out drafts, re-checks and self-corrections such as "Wait, let me re-check" or "Self-Correction:". Course instructions on how much to solve take priority over this.';
 
+/**
+ * Generated course code used features the lectures never taught and printed extra
+ * prompts the sample output doesn't have (#2242). Only course chat gets this.
+ */
+export const COURSE_CODE_INSTRUCTION =
+  "When you write code for a course exercise, write it the way a student in this course could: use only the language features the course materials show, and keep to the simplest ones. In Java, that means plain indexed for or while loops instead of for-each loops, your own comparisons instead of helpers such as Math.max or Math.min, a running maximum or minimum that starts from the first element instead of Integer.MIN_VALUE or Integer.MAX_VALUE, and loops that end through their condition instead of break or continue. Read input with the Scanner calls the problem needs, without hasNextInt or other input checks it does not ask for. If the problem shows a sample output, the program must print exactly that output and nothing else: copy every label from it word for word (for example 'Column sums:'), and print no input prompts such as 'Enter the number of rows:'. Write every method and task the problem lists; never leave one out or as a placeholder. Course instructions take priority over this.";
+
 /** When retrieval ran but returned no usable excerpts for a course-intent query. */
 export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.`;
 

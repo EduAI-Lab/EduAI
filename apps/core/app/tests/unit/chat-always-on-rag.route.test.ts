@@ -110,7 +110,7 @@ import { recordResponseComplianceEvent } from "~/lib/assistive-events.server";
 import { resetRateLimitsForTests } from "~/lib/auth/rate-limit.server";
 import prisma from "~/lib/prisma.server";
 import { COURSE_MATERIALS_NO_COVERAGE_REPLY } from "~/lib/ai/course-grounding";
-import { MISSPELLING_TOLERANCE_INSTRUCTION } from "~/lib/chat-rag";
+import { COURSE_CODE_INSTRUCTION, MISSPELLING_TOLERANCE_INSTRUCTION } from "~/lib/chat-rag";
 
 const CHAT_ID = "cjld2cjxh0000qzrmn831i7rn";
 const COURSE_ID = "course-1";
@@ -266,6 +266,14 @@ describe("Smart course RAG gate (#484)", () => {
       expect(res.status).toBe(200);
       expect(findRelevantContent).toHaveBeenCalled();
       expect(lastStreamConfig().system).not.toContain("Course grounding rules");
+    });
+
+    it("tells the model to write course code with taught features and the exact sample output (#2242)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(COURSE_CODE_INSTRUCTION);
     });
 
     it("tells the model to read past typos and phonetic spelling (#2243)", async () => {
@@ -827,6 +835,14 @@ describe("Smart course RAG gate (#484)", () => {
       const res = await action(makeRequest(baseBody()));
       expect(res.status).toBe(200);
       expect(lastStreamConfig().maxTokens).toBe(8192);
+    });
+
+    it("tells the tool-path model to write course code with taught features and the exact sample output (#2242)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(COURSE_CODE_INSTRUCTION);
     });
 
     it("tells the tool-path model to read past typos and phonetic spelling (#2243)", async () => {

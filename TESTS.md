@@ -1342,6 +1342,7 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`chat-intent.test.ts`](apps/core/app/tests/unit/chat-intent.test.ts) | (#2243) A misspelled generic "what is" ("waht is", "wat is", "whta is") is treated like the correct spelling, unless it names course content or a word is a near-miss of a course keyword ("waht is the cours polisy on late asignments?" stays on course RAG); short or unrelated words never near-match. |
 | [`chat-rag.test.ts`](apps/core/app/tests/unit/chat-rag.test.ts) | (#2243) The misspelling instruction asks for the likely intended question and a short best reading, never a refusal. |
 | [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2243) Both the hybrid and tool-path course prompts carry the misspelling instruction, and "waht is twenty foor plus twendy foor?" with no hits reaches the model instead of the fixed no-coverage reply. |
+| [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2242) Course chat on both the plain and tool-calling paths tells the model to write code with only the features the course teaches and to print the sample output exactly. |
 
 ## EduAI Integration Tests
 
