@@ -125,9 +125,9 @@ function buildAtNavModel({
   const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user.role);
   // #2245: the same app links Core's rail carries (Course Chat, and Question
   // Maker for teaching staff), so switching into AI Tutor never drops them.
-  // EduAI itself stays in the switcher and the Account tray's "Back to EduAI".
+  // EduAI leads them, so the rail always has a way back to it.
   if (railListsApps(user.role)) {
-    entries.push(...appRailEntries(launcherApps, [CURRENT_APP_ID, "core"]));
+    entries.push(...appRailEntries(launcherApps, [CURRENT_APP_ID]));
   }
   entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle });
 

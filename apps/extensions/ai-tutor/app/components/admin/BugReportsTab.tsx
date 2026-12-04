@@ -47,6 +47,10 @@ export default function BugReportsTab({ initialReports }: { initialReports: Admi
         api.updateAdminBugReportStatus(reportId, { status })
       }
       onLoadDetail={(reportId: string) => api.getAdminBugReport(reportId)}
+      onSetArchived={(reportId: string, archived: boolean) =>
+        api.setAdminBugReportArchived(reportId, archived)
+      }
+      onArchiveResolved={() => api.archiveResolvedAdminBugReports()}
     />
   );
 }

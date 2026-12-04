@@ -57,6 +57,11 @@ import {
   resolveFleetHostAfterFailure,
 } from "~/lib/ai/routing/fleet/resolve-fleet";
 import { createStreamStartupProbe } from "~/lib/ai/routing/fleet/probe-stream";
+import {
+  aiStreamFirstTokenTimeoutMs,
+  aiStreamStallTimeoutMs,
+  streamStallTimeoutMiddleware,
+} from "~/lib/ai/stream-stall-timeout";
 import { fleetRoutingEnabled } from "~/lib/ai/routing/fleet/registry";
 import { buildFleetRouterFeatures, parseWorkloadFeature } from "~/lib/ai/routing/fleet/types";
 import { parseJobType, type FleetPick } from "~/lib/ai/routing/fleet/types";
@@ -156,6 +161,7 @@ import {
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
+import { EmptyModelReplyError, emptyReplyTransform } from "~/lib/ai/empty-reply-guard";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import {
@@ -691,6 +697,14 @@ function rejectProviderFailure(
 
 function providerStreamErrorMessage(provider: string, cause: unknown, trace: ChatTrace): string {
   logStreamError(cause, trace);
+  if (cause instanceof EmptyModelReplyError) {
+    return JSON.stringify({
+      error: cause.message,
+      code: "EMPTY_MODEL_REPLY",
+      retryable: true,
+      provider,
+    });
+  }
   return JSON.stringify(providerFailureBody(classifyProviderFailure(provider, cause)));
 }
 
@@ -3309,6 +3323,9 @@ export async function action({ request }: ActionFunctionArgs) {
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
           let streamErrored = false;
+          // A stall aborts the whole turn (tools, later steps); kept apart from
+          // streamAbortController, which means the client cancelled.
+          const stallAbortController = new AbortController();
 
           // The AI SDK returns synchronously, but several compatible adapters and
           // long-standing route tests return a promise. Normalizing both shapes
@@ -3321,14 +3338,29 @@ export async function action({ request }: ActionFunctionArgs) {
             // type cannot carry on its own.
             ...(streamConfig as Parameters<typeof streamText>[0]),
             // A connection dropped mid-reply reaches onError instead of erroring the response body.
+            // Stall timeout is local-only: cloud reasoning models can pause long between chunks.
             model: wrapLanguageModel({
               model: streamConfig.model,
-              middleware: streamErrorPartMiddleware,
+              middleware: [
+                streamErrorPartMiddleware,
+                ...(parsedModel.providerId === "vllm" || parsedModel.providerId === "ollama"
+                  ? [
+                      streamStallTimeoutMiddleware(
+                        aiStreamStallTimeoutMs(),
+                        aiStreamFirstTokenTimeoutMs(),
+                        (error) => stallAbortController.abort(error),
+                      ),
+                    ]
+                  : []),
+              ],
             }),
             experimental_output: structuredOutput,
-            experimental_transform: stripThinkingTransform(),
+            experimental_transform: [stripThinkingTransform(), emptyReplyTransform()],
             providerOptions: usageProviderOptions(parsedModel.providerId),
-            abortSignal: streamAbortController.signal,
+            abortSignal: AbortSignal.any([
+              streamAbortController.signal,
+              stallAbortController.signal,
+            ]),
             onChunk: probe
               ? () => {
                   probe.hooks.signalReady();
@@ -3400,7 +3432,8 @@ export async function action({ request }: ActionFunctionArgs) {
               streamErrored = true;
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
-              void streamData?.close();
+              // A stalled tool turn can report more than one error; the first one closes StreamData.
+              void streamData?.close().catch(() => {});
               streamFailure.fail(error instanceof Error ? error : new Error(String(error)));
             },
           });

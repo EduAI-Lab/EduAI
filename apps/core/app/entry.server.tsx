@@ -19,6 +19,9 @@ if (process.env.NODE_ENV !== "test") {
 
 export const streamTimeout = 5_000;
 
+// Called by server/index.js after the shutdown drain (#2194).
+export { stopCoreServerRuntime } from "~/lib/server-runtime.server";
+
 // #949: recover material uploads stranded by whatever ended the previous
 // process. This has to run at startup rather than only from the upload path —
 // a stranded row is precisely what stops the next upload of those bytes from

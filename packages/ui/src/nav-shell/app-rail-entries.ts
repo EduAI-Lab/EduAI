@@ -5,7 +5,7 @@
  * builds these entries here so the rail keeps the same apps whichever app you
  * switch into (#2245).
  */
-import { IconListCheck, IconPuzzle, type Icon } from "@tabler/icons-react";
+import { IconListCheck, IconPuzzle, IconSchool, type Icon } from "@tabler/icons-react";
 
 import type { LauncherApp } from "../app-launcher";
 import { studyToolFor } from "../study-tools";
@@ -23,6 +23,8 @@ export function railListsApps(role: string | null | undefined): boolean {
 export function appRailIcon(appId: string): Icon {
   const studyTool = studyToolFor(appId);
   if (studyTool) return studyTool.icon;
+  // EduAI (Core) wears the same school icon as in the app switcher.
+  if (appId === "core") return IconSchool;
   return appId === "question-maker" ? IconListCheck : IconPuzzle;
 }
 
@@ -44,7 +46,8 @@ export function appRailEntries(
         label: app.name,
         href: app.url,
         icon: appRailIcon(app.id),
-        color: studyToolFor(app.id)?.color,
+        // The study tools' accent, else the app switcher's colour (EduAI blue, QM orange).
+        color: studyToolFor(app.id)?.color ?? app.color,
         external: true,
       },
     }));

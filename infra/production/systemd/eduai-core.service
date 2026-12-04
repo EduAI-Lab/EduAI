@@ -13,10 +13,12 @@ WorkingDirectory=/srv/www/eduai-production/current/apps/core
 EnvironmentFile=/etc/eduai/eduai-core.env
 Environment=HOST=127.0.0.1
 Environment=HOME=/var/lib/service_eduai
-ExecStart=/usr/local/bin/node /srv/www/eduai-production/current/node_modules/@react-router/serve/bin.js ./build/server/index.js
+ExecStart=/usr/local/bin/node /srv/www/eduai-production/current/apps/core/server/index.js ./build/server/index.js
 Restart=always
 RestartSec=5
 TimeoutStartSec=120
+# #2194: server/index.js drains for 25s, then cleans up for at most 5s; SIGKILL is the backstop.
+TimeoutStopSec=45
 KillMode=control-group
 
 [Install]
