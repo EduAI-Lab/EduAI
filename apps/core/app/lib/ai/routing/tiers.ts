@@ -4,6 +4,7 @@
 
 import type { RouterTier } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
+import { parseModelIdentifier } from "~/lib/ai/provider-types";
 import { isLocalVllmRouting, isVllmRegistryId } from "./local-vllm";
 
 export type TierModelRow = {
@@ -112,6 +113,7 @@ export function invalidateTierModelCache(): void {
   cacheGeneration += 1;
   cache = null;
   loading = null;
+  activeChatModelCache.clear();
 }
 
 function sortKey(row: TierModelRow, tieBreak: "energy" | "carbon"): number {
@@ -157,4 +159,30 @@ export function pickFromCandidates(rows: TierModelRow[], spec: PickSpec): TierMo
 export async function pickModelForSpec(spec: PickSpec): Promise<TierModelRow | null> {
   const rows = await getCachedTierModels();
   return pickFromCandidates(rows, spec);
+}
+
+const activeChatModelCache = new Map<string, { active: boolean; expiresAt: number }>();
+
+/**
+ * True when `provider:modelId` is an active chat model on an active provider, tiered or not.
+ * Follows the local-vLLM-only rule like the tier pool, and caches for the same TTL.
+ */
+export async function isActiveChatModel(registryId: string): Promise<boolean> {
+  if (isLocalVllmRouting() && !isVllmRegistryId(registryId)) return false;
+  const cached = activeChatModelCache.get(registryId);
+  if (cached && Date.now() < cached.expiresAt) return cached.active;
+  const parsed = parseModelIdentifier(registryId);
+  if (!parsed) return false;
+  const row = await prisma.aIModel.findFirst({
+    where: {
+      modelId: parsed.modelId,
+      isActive: true,
+      type: "CHAT",
+      provider: { name: parsed.providerId, isActive: true },
+    },
+    select: { id: true },
+  });
+  const active = row !== null;
+  activeChatModelCache.set(registryId, { active, expiresAt: Date.now() + CACHE_TTL_MS });
+  return active;
 }

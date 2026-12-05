@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
-  aIModel: { findMany: vi.fn() },
+  aIModel: { findMany: vi.fn(), findFirst: vi.fn() },
 }));
 
 vi.mock("~/lib/prisma.server", () => ({ default: prismaMock }));
@@ -11,6 +11,7 @@ vi.mock("~/lib/prisma.server", () => ({ default: prismaMock }));
 import {
   getCachedTierModels,
   invalidateTierModelCache,
+  isActiveChatModel,
   numToRouterTier,
   pickFromCandidates,
   pickModelForSpec,
@@ -263,5 +264,37 @@ describe("pickModelForSpec", () => {
 
     const picked = await pickModelForSpec({ kind: "exactTier", tier: 3, tieBreak: "energy" });
     expect(picked).toBeNull();
+  });
+});
+
+describe("isActiveChatModel (#2238)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateTierModelCache();
+  });
+
+  afterEach(() => {
+    delete process.env.VLLM_BASE_URL;
+  });
+
+  it("caches the lookup until the tier cache is invalidated", async () => {
+    prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
+
+    expect(await isActiveChatModel("vllm:qwen-27b")).toBe(true);
+    expect(await isActiveChatModel("vllm:qwen-27b")).toBe(true);
+    expect(prismaMock.aIModel.findFirst).toHaveBeenCalledTimes(1);
+
+    invalidateTierModelCache();
+    prismaMock.aIModel.findFirst.mockResolvedValue(null);
+    expect(await isActiveChatModel("vllm:qwen-27b")).toBe(false);
+    expect(prismaMock.aIModel.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a non-vLLM model while routing is local-vLLM-only", async () => {
+    process.env.VLLM_BASE_URL = "http://vllm.test";
+    prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
+
+    expect(await isActiveChatModel("openai:gpt-4o")).toBe(false);
+    expect(prismaMock.aIModel.findFirst).not.toHaveBeenCalled();
   });
 });
