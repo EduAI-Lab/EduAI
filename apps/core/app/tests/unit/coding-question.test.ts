@@ -37,3 +37,21 @@ describe("isCodingQuestion", () => {
     expect(isCodingQuestion(prompt)).toBe(false);
   });
 });
+
+describe("isCodingQuestion: course logistics are not code (#2238 review)", () => {
+  it.each([
+    "Can you give me the slides from last class?",
+    "show me the readings list for next class",
+    "Can you give me the solution to the midterm review?",
+    "What program is this course part of?",
+  ])("ignores %s", (prompt) => {
+    expect(isCodingQuestion(prompt)).toBe(false);
+  });
+
+  it.each(["Write a class that stores a grade", "show me the code for a while loop"])(
+    "still catches %s",
+    (prompt) => {
+      expect(isCodingQuestion(prompt)).toBe(true);
+    },
+  );
+});
