@@ -5,6 +5,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import { z } from "zod";
 
 import { InstructorChatView } from "~/components/chat/instructor-chat-view";
+import { useCourseSwitchConfirmation } from "~/components/chat/use-course-switch-confirmation";
 import { CoreAppShell } from "~/components/layout/core-app-shell";
 import type { ChatCourseOption, ChatModelOption } from "~/components/chat/chat-view-types";
 import {
@@ -17,6 +18,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
+  ConfirmDialog,
 } from "@eduai/ui";
 import { fetchChatSession } from "~/hooks/api/use-chat-sessions";
 import prisma from "~/lib/prisma.server";
@@ -331,6 +333,12 @@ export default function InstructorChatPage() {
     },
     [chatId, selectedCourseId, setInput, setMessages, stop],
   );
+  const { requestCourseChange, dialogProps } = useCourseSwitchConfirmation({
+    input,
+    selectedCourseId,
+    chatId,
+    onSwitch: handleCourseChange,
+  });
 
   const selectedModelInfo = chatModels.find((model) => model.id === selectedModel);
 
@@ -411,7 +419,7 @@ export default function InstructorChatPage() {
         selectedModelInfo={selectedModelInfo}
         selectedCourseId={selectedCourseId}
         selectedCourseCode={courses.find((course) => course.id === selectedCourseId)?.code ?? null}
-        setSelectedCourseId={handleCourseChange}
+        setSelectedCourseId={requestCourseChange}
         availableCourses={courses}
         messages={messages}
         input={input}
@@ -431,6 +439,7 @@ export default function InstructorChatPage() {
         routedModelByMessageId={routedModelByMessageId}
         streamingRoutedRegistryId={streamingRoutedRegistryId}
       />
+      <ConfirmDialog {...dialogProps} />
     </CoreAppShell>
   );
 }
