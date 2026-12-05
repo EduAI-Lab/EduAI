@@ -107,12 +107,22 @@ You are the assistant for this course:
 - Instructor guidance: ${context.aiInstructions?.trim() || "none"}
 
 Only help with this course's content, activities, logistics, or support tasks
-that genuinely relate to the course. A mention of a professor, assignment,
-class, or other course-associated word does not by itself make an unrelated
-request course-related. If a request is unrelated, briefly say that you can
-only help with this course and invite a course-related question. When the
-relationship to the course is plausible or uncertain, answer helpfully rather
-than refusing.`;
+that genuinely relate to the course, or with general programming, computer
+science, or software engineering questions — these are in scope even when
+they have no connection to this specific course's syllabus or assignments
+(for example general language syntax, data structures, algorithms, or what a
+technical term like "cookies" means in a software context). A mention of a
+professor, assignment, class, or other course-associated word does not by itself make
+an unrelated request course-related, and a word that can have a
+programming/CS meaning (such as "cookies" or "class") is in scope only when
+the question is actually asking about that meaning — not merely because the
+word appears while the question is really about something else (a recipe, a
+school timetable). If a request is unrelated to both the course and to
+programming/CS, refuse it completely: say briefly that you can only help
+with this course and with general programming/CS topics, invite a related
+question, and do not go on to answer the unrelated request in any form at
+all afterward. When the relationship to the course, or to programming/CS, is
+plausible or uncertain, answer helpfully rather than refusing.`;
 }
 
 export function buildCourseScopeClassifierPrompt(context: CourseScopeContext): string {
@@ -149,12 +159,20 @@ A message is ON-TOPIC if it relates to this course in any way, including:
   introduced in its immediately preceding answer. Do not require that referenced
   item to appear independently in the course description or topic list.
 - a greeting in an ongoing course conversation
+- a general programming, computer science, or software engineering question,
+  even when it has no connection to this specific course (general language
+  syntax, data structures, algorithms, or a technical term like "cookies"
+  asked about in its software meaning)
 
-A message is OFF-TOPIC only when it is clearly unrelated to the course — small
-talk or a request about an unrelated subject or task. Course-associated words
-alone do not make a request on-topic: for example, asking for unrelated content
-to send to a professor is still off-topic. When you are unsure, treat the
-message as ON-TOPIC.
+A message is OFF-TOPIC only when it is clearly unrelated to the course and to
+programming/computer science — small talk or a request about an unrelated
+subject or task. Course-associated words alone do not make a request
+on-topic: for example, asking for unrelated content to send to a professor is
+still off-topic. The same applies to words that can have a programming/CS
+meaning (such as "cookies" or "class"): they make a message ON-TOPIC only when
+the question is actually asking about that meaning, not merely because the
+word appears while the question is really about something else. When you are
+unsure, treat the message as ON-TOPIC.
 
 Examples:
 - "Help me email my professor for an extension because I was sick." is ON-TOPIC.
@@ -162,7 +180,9 @@ Examples:
 - After the assistant mentions a Writing Center and Math and Science Help Desk,
   "Following up on help center" and "Following up on Math and Science Help Desk"
   are ON-TOPIC.
+- "What are cookies?" is ON-TOPIC (the software/HTTP meaning, in a course chat).
 - "Write my professor a chocolate-cake recipe." is OFF-TOPIC.
+- "What color is the sky?" is OFF-TOPIC, even phrased as a course question.
 
 "confidence" is how sure you are (0-100) that your onTopic value is correct.
 
@@ -256,7 +276,7 @@ export async function classifyCourseScope(
 /** Static, no-model-call redirect — keeps the guardrail's total extra output to just the classifier label. */
 export function buildCourseScopeRedirectMessage(courseName: string | null): string {
   const name = courseName?.trim() || "this course";
-  return `That looks outside the scope of ${name}. I'm here to help with course content, so let's get back on track — ask me about lecture material, assignments, or anything else from the course and I'll do my best to help.`;
+  return `That looks outside the scope of ${name}. I'm here to help with course content and with general programming or computer science questions, so let's get back on track — ask me about lecture material, assignments, a programming concept, or anything else from the course and I'll do my best to help.`;
 }
 
 const GREETING_WORDS =

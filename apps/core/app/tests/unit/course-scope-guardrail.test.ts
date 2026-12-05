@@ -100,8 +100,24 @@ describe("buildCourseScopePolicyPrompt", () => {
     expect(prompt).toContain("Intro to Programming");
     expect(prompt).toContain("COSC 111");
     expect(prompt).toContain("Variables, Functions");
-    expect(prompt).toMatch(/does not by itself make an unrelated\s+request course-related/);
+    expect(prompt).toMatch(
+      /does\s+not\s+by\s+itself\s+make\s+an\s+unrelated\s+request\s+course-related/,
+    );
     expect(prompt).toContain("plausible or uncertain");
+  });
+
+  // #2239: a general programming/CS question is in scope even off-course, and a
+  // refusal must actually refuse rather than hedge and then answer anyway.
+  it("allows general programming/CS questions and requires a complete refusal otherwise", () => {
+    const prompt = buildCourseScopePolicyPrompt(baseContext);
+
+    expect(prompt).toMatch(
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering/,
+    );
+    expect(prompt).toContain('"cookies"');
+    expect(prompt).toMatch(
+      /do not go on to answer the unrelated request\s+in any form\s+at\s+all afterward/,
+    );
   });
 });
 
@@ -118,6 +134,25 @@ describe("buildCourseScopeClassifierPrompt", () => {
       '"Following up on help center" and "Following up on Math and Science Help Desk"\n  are ON-TOPIC.',
     );
     expect(prompt).toContain("the assistant\n  introduced in its immediately preceding answer");
+  });
+
+  // #2239: general programming/CS questions are on-topic even off-course, and an
+  // ambiguous word like "cookies" is judged by its meaning in context, not the keyword.
+  it("treats general programming/CS questions as on-topic and judges ambiguous words by meaning", () => {
+    const prompt = buildCourseScopeClassifierPrompt(baseContext);
+
+    expect(prompt).toMatch(
+      /a\s+general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question/,
+    );
+    expect(prompt).toContain(
+      '"What are cookies?" is ON-TOPIC (the software/HTTP meaning, in a course chat).',
+    );
+    expect(prompt).toContain(
+      '"What color is the sky?" is OFF-TOPIC, even phrased as a course question.',
+    );
+    expect(prompt).toMatch(
+      /not merely because the\s+word appears while the question is really about something else/,
+    );
   });
 
   it("treats conversation content as untrusted data", () => {
