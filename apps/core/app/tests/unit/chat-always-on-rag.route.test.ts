@@ -110,7 +110,7 @@ import { recordResponseComplianceEvent } from "~/lib/assistive-events.server";
 import { resetRateLimitsForTests } from "~/lib/auth/rate-limit.server";
 import prisma from "~/lib/prisma.server";
 import { COURSE_MATERIALS_NO_COVERAGE_REPLY } from "~/lib/ai/course-grounding";
-import { MISSPELLING_TOLERANCE_INSTRUCTION } from "~/lib/chat-rag";
+import { MISSPELLING_TOLERANCE_INSTRUCTION, SHORT_FIRST_ANSWER_INSTRUCTION } from "~/lib/chat-rag";
 
 const CHAT_ID = "cjld2cjxh0000qzrmn831i7rn";
 const COURSE_ID = "course-1";
@@ -274,6 +274,14 @@ describe("Smart course RAG gate (#484)", () => {
       const res = await action(makeRequest(baseBody()));
       expect(res.status).toBe(200);
       expect(lastStreamConfig().system).toContain(MISSPELLING_TOLERANCE_INSTRUCTION);
+    });
+
+    it("asks the model for a short first answer (#2244)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(SHORT_FIRST_ANSWER_INSTRUCTION);
     });
 
     it("answers a misspelled general question instead of the no-coverage reply (#2243)", async () => {
@@ -835,6 +843,14 @@ describe("Smart course RAG gate (#484)", () => {
       const res = await action(makeRequest(baseBody()));
       expect(res.status).toBe(200);
       expect(lastStreamConfig().system).toContain(MISSPELLING_TOLERANCE_INSTRUCTION);
+    });
+
+    it("asks the tool-path model for a short first answer (#2244)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(SHORT_FIRST_ANSWER_INSTRUCTION);
     });
 
     it("preloads only when inject gate passes", async () => {

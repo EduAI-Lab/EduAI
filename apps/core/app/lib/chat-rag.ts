@@ -42,6 +42,10 @@ export const MISSPELLING_TOLERANCE_INSTRUCTION =
 export const FINAL_ANSWER_ONLY_INSTRUCTION =
   'Work out your answer before you reply. Show only the clean solution steps, and when you give a numeric result, state it once at the end. Leave out drafts, re-checks and self-corrections such as "Wait, let me re-check" or "Self-Correction:". Course instructions on how much to solve take priority over this.';
 
+/** Beta testers found default answers a "mountain of text" that streamed by too fast to follow (#2244). */
+export const SHORT_FIRST_ANSWER_INSTRUCTION =
+  'Keep your first answer short. For a simple or direct question, answer in two to four sentences or up to five short bullet points, covering only what was asked. Give a longer answer only when the question genuinely needs one, such as a worked example, a multi-step derivation or a comparison, and never cut a worked example off partway to stay short. When the student asks for more detail, give the complete explanation. Start with the answer itself, with no filler such as "Great question!" or "Certainly!". Do not end by offering more detail; the app shows a More detail button under your answer. Course instructions on response style take priority over this.';
+
 /** When retrieval ran but returned no usable excerpts for a course-intent query. */
 export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.`;
 
