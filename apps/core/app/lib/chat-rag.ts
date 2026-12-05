@@ -53,7 +53,7 @@ export const SHORT_FIRST_ANSWER_INSTRUCTION =
  * retrieval) gets told to answer it (course-scope policy) and to refuse it
  * (this block) in the same prompt.
  */
-export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. For a question about this course's own content, tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for that course-specific content. A general programming, computer science, or software engineering question is not missing course content — answer it from general knowledge even when the course search found nothing.`;
+export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. For a question about this course's own content, tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for that course-specific content. A general programming, computer science, or software engineering question that does not ask what this course's own lectures, assignments, labs, or materials say is not missing course content — answer it from general knowledge even when the course search found nothing.`;
 
 export function buildEmptyCourseRagBlock(): string {
   return EMPTY_COURSE_RAG_INSTRUCTION;

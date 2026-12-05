@@ -143,7 +143,18 @@ describe("buildEmptyCourseRagBlock", () => {
   it("still allows a general programming/CS question to be answered from general knowledge", () => {
     const block = buildEmptyCourseRagBlock();
     expect(block).toMatch(
-      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question\s+is\s+not\s+missing\s+course\s+content/,
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question[\s\S]*?\s+is\s+not\s+missing\s+course\s+content/,
+    );
+  });
+
+  // #2239 (PR review): the carve-out above must not swallow a question that is
+  // *about this course's own* lecture/assignment content just because it also
+  // happens to be programming-flavored — that's the exact hallucination #1936
+  // was meant to close, for a programming course specifically.
+  it("does not carve out a question asking what this course's own materials say", () => {
+    const block = buildEmptyCourseRagBlock();
+    expect(block).toMatch(
+      /does\s+not\s+ask\s+what\s+this\s+course's\s+own\s+lectures,\s+assignments,\s+labs,\s+or\s+materials\s+say/,
     );
   });
 });
