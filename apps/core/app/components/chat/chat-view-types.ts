@@ -86,6 +86,8 @@ export type ChatViewSharedProps = {
   /** Saved replies that were cut off mid-stream (#2269). */
   incompleteMessageIds?: Set<string>;
   onContinue?: (messageId: string) => void;
+  /** Ask for a fuller version of the latest reply (#2244); omitted where the view offers none. */
+  onMoreDetail?: () => void;
 
   /** Registry ids from X-Routed-Model, keyed by assistant message id. */
   routedModelByMessageId?: Record<string, string>;

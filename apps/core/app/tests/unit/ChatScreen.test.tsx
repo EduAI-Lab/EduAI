@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
 import { ChatScreen } from "~/components/chat/chat-screen";
+import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import { PolicyProvider } from "~/components/policy/policy-gate";
 import { SidebarProvider } from "@eduai/ui";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
@@ -814,6 +815,22 @@ describe("ChatScreen — header", () => {
       role: "user",
       content:
         "Continue the previous response from where it stopped. Do not repeat content already provided.",
+    });
+  });
+
+  it("asks for more detail on the last answer (#2244)", async () => {
+    renderChatScreen(makePersistedTranscript());
+
+    const latestProps = captureCourseViewProps.mock.calls.at(-1)?.[0];
+    expect(latestProps?.onMoreDetail).toBeDefined();
+
+    await act(async () => {
+      await latestProps.onMoreDetail();
+    });
+
+    expect(appendMock).toHaveBeenCalledWith({
+      role: "user",
+      content: MORE_DETAIL_REQUEST,
     });
   });
 

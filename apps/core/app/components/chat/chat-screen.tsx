@@ -48,6 +48,7 @@ import { cancelChatRequest, fetchChatWithRequestId } from "./chat-request-cancel
 import { resolveCourseChangeAction } from "./chat-course-change";
 import { isAutoRoutingModelId } from "~/lib/chat-auto-model";
 import { usePersistedChatModel } from "~/lib/chat/chat-model-preference";
+import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
 import { asJsonObject, asPresentText, asText } from "~/lib/json-value";
 import type { OwnChatHistory } from "~/routes/chat-layout";
@@ -913,6 +914,10 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     [append],
   );
 
+  const handleMoreDetail = useCallback(async () => {
+    await append({ role: "user", content: MORE_DETAIL_REQUEST });
+  }, [append]);
+
   useEffect(() => {
     const finishedLoading = wasLoadingRef.current && !isLoading;
     wasLoadingRef.current = isLoading;
@@ -1132,6 +1137,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     cappedMessageIds,
     incompleteMessageIds,
     onContinue: handleContinue,
+    onMoreDetail: handleMoreDetail,
     wasAutoRoutedByMessageId,
     streamingWasAutoRouted,
     adhdAssistByMessageId,
