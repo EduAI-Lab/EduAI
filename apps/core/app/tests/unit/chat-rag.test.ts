@@ -20,6 +20,7 @@ import {
   FINAL_ANSWER_ONLY_INSTRUCTION,
   RAG_COURSE_GROUNDING_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
+  SHORT_FIRST_ANSWER_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
   HYBRID_RAG_MAX_CHUNKS,
@@ -88,6 +89,18 @@ describe("FINAL_ANSWER_ONLY_INSTRUCTION", () => {
       "Course instructions on how much to solve take priority",
     );
     expect(FINAL_ANSWER_ONLY_INSTRUCTION).not.toMatch(/scratch work|show the working/);
+  });
+});
+
+describe("SHORT_FIRST_ANSWER_INSTRUCTION", () => {
+  it("asks for a short first answer, keeps complex answers whole and drops filler (#2244)", () => {
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain("Keep your first answer short");
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain("never cut a worked example off partway");
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain("When the student asks for more detail");
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain('"Great question!"');
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain(
+      "Course instructions on response style take priority",
+    );
   });
 });
 
