@@ -2613,7 +2613,9 @@ export async function action({ request }: ActionFunctionArgs) {
           // #2278: staff get full solutions instead of the tutor rules.
           const isCourseStaffTurn =
             !isServiceKeyCaller &&
-            (courseAccess?.level === "instructor" || courseAccess?.level === "ta");
+            // Same line as materialGateFor: every non-student level is staff (admins, unit admins too).
+            courseAccess != null &&
+            courseAccess.level !== "student";
           const layerCoursePrompt = (basePrompt: string, webSearch: boolean) => {
             const tutorRules = usesCourseTutorPolicy
               ? buildCourseTutorPolicyPrompt({ webSearch })
