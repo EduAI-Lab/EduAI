@@ -172,7 +172,8 @@ const PASTE_HEADING_RE = new RegExp(
 );
 
 /** Words that turn "give me the answers" into a question about dates or releases. */
-const ANSWER_LOGISTICS_RE = /\b(?:when|due|deadline|posted|release[ds]?|key)\b/i;
+const ANSWER_LOGISTICS_RE =
+  /\b(?:when|due|deadline|posted|release[ds]?|key|late|penalty|worth|weight(?:ed|ing)?|submit(?:ted|ting)?|submission|extension)\b/i;
 
 /**
  * A question about handing the work in. Needs the question mark, so a pasted
@@ -188,7 +189,10 @@ const LOGISTICS_QUESTION_RE =
  * as naming an item; widen if students hit it.
  */
 function isPastedQuestion(question: string): boolean {
-  const marker = PASTE_MARKER_RE.exec(question) ?? PASTE_HEADING_RE.exec(question);
+  // The earliest marker starts the paste; "(5 marks)" later in the text is part of it.
+  const marker = [PASTE_MARKER_RE.exec(question), PASTE_HEADING_RE.exec(question)]
+    .filter((match) => match !== null)
+    .sort((a, b) => a.index - b.index)[0];
   if (!marker) return false;
   const body = question.slice(marker.index + marker[0].length);
   if (LOGISTICS_QUESTION_RE.test(body)) return false;

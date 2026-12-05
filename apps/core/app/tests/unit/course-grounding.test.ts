@@ -210,6 +210,15 @@ describe("resolveNoCoverageReason on graded work (#1918)", () => {
     expect(reason(question, [])).toBe(null);
   });
 
+  it("reads a paste from its earliest marker, and a worth question as logistics", () => {
+    expect(
+      reason("Assignment 2, Question 1: Determine if Quiz 3 (5 marks) covers probability.", []),
+    ).toBe(null);
+    expect(reason("Can you tell me the answer to how much Assignment 3 is worth?", [])).toBe(
+      "no-hits",
+    );
+  });
+
   it("keeps the fixed reply for a staff answer request with nothing retrieved", () => {
     // Staff get no tutor rules, so nothing else would stop an invented answer (#1936).
     const staff = (question: string, found: typeof excerpts) =>
