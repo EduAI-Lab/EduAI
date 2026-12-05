@@ -114,6 +114,7 @@ import prisma from "~/lib/prisma.server";
 import { COURSE_MATERIALS_NO_COVERAGE_REPLY } from "~/lib/ai/course-grounding";
 import {
   ASSIGNMENT_ANSWER_REFUSAL,
+  buildCourseStaffPrompt,
   buildCourseTutorPolicyPrompt,
 } from "~/lib/ai/course-tutor-policy";
 import { buildEmptyCourseRagBlock, MISSPELLING_TOLERANCE_INSTRUCTION } from "~/lib/chat-rag";
@@ -1168,6 +1169,22 @@ describe("Course tutor rules in the default course prompt (#1918, #1909)", () =>
     expect(system).toContain(comprehensive);
     expect(system).not.toContain(ASSIGNMENT_ANSWER_REFUSAL);
   });
+
+  it.each(["admin", "unit"])(
+    "gives an %s the staff prompt, not the tutor rules (#2278)",
+    async (level) => {
+      vi.mocked(resolveCourseAccessWithCourse).mockResolvedValue({
+        course: { id: COURSE_ID, isPublished: true, code: "COSC101" },
+        access: { level },
+      } as never);
+
+      await ask("What does the syllabus say about late work?");
+
+      const system = lastStreamConfig().system;
+      expect(system).toContain(buildCourseStaffPrompt());
+      expect(system).not.toContain(ASSIGNMENT_ANSWER_REFUSAL);
+    },
+  );
 });
 
 describe("token-budget context window — pre-digest omissions and fail-closed fit (#1643)", () => {

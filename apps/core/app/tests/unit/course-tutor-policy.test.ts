@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ASSIGNMENT_ANSWER_REFUSAL,
+  buildCourseStaffPrompt,
   buildCourseTutorPolicyPrompt,
 } from "~/lib/ai/course-tutor-policy";
 
@@ -54,5 +55,19 @@ describe("buildCourseTutorPolicyPrompt (#1918, #1909)", () => {
     const numbers = prompt.match(/^\d+(?=\. )/gm);
     expect(numbers).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
     expect(prompt.length).toBeLessThan(2_200);
+  });
+});
+
+describe("buildCourseStaffPrompt (#2278)", () => {
+  const prompt = buildCourseStaffPrompt();
+
+  it("gives course staff full solutions grounded in the excerpts", () => {
+    expect(prompt).toContain("instructor or TA for this course");
+    expect(prompt).toContain("give the full solution, based on the course excerpts");
+  });
+
+  it("never claims there is no access to the course materials", () => {
+    expect(prompt).toContain("Never say you have no access to the course materials");
+    expect(prompt).not.toContain(ASSIGNMENT_ANSWER_REFUSAL);
   });
 });
