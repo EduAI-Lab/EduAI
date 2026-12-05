@@ -834,6 +834,34 @@ describe("ChatScreen — header", () => {
     });
   });
 
+  it("sends one more-detail request for a double click (#2244 review)", async () => {
+    let finishAppend: () => void = () => {};
+    appendMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishAppend = resolve;
+        }),
+    );
+    renderChatScreen(makePersistedTranscript());
+
+    const latestProps = captureCourseViewProps.mock.calls.at(-1)?.[0];
+    let first: Promise<void> | undefined;
+    await act(async () => {
+      first = latestProps.onMoreDetail();
+      await latestProps.onMoreDetail();
+    });
+    expect(appendMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishAppend();
+      await first;
+    });
+    await act(async () => {
+      await latestProps.onMoreDetail();
+    });
+    expect(appendMock).toHaveBeenCalledTimes(2);
+  });
+
   it("carries an explicit model selection into the created chat route", async () => {
     const { router } = renderChatScreen(null, autoRoutingData);
     const selectedModel = "openai:gpt-4";

@@ -204,15 +204,16 @@ export function ChatConversationLayout({
                           : adhdAssist;
 
                     // #2244: one "More detail" offer, on the settled latest
-                    // reply. A capped reply offers Continue instead, and an
-                    // Assist reply already ends with its own Next? offer.
+                    // reply. A capped reply offers Continue instead (its
+                    // continuation then gets this offer), and an Assist reply
+                    // already ends with its own Next? offer. A reply cut off
+                    // mid-stream keeps it: it has no Continue to fall back on.
                     const showMoreDetail =
                       Boolean(onMoreDetail) &&
                       !isLoading &&
                       message.role === "assistant" &&
                       index === messages.length - 1 &&
                       !(cappedMessageIds?.has(message.id) ?? false) &&
-                      !(incompleteMessageIds?.has(message.id) ?? false) &&
                       !messageAdhdAssist;
 
                     return (
