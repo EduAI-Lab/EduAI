@@ -1345,8 +1345,8 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`chat-rag.test.ts`](apps/core/app/tests/unit/chat-rag.test.ts) | (#2244) `SHORT_FIRST_ANSWER_INSTRUCTION` asks for a short first answer to simple questions, keeps worked examples whole, gives the full explanation when the student asks for more detail, drops filler such as "Great question!", and lets course response-style instructions take priority. |
 | [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2244) Both the hybrid and tool-path course prompts carry the short-first-answer instruction. |
 | [`ChatMessage.test.tsx`](apps/core/app/tests/unit/ChatMessage.test.tsx) | (#2244) A reply shows a "More detail" button only when asked to, and clicking it calls `onMoreDetail`. |
-| [`ChatConversationLayout.test.tsx`](apps/core/app/tests/unit/ChatConversationLayout.test.tsx) | (#2244) "More detail" appears once, on the latest settled reply: not while a reply is in flight, not on a capped reply (which offers Continue), not on an Assist reply (which ends with its own Next? offer), and not when the view wires no handler. |
-| [`ChatScreen.test.tsx`](apps/core/app/tests/unit/ChatScreen.test.tsx) | (#2244) Course chat's "More detail" sends `MORE_DETAIL_REQUEST` as a user message. |
+| [`ChatConversationLayout.test.tsx`](apps/core/app/tests/unit/ChatConversationLayout.test.tsx) | (#2244) "More detail" appears once, on the latest settled reply: not while a reply is in flight, not on a capped reply (which offers Continue, and whose continuation then gets More detail), not on an Assist reply (which ends with its own Next? offer), and not when the view wires no handler; a reply cut off mid-stream still gets it. |
+| [`ChatScreen.test.tsx`](apps/core/app/tests/unit/ChatScreen.test.tsx) | (#2244) Course chat's "More detail" sends `MORE_DETAIL_REQUEST` as a user message, once per click even when a double click lands before the button hides. |
 
 ## EduAI Integration Tests
 
