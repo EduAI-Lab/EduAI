@@ -4,6 +4,7 @@ import {
   COURSE_MATERIALS_NO_COVERAGE_REPLY,
   extractCourseItemRefs,
   findUncoveredCourseItemRefs,
+  isGeneralProgrammingQuestion,
   ragSourceTitles,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
@@ -138,6 +139,46 @@ describe("resolveNoCoverageReason", () => {
         excerpts: [hit("Lab 14 is due Nov 20.")],
       }),
     ).toBe(null);
+  });
+
+  // #2239 (PR review): a general programming/CS question on the opening
+  // message was still getting the canned "materials don't cover this" reply
+  // before the model ever ran — the carve-out in the system prompt only
+  // reaches the model, so the fixed-reply gate needed the same exception.
+  it("lets a general programming/CS question on the opening message reach the model", () => {
+    expect(resolveNoCoverageReason({ ...base, question: "What are cookies?", excerpts: [] })).toBe(
+      null,
+    );
+  });
+
+  it("still reports no-hits for a question about this course's own materials, even if CS-flavored", () => {
+    expect(
+      resolveNoCoverageReason({
+        ...base,
+        question:
+          "How did Lecture 5 implement quicksort, and what does A3 require for the partition step?",
+        excerpts: [],
+      }),
+    ).toBe("no-hits");
+  });
+});
+
+describe("isGeneralProgrammingQuestion", () => {
+  it("matches general CS vocabulary with no course item named", () => {
+    expect(isGeneralProgrammingQuestion("What are cookies?")).toBe(true);
+    expect(isGeneralProgrammingQuestion("How does a hash map handle collisions?")).toBe(true);
+  });
+
+  it("does not match a question naming a specific course item", () => {
+    expect(
+      isGeneralProgrammingQuestion(
+        "How did Lecture 5 implement quicksort, and what does A3 require?",
+      ),
+    ).toBe(false);
+  });
+
+  it("does not match a question with no CS vocabulary", () => {
+    expect(isGeneralProgrammingQuestion("What color is the sky?")).toBe(false);
   });
 });
 

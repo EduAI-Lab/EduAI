@@ -276,7 +276,7 @@ export async function classifyCourseScope(
 /** Static, no-model-call redirect — keeps the guardrail's total extra output to just the classifier label. */
 export function buildCourseScopeRedirectMessage(courseName: string | null): string {
   const name = courseName?.trim() || "this course";
-  return `That looks outside the scope of ${name}. I'm here to help with course content and with general programming or computer science questions, so let's get back on track — ask me about lecture material, assignments, a programming concept, or anything else from the course and I'll do my best to help.`;
+  return `That looks outside the scope of ${name}. I'm here to help with course content, and with programming or computer science questions in general, so let's get back on track — ask me about lecture material or assignments from the course, a programming concept, or anything else along those lines, and I'll do my best to help.`;
 }
 
 const GREETING_WORDS =

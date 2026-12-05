@@ -20,6 +20,7 @@ import {
   FINAL_ANSWER_ONLY_INSTRUCTION,
   RAG_COURSE_GROUNDING_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
+  RAG_ANSWER_RULES,
   SHORT_FIRST_ANSWER_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
@@ -155,6 +156,28 @@ describe("buildEmptyCourseRagBlock", () => {
     const block = buildEmptyCourseRagBlock();
     expect(block).toMatch(
       /does\s+not\s+ask\s+what\s+this\s+course's\s+own\s+lectures,\s+assignments,\s+labs,\s+or\s+materials\s+say/,
+    );
+  });
+});
+
+describe("RAG_ANSWER_RULES", () => {
+  // #2239 (PR review): when retrieval *does* return loosely-related excerpts
+  // for a general CS question in a programming course, the rules against
+  // general knowledge / guessing must not override the course-scope carve-out
+  // for the same question — otherwise the model hedges or refuses against its
+  // own system prompt.
+  it("still allows a general programming/CS question to be answered from general knowledge", () => {
+    expect(RAG_ANSWER_RULES).toMatch(
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question[\s\S]*?\s+answer\s+it\s+from\s+general\s+knowledge\s+regardless\s+of\s+these\s+rules/,
+    );
+  });
+
+  it("scopes the general-knowledge and insufficient-excerpts rules to claims about this course", () => {
+    expect(RAG_ANSWER_RULES).toContain(
+      "Do not use general world knowledge for a claim about this course's own content",
+    );
+    expect(RAG_ANSWER_RULES).toContain(
+      "If the excerpts are insufficient for a claim about this course's own content",
     );
   });
 });

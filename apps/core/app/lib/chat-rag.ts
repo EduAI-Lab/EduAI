@@ -62,12 +62,13 @@ export function buildEmptyCourseRagBlock(): string {
 /** General answer policy appended after excerpts (Layer 1 grounding). */
 export const RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 1. Answer only from the excerpts below for factual claims about this course.
-2. Do not use general world knowledge unless the same fact appears in the excerpts.
+2. Do not use general world knowledge for a claim about this course's own content, unless the same fact appears in the excerpts.
 3. If the question assumes something not stated in the excerpts, say the materials do not support that premise — do not invent an answer.
-4. If the excerpts are insufficient, say what they cover and what is missing; do not guess.
+4. If the excerpts are insufficient for a claim about this course's own content, say what they cover and what is missing; do not guess.
 5. If excerpts conflict, say they conflict; do not pick one version silently.
 6. Prefer the excerpts below over earlier assistant messages in the chat if they disagree.
-7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.`;
+7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.
+A general programming, computer science, or software engineering question that does not ask what this course's own lectures, assignments, labs, or materials say is not a claim about this course — answer it from general knowledge regardless of these rules, even when the excerpts above are unrelated or insufficient.`;
 
 export type BuildRagAnswerInstructionsOptions = {
   /** Tool-calling path may fall back to getInformation when excerpts are thin. */

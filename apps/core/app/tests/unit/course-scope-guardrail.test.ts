@@ -116,7 +116,7 @@ describe("buildCourseScopePolicyPrompt", () => {
     );
     expect(prompt).toContain('"cookies"');
     expect(prompt).toMatch(
-      /do not go on to answer the unrelated request\s+in any form\s+at\s+all afterward/,
+      /do\s+not\s+go\s+on\s+to\s+answer\s+the\s+unrelated\s+request\s+in\s+any\s+form\s+at\s+all\s+afterward/,
     );
   });
 });
@@ -151,7 +151,7 @@ describe("buildCourseScopeClassifierPrompt", () => {
       'In a course unrelated to physics or the atmosphere, "What color is the sky?" is OFF-TOPIC.',
     );
     expect(prompt).toMatch(
-      /not merely because the\s+word appears while the question is really about something else/,
+      /not\s+merely\s+because\s+the\s+word\s+appears\s+while\s+the\s+question\s+is\s+really\s+about\s+something\s+else/,
     );
   });
 

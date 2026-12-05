@@ -129,6 +129,51 @@ export function findUncoveredCourseItemRefs(
   });
 }
 
+/**
+ * Common CS/programming vocabulary, used only to decide whether a zero-hit
+ * question should skip the fixed "materials don't cover this" reply (#2239).
+ * Deliberately loose: a false positive here just means the model runs instead
+ * of the canned reply, which the prompt-level carve-out then still has to
+ * agree the question is in scope for — this is not the scope decision itself.
+ */
+const GENERAL_CS_TOPIC_RE =
+  /\b(cookies?|https?|\bapi\b|algorithms?|data\s*structures?|recursion|loops?|variables?|functions?|methods?|class(?:es)?|objects?|arrays?|pointers?|hash\s*(?:map|table)s?|big[\s-]?o|sort(?:ing)?|binary\s*search|linked\s*lists?|stacks?|queues?|trees?|graphs?|compilers?|syntax|debugg?ing|python|java(?:script)?|c\+\+|html|css|sql|databases?|git|regex)\b/i;
+
+/**
+ * This course's own numbered lecture/week/module content — broader than
+ * extractCourseItemRefs, which only tracks graded items and deliberately
+ * skips content containers like "lecture" (their later chunks rarely repeat
+ * the number). Needed here because "Lecture 5" names this course's own
+ * material just as much as "Assignment 3" does.
+ */
+const COURSE_CONTENT_CONTAINER_RE =
+  /\b(?:lecture|week|module|chapter|unit|session|class)\s*#?0*\d{1,3}\b/i;
+
+/**
+ * The bare single-letter-plus-number form course materials are often named
+ * by on file names and in casual references ("A3", "L5") — not matched by
+ * extractCourseItemRefs, which only parses the alias words themselves.
+ */
+const BARE_INITIAL_ITEM_RE = /\b[A-Za-z][-_]?0*\d{1,2}\b/;
+
+/**
+ * A question that reads as general programming/CS content rather than a
+ * claim about this course's own materials (#2239) — the carve-out only
+ * applies when it looks CS-flavored AND doesn't name a specific course item
+ * ("Lecture 5", "Assignment 3", "A3") the course's own materials would have
+ * to answer from. Biased toward false negatives over false positives: missing
+ * a general-CS case just keeps the existing safe "no-hits" reply, but wrongly
+ * calling a course-specific question general risks the #1936 hallucination
+ * this whole mechanism exists to prevent.
+ */
+export function isGeneralProgrammingQuestion(question: string): boolean {
+  if (!GENERAL_CS_TOPIC_RE.test(question)) return false;
+  if (extractCourseItemRefs(question).length > 0) return false;
+  if (COURSE_CONTENT_CONTAINER_RE.test(question)) return false;
+  if (BARE_INITIAL_ITEM_RE.test(question)) return false;
+  return true;
+}
+
 export type NoCoverageInput = {
   /**
    * Default course tutor on the no-tools path, with nothing else that could
@@ -154,7 +199,14 @@ export function resolveNoCoverageReason(
   input: NoCoverageInput,
 ): "no-hits" | "uncovered-item" | null {
   if (!input.eligible || !input.courseRagNeeded) return null;
-  if (input.excerpts.length === 0) return input.isFollowUp ? null : "no-hits";
+  if (input.excerpts.length === 0) {
+    if (input.isFollowUp) return null;
+    // #2239: a general programming/CS question isn't "missing course
+    // content" — let it reach the model instead of the canned reply, same as
+    // the EMPTY_COURSE_RAG_INSTRUCTION carve-out the model then sees.
+    if (isGeneralProgrammingQuestion(input.question)) return null;
+    return "no-hits";
+  }
   if (findUncoveredCourseItemRefs(input.question, input.excerpts).length > 0) {
     return "uncovered-item";
   }
