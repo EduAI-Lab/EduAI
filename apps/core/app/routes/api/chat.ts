@@ -2629,7 +2629,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${SHORT_FIRST_ANSWER_INSTRUCTION}
 
-    ${effectiveCourseId ? COURSE_CODE_INSTRUCTION : ""}
+    ${effectiveCourseId && !isServiceKeyCaller ? COURSE_CODE_INSTRUCTION : ""}
 
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
     Be helpful, conversational, and accurate. Use markdown for formatting. For mathematical expressions, use LaTeX delimiters: inline math with $$...$$ and display math with $$...$$ on its own line.`;
@@ -2824,7 +2824,7 @@ export async function action({ request }: ActionFunctionArgs) {
     ${FINAL_ANSWER_ONLY_INSTRUCTION}
 
     ${SHORT_FIRST_ANSWER_INSTRUCTION}${
-      effectiveCourseId
+      effectiveCourseId && !isServiceKeyCaller
         ? `
 
     ${COURSE_CODE_INSTRUCTION}`
