@@ -148,7 +148,7 @@ describe("buildCourseScopeClassifierPrompt", () => {
       '"What are cookies?" is ON-TOPIC (the software/HTTP meaning, in a course chat).',
     );
     expect(prompt).toContain(
-      '"What color is the sky?" is OFF-TOPIC, even phrased as a course question.',
+      'In a course unrelated to physics or the atmosphere, "What color is the sky?" is OFF-TOPIC.',
     );
     expect(prompt).toMatch(
       /not merely because the\s+word appears while the question is really about something else/,

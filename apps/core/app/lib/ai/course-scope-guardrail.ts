@@ -182,7 +182,7 @@ Examples:
   are ON-TOPIC.
 - "What are cookies?" is ON-TOPIC (the software/HTTP meaning, in a course chat).
 - "Write my professor a chocolate-cake recipe." is OFF-TOPIC.
-- "What color is the sky?" is OFF-TOPIC, even phrased as a course question.
+- In a course unrelated to physics or the atmosphere, "What color is the sky?" is OFF-TOPIC.
 
 "confidence" is how sure you are (0-100) that your onTopic value is correct.
 

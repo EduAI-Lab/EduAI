@@ -46,8 +46,14 @@ export const FINAL_ANSWER_ONLY_INSTRUCTION =
 export const SHORT_FIRST_ANSWER_INSTRUCTION =
   'Keep your first answer short. For a simple or direct question, answer in two to four sentences or up to five short bullet points, covering only what was asked. Give a longer answer only when the question genuinely needs one, such as a worked example, a multi-step derivation or a comparison, and never cut a worked example off partway to stay short. When the student asks for more detail, give the complete explanation. Start with the answer itself, with no filler such as "Great question!" or "Certainly!". Do not end by offering more detail; the app shows a More detail button under your answer. Course instructions on response style take priority over this.';
 
-/** When retrieval ran but returned no usable excerpts for a course-intent query. */
-export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.`;
+/**
+ * When retrieval ran but returned no usable excerpts for a course-intent query.
+ * #2239: a general programming/CS question is not "missing course content" —
+ * without this carve-out, a zero-hit CS question (the case most likely to miss
+ * retrieval) gets told to answer it (course-scope policy) and to refuse it
+ * (this block) in the same prompt.
+ */
+export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. For a question about this course's own content, tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for that course-specific content. A general programming, computer science, or software engineering question is not missing course content — answer it from general knowledge even when the course search found nothing.`;
 
 export function buildEmptyCourseRagBlock(): string {
   return EMPTY_COURSE_RAG_INSTRUCTION;

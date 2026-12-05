@@ -129,10 +129,22 @@ describe("buildRagSystemBlock", () => {
 });
 
 describe("buildEmptyCourseRagBlock", () => {
-  it("forbids substituting general knowledge when search returns nothing", () => {
+  it("forbids substituting general knowledge for course content when search returns nothing", () => {
     const block = buildEmptyCourseRagBlock();
     expect(block).toContain("did not return relevant excerpts");
     expect(block).toContain("Do not substitute general world knowledge");
+  });
+
+  // #2239 (PR review): a zero-hit turn is the case most likely to hit a
+  // general programming/CS question, since course retrieval has nothing to
+  // match. Without this carve-out, the course-scope policy says "answer it"
+  // while this block says "say the materials don't cover it" in the same
+  // prompt — the hedge-then-answer pattern #2239 was meant to remove.
+  it("still allows a general programming/CS question to be answered from general knowledge", () => {
+    const block = buildEmptyCourseRagBlock();
+    expect(block).toMatch(
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question\s+is\s+not\s+missing\s+course\s+content/,
+    );
   });
 });
 
