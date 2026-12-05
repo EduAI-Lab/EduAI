@@ -229,6 +229,7 @@ import {
   ragSourceTitles,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
+import { buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import {
   readBoundedChatJson,
@@ -2612,19 +2613,38 @@ export async function action({ request }: ActionFunctionArgs) {
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
     Be helpful, conversational, and accurate. Use markdown for formatting. For mathematical expressions, use LaTeX delimiters: inline math with $$...$$ and display math with $$...$$ on its own line.`;
 
-          const defaultCourseSystemPrompt = [
-            appendCustomInstructions(
+          // An attached file may be what the student is asking about.
+          const conversationHasAttachments = trimmedMessages.some(
+            (message) =>
+              Array.isArray(message.experimental_attachments) &&
+              message.experimental_attachments.length > 0,
+          );
+          // #1918/#1909: students get the tutor rules on every path. They sit
+          // before the course style so course staff can loosen them, but move
+          // after a saved system prompt so it cannot override them.
+          const usesCourseTutorPolicy = isLearnerTurn && !isServiceKeyCaller;
+          const layerCoursePrompt = (basePrompt: string, webSearch: boolean) => {
+            const tutorRules = usesCourseTutorPolicy
+              ? buildCourseTutorPolicyPrompt({ webSearch })
+              : "";
+            const rulesLast = Boolean(resolvedSystemPrompt);
+            const layered = appendCustomInstructions(
               appendCourseStyleToSystemPrompt(
                 // Sessionless service-key prompts still REPLACE the base:
                 // structured JSON generation cannot carry a tutor persona
                 // above it. Admin API-key and browser sessions layer (#1606).
                 replacesBasePrompt
-                  ? (resolvedSystemPrompt ?? eduAiCourseDefaultPrompt)
-                  : eduAiCourseDefaultPrompt,
+                  ? (resolvedSystemPrompt ?? basePrompt)
+                  : [basePrompt, rulesLast ? "" : tutorRules].filter(Boolean).join("\n\n"),
                 courseStyleBlock,
               ),
               replacesBasePrompt ? null : resolvedSystemPrompt,
-            ),
+            );
+            return rulesLast && tutorRules ? `${layered}\n\n${tutorRules}` : layered;
+          };
+
+          const defaultCourseSystemPrompt = [
+            layerCoursePrompt(eduAiCourseDefaultPrompt, false),
             courseScopePolicyBlock,
           ]
             .filter(Boolean)
@@ -2698,13 +2718,9 @@ export async function action({ request }: ActionFunctionArgs) {
             // else could hold the answer: service-key callers (AI Tutor / Question
             // Maker) keep their own handling, an attached file may answer it, and
             // the tool loop can search again or go to the web.
-            const conversationHasAttachments = trimmedMessages.some(
-              (message) =>
-                Array.isArray(message.experimental_attachments) &&
-                message.experimental_attachments.length > 0,
-            );
             const noCoverageReason = resolveNoCoverageReason({
               eligible: !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling,
+              tutorPolicy: usesCourseTutorPolicy,
               courseRagNeeded,
               isFollowUp: trimmedMessages.some((message) => message.role === "assistant"),
               question: userQuestion,
@@ -2747,7 +2763,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText)}`,
+    ${buildRagSystemBlock(courseRagContextText, { tutorPolicy: usesCourseTutorPolicy })}`,
               };
             } else if (courseRagInject && !resolvedSystemPrompt) {
               // Default tutor chat: tell the student materials were empty.
@@ -2760,7 +2776,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildEmptyCourseRagBlock()}`,
+    ${buildEmptyCourseRagBlock({ tutorPolicy: usesCourseTutorPolicy })}`,
               };
             } else {
               streamConfig = {
@@ -2783,15 +2799,7 @@ export async function action({ request }: ActionFunctionArgs) {
     ${FINAL_ANSWER_ONLY_INSTRUCTION}`;
 
             const baseSystemPrompt = [
-              appendCustomInstructions(
-                appendCourseStyleToSystemPrompt(
-                  replacesBasePrompt
-                    ? (resolvedSystemPrompt ?? eduAiToolBasePrompt)
-                    : eduAiToolBasePrompt,
-                  courseStyleBlock,
-                ),
-                replacesBasePrompt ? null : resolvedSystemPrompt,
-              ),
+              layerCoursePrompt(eduAiToolBasePrompt, webToolsEnabled),
               courseScopePolicyBlock,
             ]
               .filter(Boolean)
@@ -2807,11 +2815,11 @@ export async function action({ request }: ActionFunctionArgs) {
             if (courseRagContextText) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText, { toolPath: true })}`;
+    ${buildRagSystemBlock(courseRagContextText, { toolPath: true, tutorPolicy: usesCourseTutorPolicy })}`;
             } else if (courseRagInject && !resolvedSystemPrompt) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildEmptyCourseRagBlock()}`;
+    ${buildEmptyCourseRagBlock({ tutorPolicy: usesCourseTutorPolicy })}`;
             }
 
             streamConfig = {

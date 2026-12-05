@@ -42,9 +42,25 @@ const COURSE_ITEMS = [
 /** A graded item kind the coverage check knows, e.g. "lab". */
 export type CourseItemKind = (typeof COURSE_ITEMS)[number]["kind"];
 
+/** Keyed without separators, so "Problem-Set" and "problemset" both resolve. */
 const KIND_BY_ALIAS = new Map<string, CourseItemKind>(
-  COURSE_ITEMS.flatMap((item) => item.aliases.map((alias) => [alias, item.kind] as const)),
+  COURSE_ITEMS.flatMap((item) =>
+    item.aliases.map((alias) => [alias.replace(/ /g, ""), item.kind] as const),
+  ),
 );
+
+/** Regex alternation over item words: longest first, escaped, any separator for a space. */
+function itemAlternation(words: readonly string[]): string {
+  return [...words]
+    .sort((a, b) => b.length - a.length)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, String.raw`[\s_-]*`))
+    .join("|");
+}
+
+const ITEM_WORDS = itemAlternation(COURSE_ITEMS.flatMap((item) => [...item.aliases]));
+
+/** What may sit between an item word and its number: "Lab 15", "labs-15", "Quiz no. 4". */
+const BEFORE_ITEM_NUMBER = String.raw`s?[\s_-]*(?:#|no\.?\s*|number\s*)?`;
 
 /**
  * A number right after the item word that is really a weight, time, or score:
@@ -54,7 +70,7 @@ const KIND_BY_ALIAS = new Map<string, CourseItemKind>(
 const NOT_AN_ITEM_NUMBER = String.raw`(?![\d%]|\.\d|\s*(?:%|percent\b|am\b|pm\b|marks?\b|points?\b|pts\b))`;
 
 const COURSE_ITEM_REF_RE = new RegExp(
-  String.raw`\b(${[...KIND_BY_ALIAS.keys()].sort((a, b) => b.length - a.length).join("|")})s?[\s_-]*(?:#|no\.?\s*|number\s*)?0*(\d{1,3})${NOT_AN_ITEM_NUMBER}`,
+  String.raw`\b(${ITEM_WORDS})${BEFORE_ITEM_NUMBER}0*(\d{1,3})${NOT_AN_ITEM_NUMBER}`,
   "gi",
 );
 
@@ -63,7 +79,7 @@ export function extractCourseItemRefs(question: string): CourseItemRef[] {
   const refs: CourseItemRef[] = [];
   const seen = new Set<string>();
   for (const match of question.matchAll(COURSE_ITEM_REF_RE)) {
-    const kind = KIND_BY_ALIAS.get(match[1].toLowerCase());
+    const kind = KIND_BY_ALIAS.get(match[1].toLowerCase().replace(/[\s_-]+/g, ""));
     if (!kind) continue;
     const number = Number(match[2]);
     const key = `${kind}:${number}`;
@@ -97,9 +113,9 @@ type CourseItemPatterns = { content: RegExp[]; title: RegExp };
 function refPatterns(ref: CourseItemRef): CourseItemPatterns {
   const number = String.raw`s?\.?[\s_-]*(?:#|no\.?\s*)?0*${ref.number}(?!\d)`;
   const itemAliases = COURSE_ITEMS.find((item) => item.kind === ref.kind)?.aliases ?? [ref.kind];
-  const aliases = itemAliases.map((alias) => alias.replace(/ /g, String.raw`[\s_-]*`));
-  const contentWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 2), ...aliases];
-  const titleWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 1), ...aliases];
+  const aliases = itemAlternation(itemAliases);
+  const contentWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 2), aliases];
+  const titleWords = [prefixAlternation(ref.kind.replace(/ /g, ""), 1), aliases];
   const initial = ref.kind[0].toUpperCase();
   return {
     content: [
@@ -129,6 +145,50 @@ export function findUncoveredCourseItemRefs(
   });
 }
 
+/**
+ * "Solve this", "just give me the answer", "do my homework for me" (#1918). The
+ * model has to see these to refuse them. "When is the solution posted?" is not one.
+ */
+const ANSWER_REQUEST_RE =
+  /\bsolve\s+(?:this|these|it|that|them|(?:my\s+|the\s+)?(?:question|problem|assignment|homework|hw|lab|quiz|exam|midterm)|q\s?\d)|\b(?:give|tell|send|show|need|want)\s+(?:me\s+)?(?:(?:the|an)\s+)?(?:(?:final|correct|full)\s+)?(?:answers?|solutions?)\b|\bwhat(?:'s|\s+is|\s+are)\s+the\s+(?:(?:final|correct)\s+)?(?:answers?|solutions?)\b|\b(?:answer|do|complete|finish)\s+(?:this|these|it|my\s+\w+)\s+for\s+me\b|\bwhat\s+the\s+(?:(?:final|correct)\s+)?(?:answers?|solutions?)\s+(?:is|are)\b/i;
+
+/** What a copied question carries and a logistics question rarely does: "(5 marks)", or "(a) … (b)". */
+const PASTE_MARKER_RE = /[([]\s*\d+\s*(?:marks?|points?|pts)\b[^)\]]*[)\]]|\(a\)(?=[\s\S]*\(b\))/i;
+
+/** The other copied shape: the message opens "Assignment 2, Question 1". */
+const PASTE_HEADING_RE = new RegExp(
+  String.raw`^\s*(?:${ITEM_WORDS})${BEFORE_ITEM_NUMBER}\d{1,3}\s*[,:.–—-]?\s*(?:question|q)\s*#?\d{1,2}\b`,
+  "i",
+);
+
+/** Words that turn "give me the answers" into a question about dates or releases. */
+const ANSWER_LOGISTICS_RE =
+  /\b(?:when|due|deadline|posted|release[ds]?|key|late|penalty|worth|weight(?:ed|ing)?|submit(?:ted|ting)?|submission|extension)\b/i;
+
+/**
+ * A question about handing the work in. Needs the question mark, so a pasted
+ * problem about due dates ("when a book is due, ...") is not caught.
+ */
+const LOGISTICS_QUESTION_RE =
+  /\b(?:when|where|what|how|is|are|was|will|can|do|does|did)\b[^.?!]*\b(?:due(?!\s+to\b)|deadline|late|penalty|worth|weight(?:ed|ing)?|posted|submit(?:ted|ting)?|submission|extension)\b[^.?!]*\?/i;
+
+/**
+ * A pasted assignment or exam question: a marker followed by enough text to be
+ * the question itself, so "Is Quiz 3 (10 marks) due Friday?" stays out.
+ * shortcut: a pasted question with no marker or under 8 words is still treated
+ * as naming an item; widen if students hit it.
+ */
+function isPastedQuestion(question: string): boolean {
+  // The earliest marker starts the paste; "(5 marks)" later in the text is part of it.
+  const marker = [PASTE_MARKER_RE.exec(question), PASTE_HEADING_RE.exec(question)]
+    .filter((match) => match !== null)
+    .sort((a, b) => a.index - b.index)[0];
+  if (!marker) return false;
+  const body = question.slice(marker.index + marker[0].length);
+  if (LOGISTICS_QUESTION_RE.test(body)) return false;
+  return (body.match(/[a-z0-9]+/gi)?.length ?? 0) >= 8;
+}
+
 export type NoCoverageInput = {
   /**
    * Default course tutor on the no-tools path, with nothing else that could
@@ -136,6 +196,11 @@ export type NoCoverageInput = {
    * attached file, and no tool loop that could search again or go to the web.
    */
   eligible: boolean;
+  /**
+   * The turn gets the course tutor rules (a student), which refuse answer
+   * requests themselves. Staff don't, so their answer requests keep the fixed reply.
+   */
+  tutorPolicy: boolean;
   courseRagNeeded: boolean;
   /**
    * The chat already has an assistant turn. Retrieval runs on the latest
@@ -154,6 +219,15 @@ export function resolveNoCoverageReason(
   input: NoCoverageInput,
 ): "no-hits" | "uncovered-item" | null {
   if (!input.eligible || !input.courseRagNeeded) return null;
+  if (
+    input.tutorPolicy &&
+    ANSWER_REQUEST_RE.test(input.question) &&
+    !ANSWER_LOGISTICS_RE.test(input.question)
+  ) {
+    return null;
+  }
+  // A pasted question brings its own content, so neither hits nor its label are needed (#1918).
+  if (isPastedQuestion(input.question)) return null;
   if (input.excerpts.length === 0) return input.isFollowUp ? null : "no-hits";
   if (findUncoveredCourseItemRefs(input.question, input.excerpts).length > 0) {
     return "uncovered-item";
