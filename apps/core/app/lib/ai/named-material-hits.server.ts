@@ -111,14 +111,18 @@ function sameWord(a: string, b: string): boolean {
  * never by the uploaded file's name or number (#2240).
  */
 export function deckNameWords(question: string): string[] {
-  const match =
-    /((?:[\w'’,.-]+\s+){1,6}?)(?:slides?|slide\s*decks?|decks?|lectures?(?:\s+notes)?|powerpoint|ppt)\b/i.exec(
-      question,
-    );
-  if (!match) return [];
-  // "clicker questions in the loops slides": the name starts after the last "in"/"of".
-  const name = match[1].split(/\b(?:in|of|from|on|at|about|for|within)\b/i).at(-1) ?? "";
-  return contentWords(name);
+  const matches = question.matchAll(
+    /((?:[\w'’,.-]+\s+){1,6}?)(?:slides?|slide\s*decks?|decks?|lectures?(?:\s+notes)?|powerpoint|ppt)\b/gi,
+  );
+  // "Can you post the slides again? I need the recursion lecture": the last mention names the deck.
+  let words: string[] = [];
+  for (const match of matches) {
+    // "clicker questions in the loops slides": the name starts after the last "in"/"of".
+    const name = match[1].split(/\b(?:in|of|from|on|at|about|for|within)\b/i).at(-1) ?? "";
+    const found = contentWords(name);
+    if (found.length > 0) words = found;
+  }
+  return words;
 }
 
 /**
@@ -286,10 +290,11 @@ export async function withNamedMaterialHits(
   const endsKnown = (materialId: string) =>
     isDeckTitle(titleById.get(materialId) ?? "") &&
     (counts.get(materialId) ?? 0) < NAMED_MATERIAL_SCAN_LIMIT;
-  const seen = new Set(keptHits.map((hit) => hit.content));
+  // Per file: two decks can share a slide such as "Outline", and each should still show it.
+  const seen = new Set(keptHits.map((hit) => `${hit.materialId ?? ""}\u0000${hit.content}`));
   // pickNamedChunks takes turns across files, so each named file gets a slot.
   const namedHits = pickNamedChunks(
-    chunks.filter((chunk) => !seen.has(chunk.content)),
+    chunks.filter((chunk) => !seen.has(`${chunk.materialId}\u0000${chunk.content}`)),
     question,
     NAMED_MATERIAL_MAX_CHUNKS,
   ).map((chunk) => ({

@@ -206,6 +206,12 @@ describe("decks named by topic (#2240)", () => {
     expect(deckNameWords("walk through the methods lecture")).toEqual(["methods"]);
   });
 
+  it("takes the deck name from the mention that has one", () => {
+    expect(
+      deckNameWords("Can you post the slides again? I need help with the recursion lecture."),
+    ).toEqual(["recursion"]);
+  });
+
   it("reads plural decks and lectures", () => {
     expect(deckNameWords("What did the recursion lectures say?")).toEqual(["recursion"]);
     expect(deckNameWords("the two loops decks")).toEqual(["loops"]);
@@ -334,5 +340,29 @@ describe("named-hit bookkeeping (#2240 review)", () => {
     const found = { content: "b", similarity: 0.62, materialTitle: "y" };
     expect(topSearchSimilarity([named, found])).toBe(0.62);
     expect(topSearchSimilarity([named])).toBe(null);
+  });
+});
+
+describe("named hits from a deck sharing a slide with another file (#2240 review)", () => {
+  it("keeps the named deck's slide even when another file's hit has the same text", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockReset();
+    vi.mocked(prisma.materialChunk.findMany).mockReset();
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "m-l21", title: "L2.1_ErrorTypes" },
+      { id: "m-syl", title: "COSC 111 Syllabus" },
+    ] as never);
+    vi.mocked(prisma.materialChunk.findMany).mockResolvedValue([
+      { content: "Outline", materialId: "m-l21", index: 0 },
+    ] as never);
+    const syllabusOutline = { ...searchHit, content: "Outline", materialId: "m-syl" };
+
+    const hits = await withNamedMaterialHits(
+      "what's in slide deck 2",
+      "c1",
+      [syllabusOutline],
+      student,
+    );
+
+    expect(hits.map((hit) => hit.materialId)).toEqual(["m-l21", "m-syl"]);
   });
 });
