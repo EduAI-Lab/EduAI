@@ -62,14 +62,18 @@ export function usePersistedFlag(
   React.useLayoutEffect(() => {
     try {
       const stored = window.localStorage.getItem(key);
-      if (stored !== "true" && stored !== "false") return;
+      if (stored !== "true" && stored !== "false") {
+        flagCache.delete(key);
+        setValue(defaultValue);
+        return;
+      }
       const next = stored === "true";
       flagCache.set(key, next);
       setValue(next);
     } catch {
       // Storage unavailable: keep the default.
     }
-  }, [key]);
+  }, [key, defaultValue]);
 
   const update = React.useCallback(
     (next: boolean) => {

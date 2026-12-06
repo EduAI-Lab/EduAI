@@ -60,7 +60,6 @@ export function CourseCardCustomizePopover({
     const card = anchor.getBoundingClientRect();
     const width = panel.offsetWidth;
     const height = panel.offsetHeight;
-    if (width < 1 || height < 1) return;
     const margin = 16;
     const top = Math.min(
       Math.max(margin, card.top + (card.height - height) / 2),
