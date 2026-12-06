@@ -16,6 +16,9 @@ const successorOwner = "successor-worker";
 
 const embedMany = vi.fn();
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("ai", () => ({
   embed: vi.fn(),
   embedMany: (...args: unknown[]) => embedMany(...(args as [unknown])),

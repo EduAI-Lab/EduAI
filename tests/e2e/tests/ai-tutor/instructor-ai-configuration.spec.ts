@@ -228,11 +228,11 @@ test.describe("INSTRUCTOR per-activity AI configuration", () => {
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
 
     // Configuring modes is pointless if no provider is up, and this is the only
-    // in-app signal of that. Both chips are present and named for their service.
+    // in-app signal of that. Cloud providers are off by default (#2275), so only
+    // the UBC-hosted chip shows.
     const ubc = page.getByRole("button", { name: /^UBC-hosted AI: / });
-    const cloud = page.getByRole("button", { name: /^Managed cloud AI: / });
     await expect(ubc).toBeVisible();
-    await expect(cloud).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Managed cloud AI: / })).toHaveCount(0);
 
     // The state word comes from `STATE_WORD` in `@eduai/ui`'s
     // `ai-service-indicators.tsx`, and the chip can only ever say one of those
@@ -250,6 +250,5 @@ test.describe("INSTRUCTOR per-activity AI configuration", () => {
     // withdrawn with them.
     const STATE_WORD = "(?:Operational|Degraded|Outage|Checking…|Unknown)";
     await expect(ubc).toHaveAccessibleName(new RegExp(`^UBC-hosted AI: ${STATE_WORD}$`));
-    await expect(cloud).toHaveAccessibleName(new RegExp(`^Managed cloud AI: ${STATE_WORD}$`));
   });
 });

@@ -178,7 +178,8 @@ test.describe("UNIT_ADMIN shell and navigation", () => {
     // that the model backends are reachable, so a unit admin diagnosing "the
     // tutor is broken" starts here.
     await expect(page.getByRole("button", { name: /^UBC-hosted AI: / })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Managed cloud AI: / })).toBeVisible();
+    // Cloud providers are off by default (#2275), which hides the cloud chip.
+    await expect(page.getByRole("button", { name: /^Managed cloud AI: / })).toHaveCount(0);
   });
 
   test("the root path routes a unit admin to their dashboard", async ({ page }) => {

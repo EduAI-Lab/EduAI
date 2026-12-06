@@ -3,7 +3,7 @@ import type { LoaderFunctionArgs } from "react-router";
 
 import { AiStatusPageView } from "~/components/ai/ai-status-page-view";
 import { CoreAppShell } from "~/components/layout/core-app-shell";
-import { classifyCloudStatus } from "~/lib/ai/service-status.server";
+import { getCloudServiceStatus } from "~/lib/ai/cloud-providers.server";
 import { loadHistoryPayload } from "~/lib/ai/status/history.server";
 import { getUbcStatusCached } from "~/lib/ai/status/read.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
@@ -27,9 +27,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
     return redirect("/auth/login");
   }
 
-  const [payload, ubcRead] = await Promise.all([
+  const [payload, ubcRead, cloudRead] = await Promise.all([
     loadHistoryPayload({ hours: WINDOW_HOURS }),
     getUbcStatusCached(),
+    getCloudServiceStatus(),
   ]);
 
   return {
@@ -38,11 +39,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     ubc: ubcRead.status,
     checkedAt: ubcRead.checkedAt,
     stale: ubcRead.stale,
-    cloud: classifyCloudStatus({
-      openai: process.env.OPENAI_API_KEY,
-      google: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
-      openrouter: process.env.OPENROUTER_API_KEY,
-    }),
+    // Null hides the cloud line while an admin has cloud providers off (#2275).
+    cloud: cloudRead.enabled ? cloudRead.status : null,
   };
 }
 

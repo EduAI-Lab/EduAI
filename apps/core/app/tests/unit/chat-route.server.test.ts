@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+import { cloudProvidersState } from "../helpers/cloud-providers";
+
 vi.mock("~/lib/chat-history/server", () => ({
   resolveChatReadAccess: vi.fn(),
   getChatMessages: vi.fn(),
@@ -230,6 +235,36 @@ describe("loadChatBaseDataForUser", () => {
         supportsTools: true,
       },
     ]);
+  });
+
+  it("leaves cloud models out of the picker while cloud providers are off (#2275)", async () => {
+    vi.mocked(prisma.aIModel.findMany).mockResolvedValue([
+      {
+        modelId: "gpt-4o",
+        name: "GPT-4o",
+        description: "",
+        maxTokens: null,
+        supportsImages: false,
+        supportsTools: true,
+        provider: { name: "openai" },
+      },
+      {
+        modelId: "qwen",
+        name: "Qwen",
+        description: "",
+        maxTokens: null,
+        supportsImages: false,
+        supportsTools: true,
+        provider: { name: "vllm" },
+      },
+    ] as never);
+    cloudProvidersState.enabled = false;
+    try {
+      const data = await loadChatBaseDataForUser(USER);
+      expect(data.chatModels.map((model) => model.id)).toEqual(["vllm:qwen"]);
+    } finally {
+      cloudProvidersState.enabled = true;
+    }
   });
 
   it("includes the configured Assist model id for chat requests", async () => {

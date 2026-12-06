@@ -124,6 +124,8 @@ The fleet health check calls `GET /v1/models`:
 - an inference failure ejects the host for 30 seconds by default
   (`FLEET_FAILURE_EJECTION_MS`), invalidates its cache, and permits one
   alternate healthy-host retry
+- a 429 or 503 (host busy, e.g. a full queue) ejects it for only 5 seconds
+  (`FLEET_OVERLOAD_EJECTION_MS`); a client 4xx such as 400 does not eject it
 - stream startup probing uses a 10-second soft deadline by default
   (`FLEET_STREAM_PROBE_MS`)
 

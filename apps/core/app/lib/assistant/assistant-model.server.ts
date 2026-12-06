@@ -14,6 +14,8 @@ import {
   mergeLocalInferenceFromEnv,
   type SupportedProvider,
 } from "~/lib/ai/providers";
+import { isCloudProvider } from "~/lib/ai/provider-types";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 import { providerErrorDiagnostic } from "~/lib/ai/provider-errors.server";
 import { FleetUnavailableError, resolveFleetHost } from "~/lib/ai/routing/fleet/resolve-fleet";
 import { fleetRoutingEnabled } from "~/lib/ai/routing/fleet/registry";
@@ -65,6 +67,9 @@ export async function callAssistantModel(
   input: AssistantModelInput,
 ): Promise<AssistantModelResult> {
   if (!isSafeModelId(input.model)) return { kind: "invalid" };
+  if (isCloudProvider(input.provider) && !(await areCloudProvidersEnabled())) {
+    return { kind: "invalid" };
+  }
   const modelIdentifier: `${string}:${string}` = `${input.provider}:${input.model}`;
 
   let fleetBaseUrl: string | undefined;

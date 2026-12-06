@@ -80,7 +80,6 @@ export function HelpAssistantHeaderButton({
     <Button
       type="button"
       variant="ghost"
-      size="sm"
       className="gap-1.5"
       aria-label={`Ask ${ASSISTANT_DISPLAY_NAME}, the help assistant`}
       aria-expanded={open}
@@ -88,7 +87,7 @@ export function HelpAssistantHeaderButton({
       aria-controls={open ? PANEL_ID : undefined}
       onClick={() => setAssistantOpen(!open)}
     >
-      <IconSparkles className="size-4" aria-hidden />
+      <IconSparkles className="size-[18px]" aria-hidden />
       <span className="hidden sm:inline">Ask {ASSISTANT_DISPLAY_NAME}</span>
     </Button>
   );

@@ -376,19 +376,37 @@ export async function seedAiModelCatalogue(
 
   const suffix = `${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1e3)}`;
 
-  const providerName = `e2e-provider-${suffix}`;
-
-  const providerRes = await admin.post(`${CORE_URL}/api/ai-providers`, {
-    data: {
-      name: providerName,
-      displayName: `E2E Provider ${suffix}`,
-      description: "Synthetic provider created by the AI Tutor admin e2e suite.",
-      requiresApiKey: false,
-      isActive: true,
-    },
-  });
-  expect(providerRes.status()).toBe(201);
-  const provider = await providerRes.json();
+  // A local provider: cloud providers are off by default (#2275), and AI Tutor
+  // only sees models it may use. Reuse the stack's `vllm` row when it exists.
+  const providerName = "vllm";
+  const findProvider = async (): Promise<{ id: string } | undefined> => {
+    const res = await admin.get(`${CORE_URL}/api/ai-providers?page=1&pageSize=100`);
+    expect(res.status()).toBe(200);
+    const { data } = (await res.json()) as { data: Array<{ id: string; name: string }> };
+    return data.find((row) => row.name === providerName);
+  };
+  let provider = await findProvider();
+  let createdProvider = false;
+  if (!provider) {
+    const providerRes = await admin.post(`${CORE_URL}/api/ai-providers`, {
+      data: {
+        name: providerName,
+        displayName: "vLLM",
+        description: "Created by the AI Tutor admin e2e suite.",
+        requiresApiKey: false,
+        isActive: true,
+      },
+    });
+    if (providerRes.status() === 409) {
+      provider = await findProvider();
+    } else {
+      expect(providerRes.status()).toBe(201);
+      provider = await providerRes.json();
+      createdProvider = true;
+    }
+  }
+  if (!provider) throw new Error("vllm provider not found after a create conflict");
+  const providerId = provider.id;
 
   const models: Array<{
     id: string;
@@ -406,7 +424,7 @@ export async function seedAiModelCatalogue(
         description: "Synthetic model created by the AI Tutor admin e2e suite.",
         type: "CHAT",
         isActive: true,
-        providerId: provider.id,
+        providerId,
       },
     });
     expect(res.status()).toBe(201);
@@ -425,7 +443,7 @@ export async function seedAiModelCatalogue(
       for (const model of models) {
         await admin.delete(`${CORE_URL}/api/ai-models/${model.id}`);
       }
-      await admin.delete(`${CORE_URL}/api/ai-providers/${provider.id}`);
+      if (createdProvider) await admin.delete(`${CORE_URL}/api/ai-providers/${providerId}`);
     },
   };
 }

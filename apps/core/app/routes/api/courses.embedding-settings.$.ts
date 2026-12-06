@@ -17,6 +17,7 @@ import { getActorContext, getRequestContext } from "~/lib/request-context.server
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { asJsonObject } from "~/lib/json-value";
 import { withErrorResponse } from "~/lib/errors.server";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 
 async function requireManageSession(request: Request) {
   const session = await getRequestSession(request);
@@ -51,7 +52,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         lastEmbeddedAt: course.lastEmbeddedAt,
       };
 
-      const effective = resolveEffectiveEmbeddingSettings(fields);
+      const cloudAllowed = await areCloudProvidersEnabled();
+      const effective = resolveEffectiveEmbeddingSettings(fields, cloudAllowed);
 
       return jsonResponse({
         settings: {
@@ -63,8 +65,9 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         },
         effective,
         needsReEmbed: isEmbeddingIndexStale(fields, effective),
+        cloudAllowed,
         allowedLocalModels: ALLOWED_LOCAL_EMBEDDING_MODELS,
-        allowedCloudModels: ALLOWED_CLOUD_EMBEDDING_MODELS,
+        allowedCloudModels: cloudAllowed ? ALLOWED_CLOUD_EMBEDDING_MODELS : [],
       });
     },
     { request },
@@ -115,7 +118,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
         lastEmbeddedAt: course.lastEmbeddedAt,
       };
 
-      const validated = validateEmbeddingSettingsUpdate(current, parsed.value);
+      const cloudAllowed = await areCloudProvidersEnabled();
+      const validated = validateEmbeddingSettingsUpdate(current, parsed.value, cloudAllowed);
       if (!validated.ok) {
         return jsonResponse({ error: validated.error }, 400);
       }
@@ -204,13 +208,14 @@ export async function action({ request, params }: ActionFunctionArgs) {
           embeddedWithModel: refreshed.embeddedWithModel,
           lastEmbeddedAt: refreshed.lastEmbeddedAt,
         },
-        effective: resolveEffectiveEmbeddingSettings(refreshed),
+        effective: resolveEffectiveEmbeddingSettings(refreshed, cloudAllowed),
         needsReEmbed: isEmbeddingIndexStale(
           refreshed,
-          resolveEffectiveEmbeddingSettings(refreshed),
+          resolveEffectiveEmbeddingSettings(refreshed, cloudAllowed),
         ),
+        cloudAllowed,
         allowedLocalModels: ALLOWED_LOCAL_EMBEDDING_MODELS,
-        allowedCloudModels: ALLOWED_CLOUD_EMBEDDING_MODELS,
+        allowedCloudModels: cloudAllowed ? ALLOWED_CLOUD_EMBEDDING_MODELS : [],
         reEmbedJob,
       });
     },

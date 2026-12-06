@@ -9,7 +9,8 @@ import prisma from "~/lib/prisma.server";
 import { countUnhandledBugReports, pendingInvitationWhere } from "~/lib/admin/nav-counts.server";
 import { listCoursesForUser } from "~/lib/courses/server";
 import { listCronJobStatuses, type CronJobEntry } from "~/lib/db.cron-jobs.server";
-import { classifyCloudStatus, type ServiceState } from "~/lib/ai/service-status.server";
+import { type ServiceState } from "~/lib/ai/service-status.server";
+import { getCloudServiceStatus } from "~/lib/ai/cloud-providers.server";
 import { getUbcStatusCached } from "~/lib/ai/status/read.server";
 import type { User } from "~/lib/auth/types";
 import type { UserRoleBreakdown } from "~/types/dashboard";
@@ -128,12 +129,10 @@ export function cronHealthItems(jobs: CronJobEntry[]): AdminHealthItem[] {
 }
 
 async function aiHealthItems(): Promise<AdminHealthItem[]> {
-  const cloud = classifyCloudStatus({
-    openai: process.env.OPENAI_API_KEY,
-    google: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
-    openrouter: process.env.OPENROUTER_API_KEY,
-  });
-  const ubc = await getUbcStatusCached();
+  const [{ enabled: cloudEnabled, status: cloud }, ubc] = await Promise.all([
+    getCloudServiceStatus(),
+    getUbcStatusCached(),
+  ]);
   return [
     {
       id: "ai:ubc",
@@ -149,7 +148,11 @@ async function aiHealthItems(): Promise<AdminHealthItem[]> {
       name: "Cloud API",
       // Cloud status is key presence only; no key means it is not set up, not down.
       status: cloud.state === "operational" ? "ok" : "not-set",
-      detail: cloud.state === "operational" ? cloud.detail : "No provider key set",
+      detail: !cloudEnabled
+        ? "Turned off in Settings"
+        : cloud.state === "operational"
+          ? cloud.detail
+          : "No provider key set",
       lastRunAt: null,
     },
   ];

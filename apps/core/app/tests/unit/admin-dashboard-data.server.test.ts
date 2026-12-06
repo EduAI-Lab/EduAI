@@ -5,6 +5,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 vi.mock("~/lib/courses/server", () => ({ listCoursesForUser: vi.fn() }));
 vi.mock("~/lib/db.cron-jobs.server", () => ({ listCronJobStatuses: vi.fn() }));
 vi.mock("~/lib/ai/status/read.server", () => ({ getUbcStatusCached: vi.fn() }));

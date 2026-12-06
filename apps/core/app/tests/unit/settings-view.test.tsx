@@ -81,7 +81,10 @@ beforeEach(() => {
     updateProviderSettings: vi.fn(),
     removeProviderSettings: vi.fn(),
   } as never);
-  vi.mocked(usePolicyGate).mockReturnValue({ isEnabled: () => false } as never);
+  // Cloud providers on, so the key-management suites keep their inputs (#2275).
+  vi.mocked(usePolicyGate).mockReturnValue({
+    isEnabled: (key: string) => key === "ai.cloudProvidersEnabled",
+  } as never);
 });
 
 afterEach(() => {
@@ -90,6 +93,17 @@ afterEach(() => {
 });
 
 describe("SettingsView — Providers tab (#2062)", () => {
+  it("hides cloud key inputs while an admin has cloud providers off (#2275)", () => {
+    vi.mocked(usePolicyGate).mockReturnValue({ isEnabled: () => false } as never);
+    renderView({ role: "STUDENT" });
+    clickTab(/providers/i);
+
+    expect(screen.queryByLabelText("OpenAI API key")).toBeNull();
+    expect(screen.getByTestId("cloud-providers-off")).toHaveTextContent(
+      "turned off by your administrator",
+    );
+  });
+
   it("says a provider account comes first and links the key guide", async () => {
     renderView();
     clickTab(/providers/i);

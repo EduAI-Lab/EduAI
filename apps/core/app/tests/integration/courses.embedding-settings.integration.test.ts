@@ -7,6 +7,9 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vites
 import prisma from "~/lib/prisma.server";
 import { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "~/lib/ai/embedding-config";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/auth/server", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));

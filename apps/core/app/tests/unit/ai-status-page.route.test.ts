@@ -15,6 +15,10 @@ vi.mock("~/lib/ai/status/read.server", () => ({
   getUbcStatusCached: getUbcStatusCachedMock,
 }));
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 const { loader } = await import("~/routes/status");
 
 /** The loader's success shape — everything it returns that is not a redirect. */

@@ -129,6 +129,68 @@ export function findUncoveredCourseItemRefs(
   });
 }
 
+/**
+ * Strong, mostly-unambiguous CS/programming signals, used only to decide
+ * whether a zero-hit question should skip the fixed "materials don't cover
+ * this" reply (#2239). Earlier drafts also matched plain English words
+ * (class, object, function, variable, sort, loop, tree, graph, git, syntax)
+ * that are everyday vocabulary in any subject and fired on ordinary course
+ * logistics questions — a real review (42 hand-written cases) found 5/16
+ * course-logistics questions and 8/8 non-CS-subject questions wrongly
+ * matched. Narrowed to terms that read as CS almost nowhere else. Two-word
+ * phrases ("for loop", "hash map") are intentionally kept even though their
+ * bare head noun ("loop", "map") was dropped as too generic alone.
+ */
+const GENERAL_CS_TOPIC_RE =
+  /\b(cookies?|https?|api|algorithms?|data\s*structures?|recursions?|recursive|pointers?|hash\s*(?:map|table)s?|big[\s-]?o\b|binary\s*search|linked\s*lists?|compilers?|quicksort|mergesort|heapsort|bubble\s*sort|insertion\s*sort|selection\s*sort|for\s+loops?|while\s+loops?|nested\s+loops?|python|java(?:script)?|c#|html|css|\bsql\b|regex(?:es)?)\b|(?<![\w+])c\+\+(?![\w+])/i;
+
+/**
+ * This course's own numbered lecture/week/module content — broader than
+ * extractCourseItemRefs, which only tracks graded items and deliberately
+ * skips content containers like "lecture" (their later chunks rarely repeat
+ * the number). Needed here because "Lecture 5" names this course's own
+ * material just as much as "Assignment 3" does.
+ */
+const COURSE_CONTENT_CONTAINER_RE =
+  /\b(?:lecture|week|module|chapter|unit|session|class)\s*#?0*\d{1,3}\b/i;
+
+/**
+ * The bare single-letter-plus-number form course materials are often named
+ * by on file names and in casual references ("A3", "L5") — not matched by
+ * extractCourseItemRefs, which only parses the alias words themselves.
+ */
+const BARE_INITIAL_ITEM_RE = /\b[A-Za-z][-_]?0*\d{1,2}\b/;
+
+/**
+ * Course-context words and phrases with no number attached — "the professor
+ * says", "our syllabus", "this course" — that still mean the question is
+ * about this course's own content, not general knowledge, even without a
+ * numbered item to key off (#2239 review: a real test found these catch most
+ * of the course-specific false positives the numbered checks above miss).
+ */
+const COURSE_CONTEXT_WORDS_RE =
+  /\b(assignments?|labs?|lectures?|midterms?|exams?|quizz?es?|finals?|due|deadlines?|professors?|instructors?|syllabus|syllabi|textbooks?)\b|\bthis\s+course\b|\bour\s+class\b|\bwe\s+covered\b|\bin\s+class\b/i;
+
+/**
+ * A question that reads as general programming/CS content rather than a
+ * claim about this course's own materials (#2239) — the carve-out only
+ * applies when it looks CS-flavored AND doesn't name or reference a specific
+ * course item ("Lecture 5", "Assignment 3", "A3") or course context ("the
+ * professor", "our syllabus") the course's own materials would have to
+ * answer from. Biased toward false negatives over false positives: missing
+ * a general-CS case just keeps the existing safe "no-hits" reply, but wrongly
+ * calling a course-specific question general risks the #1936 hallucination
+ * this whole mechanism exists to prevent.
+ */
+export function isGeneralProgrammingQuestion(question: string): boolean {
+  if (!GENERAL_CS_TOPIC_RE.test(question)) return false;
+  if (extractCourseItemRefs(question).length > 0) return false;
+  if (COURSE_CONTENT_CONTAINER_RE.test(question)) return false;
+  if (BARE_INITIAL_ITEM_RE.test(question)) return false;
+  if (COURSE_CONTEXT_WORDS_RE.test(question)) return false;
+  return true;
+}
+
 export type NoCoverageInput = {
   /**
    * Default course tutor on the no-tools path, with nothing else that could
@@ -154,7 +216,14 @@ export function resolveNoCoverageReason(
   input: NoCoverageInput,
 ): "no-hits" | "uncovered-item" | null {
   if (!input.eligible || !input.courseRagNeeded) return null;
-  if (input.excerpts.length === 0) return input.isFollowUp ? null : "no-hits";
+  if (input.excerpts.length === 0) {
+    if (input.isFollowUp) return null;
+    // #2239: a general programming/CS question isn't "missing course
+    // content" — let it reach the model instead of the canned reply, same as
+    // the EMPTY_COURSE_RAG_INSTRUCTION carve-out the model then sees.
+    if (isGeneralProgrammingQuestion(input.question)) return null;
+    return "no-hits";
+  }
   if (findUncoveredCourseItemRefs(input.question, input.excerpts).length > 0) {
     return "uncovered-item";
   }
