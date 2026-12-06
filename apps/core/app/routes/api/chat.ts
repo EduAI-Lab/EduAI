@@ -45,6 +45,11 @@ import {
   withAdmissionRelease,
 } from "~/lib/ai/admission.server";
 import { registerActiveChatCancellation } from "~/lib/ai/active-chat-cancellations.server";
+import {
+  CLOUD_PROVIDERS_DISABLED_CODE,
+  CLOUD_PROVIDERS_DISABLED_MESSAGE,
+  isModelBlockedByCloudPolicy,
+} from "~/lib/ai/cloud-providers.server";
 import { createStreamFailure, raceStreamFailure, untilAborted } from "~/lib/ai/until-aborted";
 import { streamErrorPartMiddleware } from "~/lib/ai/stream-error-part";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
@@ -1868,6 +1873,14 @@ export async function action({ request }: ActionFunctionArgs) {
               status: 400,
               headers: { "Content-Type": "application/json" },
             },
+          );
+        }
+        // #2275: cloud providers stay off unless an admin allows them (PIA).
+        if (await isModelBlockedByCloudPolicy(resolvedModelId)) {
+          return chatApiReject(
+            403,
+            { error: CLOUD_PROVIDERS_DISABLED_MESSAGE, code: CLOUD_PROVIDERS_DISABLED_CODE },
+            { chatMode, userId: actingUser.id },
           );
         }
         let parsedModel = initialParsedModel;

@@ -31,6 +31,9 @@ const { prismaMock, txDeleteMany, txFindMany, txExecuteRaw, embedMany } = vi.hoi
   return { prismaMock, txDeleteMany, txFindMany, txExecuteRaw, embedMany };
 });
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/prisma.server", () => ({ default: prismaMock }));
 vi.mock("ai", () => ({ embed: vi.fn(), embedMany }));
 vi.mock("@ai-sdk/openai", () => ({

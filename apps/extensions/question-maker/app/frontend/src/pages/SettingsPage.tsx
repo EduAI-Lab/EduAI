@@ -32,41 +32,15 @@ import {
   SelectValue,
   useTheme,
 } from "@eduai/ui";
-import apiKeyStorage, {
-  CORE_STORED_KEY,
-  type AIProvider,
-  type KeyValidation,
-  type ProviderSettingStatus,
-} from "../services/apiKeyStorage";
 import { eduaiService, type EduAIModelOption } from "../services/eduaiService";
 import { canvasService, type CanvasIntegration } from "../services/canvasService";
 import { getCanvasDefaultUrl } from "../services/canvasDefaults";
 import { useAuth } from "../contexts/AuthContext";
 import { useQmPermissions } from "../hooks/useQmPermissions";
-import { recordKeyVerdict } from "../hooks/useAiServicesStatus";
 import { toast } from "sonner";
 import { DEFAULT_GENERATION_MODEL_STORAGE_KEY } from "../utils/aiModels";
-import { daysAgoLabel } from "../utils/relativeTime";
 
 // ── Constants ──────────────────────────────────────────────────────────────
-
-const KEY_PROVIDERS: AIProvider[] = ["google", "openai", "deepseek", "anthropic", "opencode"];
-
-const PROVIDER_LABELS = {
-  google: "Google AI (Gemini)",
-  openai: "OpenAI",
-  deepseek: "DeepSeek",
-  anthropic: "Anthropic",
-  opencode: "OpenCode Go",
-} satisfies Record<AIProvider, string>;
-
-const PROVIDER_PLACEHOLDERS = {
-  google: "AIza-...",
-  openai: "sk-...",
-  deepseek: "sk-...",
-  anthropic: "sk-ant-...",
-  opencode: "OpenCode Go API key",
-} satisfies Record<AIProvider, string>;
 
 const EXPORT_PREFS_KEY = "qm:export-prefs";
 
@@ -83,27 +57,6 @@ const DEFAULT_EXPORT_PREFS: ExportPrefs = {
 };
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-
-/** Masks a stored key the way QuestionAIControls does: first 8 chars + bullets. */
-function maskKey(value: string): string {
-  if (value === CORE_STORED_KEY) return "••••••••";
-  return `${value.substring(0, 8)}${"•".repeat(Math.max(0, value.length - 8))}`;
-}
-
-/**
- * Renders the cached save-time verdict inline next to a provider's key.
- * `valid: null` (never validated — e.g. a key saved before this shipped)
- * renders nothing here; the cloud status chip is what shows `unknown` for
- * that case, not this per-field line.
- */
-function formatValidation(validation?: KeyValidation): { text: string; ok: boolean } | null {
-  if (!validation || validation.valid === null) return null;
-  if (validation.valid) {
-    const suffix = validation.validatedAt ? `, ${daysAgoLabel(validation.validatedAt)}` : "";
-    return { text: `Valid — checked when saved${suffix}.`, ok: true };
-  }
-  return { text: validation.error || "Key was rejected.", ok: false };
-}
 
 function readExportPrefs(): ExportPrefs {
   try {
@@ -161,42 +114,13 @@ export default function SettingsPage() {
     }
   };
 
-  // ── Providers / API keys ───────────────────────────────────────────────
-  const [storedKeys, setStoredKeys] = useState<Record<string, string>>({});
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [savingProvider, setSavingProvider] = useState<AIProvider | null>(null);
-  const [validations, setValidations] = useState<Record<string, KeyValidation>>({});
-
+  // ── Providers ──────────────────────────────────────────────────────────
   const [models, setModels] = useState<EduAIModelOption[]>([]);
   const [defaultModel, setDefaultModel] = useState<string>(
     () => localStorage.getItem(DEFAULT_GENERATION_MODEL_STORAGE_KEY) ?? "",
   );
 
   const [exportPrefs, setExportPrefs] = useState<ExportPrefs>(() => readExportPrefs());
-
-  const refreshKeys = async (): Promise<void> => {
-    try {
-      const statuses: ProviderSettingStatus[] = await apiKeyStorage.getProviderSettings();
-      setStoredKeys(
-        Object.fromEntries(
-          statuses
-            .filter((status) => status.isEnabled && status.hasKey)
-            .map((status) => [status.providerName, CORE_STORED_KEY]),
-        ),
-      );
-    } catch {
-      setStoredKeys(await apiKeyStorage.getAllApiKeys());
-    }
-    setValidations(
-      Object.fromEntries(
-        KEY_PROVIDERS.map((provider) => [provider, apiKeyStorage.getValidation(provider)]),
-      ),
-    );
-  };
-
-  useEffect(() => {
-    void refreshKeys();
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -207,55 +131,6 @@ export default function SettingsPage() {
       active = false;
     };
   }, []);
-
-  const handleSaveKey = async (provider: AIProvider): Promise<void> => {
-    const draft = (drafts[provider] ?? "").trim();
-    if (!draft) return;
-    setSavingProvider(provider);
-    try {
-      const result = await apiKeyStorage.setApiKey(provider, draft);
-      await refreshKeys();
-      setDrafts((prev) => ({ ...prev, [provider]: "" }));
-      toast(
-        result.storedRemotely
-          ? `${PROVIDER_LABELS[provider]} API key saved`
-          : `${PROVIDER_LABELS[provider]} API key saved locally (Core unavailable)`,
-      );
-      // Validate once, here, at save time (task 15): Core never sees the raw
-      // key (it's either encrypted in the browser or opaque to Core once
-      // stored remotely), so it cannot tell a live key from a revoked one.
-      // This is the one round-trip that used to run on every status-chip
-      // poll; the cached verdict now replaces all of those.
-      void validateSavedKey(provider, draft);
-    } catch {
-      toast.error(`Could not save ${PROVIDER_LABELS[provider]} API key`);
-    } finally {
-      setSavingProvider(null);
-    }
-  };
-
-  const validateSavedKey = async (provider: AIProvider, apiKey: string): Promise<void> => {
-    try {
-      const result = await eduaiService.testApiKey({ [provider]: { apiKey, isEnabled: true } });
-      // Only a 400 from `test-api-key` is the provider refusing the key; a 401
-      // is a dead session and a 403 a role failure. `recordKeyVerdict` writes
-      // nothing for those, so the user is told the check was inconclusive
-      // instead of a good key being marked bad — see its doc comment.
-      if (!recordKeyVerdict(provider, result)) {
-        toast(`Could not verify the ${PROVIDER_LABELS[provider]} key — try again from Settings.`);
-      }
-    } catch {
-      toast(`Could not verify the ${PROVIDER_LABELS[provider]} key — try again from Settings.`);
-    } finally {
-      setValidations((prev) => ({ ...prev, [provider]: apiKeyStorage.getValidation(provider) }));
-    }
-  };
-
-  const handleRemoveKey = async (provider: AIProvider): Promise<void> => {
-    await apiKeyStorage.removeProviderSetting(provider);
-    await refreshKeys();
-    toast(`${PROVIDER_LABELS[provider]} API key removed`);
-  };
 
   const handleDefaultModelChange = (value: string): void => {
     setDefaultModel(value);
@@ -378,91 +253,7 @@ export default function SettingsPage() {
           icon: <IconWorld className="h-4 w-4" />,
           content: (
             <>
-              {/* API Keys card — matches Core's Model Providers card structure */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Model Providers</CardTitle>
-                  <CardDescription>
-                    Keys are stored securely in EduAI for this account and sent through EduAI
-                    services to the selected provider when you use AI. An encrypted browser fallback
-                    is used only while EduAI is unavailable.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  {KEY_PROVIDERS.map((provider) => {
-                    const existing = storedKeys[provider];
-                    const isSaving = savingProvider === provider;
-                    const verdict = formatValidation(validations[provider]);
-                    return (
-                      <div key={provider} className="space-y-2">
-                        <Label className="mb-1">{PROVIDER_LABELS[provider]}</Label>
-                        {provider === "opencode" && (
-                          <p className="text-xs text-muted-foreground">
-                            Requires an OpenCode Go subscription.{" "}
-                            <a
-                              href="https://opencode.ai/docs/go/"
-                              target="_blank"
-                              rel="noreferrer"
-                              className="underline underline-offset-2"
-                            >
-                              Setup guide
-                            </a>
-                          </p>
-                        )}
-                        {existing ? (
-                          <div className="flex items-center gap-2">
-                            <Badge variant="secondary">
-                              Configured
-                              {existing === CORE_STORED_KEY ? "" : ` (${maskKey(existing)})`}
-                            </Badge>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void handleRemoveKey(provider)}
-                              className="text-destructive hover:text-destructive/80"
-                            >
-                              <IconTrash className="size-4" />
-                              Remove
-                            </Button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <Input
-                              type="password"
-                              placeholder={PROVIDER_PLACEHOLDERS[provider]}
-                              value={drafts[provider] ?? ""}
-                              onChange={(e) =>
-                                setDrafts((prev) => ({
-                                  ...prev,
-                                  [provider]: e.target.value,
-                                }))
-                              }
-                              className="flex-1"
-                            />
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => void handleSaveKey(provider)}
-                              disabled={isSaving || !(drafts[provider] ?? "").trim()}
-                            >
-                              {isSaving ? "Saving…" : "Save"}
-                            </Button>
-                          </div>
-                        )}
-                        {existing && verdict && (
-                          <p
-                            className={`text-xs ${verdict.ok ? "text-muted-foreground" : "text-destructive"}`}
-                          >
-                            {verdict.text}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </CardContent>
-              </Card>
-
+              {/* No cloud API key fields: QM runs on UBC-hosted models only (#2275). */}
               {/* Default model card */}
               <Card>
                 <CardHeader>

@@ -1,5 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { classifyCloudStatus } from "~/lib/ai/service-status.server";
+import { getCloudServiceStatus } from "~/lib/ai/cloud-providers.server";
 import { getUbcStatusCached } from "~/lib/ai/status/read.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withErrorResponse } from "~/lib/errors.server";
@@ -25,16 +25,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
         });
       }
 
-      const cloud = classifyCloudStatus({
-        openai: process.env.OPENAI_API_KEY,
-        google: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
-        openrouter: process.env.OPENROUTER_API_KEY,
-      });
       // Cached for 60s with single-flight: every tab in all three apps polls
       // this, and the underlying sample only changes when the cron probe runs.
-      const { status: ubc, checkedAt, stale } = await getUbcStatusCached();
+      const [{ enabled: cloudEnabled, status: cloud }, { status: ubc, checkedAt, stale }] =
+        await Promise.all([getCloudServiceStatus(), getUbcStatusCached()]);
 
-      return new Response(JSON.stringify({ cloud, ubc, checkedAt, stale }), {
+      // `cloudEnabled: false` tells every app's header to hide the cloud chip (#2275).
+      return new Response(JSON.stringify({ cloud, cloudEnabled, ubc, checkedAt, stale }), {
         status: 200,
         headers: {
           "Content-Type": "application/json",

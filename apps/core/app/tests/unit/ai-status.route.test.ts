@@ -12,6 +12,11 @@ vi.mock("~/lib/ai/status/read.server", () => ({
   getUbcStatusCached: getUbcStatusCachedMock,
 }));
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+const { cloudProvidersState } = await import("../helpers/cloud-providers");
+
 const { loader } = await import("~/routes/api/ai-status");
 
 function request() {
@@ -51,6 +56,22 @@ describe("GET /api/ai-status", () => {
     expect(body.checkedAt).toBe("2026-09-18T20:15:00.000Z");
     expect(body.stale).toBe(false);
     expect(body.cloud).toBeDefined();
+  });
+
+  it("tells headers to hide the cloud chip while cloud providers are off (#2275)", async () => {
+    getUbcStatusCachedMock.mockResolvedValue({
+      status: { state: "operational" },
+      checkedAt: null,
+      stale: false,
+    });
+    cloudProvidersState.enabled = false;
+    try {
+      const body = await (await loader({ request: request() } as never)).json();
+      expect(body.cloudEnabled).toBe(false);
+      expect(body.cloud.state).toBe("outage");
+    } finally {
+      cloudProvidersState.enabled = true;
+    }
   });
 
   it("reports unknown and stale when the probe has stopped running", async () => {

@@ -7,6 +7,11 @@ import { randomUUID } from "node:crypto";
 import type { JsonValue } from "~/lib/json-value";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+import { cloudProvidersState } from "../helpers/cloud-providers";
+
 const systemConfigStore = new Map<string, { key: string; value: string }>();
 
 vi.mock("ai", async (importOriginal) => {
@@ -335,6 +340,19 @@ describe("admin daily cap → /api/chat 429 chain (#1557)", () => {
     const third = await chatAction(chatRequest());
     expect(third.status).toBe(429);
     await expect(third.json()).resolves.toMatchObject({ error: "RATE_LIMITED" });
+  });
+
+  it("refuses a cloud turn with CLOUD_PROVIDERS_DISABLED while cloud is off (#2275)", async () => {
+    asUser(`cap-chain-cloud-off-${randomUUID()}`, "STUDENT");
+    cloudProvidersState.enabled = false;
+    try {
+      const response = await chatAction(chatRequest("openai:gpt-4o"));
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({ code: "CLOUD_PROVIDERS_DISABLED" });
+      expect((await chatAction(chatRequest())).status).toBe(200);
+    } finally {
+      cloudProvidersState.enabled = true;
+    }
   });
 
   it("rejects a non-admin PATCH", async () => {

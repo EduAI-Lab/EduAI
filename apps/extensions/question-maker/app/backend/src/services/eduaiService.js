@@ -15,7 +15,7 @@ import {
   createQmAiDeadlineError,
   validateTestApiKeyAdmission,
 } from "../middleware/aiAdmission.js";
-import { campusProbeParams } from "./modelCatalog.js";
+import { campusProbeParams, FALLBACK_GENERATION_MODEL } from "./modelCatalog.js";
 
 // Debug prefix for EduAI troubleshooting (grep for this to see all EduAI logs)
 /** Core caps `pageSize` at 200 (#1041). */
@@ -63,19 +63,6 @@ function perCallAbortSignal(parentSignal, timeoutMs) {
     dispose: () => clearTimeout(timer),
   };
 }
-
-/**
- * Cloud providers we can probe for the connectivity badge, in preference order,
- * each paired with a lightweight probe model. Keys mirror the browser-stored
- * provider ids (see the frontend apiKeyStorage `CLOUD_PROVIDERS`).
- */
-const CLOUD_PROBE_MODELS = {
-  google: "google:gemini-2.5-flash",
-  openai: "openai:gpt-4o-mini",
-  deepseek: "deepseek:deepseek-chat",
-  anthropic: "anthropic:claude-3-5-haiku-latest",
-  opencode: "opencode:deepseek-v4-flash",
-};
 
 /** Strip ```json ... ``` / ``` ... ``` fences if the model wrapped its answer. */
 function stripMarkdownJsonFence(raw) {
@@ -206,39 +193,10 @@ class EduAIService {
   }
 
   /**
-   * Picks a lightweight model for connectivity checks. Prefers whichever cloud
-   * provider the caller has a key for, then the server's Google key. Campus
-   * probes (`forceProvider` vllm/ollama) resolve the smallest active campus
-   * model from Core's live catalog when `campusModels` is provided.
+   * Picks the model for connectivity checks: always the smallest UBC-hosted model
+   * (from Core's live catalog when `campusModels` is given). Never a cloud provider (#2275).
    */
-  getConnectivityTestParams(clientApiKeys = {}, forceProvider, campusModels = null) {
-    // UBC-hosted path. Accept legacy `ollama` force so older status-chip callers
-    // still pin the campus provider.
-    if (forceProvider === "ollama" || forceProvider === "vllm") {
-      return campusProbeParams(campusModels);
-    }
-
-    for (const provider of Object.keys(CLOUD_PROBE_MODELS)) {
-      const clientKey = clientApiKeys?.[provider]?.apiKey?.trim?.();
-      if (clientKey) {
-        return {
-          provider,
-          model: CLOUD_PROBE_MODELS[provider],
-          apiKeys: { [provider]: { apiKey: clientKey, isEnabled: true } },
-        };
-      }
-    }
-
-    // No client cloud key — fall back to the server-configured Google key if present.
-    const serverGoogleKey = config.googleGenerativeAiApiKey?.trim();
-    if (serverGoogleKey) {
-      return {
-        provider: "google",
-        model: CLOUD_PROBE_MODELS.google,
-        apiKeys: { google: { apiKey: serverGoogleKey, isEnabled: true } },
-      };
-    }
-
+  getConnectivityTestParams(campusModels = null) {
     return campusProbeParams(campusModels);
   }
 
@@ -289,7 +247,7 @@ class EduAIService {
     let chatStartMs;
     let callSignal;
     try {
-      const model = params.model || "google:gemini-2.5-flash";
+      const model = params.model || FALLBACK_GENERATION_MODEL;
       const { systemPrompt, messages } = this.buildCompletionPayload(params);
       const requestPayload = {
         systemPrompt,
@@ -386,7 +344,7 @@ class EduAIService {
       prompt,
       courseCode,
       courseId,
-      model = "google:gemini-2.5-flash",
+      model = FALLBACK_GENERATION_MODEL,
       apiKeys = {},
       numQuestions = 5,
       difficultyDistribution = { easy: 1, medium: 2, hard: 2 },
@@ -916,7 +874,8 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
     }
 
     // #1041: paged upstream; one max-size page is plenty for a model picker.
-    const url = `${this.baseURL}/api/ai-models?page=1&pageSize=${CORE_PAGE_SIZE}`;
+    // `usable=1` (#2275): drop cloud models while cloud is off, even for an admin's cookie.
+    const url = `${this.baseURL}/api/ai-models?page=1&pageSize=${CORE_PAGE_SIZE}&usable=1`;
     const headerVariants = [];
     const trimmedCookie = typeof cookie === "string" ? cookie.trim() : "";
     if (trimmedCookie) {
@@ -957,12 +916,9 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
   }
 
   /**
-   * Issues a lightweight chat call to validate Core AI connectivity.
-   * `apiKeys` carries any browser-stored provider keys (e.g. the user's Google
-   * key) so the check can validate the cloud provider rather than always testing
-   * the (possibly offline) UBC-hosted provider. `provider` is echoed back so the
-   * UI can tell the user which path is live. `forceProvider` pins the probe to a
-   * specific path (e.g. `'ollama'` for the independent UBC status chip).
+   * Issues a lightweight chat call to validate Core AI connectivity, always against
+   * the UBC-hosted model (#2275). `apiKeys`/`forceProvider` are still admission-checked
+   * but no longer pick a cloud probe. `provider` is echoed back for the UI.
    */
   async testApiKey({
     cookie,
@@ -999,11 +955,7 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
       };
     }
 
-    const { provider, model, apiKeys } = this.getConnectivityTestParams(
-      clientApiKeys,
-      forceProvider,
-      null,
-    );
+    const { provider, model, apiKeys } = this.getConnectivityTestParams(null);
     try {
       const response = await this.chat({
         systemPrompt: "Reply briefly.",

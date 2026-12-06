@@ -7,6 +7,11 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+import { cloudProvidersState } from "../helpers/cloud-providers";
+
 const {
   enforceAdminIfApiKey,
   getRequestSession,
@@ -104,6 +109,17 @@ describe("GET /api/models", () => {
     // Google requires a key; vLLM does not — the flag must come from the
     // provider, not be a blanket true/false.
     expect(body.models[1].requiresApiKey).toBe(true);
+  });
+
+  it("hides cloud models while cloud providers are off (#2275)", async () => {
+    getRequestSession.mockResolvedValue({ user: { id: "u1", role: "STUDENT" } });
+    cloudProvidersState.enabled = false;
+    try {
+      const body = await (await loader(makeArgs())).json();
+      expect(body.models.map((m: { id: string }) => m.id)).toEqual(["vllm:qwen3.5-2b-instruct"]);
+    } finally {
+      cloudProvidersState.enabled = true;
+    }
   });
 
   it("excludes a model whose provider name is not one /api/chat can parse", async () => {
