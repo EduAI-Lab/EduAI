@@ -188,8 +188,8 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
     return () => controller.abort();
   }, [run, pathname, search, navigate, goTo]);
 
-  const visible = run && shown && shown.token === run.token && shown.index === run.index;
-  const step = visible ? run.tour.steps[run.index] : null;
+  const visible = run !== null && shown !== null && shown.token === run.token;
+  const step = visible ? run.tour.steps[shown.index] : null;
   // A step skipped earlier can reappear later, so the current index never counts as skipped.
   const otherSkipped = run ? [...run.skipped].filter((i) => i !== run.index) : [];
 
@@ -224,7 +224,7 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
         <TourOverlay
           step={step}
           target={shown.element}
-          stepNumber={run.index + 1 - otherSkipped.filter((i) => i < run.index).length}
+          stepNumber={shown.index + 1 - otherSkipped.filter((i) => i < shown.index).length}
           totalSteps={run.tour.steps.length - otherSkipped.length}
           canGoBack={findAvailableStep(run.tour.steps, run.routes, run.index - 1, -1) !== null}
           isLast={findAvailableStep(run.tour.steps, shown.routes, run.index + 1, 1) === null}

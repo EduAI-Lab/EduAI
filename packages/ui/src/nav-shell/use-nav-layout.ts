@@ -41,21 +41,31 @@ export function useNavBreakpoint(): NavBreakpoint {
 }
 
 /**
+ * Last choice in this tab. A new page mounts its own rail; without this it
+ * would start from the default, paint that, then snap to the saved value.
+ * Not read during the first server render, so hydration still matches.
+ */
+const flagCache = new Map<string, boolean>();
+
+/**
  * A boolean kept in localStorage. Storage can be missing or throw (private
  * windows, blocked site data), so every access is guarded and the default
- * stands in; the stored value is only read after mount for the same hydration
- * reason as the breakpoint above.
+ * stands in. The stored value is applied in a layout effect, before paint,
+ * for the same hydration reason as the breakpoint above.
  */
 export function usePersistedFlag(
   key: string,
   defaultValue: boolean,
 ): [boolean, (next: boolean) => void] {
-  const [value, setValue] = React.useState(defaultValue);
+  const [value, setValue] = React.useState(() => flagCache.get(key) ?? defaultValue);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     try {
       const stored = window.localStorage.getItem(key);
-      if (stored === "true" || stored === "false") setValue(stored === "true");
+      if (stored !== "true" && stored !== "false") return;
+      const next = stored === "true";
+      flagCache.set(key, next);
+      setValue(next);
     } catch {
       // Storage unavailable: keep the default.
     }
@@ -63,6 +73,7 @@ export function usePersistedFlag(
 
   const update = React.useCallback(
     (next: boolean) => {
+      flagCache.set(key, next);
       setValue(next);
       try {
         window.localStorage.setItem(key, String(next));

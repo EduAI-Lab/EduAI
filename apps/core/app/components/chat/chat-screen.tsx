@@ -1,7 +1,7 @@
 import type { JsonObject } from "~/lib/json-value";
 import { useChat } from "@ai-sdk/react";
 import type { Message } from "ai";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useFetcher,
   useLocation,
@@ -51,7 +51,8 @@ import { usePersistedChatModel } from "~/lib/chat/chat-model-preference";
 import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
 import { asJsonObject, asPresentText, asText } from "~/lib/json-value";
-import type { OwnChatHistory } from "~/routes/chat-layout";
+import { useChatChrome } from "~/components/chat/chat-chrome";
+import { type OwnChatHistory } from "~/routes/chat-layout";
 import {
   resolvedModelIdFromMessage,
   wasAutoRoutedFromMessage,
@@ -338,6 +339,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   const { getValidApiKeys } = useApiKeys(user.id);
   const prefsFetcher = useFetcher();
   const [privacyNoticeOpen, setPrivacyNoticeOpen] = useState(false);
+  const chrome = useChatChrome();
   const layoutHistory = useOutletContext<OwnChatHistory | undefined>();
   // Component tests and other isolated renders do not have the route layout.
   // Keep a disabled local hook for those renders so hook order stays stable.
@@ -427,7 +429,10 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
 
   // Lock document scroll while chat owns an internal message scroller — otherwise
   // the page can grow past the composer and show empty space underneath.
+  // The chat layout owns this lock so switching conversations does not release
+  // it and shift the page. Standalone renders (tests) still lock it here.
   useEffect(() => {
+    if (chrome) return;
     const html = document.documentElement;
     const body = document.body;
     const prevHtmlOverflow = html.style.overflow;
@@ -438,7 +443,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
       html.style.overflow = prevHtmlOverflow;
       body.style.overflow = prevBodyOverflow;
     };
-  }, []);
+  }, [chrome]);
 
   useAssistiveReorientation({
     enabled: assistive && reorientationEpoch > 0,
@@ -951,9 +956,9 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   const handleSelectChat = useCallback(
     (id: string) => {
       stopActiveChatRequest();
-      navigate(`/chat/${id}`);
+      navigate(`/chat/${id}`, { state: { focusMode: focusModeRef.current, selectedModel } });
     },
-    [navigate, stopActiveChatRequest],
+    [navigate, selectedModel, stopActiveChatRequest],
   );
 
   // New chat = a clean /chat route (no transcript, no restore).
@@ -999,6 +1004,44 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     onNewChat: handleNewChat,
     onRefresh: refreshHistory,
   };
+
+  // The layout keeps the history column and shell mounted. Tell it which chat
+  // is open without rebuilding that frame.
+  useLayoutEffect(() => {
+    if (!chrome) return;
+    chrome.controllerRef.current = { newChat: handleNewChat, selectChat: handleSelectChat };
+    chrome.setBridge((current) => {
+      // An empty code is the gap before the next chat's course is known.
+      // Keep the one already shown instead of clearing the crumb.
+      const courseCode = selectedCourseCode || current?.courseCode || null;
+      if (
+        current &&
+        current.courseCode === courseCode &&
+        current.focusMode === focusMode &&
+        current.activeChatId === chatId &&
+        current.liveMessageCount === messages.length
+      ) {
+        return current;
+      }
+      return {
+        courseCode,
+        focusMode,
+        activeChatId: chatId,
+        liveMessageCount: messages.length,
+      };
+    });
+    return () => {
+      chrome.controllerRef.current = null;
+    };
+  }, [
+    chrome,
+    handleNewChat,
+    handleSelectChat,
+    selectedCourseCode,
+    focusMode,
+    chatId,
+    messages.length,
+  ]);
 
   const handleSystemPromptSave = async (prompt: string | null) => {
     setSystemPrompt(prompt);
@@ -1158,35 +1201,8 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     onRetryChat: canRetryChat ? handleRetryChat : undefined,
   };
 
-  return (
-    <CoreAppShell
-      user={user}
-      title="Course Chat"
-      breadcrumbs={
-        selectedCourseCode ? (
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>Course Chat</BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>{selectedCourseCode}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        ) : undefined
-      }
-      actions={<ChatHistoryHeaderActions {...historyListProps} alwaysVisible={focusMode} />}
-      chatApp={{ onNewChat: handleNewChat }}
-      insetClassName="min-h-0 h-svh max-h-svh overflow-hidden"
-      mainClassName="flex flex-1 min-h-0 flex-col overflow-hidden"
-      providerClassName="h-svh max-h-svh overflow-hidden"
-    >
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {!focusMode && <ChatHistoryColumn {...historyListProps} />}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <ChatCourseScopedView {...sharedViewProps} />
-        </div>
-      </div>
+  const overlays = (
+    <>
       {/* Read-only view for non-owned chats (deep links, dashboard recent chats) */}
       <Sheet
         open={readOnlyTranscript !== null}
@@ -1223,6 +1239,51 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
           onAcknowledge={handlePrivacyNoticeAcknowledge}
         />
       )}
+    </>
+  );
+
+  // The chat layout already draws the shell and the history column, and keeps
+  // them mounted across conversation changes. Rendering them again here is what
+  // made the sidebar resize on every switch.
+  if (chrome) {
+    return (
+      <>
+        <ChatCourseScopedView {...sharedViewProps} />
+        {overlays}
+      </>
+    );
+  }
+
+  return (
+    <CoreAppShell
+      user={user}
+      title="Course Chat"
+      breadcrumbs={
+        selectedCourseCode ? (
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem>Course Chat</BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>{selectedCourseCode}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        ) : undefined
+      }
+      actions={<ChatHistoryHeaderActions {...historyListProps} alwaysVisible={focusMode} />}
+      chatApp={{ onNewChat: handleNewChat }}
+      insetClassName="min-h-0 h-svh max-h-svh overflow-hidden"
+      mainClassName="flex flex-1 min-h-0 flex-col overflow-hidden"
+      providerClassName="h-svh max-h-svh overflow-hidden"
+    >
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {!focusMode && <ChatHistoryColumn {...historyListProps} />}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <ChatCourseScopedView {...sharedViewProps} />
+        </div>
+      </div>
+      {overlays}
     </CoreAppShell>
   );
 }

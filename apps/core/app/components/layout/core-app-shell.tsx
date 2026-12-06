@@ -4,7 +4,6 @@ import { Link, useLocation, useNavigate } from "react-router";
 import {
   BugReportTriggerButton,
   GettingStartedButton,
-  CommandSearchButton,
   isNavHrefActive,
   NavShell,
   OnboardingChecklist,
@@ -64,8 +63,8 @@ export function resolveCoreHeaderTitle(pathname: string, title?: string): string
 
 /**
  * The header's fixed right-hand action bundle, identical across every Core
- * page: quick search, live AI-service status, and the theme toggle, with the
- * page help (?) button pinned last so it sits in the top-right corner (#1754).
+ * page: live AI-service status and the theme toggle, with the page help (?)
+ * button pinned last so it sits in the top-right corner (#1754).
  * `extraActions` renders BEFORE this bundle, for the rare route that needs its
  * own control there too (e.g. the chat page's mobile history toggle).
  */
@@ -93,7 +92,6 @@ export function CoreHeaderActions({
   return (
     <>
       {extraActions}
-      <CommandSearchButton eventName={CORE_COMMAND_EVENT} />
       <AIServiceIndicators showDetails={aiStatusDetails} />
       {/* Wrapper carries the dashboard tour's anchor — ThemeToggle itself only
           accepts `className`, so this follows the same pattern as

@@ -13,6 +13,8 @@ export interface SignOutCardProps {
   title?: string;
   description?: string;
   className?: string;
+  /** Title above a single row, instead of a card. Core settings uses this. */
+  plain?: boolean;
 }
 
 /**
@@ -26,7 +28,20 @@ export function SignOutCard({
   title = "Sign out",
   description = "Sign out of EduAI on this browser.",
   className,
+  plain = false,
 }: SignOutCardProps) {
+  if (plain) {
+    return (
+      <section className={className ? `flex flex-col gap-3 ${className}` : "flex flex-col gap-3"}>
+        <div className="space-y-1">
+          <h2 className="text-sm font-medium text-foreground">{title}</h2>
+          <p className="text-sm text-muted-foreground">{description}</p>
+        </div>
+        <div className="rounded-lg border border-border bg-background px-4 py-3">{action}</div>
+      </section>
+    );
+  }
+
   return (
     <Card className={className}>
       <CardHeader>

@@ -46,13 +46,13 @@ describe("resolveCoreHeaderTitle", () => {
 });
 
 describe("CoreHeaderActions", () => {
-  it("renders the common action bundle: search and theme toggle, without the bug report (the shell adds it beside page help)", () => {
+  it("renders the common action bundle: theme toggle, without search or the bug report (the shell adds the bug report beside page help)", () => {
     render(
       <ThemeProvider>
         <CoreHeaderActions />
       </ThemeProvider>,
     );
-    expect(screen.getByRole("button", { name: "Open command palette" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open command palette" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Switch to (dark|light) mode/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Report a bug" })).not.toBeInTheDocument();
   });

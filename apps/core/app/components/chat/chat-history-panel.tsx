@@ -36,14 +36,14 @@ export function ChatHistoryColumn({
     <aside
       aria-label="Chat history"
       className={cn(
-        "hidden h-full min-h-0 w-[240px] shrink-0 flex-col border-r border-border/50 md:flex lg:w-[260px]",
+        "hidden h-full min-h-0 w-[240px] shrink-0 flex-col overflow-hidden border-r border-border/50 md:flex lg:w-[260px]",
         className,
       )}
     >
       <div className="shrink-0 border-b border-border/50 p-3">
         <NewChatButton onClick={props.onNewChat} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
+      <div className="scrollbar-hover min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
         <ChatHistoryList {...props} />
       </div>
     </aside>
