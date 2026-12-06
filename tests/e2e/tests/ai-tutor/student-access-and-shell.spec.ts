@@ -19,6 +19,7 @@ import {
   gotoAiTutor,
   loginAsStudent,
   openAppSwitcher,
+  confirmBugReportSent,
   openBugReport,
   openHelpTourEntry,
   openRailTray,
@@ -161,7 +162,7 @@ test.describe("AI Tutor STUDENT — suite switcher and chrome", () => {
     await page.locator('[role="option"]').first().click();
     await dialog.getByTestId("bug-description").fill(`E2E student bug probe ${Date.now()}`);
     await dialog.getByRole("button", { name: /submit report/i }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    await confirmBugReportSent(page);
   });
 });
 

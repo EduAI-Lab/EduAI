@@ -333,6 +333,8 @@ describe("POST /api/completion", () => {
 
     expect(res.status).toBe(200);
     expect(acquireAiAdmission).toHaveBeenCalledOnce();
+    // #2113: extension traffic waits in its own lane, not the chat reserve.
+    expect(acquireAiAdmission).toHaveBeenCalledWith(expect.any(AbortSignal), "extension");
     expect(release).toHaveBeenCalledOnce();
   });
 

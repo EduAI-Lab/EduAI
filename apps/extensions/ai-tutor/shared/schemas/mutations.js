@@ -106,6 +106,8 @@ export const BugReportStatusUpdateSchema = z.object({
   status: z.enum(["unhandled", "in progress", "resolved"]),
 });
 
+export const BugReportArchiveUpdateSchema = z.object({ archived: z.boolean() });
+
 export default {
   ExternalCourseImportSchema,
   CourseContentImportSchema,
@@ -117,4 +119,5 @@ export default {
   TopicRemapSchema,
   BugReportCreateSchema,
   BugReportStatusUpdateSchema,
+  BugReportArchiveUpdateSchema,
 };

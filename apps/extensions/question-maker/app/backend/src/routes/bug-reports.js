@@ -81,6 +81,42 @@ router.get("/admin/bug-reports", requireAuth, requireRole("ADMIN"), async (req, 
   }
 });
 
+/** Headers for a Core admin mutation; the service key clears Core's cross-origin mutation guard. */
+function coreMutationHeaders(req, serviceKey) {
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${serviceKey}`,
+    cookie: req.headers.cookie ?? "",
+  };
+}
+
+/** POST /api/admin/bug-reports/archive-resolved — archive QM's resolved reports via Core (#2210). */
+router.post(
+  "/admin/bug-reports/archive-resolved",
+  requireAuth,
+  requireRole("ADMIN"),
+  async (req, res) => {
+    const serviceKey = config.eduaiApiKey;
+    if (!serviceKey) {
+      return res.status(503).json({ success: false, error: "Service key not configured" });
+    }
+    try {
+      const response = await fetch(`${config.coreUrl}/api/admin/bug-reports`, {
+        method: "POST",
+        headers: coreMutationHeaders(req, serviceKey),
+        body: JSON.stringify({ archiveResolved: true, source: "QUESTION_MAKER" }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return res.status(response.status).json({ success: false, ...body });
+      }
+      return res.json({ success: true, data: body });
+    } catch {
+      return res.status(502).json({ success: false, error: "Could not reach Core" });
+    }
+  },
+);
+
 /**
  * GET /api/admin/bug-reports/:id — full detail including diagnostic blobs.
  * Core list responses omit console/network/screenshot (#979); the admin UI
@@ -110,15 +146,16 @@ router.get("/admin/bug-reports/:id", requireAuth, requireRole("ADMIN"), async (r
 
 /** PATCH /api/admin/bug-reports/:id — ADMIN-only status update via Core. */
 router.patch("/admin/bug-reports/:id", requireAuth, requireRole("ADMIN"), async (req, res) => {
+  const serviceKey = config.eduaiApiKey;
+  if (!serviceKey) {
+    return res.status(503).json({ success: false, error: "Service key not configured" });
+  }
   try {
     const response = await fetch(
       `${config.coreUrl}/api/admin/bug-reports/${encodeURIComponent(req.params.id)}`,
       {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          cookie: req.headers.cookie ?? "",
-        },
+        headers: coreMutationHeaders(req, serviceKey),
         body: JSON.stringify(req.body ?? {}),
       },
     );

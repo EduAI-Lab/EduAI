@@ -1,8 +1,8 @@
 /**
  * @file Filter bar for the bug-report triage table.
  *
- * Responsibility: status / type / reporter selects, the description search
- *   input, and the "Showing N of M / Clear filters" row. Controlled — all state
+ * Responsibility: status / type / reporter selects, the sort select, the
+ *   description search input, and the "Showing N of M / Clear filters" row. Controlled — all state
  *   lives in `BugReportsTab`; this component only reads props and reports edits.
  */
 
@@ -13,9 +13,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import type { BugReportType } from "./types";
 import {
   BUG_TYPE_LABELS,
+  SORT_PRESETS,
   STATUS_LABELS,
   STATUS_OPTIONS,
   type ReporterFilter,
+  type SortPreset,
   type StatusFilter,
   type TypeFilter,
 } from "./bug-reports-utils";
@@ -28,6 +30,8 @@ export function BugReportsToolbar({
   onTypeFilterChange,
   reporterFilter,
   onReporterFilterChange,
+  sortPreset,
+  onSortPresetChange,
   searchText,
   onSearchTextChange,
   hasActiveFilters,
@@ -43,6 +47,9 @@ export function BugReportsToolbar({
   onTypeFilterChange: (value: TypeFilter) => void;
   reporterFilter: ReporterFilter;
   onReporterFilterChange: (value: ReporterFilter) => void;
+  /** null when a column-header sort matches none of the presets. */
+  sortPreset: SortPreset | null;
+  onSortPresetChange: (value: SortPreset) => void;
   searchText: string;
   onSearchTextChange: (value: string) => void;
   hasActiveFilters: boolean;
@@ -63,7 +70,7 @@ export function BugReportsToolbar({
         className={
           compact
             ? "flex flex-wrap items-center gap-3 [&>button]:w-[160px]"
-            : "grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4"
+            : "grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-5"
         }
       >
         <Select value={statusFilter} onValueChange={(v) => onStatusFilterChange(v as StatusFilter)}>
@@ -107,6 +114,21 @@ export function BugReportsToolbar({
             <SelectItem value="all">All reporters</SelectItem>
             <SelectItem value="named">Named</SelectItem>
             <SelectItem value="anonymous">Anonymous</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={sortPreset ?? ""} onValueChange={(v) => onSortPresetChange(v as SortPreset)}>
+          <SelectTrigger aria-label="Sort reports">
+            <SelectValue placeholder="Sort" />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.entries(SORT_PRESETS) as [SortPreset, { label: string }][]).map(
+              ([value, preset]) => (
+                <SelectItem key={value} value={value}>
+                  {preset.label}
+                </SelectItem>
+              ),
+            )}
           </SelectContent>
         </Select>
 

@@ -38,6 +38,7 @@ export type SortKey =
   | "bugType"
   | "source";
 export type SortDirection = "asc" | "desc";
+export type ReportSection = "active" | "archived";
 export type ViewerType = "description" | "console" | "network" | "screenshot" | null;
 
 export type ConsoleLogEntry = {
@@ -105,6 +106,28 @@ export function consoleLevelBadgeVariant(level: string): BadgeVariant {
   }
 }
 export const COPY_FEEDBACK_DURATION_MS = 2_000;
+
+/** The toolbar's Sort choices; a column-header sort that matches none shows the placeholder. */
+export const SORT_PRESETS = {
+  newest: { label: "Newest first", key: "createdAt", direction: "desc" },
+  oldest: { label: "Oldest first", key: "createdAt", direction: "asc" },
+  status: { label: "Status", key: "status", direction: "asc" },
+  type: { label: "Type", key: "bugType", direction: "asc" },
+} satisfies Record<string, { label: string; key: SortKey; direction: SortDirection }>;
+
+export type SortPreset = keyof typeof SORT_PRESETS;
+
+/** Archive is offered on resolved reports; Unarchive on any archived one. */
+export function canToggleArchive(report: AdminBugReportRow) {
+  return Boolean(report.archivedAt) || report.status === "resolved";
+}
+
+export function findSortPreset(key: SortKey, direction: SortDirection): SortPreset | null {
+  const match = Object.entries(SORT_PRESETS).find(
+    ([, preset]) => preset.key === key && preset.direction === direction,
+  );
+  return match ? (match[0] as SortPreset) : null;
+}
 
 export function safeJsonParse<T>(value: string | null | undefined, fallback: T): T {
   if (!value) return fallback;
@@ -319,48 +342,50 @@ export async function copyTextToClipboard(text: string) {
   }
 }
 
-// Generic sort across heterogeneous columns. Date column compares by epoch
-// (so "11" sorts after "2"); other columns use locale-aware string compare
-// to give case-insensitive ordering. Null/undefined coerce to '' (top of asc).
+const byNewest = (a: AdminBugReportRow, b: AdminBugReportRow) =>
+  new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+
+// Generic sort across heterogeneous columns. Date compares by epoch, status by
+// workflow order, the rest by locale-aware string compare; ties go newest first.
 export function sortReports(rows: AdminBugReportRow[], key: SortKey, direction: SortDirection) {
   const dir = direction === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {
+    if (key === "status") {
+      const diff = STATUS_OPTIONS.indexOf(a.status) - STATUS_OPTIONS.indexOf(b.status);
+      return diff !== 0 ? diff * dir : byNewest(a, b);
+    }
     const av =
-      key === "status"
-        ? a.status
-        : key === "description"
-          ? a.description
-          : key === "reporter"
-            ? getReporterLabel(a)
-            : key === "role"
-              ? (getReporterRole(a) ?? "")
-              : key === "context"
-                ? getContextLabel(a)
-                : key === "page"
-                  ? getPathLabel(a.pageUrl)
-                  : key === "bugType"
-                    ? (a.bugType ?? "")
-                    : key === "source"
-                      ? (a.source ?? "")
-                      : a.createdAt;
+      key === "description"
+        ? a.description
+        : key === "reporter"
+          ? getReporterLabel(a)
+          : key === "role"
+            ? (getReporterRole(a) ?? "")
+            : key === "context"
+              ? getContextLabel(a)
+              : key === "page"
+                ? getPathLabel(a.pageUrl)
+                : key === "bugType"
+                  ? (a.bugType ?? "")
+                  : key === "source"
+                    ? (a.source ?? "")
+                    : a.createdAt;
     const bv =
-      key === "status"
-        ? b.status
-        : key === "description"
-          ? b.description
-          : key === "reporter"
-            ? getReporterLabel(b)
-            : key === "role"
-              ? (getReporterRole(b) ?? "")
-              : key === "context"
-                ? getContextLabel(b)
-                : key === "page"
-                  ? getPathLabel(b.pageUrl)
-                  : key === "bugType"
-                    ? (b.bugType ?? "")
-                    : key === "source"
-                      ? (b.source ?? "")
-                      : b.createdAt;
+      key === "description"
+        ? b.description
+        : key === "reporter"
+          ? getReporterLabel(b)
+          : key === "role"
+            ? (getReporterRole(b) ?? "")
+            : key === "context"
+              ? getContextLabel(b)
+              : key === "page"
+                ? getPathLabel(b.pageUrl)
+                : key === "bugType"
+                  ? (b.bugType ?? "")
+                  : key === "source"
+                    ? (b.source ?? "")
+                    : b.createdAt;
 
     if (key === "createdAt") {
       const at = new Date(av).getTime();
@@ -369,7 +394,7 @@ export function sortReports(rows: AdminBugReportRow[], key: SortKey, direction: 
       return at > bt ? dir : -dir;
     }
 
-    return String(av).localeCompare(String(bv)) * dir;
+    return String(av).localeCompare(String(bv)) * dir || byNewest(a, b);
   });
 }
 
@@ -435,6 +460,7 @@ export type RawAdminBugReport = {
   reporterNoteUpdatedAt?: JsonValue;
   reporterNoteEmailedAt?: JsonValue;
   reporterReachable?: JsonValue;
+  archivedAt?: JsonValue;
 };
 
 /**
@@ -552,5 +578,6 @@ export function normalizeAdminBugReportRow(raw: RawAdminBugReport): AdminBugRepo
     reporterNoteUpdatedAt: optionalIsoString(raw.reporterNoteUpdatedAt),
     reporterNoteEmailedAt: optionalIsoString(raw.reporterNoteEmailedAt),
     reporterReachable: optionalBoolean(raw.reporterReachable),
+    archivedAt: optionalIsoString(raw.archivedAt),
   };
 }

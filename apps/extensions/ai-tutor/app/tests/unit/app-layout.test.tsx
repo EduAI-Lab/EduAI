@@ -8,7 +8,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import type { BugReportSubmitData, NavShellModel, SectionNavConfig } from "@eduai/ui";
+import type { BugReportSubmitData, LauncherApp, NavShellModel, SectionNavConfig } from "@eduai/ui";
 
 const mockNavigate = vi.fn();
 vi.mock("react-router", async (importActual) => {
@@ -47,9 +47,10 @@ vi.mock("~/lib/rbac/nav", () => ({
   getNavForUser: () => [{ key: "dashboard", title: "Dashboard", href: "/dashboard" }],
 }));
 vi.mock("~/lib/role-routing", () => ({ routeForRole: () => "/dashboard" }));
+let mockLauncherApps: LauncherApp[] = [];
 vi.mock("~/lib/apps", () => ({
   CURRENT_APP_ID: "ai-tutor",
-  getLauncherApps: () => [],
+  getLauncherApps: () => mockLauncherApps,
 }));
 vi.mock("~/components/command/CommandPalette", () => ({
   CommandPalette: () => <div data-testid="command-palette" />,
@@ -131,7 +132,7 @@ vi.mock("@eduai/ui", async (importOriginal) => {
           </button>
           {model.onReportBug && (
             <button type="button" onClick={model.onReportBug}>
-              Report a bug
+              Help tray: Report a bug
             </button>
           )}
           {model.accountLinks.map((link) => (
@@ -157,6 +158,9 @@ function wrap() {
     </MemoryRouter>,
   );
 }
+
+const launcherApp = (id: string, name: string, roles?: LauncherApp["roles"]): LauncherApp =>
+  ({ id, name, url: `https://${id}.test/`, roles }) as LauncherApp;
 
 describe("_app layout — pre-auth", () => {
   it("renders a bare outlet while there is no local user yet", () => {
@@ -199,11 +203,21 @@ describe("_app layout — authenticated shell", () => {
     await waitFor(() => expect(mockStartTour).toHaveBeenCalledWith("student-journey"));
   });
 
-  it("opens the bug report dialog", async () => {
+  it("opens the bug report dialog from the header's icon button", async () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
+    });
+
+    await waitFor(() => expect(screen.getByTestId("bug-report-dialog")).toBeInTheDocument());
+  });
+
+  it("still opens the bug report from the Help tray", async () => {
+    wrap();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Help tray: Report a bug" }));
     });
 
     await waitFor(() => expect(screen.getByTestId("bug-report-dialog")).toBeInTheDocument());
@@ -213,7 +227,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /submit bug report/i }));
@@ -235,7 +249,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /submit bug report/i }));
@@ -252,7 +266,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /close bug report/i }));
@@ -309,6 +323,73 @@ describe("_app layout — authenticated shell", () => {
     );
     expect(entries).toEqual(["Dashboard", "tray:help"]);
     expect(capturedModel?.helpLinks.map((link) => link.href)).toEqual(["/help"]);
+  });
+
+  describe("app links on the rail (#2245)", () => {
+    beforeEach(() => {
+      mockLauncherApps = [
+        launcherApp("core", "EduAI"),
+        launcherApp("course-chat", "Course Chat"),
+        launcherApp("ai-tutor", "AI Tutor"),
+        launcherApp("question-maker", "Question Maker", ["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]),
+      ];
+    });
+    afterEach(() => {
+      mockLauncherApps = [];
+    });
+
+    const railLabels = () =>
+      capturedModel?.entries.map((entry) =>
+        entry.kind === "link"
+          ? entry.link.label
+          : entry.kind === "tray"
+            ? `tray:${entry.tray}`
+            : "",
+      );
+
+    it("keeps Course Chat on a student's rail, before Help, as Core's rail does", () => {
+      mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "EduAI", "Course Chat", "tray:help"]);
+      const chat = capturedModel?.entries.find(
+        (entry) => entry.kind === "link" && entry.link.key === "app-course-chat",
+      );
+      expect(chat).toMatchObject({
+        link: { href: "https://course-chat.test/", external: true },
+      });
+    });
+
+    it("adds Question Maker for an instructor, and never links AI Tutor itself", () => {
+      wrap();
+
+      expect(railLabels()).toEqual([
+        "Dashboard",
+        "EduAI",
+        "Course Chat",
+        "Question Maker",
+        "tray:help",
+      ]);
+    });
+
+    // The rail is how learners move between apps, so it needs a way back to EduAI too.
+    it("links back to EduAI from the rail", () => {
+      mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
+      wrap();
+
+      const eduai = capturedModel?.entries.find(
+        (entry) => entry.kind === "link" && entry.link.key === "app-core",
+      );
+      expect(eduai).toMatchObject({ link: { label: "EduAI", href: "https://core.test/" } });
+    });
+
+    it("leaves an admin's rail to the app switcher, as Core does", () => {
+      mockUser = { id: "a1", name: "Ada", role: "ADMIN" };
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "tray:help"]);
+      expect(capturedModel?.launcherApps.map((app) => app.id)).toContain("course-chat");
+    });
   });
 
   it("offers a Back to EduAI account link to Core's dashboard, like Question Maker", () => {

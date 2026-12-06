@@ -19,8 +19,8 @@ interface BugReportProviderProps {
   children: ReactNode;
 }
 
-// Diagnostics come only from the dialog, which fills them after the reporter
-// opts in; with the toggle off they are sent as null (#1752).
+// The screenshot and diagnostics come only from the dialog, which fills them when
+// their toggles are on; otherwise they are sent as null (#1752, #2020).
 async function submitBugReport(data: BugReportSubmitData) {
   await bugReportApi.submit({
     description: data.description,
@@ -58,6 +58,7 @@ export function BugReportProvider({ children }: BugReportProviderProps) {
           onOpenChange={handleOpenChange}
           onSubmit={submitBugReport}
           captureScreenshot={captureScreenshot}
+          clearScreenshot={clearScreenshot}
           getCapturedData={getCapturedData}
         />
       )}

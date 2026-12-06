@@ -81,6 +81,23 @@ describe("sortReports", () => {
     expect(sortReports([ui, perf], "bugType", "asc").map((r) => r.id)).toEqual(["y", "x"]);
   });
 
+  it("sorts status by workflow order, newest first within a status", () => {
+    const resolved = row({ id: "r", status: "resolved" });
+    const inProgress = row({ id: "p", status: "in progress" });
+    const oldOpen = row({ id: "o1", createdAt: "2026-01-01T00:00:00.000Z" });
+    const newOpen = row({ id: "o2", createdAt: "2026-02-01T00:00:00.000Z" });
+    const asc = sortReports([resolved, oldOpen, inProgress, newOpen], "status", "asc");
+    expect(asc.map((r) => r.id)).toEqual(["o2", "o1", "p", "r"]);
+    const desc = sortReports([oldOpen, resolved, inProgress], "status", "desc");
+    expect(desc.map((r) => r.id)).toEqual(["r", "p", "o1"]);
+  });
+
+  it("breaks type ties newest first", () => {
+    const a = row({ id: "a", bugType: "OTHER", createdAt: "2026-01-01T00:00:00.000Z" });
+    const b = row({ id: "b", bugType: "OTHER", createdAt: "2026-03-01T00:00:00.000Z" });
+    expect(sortReports([a, b], "bugType", "asc").map((r) => r.id)).toEqual(["b", "a"]);
+  });
+
   it("does not mutate its input", () => {
     const input = [newer, older];
     sortReports(input, "createdAt", "asc");

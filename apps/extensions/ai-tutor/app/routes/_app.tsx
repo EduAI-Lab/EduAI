@@ -7,10 +7,13 @@ import {
   AIServiceHistoryPanel,
   AIServiceIndicators,
   BugReportDialog,
+  BugReportTriggerButton,
   CommandSearchButton,
   NavShell,
   ThemeToggle,
   TRAY_TITLES,
+  appRailEntries,
+  railListsApps,
   termLabel,
   useAiServiceStatus,
   useHistoryOnOpen,
@@ -119,6 +122,13 @@ function buildAtNavModel({
       });
     }
   }
+  const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user.role);
+  // #2245: the same app links Core's rail carries (Course Chat, and Question
+  // Maker for teaching staff), so switching into AI Tutor never drops them.
+  // EduAI leads them, so the rail always has a way back to it.
+  if (railListsApps(user.role)) {
+    entries.push(...appRailEntries(launcherApps, [CURRENT_APP_ID]));
+  }
   entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle });
 
   const loadCourses = async (): Promise<NavShellCourse[]> => {
@@ -151,7 +161,7 @@ function buildAtNavModel({
     helpLinks: [{ key: "help", label: "Help & guide", href: "/help", icon: IconHelpCircle }],
     coursesHref,
     loadCourses,
-    launcherApps: visibleAppsForRole(getLauncherApps(launcherCourseId), user.role),
+    launcherApps,
     currentAppId: CURRENT_APP_ID,
     onLogout,
     onReportBug,
@@ -227,7 +237,7 @@ function AppLayoutInner() {
       description: data.description,
       bugType: data.bugType,
       isAnonymous: data.isAnonymous,
-      // The dialog fills these only after the reporter opts in; otherwise they stay null.
+      // The dialog fills these only when their toggles are on; otherwise they stay null.
       consoleLogs: data.consoleLogs ?? null,
       networkLogs: data.networkLogs ?? null,
       screenshot: data.screenshot ?? null,
@@ -326,8 +336,8 @@ function AppLayoutInner() {
             navigate={navigate}
           />
           <PageTourButton platform="ai-tutor" pathname={pathname} role={user.role} />
-          {/* Last, so it sits in the header's top-right corner (#1754). The
-              bug report moved into the rail's Help tray. */}
+          <BugReportTriggerButton onClick={handleOpenBugReport} />
+          {/* Last, so it sits in the header's top-right corner (#1754). */}
           <AiTutorPageHelp role={user.role} />
         </>
       }
@@ -339,6 +349,7 @@ function AppLayoutInner() {
             onOpenChange={handleBugReportOpenChange}
             onSubmit={handleSubmitBugReport}
             captureScreenshot={captureScreenshot}
+            clearScreenshot={clearScreenshot}
             getCapturedData={getCapturedData}
           />
         </>

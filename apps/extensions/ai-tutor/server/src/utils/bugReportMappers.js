@@ -68,6 +68,7 @@ export function mapCoreAdminBugReportRow(report) {
     userId,
     createdAt: report.createdAt,
     updatedAt: report.updatedAt,
+    archivedAt: report.archivedAt ?? null,
     reporterName: isAnonymous ? "Anonymous" : (report.userName ?? null),
     reporterEmail: isAnonymous ? null : (report.userEmail ?? null),
     reporterRole: null,

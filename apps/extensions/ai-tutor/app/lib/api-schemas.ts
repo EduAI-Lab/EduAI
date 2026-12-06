@@ -506,6 +506,7 @@ export const adminBugReportRowSchema = z
     moduleTitle: z.string().nullish(),
     lessonTitle: z.string().nullish(),
     activityTitle: z.string().nullish(),
+    archivedAt: z.string().nullish(),
   })
   .passthrough() satisfies z.ZodType<AdminBugReportRow>;
 
@@ -710,6 +711,15 @@ export const okWithRoleSchema = z
  * spread-merges them onto the row it already holds, so this must not require
  * the full `adminBugReportRowSchema` shape.
  */
+export const bugReportArchivedSchema = z
+  .object({ id: z.string(), archivedAt: z.string().nullable() })
+  .passthrough();
+
+export const bugReportsArchiveResolvedSchema = z.object({
+  ids: z.array(z.string()),
+  archivedAt: z.string(),
+});
+
 export const bugReportStatusUpdatedSchema = z
   .object({
     id: z.string(),
