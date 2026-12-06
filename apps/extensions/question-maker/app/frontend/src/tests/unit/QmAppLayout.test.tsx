@@ -46,9 +46,12 @@ vi.mock("@eduai/ui", async (importOriginal) => ({
   OnboardingChecklist: (await importOriginal<any>()).OnboardingChecklist,
   GettingStartedButton: (await importOriginal<any>()).GettingStartedButton,
   PageTourButton: (await importOriginal<any>()).PageTourButton,
+  BugReportTriggerButton: (await importOriginal<any>()).BugReportTriggerButton,
   useHistoryOnOpen: (await importOriginal<any>()).useHistoryOnOpen,
   termLabel: (await importOriginal<any>()).termLabel,
   visibleAppsForRole: (await importOriginal<any>()).visibleAppsForRole,
+  appRailEntries: (await importOriginal<any>()).appRailEntries,
+  railListsApps: (await importOriginal<any>()).railListsApps,
   // Real help button + resolver: the modal's tour wiring is what's asserted below.
   PageHelpButton: (await importOriginal<any>()).PageHelpButton,
   resolvePageHelp: (await importOriginal<any>()).resolvePageHelp,
@@ -160,6 +163,8 @@ vi.mock("@/components/command/CommandPalette", () => ({
 vi.mock("@/lib/apps", () => ({
   CURRENT_APP_ID: "question-maker",
   getLauncherApps: () => [
+    { id: "core", name: "EduAI", url: "https://core.test/" },
+    { id: "course-chat", name: "Course Chat", url: "https://core.test/chat" },
     { id: "question-maker", name: "Question Maker", url: "/", roles: ["TA", "INSTRUCTOR"] },
     { id: "admin-only", name: "Admin only", url: "/", roles: ["ADMIN"] },
   ],
@@ -269,6 +274,8 @@ describe("QmAppLayout", () => {
     };
     render(<QmAppLayout />);
     expect(capturedShellProps.model.launcherApps.map((app: any) => app.id)).toEqual([
+      "core",
+      "course-chat",
       "question-maker",
     ]);
     expect(capturedShellProps.model.user.role).toBe("TA");
@@ -329,8 +336,14 @@ describe("QmAppLayout", () => {
 
   it("offers the bug report from the Help tray when a BugReportContext is present", () => {
     render(<QmAppLayout />);
-    expect(screen.queryByLabelText("Report a bug")).toBeNull();
     capturedShellProps.model.onReportBug();
+    expect(openBugReport).toHaveBeenCalled();
+  });
+
+  it("offers the bug report from the header's icon button (#2020)", () => {
+    render(<QmAppLayout />);
+    const header = screen.getByTestId("header-actions");
+    fireEvent.click(within(header).getByRole("button", { name: "Report a bug" }));
     expect(openBugReport).toHaveBeenCalled();
   });
 
@@ -338,6 +351,7 @@ describe("QmAppLayout", () => {
     bugReportValue = null;
     render(<QmAppLayout />);
     expect(capturedShellProps.model.onReportBug).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
   });
 
   it("makes Courses and Help trays and puts Back to EduAI in the Account tray", () => {
@@ -345,6 +359,7 @@ describe("QmAppLayout", () => {
     const { model } = capturedShellProps;
     expect(model.entries.map((entry: any) => entry.tray ?? entry.link.label)).toEqual([
       "Dashboard",
+      "EduAI",
       "help",
     ]);
     expect(model.helpLinks).toEqual([
@@ -359,6 +374,20 @@ describe("QmAppLayout", () => {
   // Task 15: clicking the cloud chip now re-validates the key on demand
   // first (revalidateCloud), then refreshes so the chip picks up the fresh
   // cached verdict — it no longer just calls refresh() directly.
+  it("links back to EduAI from the rail, but leaves an admin's rail to the app switcher", () => {
+    render(<QmAppLayout />);
+    expect(
+      capturedShellProps.model.entries.find((entry: any) => entry.link?.key === "app-core"),
+    ).toMatchObject({ link: { label: "EduAI", href: "https://core.test/", external: true } });
+    cleanup();
+
+    userValue = { id: "2", name: "Ada", email: "ada@example.com", role: "ADMIN" };
+    render(<QmAppLayout />);
+    expect(
+      capturedShellProps.model.entries.some((entry: any) => entry.link?.key === "app-core"),
+    ).toBe(false);
+  });
+
   it("clicking the cloud chip revalidates the key, then refreshes", async () => {
     render(<QmAppLayout />);
     fireEvent.click(screen.getByTestId("ai-indicators"));

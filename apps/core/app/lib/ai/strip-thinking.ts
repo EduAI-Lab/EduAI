@@ -20,9 +20,17 @@ export function stripThinking(text: string): string {
   }
   out = out.replace(/<think>[\s\S]*?<\/think>/g, "");
   const unclosed = out.indexOf(OPEN);
-  if (unclosed !== -1) out = out.slice(0, unclosed);
+  if (unclosed !== -1) out = out.slice(0, unclosed).replace(/\s+$/, "");
   return out.replace(/^\s+/, "");
 }
+
+/** Visible characters held at the start of a step while an orphan `</think>` is still possible. */
+export const THINK_HOLD_CHARS = 64;
+/** Longer hold when the step opens the way Qwen reasoning usually does. */
+export const THINK_REASONING_HOLD_CHARS = 4000;
+// Only third-person openers; "hmm" or "let's see" also start normal tutor replies.
+const REASONING_START =
+  /^(?:(?:okay|ok|alright|so)[,.]?\s+(?:so,?\s+)?)?the (?:user|student) (?:is|wants|asks|asked)\b/i;
 
 /** Length of the longest proper prefix of `tag` that `text` ends with. */
 function partialTagLength(text: string, tag: string): number {
@@ -33,57 +41,101 @@ function partialTagLength(text: string, tag: string): number {
 }
 
 /**
- * Incremental `<think>` block remover for streamed text. Holds back a possible
- * partial tag at a chunk boundary. An orphan `</think>` passes through so
- * {@link stripThinking} can hide what came before it once the text is whole.
+ * Incremental `<think>` remover for streamed text, matching {@link stripThinking}.
+ * Each step's start is held until a `</think>` (drop what came before it), a
+ * `<think>`, or the hold budget; a later orphan closer streams through so
+ * stripThinking still hides its prefix in the saved reply.
  */
 export function createThinkingStripper() {
+  let holding = true;
+  let held = "";
   let inThink = false;
   let pending = "";
+  // Trailing whitespace waits so an unclosed `<think>` after it can drop it too.
+  let space = "";
   let emittedAny = false;
+
+  function emit(text: string): string {
+    let next = space + text;
+    if (!emittedAny) next = next.replace(/^\s+/, "");
+    space = /\s*$/.exec(next)?.[0] ?? "";
+    const out = next.slice(0, next.length - space.length);
+    if (out) emittedAny = true;
+    return out;
+  }
+
+  function scan(chunk: string): string {
+    let input = pending + chunk;
+    pending = "";
+    let out = "";
+    while (input) {
+      if (inThink) {
+        const close = input.indexOf(CLOSE);
+        if (close === -1) {
+          pending = input.slice(input.length - partialTagLength(input, CLOSE));
+          break;
+        }
+        input = input.slice(close + CLOSE.length);
+        inThink = false;
+        continue;
+      }
+      const open = input.indexOf(OPEN);
+      if (open !== -1) {
+        out += emit(input.slice(0, open));
+        input = input.slice(open + OPEN.length);
+        inThink = true;
+        continue;
+      }
+      const keep = partialTagLength(input, OPEN);
+      out += emit(input.slice(0, input.length - keep));
+      pending = input.slice(input.length - keep);
+      break;
+    }
+    return out;
+  }
 
   return {
     push(chunk: string): string {
-      let input = pending + chunk;
-      pending = "";
-      let out = "";
-      while (input) {
-        if (inThink) {
-          const close = input.indexOf(CLOSE);
-          if (close === -1) {
-            pending = input.slice(input.length - partialTagLength(input, CLOSE));
-            break;
-          }
-          input = input.slice(close + CLOSE.length);
-          inThink = false;
-          continue;
-        }
-        const open = input.indexOf(OPEN);
-        if (open !== -1) {
-          out += input.slice(0, open);
-          input = input.slice(open + OPEN.length);
-          inThink = true;
-          continue;
-        }
-        const keep = partialTagLength(input, OPEN);
-        out += input.slice(0, input.length - keep);
-        pending = input.slice(input.length - keep);
-        break;
+      if (!holding) return scan(chunk);
+      held += chunk;
+      const close = held.indexOf(CLOSE);
+      const open = held.indexOf(OPEN);
+      if (close !== -1 && (open === -1 || open > close)) {
+        const rest = held.slice(close + CLOSE.length);
+        holding = false;
+        held = "";
+        return scan(rest);
       }
-      if (!emittedAny) out = out.replace(/^\s+/, "");
-      if (out) emittedAny = true;
-      return out;
+      const visible = held.replace(/^\s+/, "");
+      const limit = REASONING_START.test(visible) ? THINK_REASONING_HOLD_CHARS : THINK_HOLD_CHARS;
+      if (open === -1 && visible.length < limit) return "";
+      const rest = held;
+      holding = false;
+      held = "";
+      return scan(rest);
     },
-    /** Releases held text at the end of a step; an unclosed block is dropped. */
+    /** Releases held text at the end of a step; an unclosed block and the whitespace before it are dropped. */
     flush(): string {
-      const out = inThink ? "" : pending;
+      let out = holding ? scan(held) : "";
+      if (!inThink) out += (emittedAny ? space : "") + pending;
+      holding = true;
+      held = "";
       inThink = false;
       pending = "";
+      space = "";
       emittedAny = false;
       return out;
     },
   };
 }
+
+const FLUSH_BEFORE = new Set<string>([
+  "tool-call-streaming-start",
+  "tool-call",
+  "error",
+  "step-finish",
+  "finish",
+]);
 
 /** `streamText` transform that removes `<think>` blocks from text deltas, per step. */
 export function stripThinkingTransform<TOOLS extends ToolSet>(): StreamTextTransform<TOOLS> {
@@ -96,7 +148,8 @@ export function stripThinkingTransform<TOOLS extends ToolSet>(): StreamTextTrans
           if (textDelta) controller.enqueue({ ...part, textDelta });
           return;
         }
-        if (part.type === "step-finish" || part.type === "finish") {
+        // Held text goes out before any part that ends the text run, so order is kept.
+        if (FLUSH_BEFORE.has(part.type)) {
           const rest = stripper.flush();
           if (rest) controller.enqueue({ type: "text-delta", textDelta: rest });
         }

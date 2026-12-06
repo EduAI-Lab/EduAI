@@ -48,6 +48,7 @@ import { cancelChatRequest, fetchChatWithRequestId } from "./chat-request-cancel
 import { resolveCourseChangeAction } from "./chat-course-change";
 import { isAutoRoutingModelId } from "~/lib/chat-auto-model";
 import { usePersistedChatModel } from "~/lib/chat/chat-model-preference";
+import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
 import { asJsonObject, asPresentText, asText } from "~/lib/json-value";
 import type { OwnChatHistory } from "~/routes/chat-layout";
@@ -59,8 +60,9 @@ import {
   ragTopicsFromMessage,
 } from "~/lib/chat/chat-message-metadata";
 
-type LongOutputMessageMetadata = {
+type StoredReplyFlags = {
   hitLongOutputCap?: boolean;
+  incomplete?: boolean;
 };
 
 export interface ChatScreenProps {
@@ -354,7 +356,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     const cappedIds = new Set<string>();
 
     for (const message of editableTranscript?.messages ?? []) {
-      const metadata = message.metadata as LongOutputMessageMetadata | undefined;
+      const metadata = message.metadata as StoredReplyFlags | undefined;
 
       const messageId = asPresentText(message.id);
       if (messageId && message.role === "assistant" && metadata?.hitLongOutputCap === true) {
@@ -363,6 +365,19 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     }
 
     return cappedIds;
+  });
+
+  // Saved replies cut off mid-stream (#2269); a live failure shows the error banner instead.
+  const [incompleteMessageIds, setIncompleteMessageIds] = useState<Set<string>>(() => {
+    const ids = new Set<string>();
+    for (const message of editableTranscript?.messages ?? []) {
+      const metadata = message.metadata as StoredReplyFlags | undefined;
+      const messageId = asPresentText(message.id);
+      if (messageId && message.role === "assistant" && metadata?.incomplete === true) {
+        ids.add(messageId);
+      }
+    }
+    return ids;
   });
 
   const persistPreference = useCallback(
@@ -741,6 +756,13 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
               ...prev,
               [lastMessage.id]: checked,
             }));
+            // A regenerated variant is a full answer, so a cut-off marker no longer applies (#2269).
+            setIncompleteMessageIds((current) => {
+              if (!current.has(lastMessage.id)) return current;
+              const next = new Set(current);
+              next.delete(lastMessage.id);
+              return next;
+            });
           }
         } catch (error) {
           console.error("Failed to regenerate response for Assist toggle:", error);
@@ -891,6 +913,19 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     },
     [append],
   );
+
+  // The button hides once the request is loading, but a double click can land
+  // before that re-render and send the follow-up twice.
+  const moreDetailPendingRef = useRef(false);
+  const handleMoreDetail = useCallback(async () => {
+    if (moreDetailPendingRef.current) return;
+    moreDetailPendingRef.current = true;
+    try {
+      await append({ role: "user", content: MORE_DETAIL_REQUEST });
+    } finally {
+      moreDetailPendingRef.current = false;
+    }
+  }, [append]);
 
   useEffect(() => {
     const finishedLoading = wasLoadingRef.current && !isLoading;
@@ -1109,7 +1144,9 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     routedModelByMessageId,
     streamingRoutedRegistryId,
     cappedMessageIds,
+    incompleteMessageIds,
     onContinue: handleContinue,
+    onMoreDetail: handleMoreDetail,
     wasAutoRoutedByMessageId,
     streamingWasAutoRouted,
     adhdAssistByMessageId,

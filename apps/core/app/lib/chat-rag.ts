@@ -34,9 +34,17 @@ export const RAG_COURSE_GROUNDING_INSTRUCTION =
 export const LATEST_TURN_FOCUS_INSTRUCTION =
   "Answer only the user's most recent message. Do not recap or re-answer earlier questions in this chat unless the latest message explicitly asks you to.";
 
-/** Small reasoning models otherwise narrate drafts and corrections in the reply (#2204). */
+/** Misspelled or phonetically spelled turns otherwise get "I don't understand" replies (#2243). */
+export const MISSPELLING_TOLERANCE_INSTRUCTION =
+  'Students often make typos or spell words the way they sound, especially when English is not their first language. Read past misspellings and answer the question they most likely meant: "wat is a varyable" means "what is a variable", and "fiv plus siks" means "five plus six". If you are unsure, state your best reading in a few words, then answer it. Never refuse, call the message meaningless, or say you do not understand it only because of its spelling.';
+
+/** Small reasoning models otherwise narrate drafts and corrections in the reply (#2204, #2241). */
 export const FINAL_ANSWER_ONLY_INSTRUCTION =
-  'Work out your answer before you reply, and write only the final, corrected answer. Never include drafts, scratch work, or self-corrections such as "Wait, let me re-check" or "Self-Correction:". Explaining the steps of a solution is fine when it helps the student.';
+  'Work out your answer before you reply. Show only the clean solution steps, and when you give a numeric result, state it once at the end. Leave out drafts, re-checks and self-corrections such as "Wait, let me re-check" or "Self-Correction:". Course instructions on how much to solve take priority over this.';
+
+/** Beta testers found default answers a "mountain of text" that streamed by too fast to follow (#2244). */
+export const SHORT_FIRST_ANSWER_INSTRUCTION =
+  'Keep your first answer short. For a simple or direct question, answer in two to four sentences or up to five short bullet points, covering only what was asked. Give a longer answer only when the question genuinely needs one, such as a worked example, a multi-step derivation or a comparison, and never cut a worked example off partway to stay short. When the student asks for more detail, give the complete explanation. Start with the answer itself, with no filler such as "Great question!" or "Certainly!". Do not end by offering more detail; the app shows a More detail button under your answer. Course instructions on response style take priority over this.';
 
 /** When retrieval ran but returned no usable excerpts for a course-intent query. */
 export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.`;

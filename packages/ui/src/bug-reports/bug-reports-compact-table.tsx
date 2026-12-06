@@ -27,6 +27,7 @@ import {
   formatDateTime,
   formatShortDate,
   getReporterName,
+  canToggleArchive,
   type SortDirection,
   type SortKey,
 } from "./bug-reports-utils";
@@ -42,6 +43,9 @@ export function BugReportsCompactTable({
   onStatusChange,
   onCopyReport,
   onOpenReport,
+  onToggleArchived,
+  archivingReportId = null,
+  emptyMessage,
 }: {
   reports: AdminBugReportRow[];
   sortKey: SortKey;
@@ -53,6 +57,11 @@ export function BugReportsCompactTable({
   onStatusChange: (reportId: string, status: BugReportStatus) => void;
   onCopyReport: (report: AdminBugReportRow) => void;
   onOpenReport: (reportId: string) => void;
+  /** Archives or unarchives one report; the action is left out without it. */
+  onToggleArchived?: (report: AdminBugReportRow) => void;
+  archivingReportId?: string | null;
+  /** Overrides the "No bug reports yet." line when nothing is filtered (e.g. the Archived section). */
+  emptyMessage?: string;
 }) {
   const sortHeader = (title: string, key: SortKey) => (
     <SortHeader
@@ -96,7 +105,7 @@ export function BugReportsCompactTable({
               >
                 {hasActiveFilters
                   ? "No reports match your filters. Try adjusting your search criteria."
-                  : "No bug reports yet."}
+                  : (emptyMessage ?? "No bug reports yet.")}
               </TableCell>
             </TableRow>
           ) : (
@@ -198,6 +207,14 @@ export function BugReportsCompactTable({
                         <DropdownMenuItem onSelect={() => onCopyReport(report)}>
                           {copiedReportId === report.id ? "Copied!" : "Copy"}
                         </DropdownMenuItem>
+                        {onToggleArchived && canToggleArchive(report) && (
+                          <DropdownMenuItem
+                            disabled={archivingReportId === report.id}
+                            onSelect={() => onToggleArchived(report)}
+                          >
+                            {report.archivedAt ? "Unarchive" : "Archive"}
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenuWithTooltip>
                   </TableCell>

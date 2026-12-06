@@ -5,6 +5,7 @@ const ensureCronSchedulerRunningMock = vi.hoisted(() => vi.fn().mockResolvedValu
 
 vi.mock("~/lib/cron-scheduler.server", () => ({
   ensureCronSchedulerRunning: ensureCronSchedulerRunningMock,
+  stopCronScheduler: vi.fn(),
 }));
 
 const originalNodeEnv = process.env.NODE_ENV;

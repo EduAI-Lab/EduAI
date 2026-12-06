@@ -33,6 +33,8 @@ import {
   activitySchema,
   adminAiModelPolicyResponseSchema,
   adminBugReportRowSchema,
+  bugReportArchivedSchema,
+  bugReportsArchiveResolvedSchema,
   adminEnrollmentDataSchema,
   adminUserPageSchema,
   aiModelSchema,
@@ -1072,6 +1074,19 @@ export const api = {
         body: JSON.stringify(payload),
       }),
       bugReportStatusUpdatedSchema,
+    ),
+  setAdminBugReportArchived: (reportId: string, archived: boolean) =>
+    decode(
+      http(`/api/admin/bug-reports/${reportId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ archived }),
+      }),
+      bugReportArchivedSchema,
+    ),
+  archiveResolvedAdminBugReports: () =>
+    decode(
+      http("/api/admin/bug-reports/archive-resolved", { method: "POST" }),
+      bugReportsArchiveResolvedSchema,
     ),
   setEduAiApiKey: (apiKey: string) =>
     decode(

@@ -91,6 +91,28 @@ describe("Bug report routes", () => {
     expect(postCoreBugReport).toHaveBeenCalledOnce();
   });
 
+  it("accepts a report with a ~300kb screenshot", async () => {
+    const screenshot = `data:image/png;base64,${"A".repeat(300_000)}`;
+    const res = await request(studentApp).post("/api/bug-reports").send({
+      description: "Screenshot attached from the bug report dialog.",
+      screenshot,
+    });
+
+    expect(res.status).toBe(201);
+    expect(postCoreBugReport).toHaveBeenCalledWith(
+      student.id,
+      expect.objectContaining({ screenshot }),
+    );
+  });
+
+  it("keeps the default body limit on other routes", async () => {
+    const res = await request(studentApp)
+      .post("/api/me/preferences")
+      .send({ padding: "A".repeat(300_000) });
+
+    expect(res.status).toBe(413);
+  });
+
   it("unauthenticated requests are rejected with 401", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 401 }));
     const app = await createApp();

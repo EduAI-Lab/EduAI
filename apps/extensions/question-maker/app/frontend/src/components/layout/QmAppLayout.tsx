@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Outlet } from "react-router";
 import {
+  BugReportTriggerButton,
   GettingStartedButton,
   NavShell,
   OnboardingChecklist,
@@ -18,6 +19,8 @@ import {
   useHistoryOnOpen,
   AIServiceIndicators,
   PageHelpButton,
+  appRailEntries,
+  railListsApps,
   termLabel,
   visibleAppsForRole,
   type HistoryPayload,
@@ -184,6 +187,7 @@ function buildQmNavModel({
   onLogout: () => void;
   onReportBug?: () => void;
 }): NavShellModel {
+  const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user?.role);
   const entries: NavShellEntry[] = [];
   for (const item of getNavForUser(user)) {
     if (item.key === "courses") {
@@ -191,6 +195,15 @@ function buildQmNavModel({
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });
     }
+  }
+  // A rail link back to EduAI, as AI Tutor's rail has; admins keep the app switcher.
+  if (user && railListsApps(user.role)) {
+    entries.push(
+      ...appRailEntries(
+        launcherApps.filter((app) => app.id === "core"),
+        [CURRENT_APP_ID],
+      ),
+    );
   }
   const helpLinks: NavShellLink[] = [];
   for (const item of getNavSecondaryForUser(user)) {
@@ -225,7 +238,7 @@ function buildQmNavModel({
         subtitle: termLabel(course.term, course.year),
       })),
     },
-    launcherApps: visibleAppsForRole(getLauncherApps(launcherCourseId), user?.role),
+    launcherApps,
     currentAppId: CURRENT_APP_ID,
     onLogout,
     onReportBug,
@@ -381,9 +394,9 @@ function QmAppLayoutInner() {
             role={questionMakerRole}
             dashboardTour="main"
           />
+          {bugReport && <BugReportTriggerButton onClick={bugReport.openBugReport} />}
           {/* Last, so it sits in the header's top-right corner (#1754). The
-              guided tour is launched from its modal. The bug report moved
-              into the rail's Help tray. */}
+              guided tour is launched from its modal. */}
           <QmPageHelp showIndicator={courses.length === 0 && !isCoursesLoading} />
         </>
       }

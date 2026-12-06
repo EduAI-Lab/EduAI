@@ -72,7 +72,9 @@ export function ChatConversationLayout({
   routedModelByMessageId = {},
   streamingRoutedRegistryId = null,
   cappedMessageIds,
+  incompleteMessageIds,
   onContinue,
+  onMoreDetail,
   adhdAssistByMessageId = {},
   streamingAdhdAssist = false,
   ragSourcesByMessageId = {},
@@ -201,6 +203,19 @@ export function ChatConversationLayout({
                           ? streamingAdhdAssist
                           : adhdAssist;
 
+                    // #2244: one "More detail" offer, on the settled latest
+                    // reply. A capped reply offers Continue instead (its
+                    // continuation then gets this offer), and an Assist reply
+                    // already ends with its own Next? offer. A reply cut off
+                    // mid-stream keeps it: it has no Continue to fall back on.
+                    const showMoreDetail =
+                      Boolean(onMoreDetail) &&
+                      !isLoading &&
+                      message.role === "assistant" &&
+                      index === messages.length - 1 &&
+                      !(cappedMessageIds?.has(message.id) ?? false) &&
+                      !messageAdhdAssist;
+
                     return (
                       <ChatMessage
                         key={message.id}
@@ -214,8 +229,11 @@ export function ChatConversationLayout({
                         materialTopics={ragTopicsByMessageId[message.id]}
                         learnerView={learnerView}
                         showContinue={cappedMessageIds?.has(message.id) ?? false}
+                        incomplete={incompleteMessageIds?.has(message.id) ?? false}
                         onContinue={onContinue ? () => onContinue(message.id) : undefined}
                         continueDisabled={isLoading}
+                        showMoreDetail={showMoreDetail}
+                        onMoreDetail={onMoreDetail}
                       />
                     );
                   })}

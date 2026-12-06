@@ -272,6 +272,22 @@ describe("describeStudentChatError — generic fallback", () => {
 
     expect(notice?.description).toBe("You can attach up to 3 files to one message.");
   });
+
+  // #2262: the stream error part for a reply with no visible text.
+  it("shows the empty-reply sentence", () => {
+    const notice = describeStudentChatError(
+      rejectionError({
+        error: "The model returned an empty reply. Try again.",
+        code: "EMPTY_MODEL_REPLY",
+        provider: "vllm",
+      }),
+    );
+
+    expect(notice).toMatchObject({
+      kind: "generic",
+      description: "The model returned an empty reply. Try again.",
+    });
+  });
 });
 
 // #2009: a question plus its retrieved course material can overflow the model.

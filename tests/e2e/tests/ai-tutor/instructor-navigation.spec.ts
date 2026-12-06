@@ -17,6 +17,7 @@ import { signInThroughPage } from "../helpers/auth";
 import { createTeachingInstructor, type InstructorFixture } from "../helpers/at-instructor";
 import {
   commandPalette,
+  confirmBugReportSent,
   gotoAiTutor,
   openAppSwitcher,
   openBugReport,
@@ -57,13 +58,31 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     await expect(account.getByText("Admin", { exact: true })).toHaveCount(0);
   });
 
-  test("the rail offers exactly Dashboard, Courses, Help and Back to EduAI", async ({ page }) => {
+  test("the rail offers exactly Dashboard, Courses, EduAI and the other apps, Help and Back to EduAI", async ({
+    page,
+  }) => {
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
 
-    // The only link is the Dashboard entry: the top tile opens the app
-    // switcher, and Courses and Help open trays, so they are buttons.
+    // The links are the Dashboard entry, a way back to EduAI, and the other apps
+    // Core's rail lists for teaching staff — Course Chat and Question Maker (#2245). The top
+    // tile opens the app switcher, and Courses and Help open trays, so they
+    // are buttons. App origins come from AI Tutor's build-time URLs, which
+    // need not match this runner's, so only their shape is pinned.
     const hrefs = await sidebarHrefs(page);
-    expect(hrefs).toEqual(["/dashboard"]);
+    expect(hrefs).toHaveLength(4);
+    expect(hrefs[0]).toBe("/dashboard");
+    await expect(sidebar(page).getByRole("link", { name: "EduAI", exact: true })).toHaveAttribute(
+      "href",
+      /^https?:\/\/[^/]+\/?$/,
+    );
+    await expect(sidebar(page).getByRole("link", { name: "Course Chat" })).toHaveAttribute(
+      "href",
+      /^https?:\/\/[^/]+\/chat$/,
+    );
+    await expect(sidebar(page).getByRole("link", { name: "Question Maker" })).toHaveAttribute(
+      "href",
+      /^https?:\/\/[^/]+\/?$/,
+    );
     for (const tray of ["Courses", "Help"]) {
       await expect(sidebar(page).getByRole("button", { name: tray, exact: true })).toBeVisible();
     }
@@ -196,10 +215,9 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     await openBugReport(page);
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Report a bug");
-    // Available to every role, with an anonymous option and diagnostics off by
-    // default — the copy says so rather than attaching silently.
+    // Available to every role, with an anonymous option and diagnostics off by default.
     await expect(dialog).toContainText("Submit anonymously");
-    await expect(dialog).toContainText("Diagnostic attachments are optional and off by default");
+    await expect(dialog.getByRole("switch", { name: "Include diagnostics" })).not.toBeChecked();
 
     // An empty submit names *both* outstanding fields at once rather than
     // surfacing them one refusal at a time.
@@ -216,13 +234,12 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     await expect(dialog.getByText("Please provide at least 10 characters")).toHaveCount(0);
     await expect(dialog.getByText("Please select a bug type")).toBeVisible();
 
-    // Complete now — and the report really is filed: the dialog closing is the
-    // component's own success path, so it only closes once `onSubmit` resolved
-    // without throwing.
+    // Complete now: "Report sent" only shows once `onSubmit` resolved without throwing.
     await dialog.getByLabel("Bug type").click();
     await page.getByRole("option", { name: "Other" }).click();
     await dialog.getByRole("button", { name: "Submit report" }).click();
-    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+    await confirmBugReportSent(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   test("the Help guide is labelled for this role", async ({ page }) => {
