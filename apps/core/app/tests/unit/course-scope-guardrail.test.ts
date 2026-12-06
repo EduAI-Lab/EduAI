@@ -144,9 +144,11 @@ describe("buildCourseScopeClassifierPrompt", () => {
     expect(prompt).toMatch(
       /a\s+general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question/,
     );
-    expect(prompt).toContain(
-      '"What are cookies?" is ON-TOPIC (the software/HTTP meaning, in a course chat).',
-    );
+    // #2239 (PR review): a bare "What are cookies?" example decides the meaning
+    // from the keyword alone, against the "judged by meaning" rule just above
+    // it — a contrasting pair proves the classifier is told to read context.
+    expect(prompt).toContain('"What are cookies in a web browser?" is ON-TOPIC.');
+    expect(prompt).toContain('"What are cookies made of?" is OFF-TOPIC');
     expect(prompt).toContain(
       'In a course unrelated to physics or the atmosphere, "What color is the sky?" is OFF-TOPIC.',
     );

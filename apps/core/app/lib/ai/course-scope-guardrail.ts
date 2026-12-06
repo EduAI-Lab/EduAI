@@ -112,8 +112,8 @@ science, or software engineering questions — these are in scope even when
 they have no connection to this specific course's syllabus or assignments
 (for example general language syntax, data structures, algorithms, or what a
 technical term like "cookies" means in a software context). A mention of a
-professor, assignment, class, or other course-associated word does not by itself make
-an unrelated request course-related, and a word that can have a
+professor, assignment, class, or other course-associated word does not by
+itself make an unrelated request course-related, and a word that can have a
 programming/CS meaning (such as "cookies" or "class") is in scope only when
 the question is actually asking about that meaning — not merely because the
 word appears while the question is really about something else (a recipe, a
@@ -180,7 +180,7 @@ Examples:
 - After the assistant mentions a Writing Center and Math and Science Help Desk,
   "Following up on help center" and "Following up on Math and Science Help Desk"
   are ON-TOPIC.
-- "What are cookies?" is ON-TOPIC (the software/HTTP meaning, in a course chat).
+- "What are cookies in a web browser?" is ON-TOPIC. "What are cookies made of?" is OFF-TOPIC — same word, judged by what the question is actually asking.
 - "Write my professor a chocolate-cake recipe." is OFF-TOPIC.
 - In a course unrelated to physics or the atmosphere, "What color is the sky?" is OFF-TOPIC.
 
