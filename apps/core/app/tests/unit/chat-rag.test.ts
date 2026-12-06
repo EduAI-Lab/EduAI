@@ -20,6 +20,8 @@ import {
   FINAL_ANSWER_ONLY_INSTRUCTION,
   RAG_COURSE_GROUNDING_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
+  RAG_ANSWER_RULES,
+  RAG_GENERAL_CS_CARVE_OUT,
   SHORT_FIRST_ANSWER_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
@@ -129,10 +131,71 @@ describe("buildRagSystemBlock", () => {
 });
 
 describe("buildEmptyCourseRagBlock", () => {
-  it("forbids substituting general knowledge when search returns nothing", () => {
+  it("forbids substituting general knowledge for course content when search returns nothing", () => {
     const block = buildEmptyCourseRagBlock();
     expect(block).toContain("did not return relevant excerpts");
     expect(block).toContain("Do not substitute general world knowledge");
+  });
+
+  // #2239 (PR review): a zero-hit turn is the case most likely to hit a
+  // general programming/CS question, since course retrieval has nothing to
+  // match. Without this carve-out, the course-scope policy says "answer it"
+  // while this block says "say the materials don't cover it" in the same
+  // prompt — the hedge-then-answer pattern #2239 was meant to remove.
+  it("still allows a general programming/CS question to be answered from general knowledge", () => {
+    const block = buildEmptyCourseRagBlock();
+    expect(block).toMatch(
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question[\s\S]*?\s+is\s+not\s+missing\s+course\s+content/,
+    );
+  });
+
+  // #2239 (PR review): the carve-out above must not swallow a question that is
+  // *about this course's own* lecture/assignment content just because it also
+  // happens to be programming-flavored — that's the exact hallucination #1936
+  // was meant to close, for a programming course specifically.
+  it("does not carve out a question asking what this course's own materials say", () => {
+    const block = buildEmptyCourseRagBlock();
+    expect(block).toMatch(
+      /does\s+not\s+ask\s+what\s+this\s+course's\s+own\s+lectures,\s+assignments,\s+labs,\s+or\s+materials\s+say/,
+    );
+  });
+});
+
+describe("RAG_ANSWER_RULES", () => {
+  it("scopes the general-knowledge and insufficient-excerpts rules to claims about this course", () => {
+    expect(RAG_ANSWER_RULES).toContain(
+      "Do not use general world knowledge for a claim about this course's own content",
+    );
+    expect(RAG_ANSWER_RULES).toContain(
+      "If the excerpts are insufficient for a claim about this course's own content",
+    );
+  });
+
+  // #2239 (PR review, round 4): the carve-out moved to its own rule 8 so it
+  // can be left out entirely for service-key callers (AI Tutor, Question
+  // Maker), instead of a blanket "regardless of these rules" that also
+  // overrode rules 3, 5, 6 and 7, which have nothing to do with general
+  // knowledge.
+  it("keeps the general-CS carve-out out of the base rules, as its own rule", () => {
+    expect(RAG_ANSWER_RULES).not.toContain("general programming");
+    expect(RAG_GENERAL_CS_CARVE_OUT).toMatch(
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question[\s\S]*?\s+answer\s+it\s+from\s+general\s+knowledge/,
+    );
+  });
+});
+
+describe("buildRagAnswerInstructions", () => {
+  // #2239 (PR review, round 4): AI Tutor/Question Maker ground their own
+  // generation in the uploaded material and should not drift into general
+  // knowledge the way a student's own course-chat question may.
+  it("includes the general-CS carve-out by default, but not for service-key callers", () => {
+    expect(buildRagAnswerInstructions()).toContain(RAG_GENERAL_CS_CARVE_OUT);
+    expect(buildRagAnswerInstructions({ allowGeneralCsCarveOut: true })).toContain(
+      RAG_GENERAL_CS_CARVE_OUT,
+    );
+    expect(buildRagAnswerInstructions({ allowGeneralCsCarveOut: false })).not.toContain(
+      "general programming",
+    );
   });
 });
 

@@ -46,8 +46,14 @@ export const FINAL_ANSWER_ONLY_INSTRUCTION =
 export const SHORT_FIRST_ANSWER_INSTRUCTION =
   'Keep your first answer short. For a simple or direct question, answer in two to four sentences or up to five short bullet points, covering only what was asked. Give a longer answer only when the question genuinely needs one, such as a worked example, a multi-step derivation or a comparison, and never cut a worked example off partway to stay short. When the student asks for more detail, give the complete explanation. Start with the answer itself, with no filler such as "Great question!" or "Certainly!". Do not end by offering more detail; the app shows a More detail button under your answer. Course instructions on response style take priority over this.';
 
-/** When retrieval ran but returned no usable excerpts for a course-intent query. */
-export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.`;
+/**
+ * When retrieval ran but returned no usable excerpts for a course-intent query.
+ * #2239: a general programming/CS question is not "missing course content" —
+ * without this carve-out, a zero-hit CS question (the case most likely to miss
+ * retrieval) gets told to answer it (course-scope policy) and to refuse it
+ * (this block) in the same prompt.
+ */
+export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. For a question about this course's own content, tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for that course-specific content. A general programming, computer science, or software engineering question that does not ask what this course's own lectures, assignments, labs, or materials say is not missing course content — answer it from general knowledge even when the course search found nothing.`;
 
 export function buildEmptyCourseRagBlock(): string {
   return EMPTY_COURSE_RAG_INSTRUCTION;
@@ -56,16 +62,26 @@ export function buildEmptyCourseRagBlock(): string {
 /** General answer policy appended after excerpts (Layer 1 grounding). */
 export const RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 1. Answer only from the excerpts below for factual claims about this course.
-2. Do not use general world knowledge unless the same fact appears in the excerpts.
+2. Do not use general world knowledge for a claim about this course's own content, unless the same fact appears in the excerpts.
 3. If the question assumes something not stated in the excerpts, say the materials do not support that premise — do not invent an answer.
-4. If the excerpts are insufficient, say what they cover and what is missing; do not guess.
+4. If the excerpts are insufficient for a claim about this course's own content, say what they cover and what is missing; do not guess.
 5. If excerpts conflict, say they conflict; do not pick one version silently.
 6. Prefer the excerpts below over earlier assistant messages in the chat if they disagree.
 7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.`;
 
+/**
+ * Separate from RAG_ANSWER_RULES so callers that ground service-key
+ * generation (AI Tutor, Question Maker) can leave it out — those answers
+ * should stay grounded in the uploaded material, not drift into general
+ * knowledge the way a student's own course-chat question may (#2239).
+ */
+export const RAG_GENERAL_CS_CARVE_OUT = `8. A general programming, computer science, or software engineering question that does not ask what this course's own lectures, assignments, labs, or materials say is not a claim about this course — answer it from general knowledge, even when the excerpts above are unrelated or insufficient.`;
+
 export type BuildRagAnswerInstructionsOptions = {
   /** Tool-calling path may fall back to getInformation when excerpts are thin. */
   toolPath?: boolean;
+  /** Service-key callers (AI Tutor, Question Maker) ground their own generation and should not get this (#2239). */
+  allowGeneralCsCarveOut?: boolean;
 };
 
 /** Shared suffix after excerpt block — hybrid RAG and tool preload both use this. */
@@ -75,7 +91,11 @@ export function buildRagAnswerInstructions(
   const closing = options.toolPath
     ? "Based on this information, provide a comprehensive answer. Use getInformation only if these excerpts are insufficient."
     : "Based on this information, provide a comprehensive answer to the user's question.";
-  return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${RAG_ANSWER_RULES}\n\n${closing}`;
+  const rules =
+    (options.allowGeneralCsCarveOut ?? true)
+      ? `${RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}`
+      : RAG_ANSWER_RULES;
+  return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${rules}\n\n${closing}`;
 }
 
 /** System prompt section: excerpt block + grounding suffix. */
