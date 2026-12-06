@@ -247,18 +247,21 @@ export const activityAnswerSchema = z
   .nullish()
   .catch(null);
 
+const legacyChoiceIndexSchema = z.number().int().nonnegative();
+
 /**
- * The two fields the activity UI reads, decoded. A missing answer, a legacy
- * scalar answer or a field of the wrong type each yield an absent field rather
- * than a value the caller would have to re-check, so callers can branch on
- * `undefined` alone.
+ * Decode the fields used by the activity editor and details card. Legacy
+ * numeric keys and object keys both identify a zero-based choice index.
  */
 export function readActivityAnswer(
   answer: ActivityAnswer | null | undefined,
 ): ActivityAnswerFields {
   const parsed = activityAnswerSchema.safeParse(answer);
   if (!parsed.success || parsed.data === null || parsed.data === undefined) return {};
-  if (!(parsed.data instanceof Object)) return {};
+  if (!(parsed.data instanceof Object)) {
+    const index = legacyChoiceIndexSchema.safeParse(parsed.data);
+    return index.success ? { correctIndex: index.data } : {};
+  }
   const { correctIndex, text } = parsed.data;
   return { correctIndex, text };
 }
