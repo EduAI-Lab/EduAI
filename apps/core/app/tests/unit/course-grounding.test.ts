@@ -164,17 +164,53 @@ describe("resolveNoCoverageReason", () => {
 });
 
 describe("isGeneralProgrammingQuestion", () => {
-  it("matches general CS vocabulary with no course item named", () => {
+  // #2239 (PR review, round 4): a real audit of 42 hand-written questions
+  // found the first-draft vocabulary (class, object, function, variable,
+  // sort, loop, tree, graph, git, syntax) is everyday English in any
+  // subject — 5/16 course-logistics and 8/8 non-CS-subject questions wrongly
+  // matched. Each case below is one of the audited examples.
+  it("matches strong CS vocabulary with no course item or context named", () => {
     expect(isGeneralProgrammingQuestion("What are cookies?")).toBe(true);
     expect(isGeneralProgrammingQuestion("How does a hash map handle collisions?")).toBe(true);
+    expect(isGeneralProgrammingQuestion("Why is my for loop not terminating?")).toBe(true);
+    expect(isGeneralProgrammingQuestion("How does quicksort work?")).toBe(true);
+    expect(isGeneralProgrammingQuestion("What is C++?")).toBe(true);
   });
 
-  it("does not match a question naming a specific course item", () => {
+  it("does not match plain course-logistics questions with no strong CS signal", () => {
+    expect(isGeneralProgrammingQuestion("Is there class on Friday?")).toBe(false);
+    expect(isGeneralProgrammingQuestion("Which methods are on the midterm?")).toBe(false);
+    expect(isGeneralProgrammingQuestion("What objects should I bring to the lab?")).toBe(false);
+    expect(isGeneralProgrammingQuestion("I'm sort of confused about the final")).toBe(false);
+  });
+
+  it("does not match non-CS-subject questions that happen to share a word", () => {
+    expect(isGeneralProgrammingQuestion("Which tree species are on the final?")).toBe(false);
+    expect(isGeneralProgrammingQuestion("What are the main functions of the liver?")).toBe(false);
+    expect(isGeneralProgrammingQuestion("What variables affect plant growth?")).toBe(false);
+  });
+
+  // These must actually hit the GENERAL_CS_TOPIC_RE keyword list first, or
+  // the function returns false before ever reaching the exclusion checks —
+  // the earlier version of this test used "quicksort", which the old regex
+  // (\bsort\b) couldn't match inside the word, so it passed without
+  // exercising the exclusion at all.
+  it("does not match a question naming this course's own numbered content, even if CS-flavored", () => {
+    expect(isGeneralProgrammingQuestion("How does Lecture 5 explain recursion?")).toBe(false);
+    expect(isGeneralProgrammingQuestion("What does A3 say about linked lists?")).toBe(false);
     expect(
       isGeneralProgrammingQuestion(
-        "How did Lecture 5 implement quicksort, and what does A3 require?",
+        "How did Lecture 5 implement quicksort, and what does A3 require for the partition step?",
       ),
     ).toBe(false);
+  });
+
+  it("does not match a question naming this course's own content without a number", () => {
+    expect(isGeneralProgrammingQuestion("When is the sorting assignment due?")).toBe(false);
+    expect(
+      isGeneralProgrammingQuestion("What does the professor say about recursion in lectures?"),
+    ).toBe(false);
+    expect(isGeneralProgrammingQuestion("Is Python allowed on the final project?")).toBe(false);
   });
 
   it("does not match a question with no CS vocabulary", () => {

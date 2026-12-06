@@ -21,6 +21,7 @@ import {
   RAG_COURSE_GROUNDING_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
   RAG_ANSWER_RULES,
+  RAG_GENERAL_CS_CARVE_OUT,
   SHORT_FIRST_ANSWER_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
@@ -161,23 +162,39 @@ describe("buildEmptyCourseRagBlock", () => {
 });
 
 describe("RAG_ANSWER_RULES", () => {
-  // #2239 (PR review): when retrieval *does* return loosely-related excerpts
-  // for a general CS question in a programming course, the rules against
-  // general knowledge / guessing must not override the course-scope carve-out
-  // for the same question — otherwise the model hedges or refuses against its
-  // own system prompt.
-  it("still allows a general programming/CS question to be answered from general knowledge", () => {
-    expect(RAG_ANSWER_RULES).toMatch(
-      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question[\s\S]*?\s+answer\s+it\s+from\s+general\s+knowledge\s+regardless\s+of\s+these\s+rules/,
-    );
-  });
-
   it("scopes the general-knowledge and insufficient-excerpts rules to claims about this course", () => {
     expect(RAG_ANSWER_RULES).toContain(
       "Do not use general world knowledge for a claim about this course's own content",
     );
     expect(RAG_ANSWER_RULES).toContain(
       "If the excerpts are insufficient for a claim about this course's own content",
+    );
+  });
+
+  // #2239 (PR review, round 4): the carve-out moved to its own rule 8 so it
+  // can be left out entirely for service-key callers (AI Tutor, Question
+  // Maker), instead of a blanket "regardless of these rules" that also
+  // overrode rules 3, 5, 6 and 7, which have nothing to do with general
+  // knowledge.
+  it("keeps the general-CS carve-out out of the base rules, as its own rule", () => {
+    expect(RAG_ANSWER_RULES).not.toContain("general programming");
+    expect(RAG_GENERAL_CS_CARVE_OUT).toMatch(
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question[\s\S]*?\s+answer\s+it\s+from\s+general\s+knowledge/,
+    );
+  });
+});
+
+describe("buildRagAnswerInstructions", () => {
+  // #2239 (PR review, round 4): AI Tutor/Question Maker ground their own
+  // generation in the uploaded material and should not drift into general
+  // knowledge the way a student's own course-chat question may.
+  it("includes the general-CS carve-out by default, but not for service-key callers", () => {
+    expect(buildRagAnswerInstructions()).toContain(RAG_GENERAL_CS_CARVE_OUT);
+    expect(buildRagAnswerInstructions({ allowGeneralCsCarveOut: true })).toContain(
+      RAG_GENERAL_CS_CARVE_OUT,
+    );
+    expect(buildRagAnswerInstructions({ allowGeneralCsCarveOut: false })).not.toContain(
+      "general programming",
     );
   });
 });

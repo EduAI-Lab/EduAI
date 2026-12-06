@@ -130,14 +130,19 @@ export function findUncoveredCourseItemRefs(
 }
 
 /**
- * Common CS/programming vocabulary, used only to decide whether a zero-hit
- * question should skip the fixed "materials don't cover this" reply (#2239).
- * Deliberately loose: a false positive here just means the model runs instead
- * of the canned reply, which the prompt-level carve-out then still has to
- * agree the question is in scope for — this is not the scope decision itself.
+ * Strong, mostly-unambiguous CS/programming signals, used only to decide
+ * whether a zero-hit question should skip the fixed "materials don't cover
+ * this" reply (#2239). Earlier drafts also matched plain English words
+ * (class, object, function, variable, sort, loop, tree, graph, git, syntax)
+ * that are everyday vocabulary in any subject and fired on ordinary course
+ * logistics questions — a real review (42 hand-written cases) found 5/16
+ * course-logistics questions and 8/8 non-CS-subject questions wrongly
+ * matched. Narrowed to terms that read as CS almost nowhere else. Two-word
+ * phrases ("for loop", "hash map") are intentionally kept even though their
+ * bare head noun ("loop", "map") was dropped as too generic alone.
  */
 const GENERAL_CS_TOPIC_RE =
-  /\b(cookies?|https?|\bapi\b|algorithms?|data\s*structures?|recursion|loops?|variables?|functions?|methods?|class(?:es)?|objects?|arrays?|pointers?|hash\s*(?:map|table)s?|big[\s-]?o|sort(?:ing)?|binary\s*search|linked\s*lists?|stacks?|queues?|trees?|graphs?|compilers?|syntax|debugg?ing|python|java(?:script)?|c\+\+|html|css|sql|databases?|git|regex)\b/i;
+  /\b(cookies?|https?|api|algorithms?|data\s*structures?|recursions?|recursive|pointers?|hash\s*(?:map|table)s?|big[\s-]?o\b|binary\s*search|linked\s*lists?|compilers?|quicksort|mergesort|heapsort|bubble\s*sort|insertion\s*sort|selection\s*sort|for\s+loops?|while\s+loops?|nested\s+loops?|python|java(?:script)?|c#|html|css|\bsql\b|regex(?:es)?)\b|(?<![\w+])c\+\+(?![\w+])/i;
 
 /**
  * This course's own numbered lecture/week/module content — broader than
@@ -157,11 +162,22 @@ const COURSE_CONTENT_CONTAINER_RE =
 const BARE_INITIAL_ITEM_RE = /\b[A-Za-z][-_]?0*\d{1,2}\b/;
 
 /**
+ * Course-context words and phrases with no number attached — "the professor
+ * says", "our syllabus", "this course" — that still mean the question is
+ * about this course's own content, not general knowledge, even without a
+ * numbered item to key off (#2239 review: a real test found these catch most
+ * of the course-specific false positives the numbered checks above miss).
+ */
+const COURSE_CONTEXT_WORDS_RE =
+  /\b(assignments?|labs?|lectures?|midterms?|exams?|quizz?es?|finals?|due|deadlines?|professors?|instructors?|syllabus|syllabi|textbooks?)\b|\bthis\s+course\b|\bour\s+class\b|\bwe\s+covered\b|\bin\s+class\b/i;
+
+/**
  * A question that reads as general programming/CS content rather than a
  * claim about this course's own materials (#2239) — the carve-out only
- * applies when it looks CS-flavored AND doesn't name a specific course item
- * ("Lecture 5", "Assignment 3", "A3") the course's own materials would have
- * to answer from. Biased toward false negatives over false positives: missing
+ * applies when it looks CS-flavored AND doesn't name or reference a specific
+ * course item ("Lecture 5", "Assignment 3", "A3") or course context ("the
+ * professor", "our syllabus") the course's own materials would have to
+ * answer from. Biased toward false negatives over false positives: missing
  * a general-CS case just keeps the existing safe "no-hits" reply, but wrongly
  * calling a course-specific question general risks the #1936 hallucination
  * this whole mechanism exists to prevent.
@@ -171,6 +187,7 @@ export function isGeneralProgrammingQuestion(question: string): boolean {
   if (extractCourseItemRefs(question).length > 0) return false;
   if (COURSE_CONTENT_CONTAINER_RE.test(question)) return false;
   if (BARE_INITIAL_ITEM_RE.test(question)) return false;
+  if (COURSE_CONTEXT_WORDS_RE.test(question)) return false;
   return true;
 }
 
