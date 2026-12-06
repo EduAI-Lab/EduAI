@@ -1063,7 +1063,12 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
           }
         }
         if (topics.length > 0) {
-          const topicLines = topics.map((topic) => `- [${topic.id}] ${topic.name}`).join("\n");
+          const topicLines = topics
+            .filter((topic) =>
+              [form.primaryTopicId, ...form.variantSecondaryTopics].includes(String(topic.id)),
+            )
+            .map((topic) => `- [${topic.id}] ${topic.name}`)
+            .join("\n");
           sections.push(
             `Course topics:\n${topicLines}\n\nUse these topic IDs for "primary_topic_id" and "secondary_topic_ids".`,
           );
@@ -1079,11 +1084,15 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
           : undefined;
       const apiKeys = await apiKeyStorage.buildApiKeysForModel(form.generationModel);
       const generateParams: EduAIQuestionGenerationRequest = {
+        topicIds: [...new Set([form.primaryTopicId, ...form.variantSecondaryTopics])].filter(
+          Boolean,
+        ),
         prompt: promptWithTopics,
         courseId,
         courseCode: courseCode || undefined,
         model: form.generationModel,
         numQuestions: 1,
+        questionType: form.questionType,
         difficultyDistribution,
         reasoningDistribution,
         apiKeys,

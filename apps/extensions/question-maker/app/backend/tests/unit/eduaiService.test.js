@@ -347,6 +347,245 @@ describe("chat", () => {
 describe("generateQuestions", () => {
   const baseParams = { prompt: "cells", courseCode: "BIO 101" };
 
+  it("retains the shared 30s default for callers without a generation override", async () => {
+    axios.post.mockResolvedValueOnce({
+      data: { content: [{ content: "Q?", type: "SA", answer: "A" }] },
+    });
+    await eduaiService.generateQuestions(baseParams);
+    expect(axios.post.mock.calls[0][2].timeout).toBe(30_000);
+  });
+
+  it("honors a smaller caller timeout instead of the longer generation budget", async () => {
+    axios.post.mockResolvedValueOnce({
+      data: { content: [{ content: "Q?", type: "SA", answer: "A" }] },
+    });
+    await eduaiService.generateQuestions({
+      ...baseParams,
+      timeoutMs: 5_000,
+      deadlineAt: Date.now() + 240_000,
+    });
+    expect(axios.post.mock.calls[0][2].timeout).toBe(5_000);
+  });
+
+  it.each(["expired", "aborted"])(
+    "does not start a provider call when the operation is %s",
+    async (state) => {
+      const controller = new AbortController();
+      if (state === "aborted") controller.abort();
+      await expect(
+        eduaiService.generateQuestions({
+          ...baseParams,
+          timeoutMs: 120_000,
+          deadlineAt: Date.now() + (state === "expired" ? -1 : 240_000),
+          signal: controller.signal,
+        }),
+      ).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+      expect(axios.post).not.toHaveBeenCalled();
+    },
+  );
+
+  it("bounds JSON repair by the remaining operation time", async () => {
+    vi.useFakeTimers();
+    try {
+      axios.post
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              setTimeout(() => resolve({ data: { content: "invalid JSON" } }), 100_000);
+            }),
+        )
+        .mockImplementationOnce(
+          (_url, _payload, options) =>
+            new Promise((_resolve, reject) => {
+              options.signal.addEventListener("abort", () => reject(new Error("aborted")), {
+                once: true,
+              });
+            }),
+        );
+      const result = eduaiService.generateQuestions({
+        ...baseParams,
+        timeoutMs: 120_000,
+        deadlineAt: Date.now() + 140_000,
+      });
+      const rejection = expect(result).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+      await vi.advanceTimersByTimeAsync(100_000);
+      expect(axios.post).toHaveBeenCalledTimes(2);
+      expect(axios.post.mock.calls[0][2].timeout).toBe(120_000);
+      expect(axios.post.mock.calls[1][2].timeout).toBe(40_000);
+      await vi.advanceTimersByTimeAsync(40_000);
+      await rejection;
+      const log = console.error.mock.calls.find(([message]) =>
+        message.includes("generateQuestions failed"),
+      );
+      expect(log[1]).toMatchObject({
+        failureReason: "operation_deadline",
+        attemptCount: 2,
+        timeoutMs: 40_000,
+        elapsedMs: 140_000,
+      });
+      expect(axios.post).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not start JSON repair after the shared deadline expires", async () => {
+    vi.useFakeTimers();
+    try {
+      const deadlineAt = Date.now() + 240_000;
+      axios.post.mockImplementationOnce(async () => {
+        vi.setSystemTime(deadlineAt);
+        return { data: { content: "invalid JSON" } };
+      });
+      await expect(
+        eduaiService.generateQuestions({ ...baseParams, timeoutMs: 120_000, deadlineAt }),
+      ).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+      expect(axios.post).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sanitizes a model URL and keeps prompts, keys, and responses out of diagnostic logs", async () => {
+    const canary = "GENERATION_SECRET_CANARY";
+    axios.post.mockResolvedValueOnce({
+      data: { content: [{ content: canary, type: "SA", answer: canary }] },
+    });
+    await eduaiService.generateQuestions({
+      ...baseParams,
+      prompt: canary,
+      model: `https://example.test/${canary}`,
+      apiKeys: { openai: { apiKey: canary, isEnabled: true } },
+      timeoutMs: 120_000,
+    });
+    const log = console.log.mock.calls.find(([message]) =>
+      message.includes("generateQuestions success"),
+    );
+    expect(log[1]).toMatchObject({
+      model: "unknown",
+      count: 1,
+      attemptCount: 1,
+      timeoutMs: 120_000,
+    });
+    expect(capturedConsoleOutput()).not.toContain(canary);
+  });
+
+  it("allows a slow generation response beyond the old 30-second timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      axios.post.mockImplementationOnce(
+        (_url, _body, options) =>
+          new Promise((resolve, reject) => {
+            options.signal.addEventListener("abort", () => reject(new Error("aborted")), {
+              once: true,
+            });
+            setTimeout(
+              () =>
+                resolve({
+                  data: { content: JSON.stringify([{ content: "Q?", answer: "A", type: "SA" }]) },
+                }),
+              45_000,
+            );
+          }),
+      );
+      const result = eduaiService.generateQuestions({
+        ...baseParams,
+        timeoutMs: 120_000,
+        deadlineAt: Date.now() + 240_000,
+      });
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(await result).toHaveLength(1);
+      expect(axios.post.mock.calls[0][2].timeout).toBe(120_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    [120_000, 240_000, "provider_timeout", 120_000],
+    [120_000, 40_000, "operation_deadline", 40_000],
+  ])(
+    "logs the effective failure boundary for %i/%i budgets",
+    async (timeoutMs, deadlineMs, failureReason, effectiveMs) => {
+      vi.useFakeTimers();
+      try {
+        axios.post.mockImplementationOnce(
+          (_url, _body, options) =>
+            new Promise((_resolve, reject) => {
+              options.signal.addEventListener(
+                "abort",
+                () => reject(new Error("secret-provider-message")),
+                { once: true },
+              );
+            }),
+        );
+        const result = eduaiService.generateQuestions({
+          ...baseParams,
+          model: "vllm:qwen3.8-27b-instruct",
+          numQuestions: 5,
+          timeoutMs,
+          deadlineAt: Date.now() + deadlineMs,
+        });
+        const rejection = expect(result).rejects.toMatchObject({
+          code: "QM_AI_OPERATION_DEADLINE",
+          statusCode: 504,
+        });
+        await vi.advanceTimersByTimeAsync(effectiveMs);
+        await rejection;
+        expect(axios.post).toHaveBeenCalledTimes(1);
+        const log = console.error.mock.calls.find(([message]) =>
+          message.includes("generateQuestions failed"),
+        );
+        expect(log[1]).toMatchObject({
+          model: "vllm:qwen3.8-27b-instruct",
+          count: 5,
+          elapsedMs: effectiveMs,
+          timeoutMs: effectiveMs,
+          attemptCount: 1,
+          failureReason,
+        });
+        expect(capturedConsoleOutput()).not.toContain("secret-provider-message");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("includes the selected file passages in the actual completion request", async () => {
+    axios.post.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        content: JSON.stringify([
+          {
+            content: "What is a tree?",
+            type: "SA",
+            difficulty: "easy",
+            reasoning_level: "factual",
+            answer: "An acyclic connected graph",
+          },
+        ]),
+      },
+    });
+    await eduaiService.generateQuestions({
+      ...baseParams,
+      numQuestions: 1,
+      materialSources: [
+        {
+          id: "linked-file",
+          title: "Trees.pdf",
+          topicIds: ["trees"],
+          text: "A tree is an acyclic connected graph.",
+        },
+      ],
+    });
+    const payload = axios.post.mock.calls[0][1];
+    expect(payload.systemPrompt).toContain(
+      "grounded in the supplied selected-topic course file passages",
+    );
+    expect(payload.messages[0].content).toContain("Trees.pdf");
+    expect(payload.messages[0].content).toContain("A tree is an acyclic connected graph.");
+  });
+
   it("enforces prompt and count budgets at the service boundary", async () => {
     const oversizedPrompt = "x".repeat(12_001);
 
@@ -392,6 +631,10 @@ describe("generateQuestions", () => {
 
     expect(capturedConsoleOutput()).not.toContain(firstCanary);
     expect(capturedConsoleOutput()).not.toContain(repairCanary);
+    const failureLog = console.error.mock.calls.find(([message]) =>
+      message.includes("generateQuestions failed"),
+    );
+    expect(failureLog[1]).toMatchObject({ attemptCount: 2, failureReason: "malformed_json" });
   });
 
   it("throws when prompt is missing, or both courseCode and courseId are missing", async () => {
@@ -633,6 +876,98 @@ describe("generateQuestions", () => {
     await expect(eduaiService.generateQuestions(baseParams)).rejects.toThrow(/generation failed/i);
   });
 
+  it("repairs a letter-only long answer and keeps the written response", async () => {
+    const content = "Explain what a Python for loop does with a list.";
+    const answer = "It visits each element of the list in order and runs the body for each one.";
+    axios.post
+      .mockResolvedValueOnce({
+        status: 200,
+        data: { content: JSON.stringify([{ type: "LA", content, answer: "A" }]) },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          content: JSON.stringify([
+            { type: "MCQ", content: "Pick the output.", answer: "A", choices: ["A", "B"] },
+            {
+              type: "Long Answer",
+              content,
+              answer,
+              difficulty: "hard",
+              reasoning_level: "factual",
+            },
+          ]),
+        },
+      });
+
+    const result = await eduaiService.generateQuestions({
+      ...baseParams,
+      prompt: "for loop",
+      model: "vllm:qwen3.5-2b-instruct",
+      questionType: "LA",
+      numQuestions: 1,
+      difficultyDistribution: { easy: 0, medium: 1, hard: 0 },
+      reasoningDistribution: { factual: 0, analytical: 100, application: 0 },
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      content,
+      answer,
+      type: "LA",
+      difficulty: "medium",
+      reasoning_level: "analytical",
+    });
+    expect(axios.post).toHaveBeenCalledTimes(2);
+    expect(axios.post.mock.calls[0][1].systemPrompt).toContain('"type": "LA"');
+    expect(axios.post.mock.calls[0][1].systemPrompt).toContain("Write at medium difficulty.");
+    expect(axios.post.mock.calls[0][1].systemPrompt).toContain("Use analytical reasoning.");
+    expect(axios.post.mock.calls[1][1].systemPrompt).toContain("full written explanation");
+  });
+
+  it("accepts the 2B model's wrapped singleton with a question text alias", async () => {
+    axios.post.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        content: JSON.stringify({
+          questions: {
+            question: "What is a tree?",
+            type: "SA",
+            answer: "A connected acyclic graph",
+          },
+        }),
+      },
+    });
+    const result = await eduaiService.generateQuestions({
+      ...baseParams,
+      model: "vllm:qwen3.5-2b-instruct",
+      numQuestions: 1,
+    });
+    expect(result[0].content).toBe("What is a tree?");
+    expect(axios.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("repairs a 2B reply that is valid JSON with the wrong schema once", async () => {
+    axios.post
+      .mockResolvedValueOnce({ status: 200, data: { content: '{"answer":"no question"}' } })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          content: JSON.stringify([
+            { question_text: "What is a tree?", type: "SA", answer: "A connected acyclic graph" },
+          ]),
+        },
+      });
+    const result = await eduaiService.generateQuestions({
+      ...baseParams,
+      model: "vllm:qwen3.5-2b-instruct",
+      numQuestions: 1,
+    });
+    expect(result[0].content).toBe("What is a tree?");
+    expect(axios.post).toHaveBeenCalledTimes(2);
+    expect(axios.post.mock.calls[1][1].systemPrompt).toContain('question text under "content"');
+  });
+
   it("throws when no valid questions survive normalization", async () => {
     axios.post.mockResolvedValue({
       status: 200,
@@ -867,6 +1202,7 @@ describe("generateQuestions", () => {
     });
     const payload = axios.post.mock.calls[0][1];
     expect(payload.systemPrompt).toBe("sys");
+    expect(payload.systemPrompt).not.toContain("READABLE QUESTION AND ANSWER TEXT");
     expect(payload.messages).toEqual([{ role: "user", content: "usr" }]);
   });
 });

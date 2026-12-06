@@ -79,7 +79,10 @@ function parseRequestBody(data: any): ProviderAuthRequestBody | null {
  * here instead means any current or future POST that carries that shape is
  * covered without its call site having to remember to invalidate anything.
  */
-function invalidateProviderKeyOnAuthFailure(error: AxiosError, sessionExpired: boolean): void {
+export function invalidateProviderKeyOnAuthFailure(
+  error: AxiosError,
+  sessionExpired: boolean,
+): void {
   // A dead session is not a dead key. The login redirect below clears nothing,
   // so a verdict written here would survive re-login and keep the cloud chip
   // red until the user re-saved a perfectly good key.
@@ -112,6 +115,35 @@ function invalidateProviderKeyOnAuthFailure(error: AxiosError, sessionExpired: b
   });
 }
 
+type AiRateLimitPayload = {
+  code?: string;
+  error?: string;
+  resetAt?: string | number;
+  limit?: number;
+  used?: number;
+  windowMs?: number;
+};
+
+/** Format the API's UTC reset instant in the viewer's local timezone and 12-hour clock. */
+export function formatAiRateLimitMessage(data: AiRateLimitPayload): string | null {
+  if (data.code !== "QM_AI_REQUEST_LIMIT_EXCEEDED") return null;
+  const resetAt = data.resetAt == null ? NaN : new Date(data.resetAt).getTime();
+  if (!Number.isFinite(resetAt)) return data.error ?? null;
+
+  const resetTime = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(resetAt);
+  const limit = Number.isFinite(data.limit) ? data.limit : 20;
+  const used = Number.isFinite(data.used) ? data.used : limit;
+  const windowMinutes = Number.isFinite(data.windowMs)
+    ? Math.max(1, Math.ceil(data.windowMs! / 60_000))
+    : 15;
+
+  return `AI request limit reached: ${limit} requests per ${windowMinutes} minutes. You have used ${used}. It resets at ${resetTime} local time.`;
+}
+
 api.interceptors.response.use(
   (response: AxiosResponse) => response,
   (error: AxiosError) => {
@@ -130,6 +162,14 @@ api.interceptors.response.use(
     }
 
     invalidateProviderKeyOnAuthFailure(error, sessionExpired);
+
+    const responseData = error.response?.data;
+    if (responseData instanceof Object) {
+      const rateLimitMessage = formatAiRateLimitMessage(responseData as AiRateLimitPayload);
+      if (rateLimitMessage) {
+        (responseData as AiRateLimitPayload).error = rateLimitMessage;
+      }
+    }
 
     return Promise.reject(error);
   },

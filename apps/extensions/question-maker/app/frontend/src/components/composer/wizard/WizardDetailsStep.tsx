@@ -1,7 +1,6 @@
 /**
- * Step 2 of the composer wizard: format, topic, difficulty + thinking skill, and a collapsed
- * "More options" disclosure for secondary topics and the description/label. In variant mode
- * the format and topic are inherited from the original and shown read-only.
+ * Step 2 of the composer wizard: format, topics, difficulty and thinking skill.
+ * In variant mode, the format and primary topic are inherited and read-only.
  */
 import type { ReactNode } from "react";
 import { Card, CardContent, Label, cn } from "@eduai/ui";
@@ -42,7 +41,6 @@ interface WizardDetailsStepProps {
   topicsLoading?: boolean;
   disabled?: boolean;
   topicError?: string;
-  onCreateTopic?: (name: string) => Promise<Topic>;
   /** Variant mode: the original question's values, marked "(original)" in the lists. */
   original?: {
     topicName?: string;
@@ -59,7 +57,6 @@ export function WizardDetailsStep({
   topicsLoading = false,
   disabled = false,
   topicError,
-  onCreateTopic,
   original,
 }: WizardDetailsStepProps) {
   const isVariant = mode === "variant";
@@ -94,7 +91,14 @@ export function WizardDetailsStep({
           readOnlyAdornment={lock}
           error={topicError}
           onChange={(v) => onChange({ primaryTopicId: v })}
-          onCreateTopic={isVariant ? undefined : onCreateTopic}
+        />
+        <SecondaryTopicsField
+          primaryTopicId={value.primaryTopicId}
+          secondaryTopicIds={value.secondaryTopicIds}
+          topics={topics}
+          disabled={disabled || topicsLoading}
+          selectLabel="Add topic"
+          onChange={(v) => onChange({ secondaryTopicIds: v })}
         />
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -124,13 +128,6 @@ export function WizardDetailsStep({
             More options
           </summary>
           <div className="mt-4 flex flex-col gap-4">
-            <SecondaryTopicsField
-              primaryTopicId={value.primaryTopicId}
-              secondaryTopicIds={value.secondaryTopicIds}
-              topics={topics}
-              disabled={disabled}
-              onChange={(v) => onChange({ secondaryTopicIds: v })}
-            />
             <DescriptionField
               value={value.description}
               disabled={disabled}

@@ -279,7 +279,12 @@ describe("AddQuestionDialog create mode", () => {
     await waitFor(() =>
       expect(screen.getByDisplayValue("AI generated question text")).toBeInTheDocument(),
     );
-    expect(eduaiServiceDefault.generateQuestions).toHaveBeenCalled();
+    expect(eduaiServiceDefault.generateQuestions).toHaveBeenCalledWith(
+      expect.objectContaining({ topicIds: ["t1"] }),
+    );
+    const request = vi.mocked(eduaiServiceDefault.generateQuestions).mock.calls[0][0];
+    expect(request.prompt).toContain("[t1] Topic One");
+    expect(request.prompt).not.toContain("[t2] Topic Two");
   });
 
   it("prefills the form from presetVariant in variant mode and creates a variant", async () => {

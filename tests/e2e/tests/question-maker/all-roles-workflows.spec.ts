@@ -179,10 +179,8 @@ test.describe("Question Maker authoring and AI workflows", () => {
         `${QM_FRONTEND_URL}/courses/${qmCourseId}/questions/new`,
       );
       // Wizard: step 1 picks the AI path, step 2 keeps the default details.
-      // Click the card (its label), as a user does; the radio itself is visually hidden.
-      await page.getByText("Generate with AI", { exact: true }).click();
-      await expect(page.getByRole("radio", { name: /Generate with AI/ })).toBeChecked();
-      await page.getByRole("button", { name: "Continue" }).click();
+      // Choosing a start method opens Details immediately.
+      await page.getByRole("button", { name: /Generate with AI/ }).click();
       await page.getByRole("button", { name: "Continue" }).click();
       const prompt = page.getByRole("textbox", { name: "What should the questions cover?" });
       await expect(prompt).toBeVisible();
@@ -272,10 +270,8 @@ test.describe("Question Maker authoring and AI workflows", () => {
         instructor,
         `${QM_FRONTEND_URL}/courses/${qmCourseId}/questions/new`,
       );
-      // Click the card (its label), as a user does; the radio itself is visually hidden.
-      await page.getByText("Generate with AI", { exact: true }).click();
-      await expect(page.getByRole("radio", { name: /Generate with AI/ })).toBeChecked();
-      await page.getByRole("button", { name: "Continue" }).click();
+      // Choosing a start method opens Details immediately.
+      await page.getByRole("button", { name: /Generate with AI/ }).click();
       await page.getByRole("button", { name: "Continue" }).click();
       await page
         .getByRole("textbox", { name: "What should the questions cover?" })

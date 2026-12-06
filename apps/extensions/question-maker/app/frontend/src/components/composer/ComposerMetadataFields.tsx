@@ -201,7 +201,7 @@ export function PrimaryTopicField({
           />
           {topics.length === 0 && !topicsLoading && (
             <p className="text-xs text-muted-foreground">
-              No topics yet. Add one below to continue.
+              {onCreateTopic ? "No topics yet. Add one below to continue." : "No topics yet."}
             </p>
           )}
           {onCreateTopic && (
@@ -265,6 +265,7 @@ interface SecondaryTopicsFieldProps {
   secondaryTopicIds: string[];
   topics: Topic[];
   disabled?: boolean;
+  selectLabel?: string;
   onChange: (value: string[]) => void;
 }
 
@@ -273,6 +274,7 @@ export function SecondaryTopicsField({
   secondaryTopicIds,
   topics,
   disabled = false,
+  selectLabel = "Select secondary topics",
   onChange,
 }: SecondaryTopicsFieldProps) {
   const secondaryOptions = topics
@@ -285,10 +287,11 @@ export function SecondaryTopicsField({
         <span className="font-normal normal-case text-muted-foreground">(optional)</span>
       </Label>
       <MultiSelect
+        aria-label={selectLabel}
         options={secondaryOptions}
         value={secondaryTopicIds}
         onValueChange={onChange}
-        placeholder="Select secondary topics"
+        placeholder={selectLabel}
         searchPlaceholder="Search topics…"
         emptyText="No topics"
         disabled={disabled}

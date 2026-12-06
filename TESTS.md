@@ -20,6 +20,8 @@
 16. [Question Maker Integration Tests](#question-maker-integration-tests)
 17. [ADHD Pilot Analysis Tests](#adhd-pilot-analysis-tests)
 18. [Extending This Document](#extending-this-document)
+19. [Question Maker Frontend Integration Tests](#question-maker-frontend-integration-tests)
+20. [Question Maker Selected-Topic File Grounding](#question-maker-selected-topic-file-grounding)
 
 ---
 
@@ -2276,7 +2278,13 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 
 **Path:** `apps/extensions/question-maker/app/frontend/src/tests/integration/`
 
-> _To be populated._
+| File | Coverage |
+|---|---|
+| [`QuestionGenerationSave.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/integration/QuestionGenerationSave.test.tsx) | Real composer, router, wizard controls and question API client with a deterministic Axios transport: save selected questions without exiting, remove saved drafts, retain unselected drafts, preserve review/sharing choices, disable controls during writes, save remaining questions on exit, and retry failed writes using either save action. No CMPS requests. |
+
+Run with `npm run test:integration --workspace question-maker-frontend -- src/tests/integration/QuestionGenerationSave.test.tsx`.
+
+Save-flow unit coverage lives in `QuestionComposerPage.test.tsx` and `QuestionWizardSteps.test.tsx`. Browser coverage in `tests/e2e/topic-files/question-generation.spec.ts` uses the dedicated topic-file fixture stack below and checks persisted variants after repeated saves and another generation batch. Run this browser scenario with `npm run test:qm-generation-save --prefix tests/e2e` against that fixture stack.
 
 ---
 
@@ -2289,3 +2297,71 @@ If a new extension is added to the platform or a new category of tests is introd
 3. **Add the corresponding section** — place it after the existing test sections, include the **Path** line, and start with `> _To be populated._` until tests are written.
 
 Keep naming, formatting, and ordering consistent with what is already here.
+
+## Question Maker selected-topic file grounding
+
+The integration suites use dedicated PostgreSQL test databases. The browser suite uses real Core and QM services, authentication, topic synchronization, and retrieval. Only the external AI provider is a deterministic HTTP fixture; no application API is intercepted.
+
+| Suite | File | Coverage |
+|---|---|---|
+| Core unit | [`topic-context.server.test.ts`](apps/core/app/tests/unit/topic-context.server.test.ts) | Course and accepted-topic filtering, linked-file passages, foreign/deleted/unaccepted topic rejection, file coverage for every selected topic, bounded same-file raw-text fallback, and rejection of oversized file sets. |
+| Core route unit | [`topic-material-context.route.test.ts`](apps/core/app/tests/unit/topic-material-context.route.test.ts) | Requires a signed-in user, denies students, permits a live TA, forwards the course/topic selection, and disables response caching. |
+| QM unit | [`questionMaterialContext.test.js`](apps/extensions/question-maker/app/backend/tests/unit/questionMaterialContext.test.js) | Maps QM topics to Core IDs, forwards the caller cookie and abort signal, rejects foreign/missing/unmapped selections, and refuses general generation when files are unavailable. |
+| QM timeout unit | [`generationTimeoutConfig.test.js`](apps/extensions/question-maker/app/backend/tests/unit/generationTimeoutConfig.test.js) | Generation defaults of 120s per call and 240s overall, independent overrides that preserve other AI budgets, and fallback defaults for invalid values. |
+| QM admission unit | [`aiAdmissionReservations.test.js`](apps/extensions/question-maker/app/backend/tests/unit/aiAdmissionReservations.test.js) | Route-specific generation deadlines preserve the general deadline, invalid overrides fall back to it, and completed operations dispose of their timers. |
+| QM route integration | [`eduaiRouteCoverage.integration.test.js`](apps/extensions/question-maker/app/backend/tests/integration/eduaiRouteCoverage.integration.test.js) | The generation route forwards the generation-specific provider timeout, overall deadline, and abort signal to the service. |
+| QM generation unit | [`eduaiService.test.js`](apps/extensions/question-maker/app/backend/tests/unit/eduaiService.test.js) | Generation and JSON-repair calls respect the generation provider timeout and shared overall deadline; selected-topic file context is included in the generation request. |
+| Composer unit | [`QuestionComposerPage.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionComposerPage.test.tsx) | Selected-topic generation, Save without exiting, Save and Exit, pending-draft removal, retry after partial writes, and review/sharing state. |
+| Wizard unit | [`QuestionWizardSteps.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionWizardSteps.test.tsx) | Separate Save and primary actions, review/sharing controls, and disabled actions while writes are in progress. |
+| Dialog unit | [`AddQuestionDialogCreate.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogCreate.test.tsx) | AI generation submits the selected topic IDs from the add-question dialog. |
+| Core integration (10 tests) | [`topic-material-context.integration.test.ts`](apps/core/app/tests/integration/topic-material-context.integration.test.ts) | Topic/course scoping, shared-file deduplication, deleted/failed/foreign files, generated full-text ranking beyond early chunks, raw-text fallback, missing files, context budget, anonymous/student/TA access. |
+| QM integration (5 tests) | [`questionTopicFiles.integration.test.js`](apps/extensions/question-maker/app/backend/tests/integration/questionTopicFiles.integration.test.js) | Real Express/Prisma/client flow, local-to-Core topic mapping, cookie-only retrieval, primary/secondary completion context, source metadata, foreign topics, missing files, denied retrieval without service-key fallback. |
+| Browser E2E (5 tests) | [`question-generation.spec.ts`](tests/e2e/topic-files/question-generation.spec.ts) | Primary-only and primary-plus-secondary generation through the wizard, exact file IDs, unrelated-content exclusion at the provider, rendered drafts, save selection without exiting, remove saved drafts, generate another batch and save on exit with persisted-variant checks, missing-file feedback without an AI call, foreign-course topic rejection. |
+
+Run integration suites with their normal dedicated test-database configuration:
+
+```bash
+npm run test:integration --workspace edu-ai -- app/tests/integration/topic-material-context.integration.test.ts
+npm run test:integration --workspace question-maker-backend -- tests/integration/questionTopicFiles.integration.test.js
+```
+
+The `test:qm-topic-files` command selects the four `@qm-topic-files` scenarios. The `test:qm-generation-save` command selects the separate save-flow scenario in the same spec. Both use the dedicated [Playwright configuration](tests/e2e/playwright.qm-topic.config.ts); the default E2E configuration searches `tests/e2e/tests` and does not discover this suite. The standard PR E2E workflow currently does not invoke these dedicated commands, so run both explicitly when validating these changes.
+
+Run the browser environment from the repository root:
+
+```bash
+docker compose -p eduai-qm-topic-tests -f docker-compose.e2e.yml -f docker-compose.qm-topic-tests.yml build e2e-eduai-app e2e-qm-server e2e-qm-app e2e-runner
+docker compose -p eduai-qm-topic-tests -f docker-compose.e2e.yml -f docker-compose.qm-topic-tests.yml up -d --wait e2e-eduai-app e2e-qm-server e2e-qm-app qm-topic-fixtures
+docker compose -p eduai-qm-topic-tests -f docker-compose.e2e.yml -f docker-compose.qm-topic-tests.yml run --rm --no-deps e2e-runner npm run test:qm-topic-files
+docker compose -p eduai-qm-topic-tests -f docker-compose.e2e.yml -f docker-compose.qm-topic-tests.yml run --rm --no-deps e2e-runner npm run test:qm-generation-save
+docker compose -p eduai-qm-topic-tests -f docker-compose.e2e.yml -f docker-compose.qm-topic-tests.yml down
+```
+
+The fixture server refuses to start outside `NODE_ENV=test` or against a database whose name is not an allowed E2E test name. It creates synthetic course-file contents and a synthetic model. Browser failure artifacts are saved under `artifacts/qm-topic-playwright-results`. No paid AI provider or production keys are required.
+
+## Question Maker start-button navigation
+
+- [WizardMethodStep unit tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionWizardSteps.test.tsx): selected-button reactivation for manual, AI and copy paths; native button semantics; disabled buttons.
+- [Composer integration tests](apps/extensions/question-maker/app/frontend/src/tests/integration/QuestionGenerationSave.test.tsx): both start methods open Details immediately, reselecting and switching methods preserve difficulty, and Continue advances from Details to the correct editor.
+- [Start-button E2E tests](tests/e2e/topic-files/question-generation.spec.ts): four scenarios cover clicks, Enter, Space, Back, reselection and switching methods without generating or saving questions. Run `npm run test:qm-start-buttons --prefix tests/e2e` against the dedicated fixture stack.
+
+## Remembering question topics
+
+[Preference unit tests](apps/extensions/question-maker/app/frontend/src/tests/unit/questionTopicPreferences.test.ts) cover primary/secondary restoration, replacing previous choices, clearing secondary topics, independent user/course records, anonymous-write prevention, deleted topics, deduplication, malformed storage and blocked storage. [Composer tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionComposerPage.test.tsx) verify restoring topics when authoring another question and retaining source topics for variants. The real-control integration test checks that restored topics also reach the generation request. [Browser coverage](tests/e2e/topic-files/question-generation.spec.ts) checks persistence after reloading: `npm run test:qm-topic-preferences --prefix tests/e2e` using the dedicated fixture stack. Preferences apply to new questions and preserve the source topics for edits and variants.
+
+## Generated-question formatting and discard
+
+- [Preview rendering tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionPreviewContent.test.tsx) exercise the real Markdown renderer: paragraphs, emphasis, numbered tasks, code indentation, headings, model answers, equations, MCQ correctness and unsafe HTML/URL blocking.
+- [Wizard tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionWizardSteps.test.tsx), [composer tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionComposerPage.test.tsx), and [integration tests](apps/extensions/question-maker/app/frontend/src/tests/integration/QuestionGenerationSave.test.tsx) verify discard callbacks, disabled actions, removal/renumbering, discarding the last draft and excluding discarded questions from API writes.
+- [Prompt contract tests](apps/extensions/question-maker/app/backend/tests/unit/eduaiGenerationTopicContract.test.js) cover formatting instructions for MCQ/SA/LA, JSON repair and preserving formatted text through parsing. [Service tests](apps/extensions/question-maker/app/backend/tests/unit/eduaiService.test.js) check that custom extraction prompts retain their original text-preservation contract.
+- [Browser flow](tests/e2e/topic-files/question-generation.spec.ts), tagged `@qm-readable-drafts`, uses real Core/QM services and a deterministic external-provider fixture. It checks formatted question/answer display, a narrow-screen layout, discard, and unchanged Markdown in persisted question/answer fields. Run `npm run test:qm-readable-drafts --prefix tests/e2e` using the dedicated fixture stack.
+
+## Question Maker progressive generation
+
+- Backend unit tests in `progressiveGeneration.test.js` and `progressiveChoiceContract.test.js` cover type limits, batch size, concurrency, deadlines, retries, duplicate rejection, choice normalization, and cancellation.
+- HTTP tests in `progressiveGenerationHttp.integration.test.js` use the existing generation endpoint. They verify that drafts arrive before completion, JSON callers remain compatible, course access is enforced, ten MCQs or five written answers can be streamed, and partial results survive provider rate limits.
+- Frontend tests in `questionGenerationStream.test.ts`, `QuestionComposerPage.test.tsx`, and `QuestionWizardSteps.test.tsx` cover JSON fallback, fragmented streams, draft retention, cancellation, and provider key rejection after partial success.
+
+These suites use simulated provider responses. Live model checks separately verify that the configured providers can complete the requested batches.
+
+The `@qm-progressive` browser scenarios hold the second model response in the deterministic provider fixture. They verify that the first draft appears while generation is active, then exercise normal completion and Stop generation. Run with `npx playwright test --config playwright.qm-topic.config.ts --grep @qm-progressive` from the E2E directory with the fixture stack running.

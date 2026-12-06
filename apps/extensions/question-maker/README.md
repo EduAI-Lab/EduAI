@@ -59,6 +59,22 @@ High-level API prefixes: `/api/auth`, `/api/course`, `/api/topics`, `/api/questi
 
 **UI routes** are course-centric: `/dashboard` (default landing), `/courses` (course picker, role-scoped), `/courses/:courseId` (tabbed workspace — Overview / Questions / Banks / Assessments / Canvas), `/courses/:courseId/questions/new`, `/courses/:courseId/questions/:questionId/edit`, `/courses/:courseId/banks/:bankId`, `/courses/:courseId/assessments/:assessmentId`, `/courses/:courseId/assessments/:assessmentId/variants`, `/library` (cross-course question search), `/settings`, `/help`, `/admin/bug-reports` (ADMIN only). There is no `/login` route — sign-in is handled entirely by Core; `QmAppGate` (`src/components/auth/QmAppGate.tsx`) redirects unauthenticated visitors to Core. Older paths (`/home`, `/question-bank`, `/assessments`, `/assessments/:id/builder`, `/assessment-variant`, `/study`) still resolve but only as redirects into the routes above (`src/App.tsx`).
 
+## AI question generation
+
+Select a primary topic and any secondary topics before generating questions. Question Maker maps those topics to Core and retrieves passages from their linked, processed course files. Each selected topic must be synchronized with Core and covered by usable material. Foreign topics, missing files, or denied retrieval stop generation before the model is called; generation does not fall back to unrelated course content.
+
+Core's `GET /api/courses/:courseId/topic-material-context` accepts repeated `topicId` parameters and an optional `query`. It requires the caller's session and at least TA course access, and returns a non-cacheable response. Question Maker forwards the caller's cookie for this retrieval and never retries a denied request with its service key. Core selects accepted, active topics and non-deleted READY files, deduplicates shared files, and ranks passages within each eligible file. Retrieval allows up to 20 selected topics and 40 files within a 48,000-character total context budget; missing chunks may fall back to extracted text from the same file.
+
+In the AI composer, **Save** persists the selected drafts and keeps the composer open. Saved drafts are removed from the pending list; unselected drafts remain. You can generate another batch and continue saving. **Save and Exit** persists the selected drafts and returns to the course. Both actions use the Draft/Reviewed and sharing choices and disable saving during writes; after a partial failure, already-saved drafts are removed so retrying does not save them again.
+
+Each composer request can generate up to **10 multiple-choice questions** or **5 short-answer or long-answer questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
+
+The original `POST /api/eduai/generate-questions` endpoint also accepts `streaming: true` for a newline-delimited JSON response. Existing clients can continue requesting a JSON response at the same URL. The composer accepts both response formats. Generation uses at most two concurrent batches, usually one question per batch and up to two for Qwen 2B multiple-choice generation. Repeated or incomplete drafts are excluded and can be replaced within the request budget.
+
+Main question generation defaults to a 120-second provider-call timeout and a 240-second overall deadline, including a possible JSON-repair call. Configure these independently with `QM_GENERATE_PROVIDER_TIMEOUT_MS` and `QM_GENERATE_DEADLINE_MS`; keep the overall deadline below the web proxy's 300-second timeout. Other AI operations retain their existing budgets.
+
+See the [test inventory](../../../TESTS.md#question-maker-selected-topic-file-grounding) for focused unit/integration coverage and the dedicated browser fixture stack.
+
 ## Environment variables
 
 Copy `.env.example` → `.env` in **this directory**. Full commented list lives in `.env.example`. Canvas API keys are **not** set here — users connect Canvas from the app.
@@ -78,6 +94,7 @@ Copy `.env.example` → `.env` in **this directory**. Full commented list lives 
 | `DEFAULT_NUM_QUESTIONS`, `MAX_QUESTIONS` | No | AI batch limits |
 | `QM_MAX_EXTRACT_TEXT_CHARS`, `QM_MAX_EXTRACT_CHUNKS`, `QM_MAX_EXTRACT_PROVIDER_CALLS` | No | OCR extraction caps (defaults: 120000 chars, 24 chunks, 36 EduAI calls) |
 | `QM_EXTRACT_DEADLINE_MS`, `QM_AI_PROVIDER_TIMEOUT_MS` | No | OCR total/provider deadlines (defaults: 120s / 30s) |
+| `QM_GENERATE_PROVIDER_TIMEOUT_MS`, `QM_GENERATE_DEADLINE_MS` | No | Main EduAI question-generation model call / total operation deadlines (defaults: 120s / 240s, including JSON repair). Other AI operations retain their existing budgets. |
 | `QM_GENERATE_PROMPT_MAX_CHARS` | No | Legacy generation prompt cap (default: 12000 chars) |
 | `QM_AI_RATE_LIMIT_WINDOW_MS`, `QM_AI_RATE_LIMIT_MAX` | No | Caller-keyed AI request quota (defaults: 15 minutes / 60 requests) |
 
@@ -166,3 +183,9 @@ The cron-based server job may be disabled or misconfigured. If releases do not a
 ## License
 
 MIT
+
+### Generated-question readability and discard
+
+Generation prompts request Markdown inside JSON question, choice and written-answer fields, with paragraphs, numbered tasks, fenced code and structured explanations. The review list renders that formatting, including equations; the editor offers a **Formatted preview** while keeping the Markdown source intact for saving. MCQ answer letters and correctness markers remain separate from the formatted choice text.
+
+Each generated card has **Discard**, which removes only that pending draft. Discarded drafts never enter the save request. Discard is disabled while saving or generating; removing the final draft returns to the empty generation state so another batch can be requested.

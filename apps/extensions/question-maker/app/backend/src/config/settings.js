@@ -126,6 +126,8 @@ export const config = {
   qmMaxExtractProviderCalls: qmAiProviderBudgets.qmMaxExtractProviderCalls,
   qmExtractDeadlineMs: positiveInt(process.env.QM_EXTRACT_DEADLINE_MS, 120_000),
   qmAiProviderTimeoutMs: positiveInt(process.env.QM_AI_PROVIDER_TIMEOUT_MS, 30_000),
+  qmGenerateProviderTimeoutMs: positiveInt(process.env.QM_GENERATE_PROVIDER_TIMEOUT_MS, 120_000),
+  qmGenerateDeadlineMs: positiveInt(process.env.QM_GENERATE_DEADLINE_MS, 240_000),
   qmGeneratePromptMaxChars: positiveInt(process.env.QM_GENERATE_PROMPT_MAX_CHARS, 12_000),
   qmAiRateLimitWindowMs: positiveInt(process.env.QM_AI_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000),
   // AI routes are caller-admitted as a group. Request-count limiting is only

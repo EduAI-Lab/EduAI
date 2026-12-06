@@ -115,3 +115,7 @@ __pycache__/
 
 # Local port staging
 .port-845/
+
+# Local deployment artifacts and machine-specific workspace instructions
+/artifacts/
+/AGENTS.md

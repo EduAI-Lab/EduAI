@@ -14,6 +14,7 @@
  * AddQuestionDialog so the backend receives exactly the same requests. Tabler icons only.
  */
 import { useEffect, useRef, useState } from "react";
+import { maxWizardQuestions } from "@/utils/questionGenerationLimits";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Button,
@@ -30,6 +31,10 @@ import { ComposerSkeleton } from "@/components/shared/Skeletons";
 import { IconArrowLeft, IconLock, IconCategory, IconPencil, IconTags } from "@tabler/icons-react";
 
 import { useQmPermissionsForCourse } from "@/hooks/useQmPermissions";
+import {
+  loadQuestionTopicPreferences,
+  saveQuestionTopicPreferences,
+} from "@/lib/questionTopicPreferences";
 import { useEduAIStatus } from "@/hooks/useEduAIStatus";
 import { questionService } from "@/services/questionService";
 import { courseService } from "@/services/courseService";
@@ -206,8 +211,13 @@ export function QuestionComposerPage() {
     mode === "edit" ? Number(questionIdParam) : variantOfParam ? Number(variantOfParam) : null;
 
   // ── Permissions guard ────────────────────────────────────────────────────
-  const { canApproveVariant, canCreateQuestion, hasCourseAccess, accessLoading } =
-    useQmPermissionsForCourse(validCourseId);
+  const {
+    user: currentUser,
+    canApproveVariant,
+    canCreateQuestion,
+    hasCourseAccess,
+    accessLoading,
+  } = useQmPermissionsForCourse(validCourseId);
   const canWrite = hasCourseAccess && !accessLoading && canCreateQuestion;
 
   // ── AI service status ────────────────────────────────────────────────────
@@ -250,6 +260,14 @@ export function QuestionComposerPage() {
   const [step, setStep] = useState<WizardStep>(1);
   const [method, setMethod] = useState<WizardMethod | null>(null);
   const [questionCount, setQuestionCount] = useState(1);
+  const [generationProgress, setGenerationProgress] = useState<{
+    received: number;
+    total: number;
+  } | null>(null);
+  const generationAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setQuestionCount((count) => Math.min(count, maxWizardQuestions(form.questionType)));
+  }, [form.questionType]);
   const [drafts, setDrafts] = useState<WizardDraft[]>([]);
   /** Draft open in the manual editor ("Edit" on a draft card); null shows the draft list. */
   const [editingDraftIndex, setEditingDraftIndex] = useState<number | null>(null);
@@ -263,6 +281,7 @@ export function QuestionComposerPage() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      generationAbortRef.current?.abort();
     };
   }, []);
 
@@ -313,11 +332,11 @@ export function QuestionComposerPage() {
       .then((list) => {
         if (cancelled) return;
         setTopics(list);
-        // Default the primary topic for fresh create only (not edit/variant which prefill).
+        // Restore only for new questions; edits and variants retain their source topics.
         if (mode === "create") {
           setForm((prev) => ({
             ...prev,
-            primaryTopicId: prev.primaryTopicId || (list[0]?.id.toString() ?? ""),
+            ...loadQuestionTopicPreferences(currentUser?.id, validCourseId, list),
           }));
         }
       })
@@ -330,7 +349,7 @@ export function QuestionComposerPage() {
     return () => {
       cancelled = true;
     };
-  }, [validCourseId, mode]);
+  }, [validCourseId, mode, currentUser?.id]);
 
   // ── Load AI models + EduAI course options ────────────────────────────────
   useEffect(() => {
@@ -502,7 +521,10 @@ export function QuestionComposerPage() {
    */
   const runGeneration = async (
     requestedCount: number,
-    { regenerate = false }: { regenerate?: boolean } = {},
+    {
+      regenerate = false,
+      onQuestion,
+    }: { regenerate?: boolean; onQuestion?: (question: GeneratedQuestion) => void } = {},
   ): Promise<GeneratedQuestion[] | null> => {
     if (!validCourseId) {
       setError("Select a course before generating a question.");
@@ -517,6 +539,8 @@ export function QuestionComposerPage() {
       return null;
     }
     let processingToast: string | number | undefined;
+    const controller = new AbortController();
+    generationAbortRef.current = controller;
     try {
       setIsGenerating(true);
       setError(null);
@@ -581,7 +605,12 @@ export function QuestionComposerPage() {
           }
         }
         if (topics.length > 0) {
-          const topicLines = topics.map((topic) => `- [${topic.id}] ${topic.name}`).join("\n");
+          const topicLines = topics
+            .filter((topic) =>
+              [current.primaryTopicId, ...current.secondaryTopicIds].includes(String(topic.id)),
+            )
+            .map((topic) => `- [${topic.id}] ${topic.name}`)
+            .join("\n");
           sections.push(
             `Course topics:\n${topicLines}\n\nUse these topic IDs for "primary_topic_id" and "secondary_topic_ids".`,
           );
@@ -599,11 +628,15 @@ export function QuestionComposerPage() {
 
       const apiKeys = await apiKeyStorage.buildApiKeysForModel(current.generationModel);
       const generateParams: EduAIQuestionGenerationRequest = {
+        topicIds: [...new Set([current.primaryTopicId, ...current.secondaryTopicIds])].filter(
+          Boolean,
+        ),
         prompt: promptWithTopics,
         courseId: validCourseId,
         courseCode: code || undefined,
         model: current.generationModel,
         numQuestions: requestedCount,
+        questionType: current.questionType,
         difficultyDistribution,
         reasoningDistribution,
         apiKeys,
@@ -612,9 +645,21 @@ export function QuestionComposerPage() {
       if (variantMcqRequiredCount != null) {
         generateParams.mcqRequiredChoiceCount = variantMcqRequiredCount;
       }
-      const response = await eduaiService.generateQuestions(generateParams);
+      const response = onQuestion
+        ? await eduaiService.generateQuestions(generateParams, {
+            signal: controller.signal,
+            onQuestion: (question, received) => {
+              if (!mountedRef.current || controller.signal.aborted) return;
+              onQuestion(question);
+              setGenerationProgress({ received, total: requestedCount });
+            },
+          })
+        : await eduaiService.generateQuestions(generateParams);
 
+      if (!mountedRef.current || controller.signal.aborted) return null;
       const generatedList = response?.data?.questions ?? [];
+      if (onQuestion && mountedRef.current)
+        setGenerationProgress({ received: generatedList.length, total: requestedCount });
       const generated = generatedList[0];
       if (!generated)
         throw new Error("AI service did not return a question. Try a different prompt.");
@@ -632,6 +677,7 @@ export function QuestionComposerPage() {
         );
       }
 
+      if (response.data.incomplete && response.error) setError(response.error);
       if (mountedRef.current) setQuestionGenerationPhase("review");
       else setQuestionGenerationPhase(null);
       if (processingToast !== undefined) toast.dismiss(processingToast);
@@ -649,6 +695,10 @@ export function QuestionComposerPage() {
       });
       return requestedCount > 1 ? generatedList : [generated];
     } catch (generateError: unknown) {
+      if (!mountedRef.current || controller.signal.aborted) {
+        if (mountedRef.current) setQuestionGenerationPhase(null);
+        return null;
+      }
       const err = generateError as {
         response?: { data?: { aiErrorReason?: string; details?: string; error?: string } };
         message?: string;
@@ -671,6 +721,8 @@ export function QuestionComposerPage() {
       return null;
     } finally {
       if (processingToast !== undefined) toast.dismiss(processingToast);
+      if (mountedRef.current && controller.signal.aborted) setQuestionGenerationPhase(null);
+      if (generationAbortRef.current === controller) generationAbortRef.current = null;
       if (mountedRef.current) setIsGenerating(false);
     }
   };
@@ -684,10 +736,30 @@ export function QuestionComposerPage() {
   };
 
   const handleGenerateWithAI = async () => {
+    if (generationAbortRef.current) return;
     if (isWizard && drafts.length > 0 && !window.confirm(DISCARD_DRAFTS_PROMPT)) return;
     // Variants and edits stay single-question; only a new question can be batched.
-    const requestedCount = mode === "create" ? questionCount : 1;
-    const generatedList = await runGeneration(requestedCount);
+    const requestedCount =
+      mode === "create" ? Math.min(questionCount, maxWizardQuestions(form.questionType)) : 1;
+    const progressive = isWizard && mode === "create";
+    if (progressive) {
+      setDrafts([]);
+      setEditingDraftIndex(null);
+      setDraftErrors([]);
+      setAttemptedSave(false);
+      setGenerationProgress({ received: 0, total: requestedCount });
+    }
+    const generatedList = await runGeneration(
+      requestedCount,
+      progressive
+        ? {
+            onQuestion: (question) => {
+              const [draftForm] = buildDraftForms([question]);
+              setDrafts((drafts) => [...drafts, { form: draftForm, keep: true }]);
+            },
+          }
+        : {},
+    );
     if (!generatedList) return;
     if (!isWizard) {
       const topicIds = latestRef.current.topics.map((t) => String(t.id));
@@ -714,6 +786,15 @@ export function QuestionComposerPage() {
   };
 
   // ── Save ─────────────────────────────────────────────────────────────────
+  const handleDiscardDraft = (index: number) => {
+    if (isSubmitting || isGenerating) return;
+    setDrafts((previous) => previous.filter((_, i) => i !== index));
+    setDraftErrors((previous) => previous.filter((_, i) => i !== index));
+    setEditingDraftIndex((previous) =>
+      previous == null || previous === index ? null : previous > index ? previous - 1 : previous,
+    );
+  };
+
   const navigateBackToQuestions = () => {
     navigate(`/courses/${validCourseId}?tab=questions`);
   };
@@ -805,7 +886,8 @@ export function QuestionComposerPage() {
       document.getElementById(fieldId)?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
-  const handleWizardSave = async () => {
+  const handleWizardSave = async (exitAfterSave = true) => {
+    if (isSubmitting || isGenerating) return;
     setAttemptedSave(true);
     if (!validCourseId) {
       setError("Select a course before saving.");
@@ -852,14 +934,8 @@ export function QuestionComposerPage() {
           savedIndexes.add(d.index);
         }
         toast(savedMessage(kept.length));
-        navigateBackToQuestions();
+        if (exitAfterSave) navigateBackToQuestions();
       } catch (err: unknown) {
-        // Drop drafts that already saved so a retry never creates duplicates.
-        if (savedIndexes.size > 0) {
-          setDrafts((prev) => prev.filter((_, i) => !savedIndexes.has(i)));
-          setDraftErrors([]);
-          setEditingDraftIndex(null);
-        }
         reportSaveError(
           saveErrorText(err as SaveFailure),
           savedIndexes.size > 0
@@ -867,6 +943,13 @@ export function QuestionComposerPage() {
             : "",
         );
       } finally {
+        // Remove every saved draft on success or partial failure to prevent duplicates.
+        if (savedIndexes.size > 0) {
+          setDrafts((prev) => prev.filter((_, i) => !savedIndexes.has(i)));
+          setDraftErrors([]);
+          setEditingDraftIndex(null);
+          setAttemptedSave(false);
+        }
         if (mountedRef.current) setIsSubmitting(false);
       }
       return;
@@ -986,6 +1069,7 @@ export function QuestionComposerPage() {
   };
 
   const goToStep = (next: WizardStep) => {
+    if (isGenerating) generationAbortRef.current?.abort();
     setStep(next);
     setError(null);
     window.scrollTo?.({ top: 0 });
@@ -1184,15 +1268,19 @@ export function QuestionComposerPage() {
       mode === "variant"
         ? sourcePrimaryTopicName
         : topics.find((t) => t.id.toString() === form.primaryTopicId)?.name;
+    const selectedTopicNames = [
+      topicName,
+      ...form.secondaryTopicIds.map((id) => topics.find((topic) => String(topic.id) === id)?.name),
+    ].filter((name): name is string => Boolean(name));
     const editingDraft = editingDraftIndex != null ? drafts[editingDraftIndex] : undefined;
 
     const primaryLabel =
       step < 3
         ? "Continue"
-        : wizardMode === "variant"
-          ? "Add variant"
-          : method === "ai" && keptCount > 1
-            ? `Save ${keptCount} questions`
+        : method === "ai"
+          ? "Save and Exit"
+          : wizardMode === "variant"
+            ? "Add variant"
             : "Save question";
     const primaryDisabled = step === 1 ? method == null : step === 3 ? !wizardCanSave : false;
     const onPrimary = () => {
@@ -1218,7 +1306,7 @@ export function QuestionComposerPage() {
     const summary = (
       <WizardDetailsSummary
         format={FORMAT_LABELS[form.questionType]}
-        topic={topicName}
+        topicNames={selectedTopicNames}
         difficulty={difficultyLabel(form.difficulty)}
         thinkingSkill={thinkingSkillLabel(form.reasoningLevel)}
         onEdit={() => goToStep(2)}
@@ -1247,7 +1335,9 @@ export function QuestionComposerPage() {
             onBack={() => goToStep((step - 1) as WizardStep)}
             onCancel={handleCancel}
             primaryLabel={primaryLabel}
+            showPrimary={step > 1}
             onPrimary={onPrimary}
+            onSave={step === 3 && method === "ai" ? () => void handleWizardSave(false) : undefined}
             primaryDisabled={primaryDisabled}
             busy={isSubmitting}
             saveOptions={
@@ -1273,7 +1363,11 @@ export function QuestionComposerPage() {
           <WizardMethodStep
             mode={wizardMode}
             value={method}
-            onChange={setMethod}
+            onChange={(nextMethod) => {
+              setMethod(nextMethod);
+              goToStep(2);
+            }}
+            disabled={isSubmitting}
             aiStatusNote={ubcOffline}
           />
         )}
@@ -1282,21 +1376,31 @@ export function QuestionComposerPage() {
           <WizardDetailsStep
             mode={wizardMode}
             value={form}
-            onChange={(patch) =>
-              setForm((prev) => ({
-                ...prev,
+            onChange={(patch) => {
+              const next = {
+                ...form,
                 ...patch,
                 // Changing the primary topic drops it from the secondary topics.
-                secondaryTopicIds: (patch.secondaryTopicIds ?? prev.secondaryTopicIds).filter(
-                  (id) => id !== (patch.primaryTopicId ?? prev.primaryTopicId),
+                secondaryTopicIds: (patch.secondaryTopicIds ?? form.secondaryTopicIds).filter(
+                  (id) => id !== (patch.primaryTopicId ?? form.primaryTopicId),
                 ),
-              }))
-            }
+              };
+              setForm(next);
+              if (
+                mode === "create" &&
+                validCourseId &&
+                (patch.primaryTopicId !== undefined || patch.secondaryTopicIds !== undefined)
+              ) {
+                saveQuestionTopicPreferences(currentUser?.id, validCourseId, {
+                  primaryTopicId: next.primaryTopicId,
+                  secondaryTopicIds: next.secondaryTopicIds,
+                });
+              }
+            }}
             topics={topics}
             topicsLoading={topicsLoading}
             disabled={isSubmitting}
             topicError={attemptedSave ? validateForm(form, mode).primaryTopic : undefined}
-            onCreateTopic={handleCreateTopic}
             original={
               mode === "variant"
                 ? {
@@ -1358,6 +1462,7 @@ export function QuestionComposerPage() {
                   prompt={form.generationPrompt}
                   onPromptChange={(v) => setField("generationPrompt", v)}
                   questionCount={questionCount}
+                  questionType={form.questionType}
                   onQuestionCountChange={setQuestionCount}
                   model={form.generationModel}
                   onModelChange={(v) => setField("generationModel", v)}
@@ -1373,11 +1478,19 @@ export function QuestionComposerPage() {
                   onSaveProviderApiKey={saveProviderApiKey}
                   apiKeySaveState={apiKeySaveState}
                   onGenerate={handleGenerateWithAI}
+                  onStopGeneration={() => generationAbortRef.current?.abort()}
                   isGenerating={isGenerating}
                   hasGenerated={drafts.length > 0}
                   // The prompt lists course topic IDs and drafts resolve against them, so wait for them.
                   disabled={isSubmitting || topicsLoading}
                 />
+                {generationProgress && (
+                  <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+                    {isGenerating ? "Generating" : "Generated"} {generationProgress.received} of{" "}
+                    {generationProgress.total} questions
+                    {isGenerating ? "… Completed questions appear below." : "."}
+                  </p>
+                )}
                 {drafts.length > 0 && (
                   <WizardDraftList
                     drafts={drafts.map((d) => ({ ...d.form, keep: d.keep }))}
@@ -1386,6 +1499,7 @@ export function QuestionComposerPage() {
                     }
                     onEdit={setEditingDraftIndex}
                     onRegenerate={(index) => void handleRegenerateDraft(index)}
+                    onDiscard={handleDiscardDraft}
                     regeneratingIndex={regeneratingIndex}
                     errors={draftErrors}
                     disabled={isSubmitting || isGenerating}
