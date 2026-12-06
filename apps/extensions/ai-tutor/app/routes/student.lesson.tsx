@@ -200,11 +200,12 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const [idx, setIdx] = useState(0);
   const [mcq, setMcq] = useState<number | null>(null);
   const [text, setText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-  const [wasCorrect, setWasCorrect] = useState(false);
-  // Last submit returned isCorrect=null: staff will grade it, not a wrong attempt.
-  const [awaitingReview, setAwaitingReview] = useState(false);
+  // Keep in-flight and failed attempts with their question while the student navigates.
+  // Successful attempts live on the activity's lastSubmission (#2030, #2315).
+  const [attempts, setAttempts] = useState<
+    Partial<Record<number, { answer: ActivityLastSubmission["answer"]; error?: string }>>
+  >({});
+  const [showLastResult, setShowLastResult] = useState(true);
   // A restored answer is read-only until the student chooses to retry (#2030).
   const [answerLocked, setAnswerLocked] = useState(false);
   const [prevActivityId, setPrevActivityId] = useState<number | null>(null);
@@ -304,6 +305,14 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   }, [idx, orderedActivities.length, activitiesTotal]);
 
   const activity = orderedActivities[idx];
+  const attempt = activity && attempts[activity.id];
+  const submitting = !!attempt && attempt.error === undefined;
+  const grade = showLastResult && !attempt ? activity?.lastSubmission?.isCorrect : undefined;
+  const wasCorrect = grade === true;
+  const awaitingReview = grade === null;
+  const result = showLastResult
+    ? (attempt?.error ?? (grade === undefined ? null : resultMessage(grade)))
+    : null;
   // Never advance past the loaded slice. Prefetch normally keeps this enabled;
   // on a slow request it briefly waits at the boundary instead of rendering an
   // undefined activity and trapping the student on a blank card.
@@ -337,12 +346,11 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     setTempKnowledgeLevel("");
     setShowKnowledgeModal(false);
     const last = activity?.lastSubmission;
-    setMcq(last?.answer.answerOption ?? null);
-    setText(last?.answer.answerText ?? "");
-    setResult(last ? resultMessage(last.isCorrect) : null);
-    setWasCorrect(last?.isCorrect === true);
-    setAwaitingReview(last ? last.isCorrect === null : false);
-    setAnswerLocked(Boolean(last));
+    const answer = attempt?.answer ?? last?.answer;
+    setMcq(answer?.answerOption ?? null);
+    setText(answer?.answerText ?? "");
+    setShowLastResult(true);
+    setAnswerLocked(Boolean(last) && !attempt);
   }
 
   // Answer submission is a STUDENT-only capability scoped to THIS course, not a
@@ -386,38 +394,33 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const submit = async () => {
     // Withhold Submit (U-TA-1); also guards the path even if the button is ever
     // reached programmatically for a non-submitter in this course.
-    if (!activity || !user || !canSubmitAnswers) return;
-    setSubmitting(true);
+    if (!activity || !user || !canSubmitAnswers || submitting) return;
+    const isMcq = activity.type === "MCQ";
+    if (isMcq ? mcq === null : !text.trim()) return;
+    const answer = { answerOption: isMcq ? mcq : null, answerText: isMcq ? null : text };
+    setAttempts((prev) => ({ ...prev, [activity.id]: { answer } }));
+    setShowLastResult(true);
     try {
-      let res;
-      if (activity.type === "MCQ") {
-        if (mcq === null) return;
-        res = await api.submitAnswer(activity.id, { answerOption: mcq });
-      } else {
-        if (!text.trim()) return;
-        res = await api.submitAnswer(activity.id, { answerText: text });
-      }
+      const res = await api.submitAnswer(
+        activity.id,
+        answer.answerOption !== null ? { answerOption: answer.answerOption } : { answerText: text },
+      );
       const isCorrect = res.isCorrect ?? null;
       const pendingReview = isCorrect === null;
-      setAwaitingReview(pendingReview);
-      setResult(resultMessage(isCorrect));
 
       // Keep the answer on the row so leaving and returning restores it (#2030).
       // A pending answer isn't a wrong attempt, so leave the prior status alone;
       // completion is sticky like the server's (#1187).
       const lastSubmission: ActivityLastSubmission = {
-        answer: {
-          answerText: activity.type === "MCQ" ? null : text,
-          answerOption: activity.type === "MCQ" ? mcq : null,
-        },
+        answer,
         isCorrect,
         score: null,
         aiFeedback: null,
         createdAt: new Date().toISOString(),
       };
       setOrderedActivities((prev) =>
-        prev.map((a, i) => {
-          if (i !== idx) return a;
+        prev.map((a) => {
+          if (a.id !== activity.id) return a;
           const updated: Activity = { ...a, lastSubmission };
           if (!pendingReview) {
             updated.completionStatus =
@@ -427,8 +430,11 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
         }),
       );
 
-      // Not graded yet (#1982): leave wasCorrect untouched.
-      if (!pendingReview) setWasCorrect(Boolean(isCorrect));
+      setAttempts((prev) => {
+        const next = { ...prev };
+        delete next[activity.id];
+        return next;
+      });
 
       setFeedbackByActivity((prev) => {
         const current = prev[activity.id] ?? createFeedbackState();
@@ -460,34 +466,18 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       // resolved role) instead of the bare status code keeps a genuine
       // STUDENT/TA from seeing "this is a read-only preview" for one of the
       // other two, unrelated 403s.
-      setResult(
+      const error =
         e instanceof ApiHttpError && e.status === 403 && previewRole
           ? "Only enrolled students can submit answers — this is a read-only preview."
-          : "There was a problem submitting.",
-      );
-      setWasCorrect(false);
-      setAwaitingReview(false);
-    } finally {
-      setSubmitting(false);
+          : "There was a problem submitting.";
+      setAttempts((prev) => ({ ...prev, [activity.id]: { answer, error } }));
     }
   };
-
-  const resetForNavigation = useCallback(() => {
-    setMcq(null);
-    setText("");
-    setResult(null);
-    setWasCorrect(false);
-    setAwaitingReview(false);
-    setAnswerLocked(false);
-    setTempKnowledgeLevel("");
-  }, []);
 
   // Deliberate resubmission: unlock the restored answer for editing (#2030).
   const handleRetry = useCallback(() => {
     setAnswerLocked(false);
-    setResult(null);
-    setWasCorrect(false);
-    setAwaitingReview(false);
+    setShowLastResult(false);
   }, []);
 
   // Direct set from the chat's inline chips — no dialog, no wall.
@@ -724,15 +714,13 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
 
   const goPrev = useCallback(() => {
     setIdx((i) => Math.max(0, i - 1));
-    resetForNavigation();
-  }, [resetForNavigation]);
+  }, []);
 
   // Clamped to the lesson's true length, not the loaded slice — the next page
   // is fetched as the index approaches the boundary (#1207).
   const goNext = useCallback(() => {
     setIdx((i) => Math.min(activitiesTotal - 1, i + 1));
-    resetForNavigation();
-  }, [activitiesTotal, resetForNavigation]);
+  }, [activitiesTotal]);
 
   const activityView = (
     <LessonActivityView
@@ -754,9 +742,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
         // #1644: clear a prior wrong grade when the student re-picks an option,
         // so the new choice doesn't render already red before they resubmit.
         // (A correct grade disables the options, so this never clears one.)
-        setResult(null);
-        setWasCorrect(false);
-        setAwaitingReview(false);
+        setShowLastResult(false);
       }}
       text={text}
       onTextChange={setText}
