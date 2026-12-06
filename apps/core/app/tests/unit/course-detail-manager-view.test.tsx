@@ -882,6 +882,50 @@ describe("CourseDetailManagerView — TAs tab", () => {
 });
 
 describe("CourseDetailManagerView — settings (RAG) tab", () => {
+  it("saves only the new course's search settings after a course switch (#2318)", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
+    const props = baseProps();
+    const view = (course: CourseDetailManagerCourse) => (
+      <MemoryRouter initialEntries={[`${TEST_COURSE_PATH}?tab=settings`]}>
+        <PolicyProvider policies={{}}>
+          <CourseDetailManagerView {...props} course={course} courseId={course.id} />
+        </PolicyProvider>
+      </MemoryRouter>
+    );
+    const { getByLabelText, rerender } = render(view(COURSE));
+    const results = () => getByLabelText(/results per question/i);
+    fireEvent.change(results(), { target: { value: "7" } });
+    rerender(view({ ...COURSE }));
+    expect(results()).toHaveValue(7);
+
+    rerender(
+      view({
+        ...COURSE,
+        id: "c2",
+        ragTopK: 12,
+        ragSimilarityThreshold: 0.8,
+        courseScopeGuardrailEnabled: true,
+        aiAssistantEnabled: false,
+      }),
+    );
+    expect(results()).toHaveValue(12);
+    expect(screen.getByLabelText(/minimum match relevance/i)).toHaveValue(0.8);
+    expect(screen.getByRole("switch", { name: /restrict course chat/i })).toBeChecked();
+    expect(screen.getByRole("switch", { name: /answer from this course/i })).not.toBeChecked();
+    fireEvent.change(results(), { target: { value: "11" } });
+    fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
+    const patches = mockFetch.mock.calls.filter(([, init]) => init?.method === "PATCH");
+    expect(patches).toHaveLength(1);
+    expect(patches[0][0]).toBe("/api/courses/c2/rag-settings");
+    expect(JSON.parse(patches[0][1].body)).toEqual({
+      ragTopK: 11,
+      ragSimilarityThreshold: 0.8,
+      courseScopeGuardrailEnabled: true,
+      aiAssistantEnabled: false,
+    });
+  });
+
   it("shows the course-scope toggle off by default and persists it when enabled", async () => {
     mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
     renderView();
