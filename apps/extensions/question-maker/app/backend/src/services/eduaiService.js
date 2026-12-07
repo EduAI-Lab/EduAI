@@ -16,7 +16,7 @@ import {
   validateTestApiKeyAdmission,
 } from "../middleware/aiAdmission.js";
 import { campusProbeParams, FALLBACK_GENERATION_MODEL } from "./modelCatalog.js";
-import { findFigureReference } from "@eduai/types";
+import { matchFigureReference } from "@eduai/types";
 
 // Debug prefix for EduAI troubleshooting (grep for this to see all EduAI logs)
 /** Core caps `pageSize` at 200 (#1041). */
@@ -595,9 +595,10 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
       }
 
       // Generated (not extracted) questions must not cite visuals the student never sees (#2295).
-      const selfContainedQuestions = systemPromptOverride
-        ? validQuestions
-        : validQuestions.filter((q) => !findFigureReference(q.content));
+      // Only unambiguous references are dropped; weaker matches are flagged for the instructor.
+      const figureReferenceOf = (q) =>
+        systemPromptOverride ? null : matchFigureReference(q.content);
+      const selfContainedQuestions = validQuestions.filter((q) => !figureReferenceOf(q)?.strong);
       if (selfContainedQuestions.length < validQuestions.length) {
         console.warn(`${DEBUG_PREFIX} dropped generated questions that reference figures`, {
           dropped: validQuestions.length - selfContainedQuestions.length,
@@ -753,7 +754,9 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
                 : null;
           }
 
+          const figureReference = figureReferenceOf(question);
           return {
+            ...(figureReference && { figure_reference: figureReference.phrase }),
             content,
             description,
             difficulty: question.difficulty,

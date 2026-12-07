@@ -87,12 +87,12 @@ describe("LessonActivityView", () => {
     renderView({
       activity: {
         ...activity,
-        figure: { dataUrl: "data:image/png;base64,AA==", alt: "Flowchart of the if/else" },
+        figure: { url: "/api/activities/1/figure?v=1", alt: "Flowchart of the if/else" },
       },
     });
     expect(screen.getByRole("img", { name: "Flowchart of the if/else" })).toHaveAttribute(
       "src",
-      "data:image/png;base64,AA==",
+      expect.stringMatching(/\/api\/activities\/1\/figure\?v=1$/),
     );
   });
 

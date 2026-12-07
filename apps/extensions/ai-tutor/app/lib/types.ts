@@ -316,7 +316,7 @@ export type Activity = {
   options: { choices?: string[] } | null;
   answer?: ActivityAnswer | null;
   hints: string[];
-  /** Image shown with the question (#2295); a validated raster data URL. */
+  /** Image shown with the question (#2295); `url` serves the bytes from the API. */
   figure?: ActivityFigure | null;
   promptTemplateId?: number | null;
   promptTemplate?: { id: number; name: string } | null;
@@ -332,7 +332,11 @@ export type Activity = {
   lastSubmission?: ActivityLastSubmission | null;
 };
 
-export type ActivityFigure = { dataUrl: string; alt: string };
+export type ActivityFigure = { url: string; alt: string };
+/** A figure in the editor: `dataUrl` only once a new image is picked. */
+export type ActivityFigureDraft = { alt: string; url?: string; dataUrl?: string };
+/** Sent on save; omitting `dataUrl` keeps the stored image. */
+export type ActivityFigureInput = { alt: string; dataUrl?: string };
 
 export type ActivityLastSubmission = {
   answer: { answerText: string | null; answerOption: number | null };

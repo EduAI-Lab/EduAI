@@ -5,7 +5,8 @@ import EditActivityPanel from "~/components/EditActivityPanel";
 import { buildUpdatePayload, figureFileError, FIGURE_ALT_REQUIRED } from "~/lib/activityForm";
 import type { Activity } from "~/lib/types";
 
-const figure = { dataUrl: "data:image/png;base64,AA==", alt: "Flowchart of the if/else" };
+const figure = { url: "/api/activities/7/figure?v=1", alt: "Flowchart of the if/else" };
+const newImage = { dataUrl: "data:image/png;base64,AA==", alt: "Flowchart of the if/else" };
 
 function baseActivity(overrides: Partial<Activity> = {}): Activity {
   return {
@@ -47,9 +48,12 @@ describe("figure helpers (#2295)", () => {
       textAnswer: "A",
       hintsText: "",
     };
-    expect(buildUpdatePayload({ ...values, figure: { ...figure, alt: " " } }).error).toBe(
+    expect(buildUpdatePayload({ ...values, figure: { ...newImage, alt: " " } }).error).toBe(
       FIGURE_ALT_REQUIRED,
     );
+    expect(buildUpdatePayload({ ...values, figure: newImage }).payload?.figure).toEqual(newImage);
+    // A stored figure only has a URL, so only the alt text is sent.
+    expect(buildUpdatePayload({ ...values, figure }).payload?.figure).toEqual({ alt: figure.alt });
     expect(buildUpdatePayload({ ...values, figure: null }).payload?.figure).toBeNull();
     expect(buildUpdatePayload(values).payload).not.toHaveProperty("figure");
   });
@@ -100,7 +104,10 @@ describe("EditActivityPanel figure controls", () => {
         onCancel={vi.fn()}
       />,
     );
-    expect(screen.getByRole("img", { name: figure.alt })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: figure.alt })).toHaveAttribute(
+      "src",
+      expect.stringMatching(/\/api\/activities\/7\/figure\?v=1$/),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("figure");
@@ -108,6 +115,21 @@ describe("EditActivityPanel figure controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove figure" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(onSubmit.mock.calls[1][0].figure).toBeNull();
+  });
+
+  it("sends only the new alt text when the stored image is unchanged", async () => {
+    const onSubmit = vi.fn();
+    render(
+      <EditActivityPanel
+        activity={baseActivity({ figure })}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/Alt text/), { target: { value: "Decision tree" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0].figure).toEqual({ alt: "Decision tree" });
   });
 });
 

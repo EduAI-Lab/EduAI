@@ -16,6 +16,11 @@ export const FigureSchema = z.object({
     .transform((alt) => alt?.trim() || DEFAULT_FIGURE_ALT),
 });
 
+// On update, alt alone keeps the stored image (DTOs carry a URL, not the bytes).
+export const FigureUpdateSchema = FigureSchema.extend({
+  dataUrl: FigureSchema.shape.dataUrl.optional(),
+});
+
 export const MCQOptionsSchema = z
   .union([z.array(z.string()), z.object({ choices: z.array(z.string()) })])
   .transform((v) => (Array.isArray(v) ? v : v.choices));
@@ -49,7 +54,7 @@ export const UpdateActivitySchema = z.object({
     .optional(),
   answer: z.any().optional(),
   hints: z.array(z.string()).optional(),
-  figure: FigureSchema.nullable().optional(),
+  figure: FigureUpdateSchema.nullable().optional(),
   promptTemplateId: z.number().int().nullable().optional(),
   customPrompt: z.string().optional().nullable(),
   customPromptTitle: z.string().max(20).optional().nullable(),
@@ -68,6 +73,7 @@ export const SubmitAnswerSchema = z.union([
 export default {
   MCQOptionsSchema,
   FigureSchema,
+  FigureUpdateSchema,
   CreateActivitySchema,
   UpdateActivitySchema,
   SubmitAnswerSchema,

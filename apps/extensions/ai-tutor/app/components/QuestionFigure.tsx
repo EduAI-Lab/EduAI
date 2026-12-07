@@ -1,19 +1,22 @@
 import { IconAlertTriangle } from "@tabler/icons-react";
+import { API_BASE } from "~/lib/api";
 import { cn } from "~/lib/utils";
-import type { ActivityFigure } from "../lib/types";
+import type { ActivityFigureDraft } from "../lib/types";
 
 /** The image an instructor attached to a question (#2295). */
 export function QuestionFigure({
   figure,
   className,
 }: {
-  figure: ActivityFigure;
+  figure: ActivityFigureDraft;
   className?: string;
 }) {
+  // A freshly picked image previews from its data URL; a stored one loads from the API.
+  const src = figure.dataUrl ?? `${API_BASE}${figure.url ?? ""}`;
   return (
     <figure className={cn("m-0", className)}>
       <img
-        src={figure.dataUrl}
+        src={src}
         alt={figure.alt}
         loading="lazy"
         className="max-h-[28rem] w-auto max-w-full rounded-[var(--radius-md)] border border-border bg-background object-contain"

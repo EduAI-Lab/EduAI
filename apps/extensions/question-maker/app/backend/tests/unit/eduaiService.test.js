@@ -421,10 +421,26 @@ describe("generateQuestions", () => {
       expect(out.map((q) => q.content)).toEqual(["What does `if (55 >= 50)` evaluate to?"]);
     });
 
+    it("keeps weak matches but flags them for review", async () => {
+      axios.post.mockResolvedValue({
+        status: 200,
+        data: {
+          content: [
+            question("Using the table below, find the max."),
+            question("Run Dijkstra on the following graph: A-B (4), B-C (1)."),
+          ],
+        },
+      });
+
+      const out = await eduaiService.generateQuestions(baseParams);
+
+      expect(out.map((q) => q.figure_reference)).toEqual(["table below", undefined]);
+    });
+
     it("fails rather than return only figure-dependent questions", async () => {
       axios.post.mockResolvedValue({
         status: 200,
-        data: { content: [question("Using the table below, find the max.")] },
+        data: { content: [question("Using the diagram above, find the max.")] },
       });
       await expect(eduaiService.generateQuestions(baseParams)).rejects.toThrow();
     });

@@ -272,6 +272,23 @@ describe("question figures (#2295)", () => {
     expect(activityUpdate.mock.calls[1][0].data.config).toEqual({ question: "Old question" });
   });
 
+  it("updates alt text alone without dropping the stored image", async () => {
+    activityFindUnique.mockResolvedValue({
+      ...activityFixture(),
+      config: { question: "Old question", figure },
+    });
+    await updateActivityForEditor({ activityId: 30, user, payload: { figure: { alt: "New" } } });
+    expect(activityUpdate.mock.calls[0][0].data.config.figure).toEqual({
+      dataUrl: figure.dataUrl,
+      alt: "New",
+    });
+
+    activityFindUnique.mockResolvedValue(activityFixture());
+    await expect(
+      updateActivityForEditor({ activityId: 30, user, payload: { figure: { alt: "New" } } }),
+    ).rejects.toThrow(/dataUrl is required/);
+  });
+
   it("warns when the question cites a figure that is not attached", () => {
     expect(activityWarnings({ config: { question: "What does Figure 2.1 print?" } })).toEqual([
       expect.objectContaining({ code: "FIGURE_NOT_ATTACHED" }),

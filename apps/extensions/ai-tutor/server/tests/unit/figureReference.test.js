@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findFigureReference } from "@eduai/types";
+import { findFigureReference, matchFigureReference } from "@eduai/types";
 
 describe("findFigureReference", () => {
   it.each([
@@ -25,6 +25,10 @@ describe("findFigureReference", () => {
     "Explain the sliding window technique.",
     "Draw a diagram of a linked list with three nodes.",
     "What is the time complexity of a graph traversal?",
+    "Run Dijkstra on the following graph: A–B (4), B–C (1), A–C (7).",
+    "What is stored in the image header of a PNG?",
+    "What happens to pixel values in the image after a blur?",
+    "A hash table 8 slots wide uses linear probing. Where does key 17 land?",
     "",
   ])("passes self-contained text %j", (text) => {
     expect(findFigureReference(text)).toBeNull();
@@ -38,6 +42,18 @@ describe("findFigureReference", () => {
   it("still flags a numbered figure when inline code is present", () => {
     const text = "What does the program in Figure 2.1 print?\n```java\nint x = 1;\n```";
     expect(findFigureReference(text)).toBe("Figure 2.1");
+  });
+
+  it.each([
+    ["What does the program in Figure 2.1 print?", true],
+    ["Refer to the diagram above.", true],
+    ["As shown on the previous slide, what does sort return?", true],
+    ["See the table 3 results.", true],
+    ["Using the table below, compute the average.", false],
+    ["What is shown in the image?", false],
+    ["What does the accompanying chart suggest?", false],
+  ])("grades %j as strong=%s", (text, strong) => {
+    expect(matchFigureReference(text)?.strong).toBe(strong);
   });
 
   it("handles null and undefined", () => {

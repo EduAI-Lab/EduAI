@@ -27,7 +27,7 @@ import { randomUUID } from "crypto";
 import express from "express";
 import { prisma } from "../config/database.js";
 import { requireRole, isCourseAdmin } from "../middleware/auth.js";
-import { mapActivity, mapImportableActivity } from "../utils/mappers.js";
+import { mapActivity, mapImportableActivity, parseFigureDataUrl } from "../utils/mappers.js";
 import { resolveNextChatId } from "../utils/chatSession.js";
 import {
   parsePaginationParams,
@@ -661,6 +661,72 @@ router.get("/lessons/:lessonId/activities", async (req, res) => {
     if (e instanceof PaginationError) {
       return res.status(e.status).json({ error: e.message, code: e.code });
     }
+    sendSafeError(res, e, "Internal server error");
+  }
+});
+
+/**
+ * GET /activities/:activityId/figure — the question's figure image bytes (#2295).
+ *
+ * Auth: same as listing the lesson's activities (members; students only once published).
+ * Activity DTOs link here instead of embedding the data URL; `?v=` makes it cacheable.
+ */
+router.get("/activities/:activityId/figure", async (req, res) => {
+  const authUser = req.user;
+  if (!authUser) return res.status(401).json({ error: "Authentication required" });
+  const activityId = Number(req.params.activityId);
+  if (!Number.isFinite(activityId)) return res.status(400).json({ error: "Invalid activity id" });
+
+  try {
+    const activity = await prisma.activity.findUnique({
+      where: { id: activityId },
+      select: {
+        config: true,
+        lesson: {
+          include: {
+            module: {
+              include: {
+                courseOffering: {
+                  include: {
+                    instructors: { select: { userId: true } },
+                    enrollments: { select: { userId: true, role: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const course = activity?.lesson?.module?.courseOffering;
+    if (!course) return res.status(404).json({ error: "Activity not found" });
+
+    const { principal, isInstructor, isTa, isStudent, isUnitAdmin, isAdmin } =
+      await getExactCourseMembership(course, authUser);
+    if (principal.state === "unavailable") {
+      const learner = authUser.role === "STUDENT" || authUser.role === "TA";
+      return res.status(503).json({
+        error: learner
+          ? LIVE_ENROLLMENT_AUTH_UNAVAILABLE_MESSAGE
+          : LIVE_COURSE_AUTH_UNAVAILABLE_MESSAGE,
+        code: learner ? LIVE_ENROLLMENT_AUTH_UNAVAILABLE_CODE : LIVE_COURSE_AUTH_UNAVAILABLE_CODE,
+      });
+    }
+    const isStaff = isAdmin || isInstructor || isTa || isUnitAdmin;
+    if (!isStaff && !(isStudent && activity.lesson.isPublished)) {
+      return res.status(403).json({ error: "Not authorized for this activity" });
+    }
+
+    const figure = parseFigureDataUrl(activity.config?.figure?.dataUrl);
+    if (!figure) return res.status(404).json({ error: "This question has no figure" });
+
+    res.set({
+      "Content-Type": figure.mimeType,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": req.query.v ? "private, max-age=31536000, immutable" : "private, no-cache",
+    });
+    res.send(figure.bytes);
+  } catch (e) {
     sendSafeError(res, e, "Internal server error");
   }
 });

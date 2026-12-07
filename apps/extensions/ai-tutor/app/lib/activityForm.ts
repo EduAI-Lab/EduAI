@@ -17,7 +17,7 @@
 
 import { FIGURE_IMAGE_MIME_TYPES, MAX_FIGURE_IMAGE_BYTES } from "@eduai/types";
 import { readActivityAnswer } from "./api-schemas";
-import type { Activity, ActivityFigure } from "./types";
+import type { Activity, ActivityFigure, ActivityFigureDraft, ActivityFigureInput } from "./types";
 
 /**
  * Refusal shown when the last enabled AI mode would be turned off. Every
@@ -50,7 +50,7 @@ export type ActivityFormValues = {
   textAnswer: string;
   hintsText: string;
   /** Absent leaves the stored figure alone; null removes it. */
-  figure?: ActivityFigure | null;
+  figure?: ActivityFigureDraft | null;
 };
 
 export type ActivityUpdatePayload = {
@@ -61,7 +61,7 @@ export type ActivityUpdatePayload = {
   options: string[] | null;
   answer: any;
   hints: string[];
-  figure?: ActivityFigure | null;
+  figure?: ActivityFigureInput | null;
 };
 
 export const FIGURE_ALT_REQUIRED = "Add alt text describing the figure.";
@@ -75,11 +75,17 @@ export function figureFileError(file: { type: string; size: number }): string | 
   return null;
 }
 
+/** True when saving `input` would leave the stored figure as it is. */
 export function sameFigure(
-  a: ActivityFigure | null | undefined,
-  b: ActivityFigure | null | undefined,
+  input: ActivityFigureInput | null | undefined,
+  stored: ActivityFigure | null | undefined,
 ) {
-  return (a?.dataUrl ?? null) === (b?.dataUrl ?? null) && (a?.alt ?? null) === (b?.alt ?? null);
+  if (!input || !stored) return !input && !stored;
+  return !input.dataUrl && input.alt === stored.alt;
+}
+
+function figureInput(dataUrl: string | undefined, alt: string): ActivityFigureInput {
+  return dataUrl ? { dataUrl, alt } : { alt };
 }
 
 export function ensureChoiceSlots(choices: string[], minimum = 4) {
@@ -212,7 +218,7 @@ export function buildUpdatePayload(values: ActivityFormValues): ActivityUpdateRe
   const figure =
     values.figure === undefined
       ? {}
-      : { figure: values.figure ? { dataUrl: values.figure.dataUrl, alt: figureAlt } : null };
+      : { figure: values.figure ? figureInput(values.figure.dataUrl, figureAlt) : null };
 
   if (values.type === "MCQ") {
     const { options, correctIndex, error } = buildMcqSubmission(

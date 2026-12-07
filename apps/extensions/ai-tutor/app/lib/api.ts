@@ -80,7 +80,7 @@ import type {
   ActivityAnalyticsRow,
   ActivityFeedbackRow,
   ActivityFeedbackResult,
-  ActivityFigure,
+  ActivityFigureInput,
   AiModel,
   BugReportCreatePayload,
   BugReportStatus,
@@ -571,7 +571,7 @@ export type ActivityUpdateBody = {
   options?: { choices?: string[] } | string[] | null;
   answer?: any;
   hints?: string[];
-  figure?: ActivityFigure | null;
+  figure?: ActivityFigureInput | null;
   promptTemplateId?: number | null;
   customPrompt?: string | null;
   customPromptTitle?: string | null;

@@ -8,6 +8,7 @@ import {
   mapModule,
   mapLesson,
   mapActivity,
+  parseFigureDataUrl,
   mapProgressData,
 } from "../../src/utils/mappers.js";
 
@@ -432,11 +433,24 @@ describe("mapActivity", () => {
     expect(mapActivity(activity).hints).toEqual([]);
   });
 
-  it("passes the figure through and nulls a missing or malformed one", () => {
+  it("links the figure instead of embedding it, and nulls a missing or malformed one", () => {
     const figure = { dataUrl: "data:image/png;base64,AA==", alt: "Chart" };
-    expect(mapActivity(baseActivity({ config: { figure } })).figure).toEqual(figure);
+    const updatedAt = new Date("2026-01-02T03:04:05Z");
+    expect(mapActivity(baseActivity({ config: { figure }, updatedAt })).figure).toEqual({
+      url: `/api/activities/100/figure?v=${updatedAt.getTime()}`,
+      alt: "Chart",
+    });
     expect(mapActivity(baseActivity({ config: { figure: { alt: "x" } } })).figure).toBeNull();
     expect(mapActivity(baseActivity({})).figure).toBeNull();
+  });
+
+  it("decodes stored figure data URLs and rejects anything else", () => {
+    expect(parseFigureDataUrl("data:image/png;base64,AAEC")).toEqual({
+      mimeType: "image/png",
+      bytes: Buffer.from([0, 1, 2]),
+    });
+    expect(parseFigureDataUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBeNull();
+    expect(parseFigureDataUrl(undefined)).toBeNull();
   });
 
   it("defaults hints to empty array when config missing", () => {

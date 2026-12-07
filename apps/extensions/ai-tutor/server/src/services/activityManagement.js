@@ -251,8 +251,11 @@ function setConfigFields(payload, currentConfig) {
   }
 
   if (typeof payload.figure !== "undefined") {
+    const dataUrl = payload.figure?.dataUrl ?? currentConfig.figure?.dataUrl;
     if (payload.figure === null) delete currentConfig.figure;
-    else currentConfig.figure = { dataUrl: payload.figure.dataUrl, alt: payload.figure.alt };
+    else if (!dataUrl)
+      throw new ActivityMutationError("figure.dataUrl is required to attach a figure");
+    else currentConfig.figure = { dataUrl, alt: payload.figure.alt };
     changed = true;
   }
 
