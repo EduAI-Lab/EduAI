@@ -90,7 +90,7 @@ describe("CourseBanksTab", () => {
     const input = screen.getByLabelText("New bank name");
     fireEvent.change(input, { target: { value: "New Bank" } });
     fireEvent.click(screen.getByText("Create"));
-    expect(onCreateBank).toHaveBeenCalledWith("New Bank");
+    expect(onCreateBank).toHaveBeenCalledWith("New Bank", []);
   });
 
   it("cancels the create form on Escape", () => {

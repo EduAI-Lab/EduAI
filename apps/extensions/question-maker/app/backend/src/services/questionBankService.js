@@ -72,9 +72,40 @@ export async function resolveCoreCourse(localCourseId, userId) {
   return { localCourse, coreCourseId: String(localCourse.coreCourseId) };
 }
 
+async function mapTopicsToCore(localCourseId, topicIds) {
+  if (topicIds === undefined) return undefined;
+  if (
+    !Array.isArray(topicIds) ||
+    topicIds.length > 100 ||
+    topicIds.some((id) => typeof id !== "string" || !id.trim())
+  ) {
+    throw coreError("Expected up to 100 course topic IDs", 400);
+  }
+  const ids = [...new Set(topicIds)];
+  if (!ids.length) return ids;
+  const topics = await prisma.topics.findMany({
+    where: { courseId: Number(localCourseId), id: { in: ids } },
+    select: { coreTopicId: true },
+  });
+  if (topics.length !== ids.length || topics.some((topic) => !topic.coreTopicId)) {
+    throw coreError("Bank topics must be linked to this course in Core", 400);
+  }
+  return topics.map((topic) => topic.coreTopicId);
+}
+
+async function mapBankTopicsFromCore(banks, localCourseId) {
+  const coreIds = [...new Set(banks.flatMap((bank) => bank.topicIds ?? []))];
+  if (!coreIds.length) return new Map();
+  const topics = await prisma.topics.findMany({
+    where: { courseId: Number(localCourseId), coreTopicId: { in: coreIds } },
+    select: { id: true, coreTopicId: true },
+  });
+  return new Map(topics.map((topic) => [topic.coreTopicId, topic.id]));
+}
+
 /** Map Core bank JSON to the shape the QM frontend expects. */
-function mapBank(bank, localCourseId) {
-  return {
+function mapBank(bank, localCourseId, topicMap) {
+  const result = {
     id: bank.id,
     courseId: localCourseId,
     name: bank.name,
@@ -83,6 +114,10 @@ function mapBank(bank, localCourseId) {
     createdAt: bank.createdAt,
     updatedAt: bank.updatedAt,
   };
+  if (topicMap) {
+    result.topicIds = (bank.topicIds ?? []).map((id) => topicMap.get(id)).filter(Boolean);
+  }
+  return result;
 }
 
 export async function ensureDefaultBank(localCourseId, userId) {
@@ -100,28 +135,28 @@ export async function listBanks(localCourseId, userId) {
   const { coreCourseId } = await resolveCoreCourse(localCourseId, userId);
   const payload = await callCore(() => listQuestionBanksFromCore(coreCourseId));
   const banks = Array.isArray(payload?.banks) ? payload.banks : [];
-  return banks.map((b) => mapBank(b, localCourseId));
+  const topicMap = await mapBankTopicsFromCore(banks, localCourseId);
+  return banks.map((b) => mapBank(b, localCourseId, topicMap));
 }
 
-export async function createBank(localCourseId, userId, { name, description = null }) {
+export async function createBank(localCourseId, userId, { name, description = null, topicIds }) {
   const trimmed = typeof name === "string" ? name.trim() : "";
   if (!trimmed) {
     throw coreError("Bank name is required", 400);
   }
   const { coreCourseId } = await resolveCoreCourse(localCourseId, userId);
-  const bank = await callCore(() =>
-    createQuestionBankOnCore(coreCourseId, {
-      name: trimmed,
-      description,
-    }),
-  );
-  return mapBank(bank, localCourseId);
+  const payload = { name: trimmed, description };
+  if (topicIds !== undefined) payload.topicIds = await mapTopicsToCore(localCourseId, topicIds);
+  const bank = await callCore(() => createQuestionBankOnCore(coreCourseId, payload));
+  return mapBank(bank, localCourseId, await mapBankTopicsFromCore([bank], localCourseId));
 }
 
 export async function updateBank(localCourseId, userId, bankId, payload) {
   const { coreCourseId } = await resolveCoreCourse(localCourseId, userId);
-  const bank = await callCore(() => updateQuestionBankOnCore(coreCourseId, bankId, payload));
-  return mapBank(bank, localCourseId);
+  const { topicIds, ...update } = payload;
+  if (topicIds !== undefined) update.topicIds = await mapTopicsToCore(localCourseId, topicIds);
+  const bank = await callCore(() => updateQuestionBankOnCore(coreCourseId, bankId, update));
+  return mapBank(bank, localCourseId, await mapBankTopicsFromCore([bank], localCourseId));
 }
 
 export async function deleteBank(localCourseId, userId, bankId, options = {}) {
@@ -133,7 +168,13 @@ export async function deleteBank(localCourseId, userId, bankId, options = {}) {
   );
 }
 
-export async function addQuestionToBank(localCourseId, userId, bankId, questionMetadataId) {
+export async function addQuestionToBank(
+  localCourseId,
+  userId,
+  bankId,
+  questionMetadataId,
+  topicIds,
+) {
   const question = await prisma.questionMetadata.findUnique({
     where: { id: Number(questionMetadataId) },
   });
@@ -144,11 +185,10 @@ export async function addQuestionToBank(localCourseId, userId, bankId, questionM
     throw coreError("Question and bank must belong to the same course", 400);
   }
   const { coreCourseId } = await resolveCoreCourse(localCourseId, userId);
+  const payload = { externalQuestionId: String(questionMetadataId), source: SOURCE };
+  if (topicIds !== undefined) payload.topicIds = await mapTopicsToCore(localCourseId, topicIds);
   const membership = await callCore(() =>
-    addQuestionBankMembershipOnCore(coreCourseId, bankId, {
-      externalQuestionId: String(questionMetadataId),
-      source: SOURCE,
-    }),
+    addQuestionBankMembershipOnCore(coreCourseId, bankId, payload),
   );
   return { membership, created: true };
 }

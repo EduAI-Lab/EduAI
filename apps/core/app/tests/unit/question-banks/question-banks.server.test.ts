@@ -31,6 +31,7 @@ const prismaMock = vi.hoisted(() => {
     course: {
       findUnique: vi.fn(),
     },
+    courseTopic: { findMany: vi.fn() },
   };
   return {
     ...models,
@@ -166,9 +167,70 @@ describe("createQuestionBank", () => {
         courseId: COURSE_ID,
         name: "Extra",
         description: "Prep",
+        topicIds: [],
         isDefault: false,
       },
     });
+  });
+});
+
+describe("bank topic persistence", () => {
+  it("stores unique topics from the bank's course and rejects out-of-course topics", async () => {
+    prismaMock.course.findUnique.mockResolvedValue({ id: COURSE_ID });
+    prismaMock.questionBank.findFirst.mockResolvedValue(DEFAULT_BANK);
+    prismaMock.questionBank.create.mockResolvedValue({ ...EXTRA_BANK, topicIds: ["loops"] });
+    prismaMock.courseTopic.findMany
+      .mockResolvedValueOnce([{ id: "loops" }])
+      .mockResolvedValueOnce([]);
+
+    await expect(
+      createQuestionBank(COURSE_ID, { name: "loops", topicIds: ["loops", "loops"] }),
+    ).resolves.toMatchObject({ bank: { topicIds: ["loops"] } });
+    expect(prismaMock.courseTopic.findMany).toHaveBeenCalledWith({
+      where: { courseId: COURSE_ID, id: { in: ["loops"] } },
+      select: { id: true },
+    });
+    expect(prismaMock.questionBank.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ courseId: COURSE_ID, topicIds: ["loops"] }),
+    });
+    await expect(
+      createQuestionBank(COURSE_ID, { name: "Invalid", topicIds: ["foreign"] }),
+    ).resolves.toMatchObject({ error: "Bank topics must belong to this course" });
+    expect(prismaMock.questionBank.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears bank topics on an explicit empty update", async () => {
+    prismaMock.questionBank.findFirst.mockResolvedValue({ ...EXTRA_BANK, topicIds: ["loops"] });
+    prismaMock.questionBank.update.mockResolvedValue({ ...EXTRA_BANK, topicIds: [] });
+
+    await expect(
+      updateQuestionBank(COURSE_ID, EXTRA_BANK.id, { topicIds: [] }),
+    ).resolves.toMatchObject({ bank: { topicIds: [] } });
+    expect(prismaMock.questionBank.update).toHaveBeenCalledWith({
+      where: { id: EXTRA_BANK.id },
+      data: expect.objectContaining({ topicIds: [] }),
+    });
+  });
+
+  it("stores per-question topics on the membership and rejects topics from another course", async () => {
+    prismaMock.questionBank.findFirst.mockResolvedValue(EXTRA_BANK);
+    prismaMock.questionBankMembership.findUnique.mockResolvedValue(null);
+    prismaMock.questionBankMembership.create.mockResolvedValue({ topicIds: ["loops"] });
+    prismaMock.courseTopic.findMany
+      .mockResolvedValueOnce([{ id: "loops" }])
+      .mockResolvedValueOnce([]);
+    const question = { externalQuestionId: "42", source: "question-maker" };
+
+    await expect(
+      addQuestionToBank(COURSE_ID, EXTRA_BANK.id, { ...question, topicIds: ["loops"] }),
+    ).resolves.toMatchObject({ membership: { topicIds: ["loops"] } });
+    expect(prismaMock.questionBankMembership.create).toHaveBeenCalledWith({
+      data: { ...question, questionBankId: EXTRA_BANK.id, topicIds: ["loops"] },
+    });
+    await expect(
+      addQuestionToBank(COURSE_ID, EXTRA_BANK.id, { ...question, topicIds: ["foreign"] }),
+    ).resolves.toMatchObject({ error: "Question topics must belong to this course" });
+    expect(prismaMock.questionBankMembership.create).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -230,6 +292,7 @@ describe("addQuestionToBank", () => {
         questionBankId: EXTRA_BANK.id,
         source: "question-maker",
         externalQuestionId: "42",
+        topicIds: [],
       },
     });
   });
@@ -302,11 +365,13 @@ describe("addQuestionsToBank", () => {
           questionBankId: EXTRA_BANK.id,
           source: "question-maker",
           externalQuestionId: "1",
+          topicIds: [],
         },
         {
           questionBankId: EXTRA_BANK.id,
           source: "question-maker",
           externalQuestionId: "2",
+          topicIds: [],
         },
       ],
       skipDuplicates: true,
@@ -568,16 +633,19 @@ describe("moveQuestionBetweenBanks", () => {
   it("adds the target membership and deletes the source in one transaction", async () => {
     prismaMock.questionBank.findMany.mockResolvedValue([DEFAULT_BANK, EXTRA_BANK]);
     prismaMock.questionBankMembership.findUnique
-      .mockResolvedValueOnce(SOURCE_MEMBERSHIP)
+      .mockResolvedValueOnce({ ...SOURCE_MEMBERSHIP, topicIds: ["loops"] })
       .mockResolvedValueOnce(null);
-    prismaMock.questionBankMembership.create.mockResolvedValue(TARGET_MEMBERSHIP);
+    prismaMock.questionBankMembership.create.mockResolvedValue({
+      ...TARGET_MEMBERSHIP,
+      topicIds: ["loops"],
+    });
     prismaMock.questionBankMembership.delete.mockResolvedValue(SOURCE_MEMBERSHIP);
 
     const result = await moveQuestionBetweenBanks(COURSE_ID, DEFAULT_BANK.id, "42", {
       targetBankId: EXTRA_BANK.id,
     });
 
-    expect(result).toEqual({ membership: TARGET_MEMBERSHIP });
+    expect(result).toEqual({ membership: { ...TARGET_MEMBERSHIP, topicIds: ["loops"] } });
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(prismaMock.questionBankMembership.findUnique).toHaveBeenCalledWith({
       where: {
@@ -594,6 +662,7 @@ describe("moveQuestionBetweenBanks", () => {
         questionBankId: EXTRA_BANK.id,
         source: "question-maker",
         externalQuestionId: "42",
+        topicIds: ["loops"],
       },
     });
     expect(prismaMock.questionBankMembership.delete).toHaveBeenCalledWith({

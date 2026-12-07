@@ -491,6 +491,16 @@ describe("AddQuestionDialog view mode", () => {
     );
   });
 
+  it("opens the bank picker for the displayed question when Edit banks is available", async () => {
+    const onChangeBank = vi.fn();
+    renderView({ onChangeBank });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit banks" }));
+    expect(onChangeBank).toHaveBeenCalledWith(
+      expect.objectContaining({ questionId: expect.any(Number) }),
+    );
+  });
+
   it("calls onCreateVariant and onDeleteVariant from the footer actions", async () => {
     const { onCreateVariant, onDeleteVariant } = renderView();
 

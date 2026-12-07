@@ -205,7 +205,7 @@ describe("QuestionCard", () => {
     );
 
     await openMenu();
-    fireEvent.click(await screen.findByText("Move to bank…", {}, { timeout: 10000 }));
+    fireEvent.click(await screen.findByText("Edit banks…", {}, { timeout: 10000 }));
 
     expect(onMoveToBank).toHaveBeenCalledWith(entry);
   }, 15000);
@@ -242,7 +242,7 @@ describe("QuestionCard", () => {
     );
 
     await openMenu();
-    expect(await screen.findByText("Move to bank…", {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(await screen.findByText("Edit banks…", {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.queryByText("Create variant")).not.toBeInTheDocument();
   }, 15000);
 
@@ -258,7 +258,7 @@ describe("QuestionCard", () => {
 
     await openMenu();
     await screen.findByText("Create variant", {}, { timeout: 10000 });
-    expect(screen.queryByText("Move to bank…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Edit banks…")).not.toBeInTheDocument();
     expect(screen.queryByText("Add to bank…")).not.toBeInTheDocument();
   }, 15000);
 });

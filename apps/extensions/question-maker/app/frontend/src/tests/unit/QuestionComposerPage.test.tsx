@@ -25,6 +25,7 @@ const {
   useQmPermissionsForCourseMock,
   eduaiStatusMock,
   questionService,
+  questionBankService,
   courseService,
   eduaiService,
   apiKeyStorage,
@@ -46,6 +47,7 @@ const {
       setQuestionGenerationPhase: vi.fn(),
       refresh: vi.fn(),
     },
+    questionBankService: { listBanks: vi.fn(), addQuestionToBank: vi.fn() },
     questionService: {
       getQuestion: vi.fn(),
       updateVariant: vi.fn(),
@@ -90,6 +92,7 @@ vi.mock("@/hooks/useEduAIStatus", () => ({
   useEduAIStatus: () => eduaiStatusMock,
 }));
 
+vi.mock("@/services/questionBankService", () => ({ questionBankService }));
 vi.mock("@/services/questionService", () => ({ questionService }));
 vi.mock("@/services/courseService", () => ({ courseService }));
 vi.mock("@/services/eduaiService", () => ({ default: eduaiService }));
@@ -234,6 +237,7 @@ vi.mock("@/components/composer/wizard/WizardDraftList", () => ({
             discard-{i + 1}
           </button>
           <span>{props.errors?.[i] ?? ""}</span>
+          {props.renderBankChoices?.(i)}
         </li>
       ))}
     </ol>
@@ -253,6 +257,7 @@ function setDefaultMocks() {
     hasCourseAccess: true,
     accessLoading: false,
   });
+  questionBankService.listBanks.mockResolvedValue([]);
   courseService.getCourse.mockResolvedValue({ id: 5, code: "TST101", name: "Testing" });
   courseService.getCourseTopics.mockResolvedValue([{ id: "t1", name: "Topic 1" }]);
   eduaiService.listModels.mockResolvedValue([{ id: "gpt", name: "GPT" }]);
@@ -498,6 +503,54 @@ describe("QuestionComposerPage create mode (manual path)", () => {
     expect(toastFn).toHaveBeenCalledWith("Question saved as a draft.");
     expect(navigateMock).toHaveBeenCalledWith("/courses/5?tab=questions");
   });
+
+  it.each([true, false])(
+    "offers primary and secondary topic matches, adding them only with consent (%s)",
+    async (accept) => {
+      useQmPermissionsForCourseMock.mockReturnValue({
+        ...useQmPermissionsForCourseMock(),
+        canManageAssessment: true,
+      });
+      questionBankService.listBanks.mockResolvedValue([
+        { id: "primary", name: "Primary bank", topicIds: ["t1"] },
+        { id: "secondary", name: "Secondary bank", topicIds: ["t3"] },
+        { id: "both", name: "Combined bank", topicIds: ["t1", "t3"] },
+        { id: "other", name: "Unrelated bank", topicIds: ["t2"] },
+      ]);
+      questionService.createQuestion.mockResolvedValue({ id: 99 });
+      questionService.createVariant.mockResolvedValue({ id: 1 });
+      render(<QuestionComposerPage />);
+      await screen.findByText("New question");
+      fireEvent.click(screen.getByText("choose-manual"));
+      await screen.findByTestId("details-step");
+      fireEvent.click(screen.getByText("choose-secondary-3"));
+      click("Continue");
+      fillValidMcq();
+
+      const offer = within(await screen.findByRole("group", { name: "Matching banks" }));
+      const choices = offer.getAllByRole("checkbox");
+      expect(choices.map((choice) => choice.parentElement?.textContent)).toEqual([
+        "Primary bank",
+        "Secondary bank",
+        "Combined bank",
+      ]);
+      for (const choice of choices) {
+        expect(choice).not.toBeChecked();
+        if (accept) fireEvent.click(choice);
+      }
+      click(/save question/i);
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/courses/5?tab=questions"));
+      expect(questionBankService.addQuestionToBank.mock.calls).toEqual(
+        accept
+          ? [
+              [5, "primary", 99],
+              [5, "secondary", 99],
+              [5, "both", 99],
+            ]
+          : [],
+      );
+    },
+  );
 
   it("marks the created variant reviewed when Save as Reviewed is chosen", async () => {
     questionService.createQuestion.mockResolvedValue({ id: 99 });
@@ -947,6 +1000,44 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
     await waitFor(() => expect(eduaiService.generateQuestions).toHaveBeenCalled());
     await screen.findByTestId("draft-1");
   }
+
+  it("inherits batch bank choices and saves independent overrides for each draft", async () => {
+    useQmPermissionsForCourseMock.mockReturnValue({
+      ...useQmPermissionsForCourseMock(),
+      canManageAssessment: true,
+    });
+    questionBankService.listBanks.mockResolvedValue([
+      { id: "batch", name: "Batch bank", topicIds: ["t1"] },
+      { id: "extra", name: "Extra bank", topicIds: ["t1"] },
+      { id: "other", name: "Unrelated bank", topicIds: ["t2"] },
+    ]);
+    questionService.createQuestion
+      .mockResolvedValueOnce({ id: 21 })
+      .mockResolvedValueOnce({ id: 22 });
+    questionService.createVariant.mockResolvedValue({ id: 1 });
+    await generateBatch(["First question?", "Second question?"]);
+
+    const batch = within(
+      await screen.findByRole("group", { name: "Matching banks for all drafts" }),
+    );
+    const first = within(screen.getByRole("group", { name: "Banks for draft 1" }));
+    const second = within(screen.getByRole("group", { name: "Banks for draft 2" }));
+    expect(batch.queryByRole("checkbox", { name: "Unrelated bank" })).not.toBeInTheDocument();
+    fireEvent.click(batch.getByRole("checkbox", { name: "Batch bank" }));
+    expect(first.getByRole("checkbox", { name: "Batch bank" })).toBeChecked();
+    expect(second.getByRole("checkbox", { name: "Batch bank" })).toBeChecked();
+
+    fireEvent.click(first.getByRole("checkbox", { name: "Batch bank" }));
+    fireEvent.click(first.getByRole("checkbox", { name: "Extra bank" }));
+    expect(second.getByRole("checkbox", { name: "Extra bank" })).not.toBeChecked();
+    expect(batch.getByRole("checkbox", { name: "Batch bank" })).toBeChecked();
+    click("Save and Exit");
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/courses/5?tab=questions"));
+    expect(questionBankService.addQuestionToBank.mock.calls).toEqual([
+      [5, "extra", 21],
+      [5, "batch", 22],
+    ]);
+  });
 
   it("discards one draft and saves only the remaining questions", async () => {
     questionService.createQuestion.mockResolvedValue({ id: 99 });

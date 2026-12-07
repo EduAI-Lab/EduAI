@@ -59,6 +59,17 @@ High-level API prefixes: `/api/auth`, `/api/course`, `/api/topics`, `/api/questi
 
 **UI routes** are course-centric: `/dashboard` (default landing), `/courses` (course picker, role-scoped), `/courses/:courseId` (tabbed workspace — Overview / Questions / Banks / Assessments / Canvas), `/courses/:courseId/questions/new`, `/courses/:courseId/questions/:questionId/edit`, `/courses/:courseId/banks/:bankId`, `/courses/:courseId/assessments/:assessmentId`, `/courses/:courseId/assessments/:assessmentId/variants`, `/library` (cross-course question search), `/settings`, `/help`, `/admin/bug-reports` (ADMIN only). There is no `/login` route — sign-in is handled entirely by Core; `QmAppGate` (`src/components/auth/QmAppGate.tsx`) redirects unauthenticated visitors to Core. Older paths (`/home`, `/question-bank`, `/assessments`, `/assessments/:id/builder`, `/assessment-variant`, `/study`) still resolve but only as redirects into the routes above (`src/App.tsx`).
 
+## Adding questions to a bank
+
+Set course topics when creating a bank or use **Edit bank topics** later. The saved topics initialize the **Add questions** filters. Search existing questions by text or ID and narrow by type, difficulty, or one or more topics. Questions match when their primary topic or a secondary topic on the displayed draft is selected. Filtering preserves checked questions.
+
+When creating a question, select any of the banks that share a primary or secondary topic. In the AI review step, batch bank selections apply only to drafts with matching topics. Each draft can override its own bank selections.
+
+Choose **Edit banks** from a question card or its details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected.
+
+Deploy the Core database migration before enabling bank topics in QM. Existing banks and memberships start with empty topic lists.
+
+
 ## AI question generation
 
 Select a primary topic and any secondary topics before generating questions. Question Maker maps those topics to Core and retrieves passages from their linked, processed course files. Each selected topic must be synchronized with Core and covered by usable material. Foreign topics, missing files, or denied retrieval stop generation before the model is called; generation does not fall back to unrelated course content.

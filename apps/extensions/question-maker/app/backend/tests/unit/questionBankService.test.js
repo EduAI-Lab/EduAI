@@ -6,11 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const courseFindUnique = vi.fn();
 const questionFindUnique = vi.fn();
+const topicsFindMany = vi.fn();
 
 vi.mock("../../src/config/database.js", () => ({
   prisma: {
     course: { findUnique: courseFindUnique },
     questionMetadata: { findUnique: questionFindUnique },
+    topics: { findMany: topicsFindMany },
   },
 }));
 
@@ -99,6 +101,15 @@ describe("resolveCoreCourse", () => {
 });
 
 describe("listBanks", () => {
+  it("maps stored Core topic ids to QM course topic ids", async () => {
+    listQuestionBanksFromCore.mockResolvedValue({
+      banks: [{ id: "bank_1", topicIds: ["core_loops", "unlinked"] }],
+    });
+    topicsFindMany.mockResolvedValue([{ id: "qm_loops", coreTopicId: "core_loops" }]);
+
+    await expect(listBanks(9, USER_ID)).resolves.toMatchObject([{ topicIds: ["qm_loops"] }]);
+  });
+
   it("maps Core banks onto the local course id", async () => {
     listQuestionBanksFromCore.mockResolvedValue({
       banks: [
@@ -117,6 +128,7 @@ describe("listBanks", () => {
       {
         id: "bank_default",
         courseId: 9,
+        topicIds: [],
         name: "Course bank",
         description: null,
         isDefault: true,
@@ -173,6 +185,29 @@ describe("addQuestionToBank", () => {
       status: 400,
       message: expect.stringContaining("same course"),
     });
+  });
+
+  it("sends the selected membership topics as Core ids", async () => {
+    questionFindUnique.mockResolvedValue({ id: 42, courseId: 9 });
+    topicsFindMany.mockResolvedValue([{ id: "qm_loops", coreTopicId: "core_loops" }]);
+    addQuestionBankMembershipOnCore.mockResolvedValue({ id: "mem_1" });
+
+    await addQuestionToBank(9, USER_ID, "bank_1", 42, ["qm_loops"]);
+    expect(addQuestionBankMembershipOnCore).toHaveBeenCalledWith("core_course_1", "bank_1", {
+      externalQuestionId: "42",
+      source: "question-maker",
+      topicIds: ["core_loops"],
+    });
+  });
+
+  it("rejects a topic outside the QM course before sending the membership", async () => {
+    questionFindUnique.mockResolvedValue({ id: 42, courseId: 9 });
+    topicsFindMany.mockResolvedValue([]);
+
+    await expect(addQuestionToBank(9, USER_ID, "bank_1", 42, ["foreign"])).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(addQuestionBankMembershipOnCore).not.toHaveBeenCalled();
   });
 
   it("posts membership with QM question id as externalQuestionId", async () => {

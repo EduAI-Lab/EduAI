@@ -126,7 +126,7 @@ export const QuestionCard = ({
         )}
         {onMoveToBank && (
           <DropdownMenuItem onSelect={() => onMoveToBank(entry)}>
-            <IconFolderShare className="size-4" /> Move to bank…
+            <IconFolderShare className="size-4" /> Edit banks…
           </DropdownMenuItem>
         )}
         {onAddToBank && (

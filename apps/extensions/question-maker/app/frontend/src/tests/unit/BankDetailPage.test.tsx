@@ -329,7 +329,7 @@ describe("BankDetailPage", () => {
     });
     expect(await screen.findByText("move-dialog")).toBeInTheDocument();
     expect(lastMoveDialogProps).toMatchObject({
-      mode: "move",
+      mode: "edit",
       courseId: 5,
       questionId: 42,
       currentBankId: "bank-1",
@@ -338,11 +338,11 @@ describe("BankDetailPage", () => {
 
     const callsBefore = questionService.getQuestionsPage.mock.calls.length;
     act(() => {
-      lastMoveDialogProps.onSuccess({ id: "bank-2", name: "Final", isDefault: false });
+      lastMoveDialogProps.onEdited(["bank-2"]);
       lastMoveDialogProps.onOpenChange(false);
     });
 
-    expect(toastFn).toHaveBeenCalledWith("Moved to bank", expect.anything());
+    expect(toastFn).toHaveBeenCalledWith("Banks updated", expect.anything());
     await waitFor(() =>
       expect(questionService.getQuestionsPage.mock.calls.length).toBeGreaterThan(callsBefore),
     );

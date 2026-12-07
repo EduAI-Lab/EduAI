@@ -367,19 +367,23 @@ export const CourseDetailPage = () => {
         });
         return;
       }
-      toast("Moved to bank", {
-        description: `Question #${questionId} is now in “${targetBank.name}”.`,
-      });
-      // The question leaves the bank in view; step back if it was the last one on this page.
-      const leftOnPage = questions.filter((question) => question.id !== questionId).length;
-      if (leftOnPage === 0 && questionsOffset > 0) {
-        setQuestionsOffset(Math.max(0, questionsOffset - questionsPageSize));
-      } else {
-        setQuestionsRefreshKey((key) => key + 1);
-      }
     },
-    [bankAction, questions, questionsOffset, questionsPageSize],
+    [bankAction],
   );
+
+  const handleBanksEdited = (bankIds: string[]) => {
+    if (!bankAction) return;
+    const { questionId } = bankAction.entry;
+    toast("Banks updated", { description: `Updated banks for question #${questionId}.` });
+    const source = questionFilters.questionBankId;
+    if (!source || bankIds.includes(source)) return;
+    const leftOnPage = questions.filter((question) => question.id !== questionId).length;
+    if (leftOnPage === 0 && questionsOffset > 0) {
+      setQuestionsOffset(Math.max(0, questionsOffset - questionsPageSize));
+    } else {
+      setQuestionsRefreshKey((key) => key + 1);
+    }
+  };
 
   // Course-wide aggregates for Overview meters (independent of the questions page).
   useEffect(() => {
@@ -436,9 +440,9 @@ export const CourseDetailPage = () => {
   }, [courseId, resetQuestionListControls]);
 
   const handleCreateBank = useCallback(
-    async (name: string) => {
+    async (name: string, topicIds: string[]) => {
       if (!courseId) return;
-      const bank = await questionBankService.createBank(courseId, { name });
+      const bank = await questionBankService.createBank(courseId, { name, topicIds });
       setBanks((prev) => [...prev, bank]);
       setBanksError(null);
       navigate(`/courses/${courseId}/banks/${bank.id}`);
@@ -1135,7 +1139,7 @@ export const CourseDetailPage = () => {
             onOpenProfile={() => startTour("main")}
             onMoveToBank={
               canManageAssessmentForCourse && !writesDisabled && questionFilters.questionBankId
-                ? (entry) => setBankAction({ entry, mode: "move" })
+                ? (entry) => setBankAction({ entry, mode: "edit" })
                 : undefined
             }
             onAddToBank={
@@ -1151,20 +1155,6 @@ export const CourseDetailPage = () => {
             onPageChange={setQuestionsOffset}
             itemLabel="questions"
           />
-          {bankAction && (
-            <MoveQuestionToBankDialog
-              open
-              onOpenChange={(open) => {
-                if (!open) setBankAction(null);
-              }}
-              mode={bankAction.mode}
-              courseId={course.id}
-              questionId={bankAction.entry.questionId}
-              banks={banks}
-              currentBankId={questionFilters.questionBankId}
-              onSuccess={handleBankActionSuccess}
-            />
-          )}
         </PageTabsContent>
 
         <PageTabsContent
@@ -1176,6 +1166,7 @@ export const CourseDetailPage = () => {
         >
           <CourseBanksTab
             banks={banks}
+            topics={courseId ? topicsByCourse[courseId] : undefined}
             canWrite={canManageAssessmentForCourse}
             isLoading={isBanksLoading}
             loadError={banksError}
@@ -1247,11 +1238,32 @@ export const CourseDetailPage = () => {
         relatedVariants={selectedVariant ? relatedVariantsForSelected : []}
         onClose={handleCloseDetail}
         onCreateVariant={handleCreateVariant}
+        onChangeBank={
+          canManageAssessmentForCourse && !writesDisabled
+            ? (entry) => setBankAction({ entry, mode: "edit" })
+            : undefined
+        }
         onDeleteVariant={handleDeleteVariant}
         onSelectVariant={handleViewVariant}
         onUpdateVariant={handleUpdateVariant}
         onUpdateQuestionMetadata={handleUpdateQuestionMetadata}
       />
+
+      {bankAction && (
+        <MoveQuestionToBankDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setBankAction(null);
+          }}
+          mode={bankAction.mode}
+          courseId={course.id}
+          questionId={bankAction.entry.questionId}
+          banks={banks}
+          currentBankId={questionFilters.questionBankId}
+          onSuccess={handleBankActionSuccess}
+          onEdited={handleBanksEdited}
+        />
+      )}
 
       {courseId && (
         <>

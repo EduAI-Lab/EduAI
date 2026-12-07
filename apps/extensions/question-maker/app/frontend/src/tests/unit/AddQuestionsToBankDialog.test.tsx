@@ -6,19 +6,21 @@
  */
 import { AxiosError } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-const { questionService, questionBankService, toastFn } = vi.hoisted(() => {
+const { questionService, questionBankService, getCourseTopics, toastFn } = vi.hoisted(() => {
   const toast = vi.fn() as any;
   toast.error = vi.fn();
   return {
-    questionService: { getQuestionsPage: vi.fn() },
+    questionService: { getQuestions: vi.fn() },
     questionBankService: { addQuestionToBank: vi.fn() },
+    getCourseTopics: vi.fn(),
     toastFn: toast,
   };
 });
 
 vi.mock("sonner", () => ({ toast: toastFn }));
+vi.mock("@/services/courseService", () => ({ courseService: { getCourseTopics } }));
 vi.mock("@/services/questionService", () => ({ questionService }));
 vi.mock("@/services/questionBankService", () => ({ questionBankService }));
 
@@ -42,7 +44,8 @@ function alreadyInBankError() {
 
 describe("AddQuestionsToBankDialog", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    getCourseTopics.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -50,11 +53,12 @@ describe("AddQuestionsToBankDialog", () => {
   });
 
   it("loads course questions, excludes bank members, and adds a selection", async () => {
-    questionService.getQuestionsPage
-      .mockResolvedValueOnce({
-        items: [makeQuestion(1, "What is 2+2?"), makeQuestion(2, "Capital of France")],
-      })
-      .mockResolvedValueOnce({ items: [makeQuestion(2, "Capital of France")] });
+    questionService.getQuestions
+      .mockResolvedValueOnce([
+        makeQuestion(1, "What is 2+2?"),
+        makeQuestion(2, "Capital of France"),
+      ])
+      .mockResolvedValueOnce([makeQuestion(2, "Capital of France")]);
     questionBankService.addQuestionToBank.mockResolvedValue(undefined);
 
     const onAdded = vi.fn();
@@ -90,11 +94,12 @@ describe("AddQuestionsToBankDialog", () => {
   });
 
   it("filters the list by search text", async () => {
-    questionService.getQuestionsPage
-      .mockResolvedValueOnce({
-        items: [makeQuestion(1, "What is 2+2?"), makeQuestion(2, "Capital of France")],
-      })
-      .mockResolvedValueOnce({ items: [] });
+    questionService.getQuestions
+      .mockResolvedValueOnce([
+        makeQuestion(1, "What is 2+2?"),
+        makeQuestion(2, "Capital of France"),
+      ])
+      .mockResolvedValueOnce([]);
 
     render(<AddQuestionsToBankDialog open onClose={vi.fn()} courseId={7} bankId="bank-1" />);
 
@@ -106,17 +111,17 @@ describe("AddQuestionsToBankDialog", () => {
   });
 
   it("shows an empty state when no questions match", async () => {
-    questionService.getQuestionsPage
-      .mockResolvedValueOnce({ items: [] })
-      .mockResolvedValueOnce({ items: [] });
+    questionService.getQuestions.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
     render(<AddQuestionsToBankDialog open onClose={vi.fn()} courseId={7} bankId="bank-1" />);
 
-    expect(await screen.findByText("No questions found.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No questions match your search or filters."),
+    ).toBeInTheDocument();
   });
 
   it("surfaces a load error", async () => {
-    questionService.getQuestionsPage.mockRejectedValue(new Error("network down"));
+    questionService.getQuestions.mockRejectedValue(new Error("network down"));
 
     render(<AddQuestionsToBankDialog open onClose={vi.fn()} courseId={7} bankId="bank-1" />);
 
@@ -124,9 +129,9 @@ describe("AddQuestionsToBankDialog", () => {
   });
 
   it("reports failure when every add call rejects", async () => {
-    questionService.getQuestionsPage
-      .mockResolvedValueOnce({ items: [makeQuestion(1, "Q1")] })
-      .mockResolvedValueOnce({ items: [] });
+    questionService.getQuestions
+      .mockResolvedValueOnce([makeQuestion(1, "Q1")])
+      .mockResolvedValueOnce([]);
     questionBankService.addQuestionToBank.mockRejectedValue(new Error("boom"));
 
     const onClose = vi.fn();
@@ -149,9 +154,9 @@ describe("AddQuestionsToBankDialog", () => {
   // another tab since the dialog loaded is already where the user wants it, so
   // it must not read as a failure ("Check Core linkage").
   it("counts a question already in the bank apart from failures", async () => {
-    questionService.getQuestionsPage
-      .mockResolvedValueOnce({ items: [makeQuestion(1, "Q1"), makeQuestion(2, "Q2")] })
-      .mockResolvedValueOnce({ items: [] });
+    questionService.getQuestions
+      .mockResolvedValueOnce([makeQuestion(1, "Q1"), makeQuestion(2, "Q2")])
+      .mockResolvedValueOnce([]);
     questionBankService.addQuestionToBank
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(alreadyInBankError());
@@ -182,9 +187,9 @@ describe("AddQuestionsToBankDialog", () => {
   });
 
   it("says so, rather than reporting a failure, when every selection is already in the bank", async () => {
-    questionService.getQuestionsPage
-      .mockResolvedValueOnce({ items: [makeQuestion(1, "Q1")] })
-      .mockResolvedValueOnce({ items: [] });
+    questionService.getQuestions
+      .mockResolvedValueOnce([makeQuestion(1, "Q1")])
+      .mockResolvedValueOnce([]);
     questionBankService.addQuestionToBank.mockRejectedValue(alreadyInBankError());
 
     const onAdded = vi.fn();
@@ -217,18 +222,120 @@ describe("AddQuestionsToBankDialog", () => {
 
   it("does not fetch when courseId or bankId is missing", () => {
     render(<AddQuestionsToBankDialog open onClose={vi.fn()} courseId={null} bankId={null} />);
-    expect(questionService.getQuestionsPage).not.toHaveBeenCalled();
+    expect(questionService.getQuestions).not.toHaveBeenCalled();
   });
 
   it("closes via onOpenChange when dismissed", async () => {
-    questionService.getQuestionsPage
-      .mockResolvedValueOnce({ items: [] })
-      .mockResolvedValueOnce({ items: [] });
+    questionService.getQuestions.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     const onClose = vi.fn();
     render(<AddQuestionsToBankDialog open onClose={onClose} courseId={7} bankId="bank-1" />);
-    await screen.findByText("No questions found.");
+    await screen.findByText("No questions match your search or filters.");
 
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("combines any selected primary or secondary topic with type, difficulty, and text", async () => {
+    const questions = [
+      {
+        id: 1,
+        type: "MCQ",
+        primaryTopicId: "loops",
+        variants: [{ questionText: "Trace a loop", difficulty: "easy" }],
+      },
+      {
+        id: 2,
+        type: "SA",
+        primaryTopicId: "data",
+        variants: [
+          { questionText: "Explain a loop", difficulty: "hard", secondaryTopicsId: ["loops"] },
+        ],
+      },
+      {
+        id: 3,
+        type: "MCQ",
+        primaryTopicId: "data",
+        variants: [{ questionText: "Read a dataset", difficulty: "hard" }],
+      },
+      {
+        id: 4,
+        type: "MCQ",
+        primaryTopicId: "strings",
+        variants: [{ questionText: "Format a string", difficulty: "hard" }],
+      },
+    ];
+    questionService.getQuestions.mockImplementation(async (options: { questionBankId?: string }) =>
+      options.questionBankId ? [questions[2]] : questions,
+    );
+    getCourseTopics.mockResolvedValue([
+      { id: "loops", name: "Loops" },
+      { id: "data", name: "Data" },
+      { id: "strings", name: "Strings" },
+    ]);
+    questionBankService.addQuestionToBank.mockResolvedValue(undefined);
+    render(<AddQuestionsToBankDialog open onClose={vi.fn()} courseId={7} bankId="bank" />);
+
+    await screen.findByText("Trace a loop");
+    expect(screen.getByRole("checkbox", { name: /Read a dataset/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Trace a loop/ }));
+    fireEvent.click(screen.getByText("Topics · All topics"));
+    const filter = within(screen.getByRole("group", { name: "Filter by any selected topic" }));
+    fireEvent.click(filter.getByRole("checkbox", { name: "Loops", exact: true }));
+    expect(screen.getByText("Explain a loop")).toBeVisible();
+    expect(screen.queryByText("Read a dataset")).not.toBeInTheDocument();
+
+    fireEvent.click(filter.getByRole("checkbox", { name: "Data", exact: true }));
+    expect(screen.getByText("Read a dataset")).toBeVisible();
+    expect(screen.queryByText("Format a string")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Question type"), { target: { value: "SA" } });
+    fireEvent.change(screen.getByLabelText("Difficulty"), { target: { value: "hard" } });
+    expect(screen.getByText("Explain a loop")).toBeVisible();
+    expect(screen.queryByText("Trace a loop")).not.toBeInTheDocument();
+    expect(screen.queryByText("Read a dataset")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Search questions"), { target: { value: "dataset" } });
+    expect(screen.getByText("No questions match your search or filters.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText("Read a dataset")).toBeVisible();
+    expect(screen.queryByText("Trace a loop")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 question" }));
+    await waitFor(() =>
+      expect(questionBankService.addQuestionToBank).toHaveBeenCalledExactlyOnceWith(7, "bank", 1),
+    );
+  });
+
+  it("starts with bank topics and adds questions without sending topic overrides", async () => {
+    questionService.getQuestions
+      .mockResolvedValueOnce([
+        { ...makeQuestion(1, "Trace a loop"), primaryTopicId: "loops" },
+        { ...makeQuestion(2, "Read a dataset"), primaryTopicId: "data" },
+        { ...makeQuestion(3, "Repeat a loop"), primaryTopicId: "loops" },
+      ])
+      .mockResolvedValueOnce([]);
+    getCourseTopics.mockResolvedValue([
+      { id: "loops", name: "Loops" },
+      { id: "data", name: "Data" },
+    ]);
+    questionBankService.addQuestionToBank.mockResolvedValue(undefined);
+    render(
+      <AddQuestionsToBankDialog
+        open
+        onClose={vi.fn()}
+        courseId={7}
+        bankId="bank"
+        initialTopicIds={["loops"]}
+      />,
+    );
+
+    await screen.findByText("Trace a loop");
+    expect(screen.queryByText("Read a dataset")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Trace a loop/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Repeat a loop/ }));
+    expect(screen.queryByRole("group", { name: /Topics for question/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 questions" }));
+    await waitFor(() => {
+      expect(questionBankService.addQuestionToBank).toHaveBeenNthCalledWith(1, 7, "bank", 1);
+      expect(questionBankService.addQuestionToBank).toHaveBeenNthCalledWith(2, 7, "bank", 3);
+    });
   });
 });

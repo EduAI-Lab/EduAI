@@ -10,6 +10,7 @@ export interface QuestionBank {
   name: string;
   description?: string | null;
   isDefault: boolean;
+  topicIds?: string[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -22,7 +23,7 @@ export const questionBankService = {
 
   async createBank(
     courseId: number,
-    payload: { name: string; description?: string },
+    payload: { name: string; description?: string; topicIds?: string[] },
   ): Promise<QuestionBank> {
     const response = await api.post(`/api/course/${courseId}/banks`, payload);
     return response.data.data;
@@ -31,7 +32,7 @@ export const questionBankService = {
   async updateBank(
     courseId: number,
     bankId: string,
-    payload: { name?: string; description?: string | null },
+    payload: { name?: string; description?: string | null; topicIds?: string[] },
   ): Promise<QuestionBank> {
     const response = await api.put(`/api/course/${courseId}/banks/${bankId}`, payload);
     return response.data.data;
@@ -51,9 +52,11 @@ export const questionBankService = {
     courseId: number,
     bankId: string,
     questionMetadataId: number,
+    topicIds?: string[],
   ): Promise<void> {
     await api.post(`/api/course/${courseId}/banks/${bankId}/questions`, {
       questionMetadataId,
+      topicIds,
     });
   },
 

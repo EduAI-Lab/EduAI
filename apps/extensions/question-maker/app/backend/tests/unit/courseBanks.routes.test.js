@@ -122,20 +122,30 @@ describe("course bank routes", () => {
     expect(ensureDefaultBank).not.toHaveBeenCalled();
   });
 
-  it("POST /:id/banks creates a bank", async () => {
+  it("POST /:id/banks creates a bank with topics", async () => {
     createBank.mockResolvedValue({ id: "bank_new", name: "Midterm" });
-    const res = await request(appFor()).post("/api/course/9/banks").send({ name: "Midterm" });
+    const res = await request(appFor())
+      .post("/api/course/9/banks")
+      .send({ name: "Midterm", topicIds: ["loops"] });
     expect(res.status).toBe(201);
     expect(res.body.data.name).toBe("Midterm");
+    expect(createBank).toHaveBeenCalledWith(
+      9,
+      "u-1",
+      expect.objectContaining({ topicIds: ["loops"] }),
+    );
   });
 
   it("PUT /:id/banks/:bankId updates a bank", async () => {
     updateBank.mockResolvedValue({ id: "bank_1", name: "Renamed" });
-    const res = await request(appFor()).put("/api/course/9/banks/bank_1").send({ name: "Renamed" });
+    const res = await request(appFor())
+      .put("/api/course/9/banks/bank_1")
+      .send({ name: "Renamed", topicIds: [] });
     expect(res.status).toBe(200);
     expect(updateBank).toHaveBeenCalledWith(9, "u-1", "bank_1", {
       name: "Renamed",
       description: undefined,
+      topicIds: [],
     });
   });
 
@@ -155,13 +165,13 @@ describe("course bank routes", () => {
     expect(res.status).toBe(400);
   });
 
-  it("POST membership adds a question", async () => {
+  it("POST membership adds a question with its selected topics", async () => {
     addQuestionToBank.mockResolvedValue({ membership: { id: "m1" }, created: true });
     const res = await request(appFor())
       .post("/api/course/9/banks/bank_1/questions")
-      .send({ questionMetadataId: 42 });
+      .send({ questionMetadataId: 42, topicIds: ["loops"] });
     expect(res.status).toBe(201);
-    expect(addQuestionToBank).toHaveBeenCalledWith(9, "u-1", "bank_1", 42);
+    expect(addQuestionToBank).toHaveBeenCalledWith(9, "u-1", "bank_1", 42, ["loops"]);
   });
 
   it("DELETE membership removes a question", async () => {

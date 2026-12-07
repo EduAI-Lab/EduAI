@@ -2,6 +2,7 @@
  * Step 3 (AI path) results: one card per generated draft with a "keep" checkbox (unchecked
  * cards are dimmed), formatted question/answer content, and Edit, Discard and Regenerate actions.
  */
+import type { ReactNode } from "react";
 import { Button, Card, CardContent, Checkbox, cn } from "@eduai/ui";
 import { IconPencil, IconRefresh, IconTrash } from "@tabler/icons-react";
 import { QuestionPreviewContent } from "@/components/questions/QuestionPreviewContent";
@@ -28,6 +29,7 @@ interface WizardDraftListProps {
   /** Per-draft validation message shown after a failed save. */
   errors?: (string | undefined)[];
   disabled?: boolean;
+  renderBankChoices?: (index: number) => ReactNode;
 }
 
 export function WizardDraftList({
@@ -39,6 +41,7 @@ export function WizardDraftList({
   regeneratingIndex = null,
   errors = [],
   disabled = false,
+  renderBankChoices,
 }: WizardDraftListProps) {
   return (
     <ol className="flex flex-col gap-4" aria-label="Generated drafts">
@@ -98,6 +101,7 @@ export function WizardDraftList({
                 </div>
 
                 <QuestionPreviewContent {...draft} />
+                {renderBankChoices?.(index)}
 
                 {errors[index] && <p className="text-xs text-destructive">{errors[index]}</p>}
               </CardContent>

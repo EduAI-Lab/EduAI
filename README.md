@@ -93,6 +93,8 @@ AI question generation uses the processed course files linked to the selected pr
 
 When creating or editing an assessment, instructors can limit it to chosen course topics. The question picker then offers only questions from those topics, and the backend refuses to add off-topic questions, change a placed question’s topic to one outside the assessment, or narrow the topics while conflicting questions remain. The refusal names the conflicting questions (#1974).
 
+Question Maker banks can have course topics. Those topics initialize the Add questions filters and suggest banks during authoring. In the AI review step, select banks for the batch and customize the selection on individual drafts. Use **Edit banks** to update membership for an existing question and its variants.
+
 Campus AI defaults (as of the Qwen 3.5 fleet generation): generation/OCR prefer `vllm:qwen3.5-9b-instruct`, connectivity probes prefer `vllm:qwen3.5-2b-instruct` (`FALLBACK_GENERATION_MODEL` / `FALLBACK_PROBE_MODEL` in the Question Maker frontend), and both resolve from Core’s live model catalog when available — these ids are only the last resort when that catalog is empty. `vllm` is server-managed (no client API key); legacy `forceProvider=ollama` still maps to campus vLLM. See [Question Maker README](apps/extensions/question-maker/README.md#campus-vllm-defaults).
 
 Core disables Qwen3.5 thinking-mode output for vLLM chat requests by default. Set `VLLM_DISABLE_THINKING=0` only when the model's `<think>` reasoning output is explicitly required.

@@ -37,6 +37,8 @@ import {
 } from "@/lib/questionTopicPreferences";
 import { useEduAIStatus } from "@/hooks/useEduAIStatus";
 import { questionService } from "@/services/questionService";
+import { isAxiosError } from "axios";
+import { questionBankService, type QuestionBank } from "@/services/questionBankService";
 import { courseService } from "@/services/courseService";
 import eduaiService, {
   type EduAIModelOption,
@@ -112,6 +114,7 @@ interface FormState {
 interface WizardDraft {
   form: FormState;
   keep: boolean;
+  bankOverrides?: Partial<Record<string, boolean>>;
 }
 
 /** Per-field composer validation messages; an absent key means that field is fine. */
@@ -215,6 +218,7 @@ export function QuestionComposerPage() {
     user: currentUser,
     canApproveVariant,
     canCreateQuestion,
+    canManageAssessment,
     hasCourseAccess,
     accessLoading,
   } = useQmPermissionsForCourse(validCourseId);
@@ -269,6 +273,95 @@ export function QuestionComposerPage() {
     setQuestionCount((count) => Math.min(count, maxWizardQuestions(form.questionType)));
   }, [form.questionType]);
   const [drafts, setDrafts] = useState<WizardDraft[]>([]);
+  const [courseBanks, setCourseBanks] = useState<{ courseId: number; banks: QuestionBank[] }>();
+  const [selectedBankIds, setSelectedBankIds] = useState<Set<string>>(new Set());
+  const availableBanks =
+    canManageAssessment && courseBanks?.courseId === validCourseId ? courseBanks.banks : [];
+  const bankMatches = (bank: QuestionBank, question: FormState) =>
+    bank.topicIds?.some(
+      (id) =>
+        id === (question.primaryTopicId || form.primaryTopicId) ||
+        question.secondaryTopicIds.includes(id),
+    );
+  const matchingBanks = (question: FormState) =>
+    availableBanks.filter((bank) => bankMatches(bank, question));
+  const keptForms =
+    method === "ai" ? drafts.filter((draft) => draft.keep).map((draft) => draft.form) : [form];
+  const suggestedBanks = availableBanks.filter((bank) =>
+    keptForms.some((question) => bankMatches(bank, question)),
+  );
+  const bankChoices = (
+    label: string,
+    banks: QuestionBank[],
+    isSelected: (id: string) => boolean,
+    onChange: (id: string, checked: boolean) => void,
+    disabled = false,
+  ) =>
+    banks.length > 0 && (
+      <fieldset
+        disabled={disabled || isSubmitting || isGenerating}
+        className="space-y-1 rounded-md border border-border px-3 pb-3 text-sm"
+      >
+        <legend className="px-1 font-medium">{label}</legend>
+        {banks.map((bank) => (
+          <label key={bank.id} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={isSelected(bank.id)}
+              onChange={(event) => onChange(bank.id, event.target.checked)}
+            />
+            {bank.name}
+          </label>
+        ))}
+      </fieldset>
+    );
+  const bankSuggestion = bankChoices(
+    method === "ai" ? "Matching banks for all drafts" : "Matching banks",
+    suggestedBanks,
+    (id) => selectedBankIds.has(id),
+    (id, checked) =>
+      setSelectedBankIds((current) => {
+        const updated = new Set(current);
+        if (checked) updated.add(id);
+        else updated.delete(id);
+        return updated;
+      }),
+  );
+  const draftBankChoices = (index: number) => {
+    const draft = drafts[index];
+    return bankChoices(
+      `Banks for draft ${index + 1}`,
+      matchingBanks(draft.form),
+      (id) => draft.bankOverrides?.[id] ?? selectedBankIds.has(id),
+      (id, checked) =>
+        setDrafts((current) =>
+          current.map((item, i) =>
+            i === index
+              ? { ...item, bankOverrides: { ...item.bankOverrides, [id]: checked } }
+              : item,
+          ),
+        ),
+      !draft.keep,
+    );
+  };
+
+  useEffect(() => {
+    setSelectedBankIds(new Set());
+    if (mode !== "create" || !validCourseId || !canManageAssessment) return;
+    let cancelled = false;
+    void questionBankService.listBanks(validCourseId).then(
+      (banks) => {
+        if (!cancelled) setCourseBanks({ courseId: validCourseId, banks });
+      },
+      () => {
+        if (!cancelled) setCourseBanks(undefined);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, validCourseId, canManageAssessment]);
+
   /** Draft open in the manual editor ("Edit" on a draft card); null shows the draft list. */
   const [editingDraftIndex, setEditingDraftIndex] = useState<number | null>(null);
   const [regeneratingIndex, setRegeneratingIndex] = useState<number | null>(null);
@@ -778,7 +871,9 @@ export function QuestionComposerPage() {
       const generatedList = await runGeneration(1, { regenerate: true });
       if (!generatedList) return;
       const [draftForm] = buildDraftForms(generatedList);
-      setDrafts((prev) => prev.map((d, i) => (i === index ? { form: draftForm, keep: true } : d)));
+      setDrafts((prev) =>
+        prev.map((d, i) => (i === index ? { ...d, form: draftForm, keep: true } : d)),
+      );
       setDraftErrors((prev) => prev.map((e, i) => (i === index ? undefined : e)));
     } finally {
       if (mountedRef.current) setRegeneratingIndex(null);
@@ -835,7 +930,11 @@ export function QuestionComposerPage() {
   };
 
   /** Creates one new question (create) or variant (variant) from a form. */
-  const persistNew = async (f: FormState, isAiGenerated: boolean) => {
+  const persistNew = async (
+    f: FormState,
+    isAiGenerated: boolean,
+    bankOverrides?: WizardDraft["bankOverrides"],
+  ) => {
     if (!validCourseId) throw new Error("Select a course before saving.");
     const { approveOnSave, shareOnSave } = approvalChoices();
     const variantFields = {
@@ -867,6 +966,29 @@ export function QuestionComposerPage() {
       type: f.questionType,
     });
     await questionService.createVariant(createdQuestion.id, variantFields);
+
+    const banks = matchingBanks(f).filter(
+      (bank) => bankOverrides?.[bank.id] ?? selectedBankIds.has(bank.id),
+    );
+    if (banks.length) {
+      const results = await Promise.allSettled(
+        banks.map((bank) =>
+          questionBankService.addQuestionToBank(validCourseId, bank.id, createdQuestion.id),
+        ),
+      );
+      const failedBanks = banks.filter((_, index) => {
+        const result = results[index];
+        return (
+          result.status === "rejected" &&
+          !(isAxiosError(result.reason) && result.reason.response?.status === 409)
+        );
+      });
+      if (failedBanks.length) {
+        toast.error("Question saved, but some banks could not be updated", {
+          description: failedBanks.map((bank) => bank.name).join(", "),
+        });
+      }
+    }
   };
 
   const savedMessage = (count: number) => {
@@ -900,6 +1022,7 @@ export function QuestionComposerPage() {
         .map((d, index) => ({
           index,
           keep: d.keep,
+          bankOverrides: d.bankOverrides,
           form:
             mode === "create"
               ? { ...d.form, primaryTopicId: d.form.primaryTopicId || form.primaryTopicId }
@@ -930,7 +1053,7 @@ export function QuestionComposerPage() {
         setIsSubmitting(true);
         setError(null);
         for (const d of kept) {
-          await persistNew(d.form, true);
+          await persistNew(d.form, true, d.bankOverrides);
           savedIndexes.add(d.index);
         }
         toast(savedMessage(kept.length));
@@ -1416,6 +1539,7 @@ export function QuestionComposerPage() {
         {step === 3 && method === "manual" && (
           <>
             {summary}
+            {bankSuggestion}
             <Card>
               <CardContent className="py-6">
                 {renderContentEditor(form, setField, { mcqLayout: "radios" })}
@@ -1428,6 +1552,7 @@ export function QuestionComposerPage() {
         {step === 3 && method === "ai" && (
           <>
             {summary}
+            {bankSuggestion}
             {editingDraft && editingDraftIndex != null ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1501,6 +1626,7 @@ export function QuestionComposerPage() {
                     onRegenerate={(index) => void handleRegenerateDraft(index)}
                     onDiscard={handleDiscardDraft}
                     regeneratingIndex={regeneratingIndex}
+                    renderBankChoices={draftBankChoices}
                     errors={draftErrors}
                     disabled={isSubmitting || isGenerating}
                   />

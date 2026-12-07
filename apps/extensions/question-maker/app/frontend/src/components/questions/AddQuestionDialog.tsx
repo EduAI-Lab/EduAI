@@ -169,6 +169,7 @@ interface AddQuestionViewProps {
   relatedVariants: QuestionVariantEntry[];
   onClose: () => void;
   onCreateVariant: (entry: QuestionVariantEntry) => void;
+  onChangeBank?: (entry: QuestionVariantEntry) => void;
   onDeleteVariant: (entry: QuestionVariantEntry) => void;
   onSelectVariant: (entry: QuestionVariantEntry) => void;
   onUpdateVariant?: (
@@ -2049,7 +2050,16 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                 </Button>
               </PermissionGate>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {vp.onChangeBank && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => vp.onChangeBank?.(viewEntry)}
+                >
+                  Edit banks
+                </Button>
+              )}
               <PermissionGate allow={canCreateQuestion}>
                 <Button
                   type="button"
