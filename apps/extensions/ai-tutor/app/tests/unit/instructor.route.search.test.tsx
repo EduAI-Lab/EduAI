@@ -268,11 +268,11 @@ describe("InstructorHome — controlled list", () => {
     expect(screen.getByText(/137 courses found/)).toBeInTheDocument();
   });
 
-  it("explains a missing course to staff with a link back to Core (#2158)", () => {
+  it("explains a missing course to staff with a link back to EduAI (#2158)", () => {
     renderPage({ missingCoreCourseId: "core-404" });
 
     expect(screen.getByText("This course isn't set up in AI Tutor yet.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to course in Core" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Back to the course in EduAI" })).toHaveAttribute(
       "href",
       expect.stringMatching(/\/courses\/core-404$/),
     );

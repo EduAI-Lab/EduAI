@@ -9,7 +9,7 @@ const COPY = {
   },
   staff: {
     title: "This course isn't set up in AI Tutor yet.",
-    body: "AI Tutor courses come from EduAI Core. Enable AI Tutor for the course there and publish it when it's ready.",
+    body: "AI Tutor lists the courses you teach in EduAI Core. Check that you're an instructor or TA on this course in Core, then open AI Tutor from it again.",
   },
 } satisfies Record<"student" | "staff", { title: string; body: string }>;
 
@@ -31,7 +31,7 @@ export function MissingCourseNotice({
         <p>{body}</p>
         {coreUrl && (
           <a href={coreUrl} className="mt-1 inline-block font-medium underline underline-offset-2">
-            Back to course in Core
+            Back to the course in EduAI
           </a>
         )}
       </AlertDescription>

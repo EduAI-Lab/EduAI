@@ -84,12 +84,12 @@ describe("StudentHome — empty course list tour anchor (#1746)", () => {
 });
 
 describe("StudentHome — missing course notice (#2158)", () => {
-  it("tells the student the course isn't published yet, with a link back to Core", () => {
+  it("tells the student the course isn't published yet, with a link back to EduAI", () => {
     renderStudentHome("STUDENT", [], { missingCoreCourseId: "core-404" });
 
     expect(screen.getByText("This course isn't open in AI Tutor yet.")).toBeInTheDocument();
     expect(screen.getByText("Your instructor hasn't published it.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to course in Core" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Back to the course in EduAI" })).toHaveAttribute(
       "href",
       expect.stringMatching(/\/courses\/core-404$/),
     );
