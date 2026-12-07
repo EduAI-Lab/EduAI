@@ -2658,20 +2658,22 @@ export async function action({ request }: ActionFunctionArgs) {
               : isCourseStaffTurn
                 ? buildCourseStaffPrompt()
                 : "";
-            const rulesLast = Boolean(resolvedSystemPrompt);
-            const layered = appendCustomInstructions(
-              appendCourseStyleToSystemPrompt(
-                // Sessionless service-key prompts still REPLACE the base:
-                // structured JSON generation cannot carry a tutor persona
-                // above it. Admin API-key and browser sessions layer (#1606).
-                replacesBasePrompt
-                  ? (resolvedSystemPrompt ?? basePrompt)
-                  : [basePrompt, rulesLast ? "" : tutorRules].filter(Boolean).join("\n\n"),
+            // Sessionless service-key prompts still REPLACE the base:
+            // structured JSON generation cannot carry a tutor persona
+            // above it. Admin API-key and browser sessions layer (#1606).
+            if (replacesBasePrompt) {
+              return appendCourseStyleToSystemPrompt(
+                resolvedSystemPrompt ?? basePrompt,
                 courseStyleBlock,
-              ),
-              replacesBasePrompt ? null : resolvedSystemPrompt,
+              );
+            }
+            // Base, then the student's saved prompt, then the rules (so it can't
+            // override them), then the course style (so staff can loosen them).
+            const withSavedPrompt = appendCustomInstructions(basePrompt, resolvedSystemPrompt);
+            return appendCourseStyleToSystemPrompt(
+              [withSavedPrompt, tutorRules].filter(Boolean).join("\n\n"),
+              courseStyleBlock,
             );
-            return rulesLast && tutorRules ? `${layered}\n\n${tutorRules}` : layered;
           };
 
           const defaultCourseSystemPrompt = [

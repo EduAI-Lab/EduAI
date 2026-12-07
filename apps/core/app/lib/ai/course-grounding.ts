@@ -129,11 +129,12 @@ function refPatterns(ref: CourseItemRef, titleMinPrefix = 1): CourseItemPatterns
 /**
  * True when a material title names the item, e.g. "assignment2" or "A2 - Arrays"
  * for Assignment 2. Stricter than the coverage check, because a match pulls the
- * file in: a lone "L" is the lecture-deck prefix ("L15_nDArrays"), so a lab
- * needs at least "La" (#2278).
+ * file in: a lone initial also names other files ("L15_nDArrays" is a lecture,
+ * "M2_…" a module), so every kind needs two letters ("La 15", "Mi 2"); only
+ * assignments keep the "A2" form (#2278).
  */
 export function titleNamesCourseItem(title: string, ref: CourseItemRef): boolean {
-  return refPatterns(ref, ref.kind === "lab" ? 2 : 1).title.test(title);
+  return refPatterns(ref, ref.kind === "assignment" ? 1 : 2).title.test(title);
 }
 
 /**
