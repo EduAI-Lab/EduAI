@@ -462,7 +462,7 @@ describe("Smart course RAG gate (#484)", () => {
       const body = await res.json();
       expect(body.content).toBe(COURSE_MATERIALS_NO_COVERAGE_REPLY);
       expect(body.ragTopics).toEqual([]);
-      expect(body).not.toHaveProperty("ragSources");
+      expect(body.ragSources).toEqual([]);
       expect(streamText).not.toHaveBeenCalled();
     });
 
@@ -502,7 +502,7 @@ describe("Smart course RAG gate (#484)", () => {
       expect(assistant?.content.metadata?.ragTopics).toEqual([]);
     });
 
-    it("answers a student with topics, never file names, in the reply and the prompt (#1963)", async () => {
+    it("shows a student the materials an answer is based on, but keeps file names out of the prompt (#1963, #2304)", async () => {
       vi.mocked(findRelevantContent).mockResolvedValue([
         {
           content: "Lab 14 is due Nov 20. Late penalty 7%/day.",
@@ -533,12 +533,11 @@ describe("Smart course RAG gate (#484)", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.ragTopics).toEqual(["Data cleaning"]);
-      expect(body).not.toHaveProperty("ragSources");
+      expect(body.ragSources).toEqual(["ZZ-TEST-DATA301-L14-Data-Cleaning", "301_1_Intro"]);
       const system = String(lastStreamConfig().system);
       expect(system).toContain("**Topics**: Data cleaning");
       expect(system).toMatch(/\*\*Source \d+\*\* · Course material/);
       expect(system).not.toMatch(/ZZ-TEST-DATA301|301_1_Intro/);
-      // Staff oversight keeps the file titles on the stored turn.
       const stored = JSON.stringify(vi.mocked(prisma.chatMessage.createMany).mock.calls);
       expect(stored).toContain("ZZ-TEST-DATA301-L14-Data-Cleaning");
       expect(stored).toContain("Data cleaning");
@@ -580,7 +579,7 @@ describe("Smart course RAG gate (#484)", () => {
       expect(prisma.courseTopicSource.findMany).not.toHaveBeenCalled();
     });
 
-    it("streams a student's topics as the ragTopics annotation, with no file names (#1963)", async () => {
+    it("streams a student's Based-on materials and topics as one annotation (#1963, #2304)", async () => {
       // The e2e stack has no chat LLM, so the grounded-chat spec mocks this
       // annotation. Here the route's real StreamData is the response body, so
       // the server's half of that contract is checked in its wire encoding.
@@ -632,7 +631,9 @@ describe("Smart course RAG gate (#484)", () => {
             JSON.parse(line.slice(2)) as Array<{ ragSources?: string[]; ragTopics?: string[] }>,
         );
       expect(annotations.map((annotation) => annotation.ragTopics)).toEqual([["Data cleaning"]]);
-      expect(annotations.some((annotation) => "ragSources" in annotation)).toBe(false);
+      expect(annotations.map((annotation) => annotation.ragSources)).toEqual([
+        ["ZZ-TEST-DATA301-L14-Data-Cleaning"],
+      ]);
     });
 
     it("still replies with fixed text when a student has saved a system prompt (PR #1946 review)", async () => {

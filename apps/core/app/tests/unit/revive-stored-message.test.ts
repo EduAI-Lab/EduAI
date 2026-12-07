@@ -387,7 +387,7 @@ describe("ragTopics and the learner transcript (#1963)", () => {
     expect(revived.metadata).toEqual({ ragSources: ["L14.pdf"], ragTopics: ["Labs"] });
   });
 
-  it("drops file titles for a student reader and keeps their topics", () => {
+  it("keeps a student turn's Based-on materials and topics (#2304)", () => {
     const [current, legacy, plain] = toLearnerTranscript(
       [
         reviveStoredMessage({
@@ -405,12 +405,10 @@ describe("ragTopics and the learner transcript (#1963)", () => {
       new Set(["Labs"]),
     );
 
-    expect(current.metadata).toEqual({ ragTopics: ["Labs"] });
-    // A pre-#1963 turn: no topics to show, but still a course turn, so the UI keeps
-    // stripping the model's own citation.
-    expect(legacy.metadata).toEqual({ ragTopics: [] });
+    expect(current.metadata).toEqual({ ragSources: ["L14.pdf"], ragTopics: ["Labs"] });
+    expect(legacy.metadata).toEqual({ ragSources: ["W1.pdf"] });
+    expect(legacy.content).toBe("b");
     expect(plain.metadata).toBeUndefined();
-    expect(JSON.stringify([current, legacy])).not.toMatch(/L14\.pdf|"ragSources"/);
   });
 
   it("cuts the model's own file citations from a student's transcript text", () => {
@@ -445,10 +443,10 @@ describe("ragTopics and the learner transcript (#1963)", () => {
     expect(preFileList.parts).toEqual([{ type: "text", text: "Trees are hierarchical." }]);
     expect(preFileList.metadata).toBeUndefined();
     expect(listed.content).toBe("Graphs have edges.");
-    expect(listed.metadata).toEqual({ ragTopics: [] });
+    expect(listed.metadata).toEqual({ ragSources: ["W1.pdf"] });
     // A student's own words are theirs to see as written.
     expect(question.content).toBe("(Source: my notes)");
-    expect(JSON.stringify([preFileList, listed])).not.toMatch(/Week 3 Lecture|L14\.pdf|W1\.pdf/);
+    expect(JSON.stringify(preFileList)).not.toMatch(/Week 3 Lecture|L14\.pdf/);
   });
 
   it("drops a topic hidden from students since the turn was answered (#2002)", () => {
@@ -466,7 +464,7 @@ describe("ragTopics and the learner transcript (#1963)", () => {
       new Set(["Labs"]),
     );
 
-    expect(turn.metadata).toEqual({ ragTopics: ["Labs"] });
+    expect(turn.metadata).toEqual({ ragSources: ["L14.pdf"], ragTopics: ["Labs"] });
   });
 });
 

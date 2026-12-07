@@ -354,12 +354,56 @@ export function resolveNoCoverageReason(
   return null;
 }
 
-/** The materials retrieved for a turn, each named once, in retrieval order. */
-export function ragSourceTitles(hits: HybridRagHit[]): string[] {
+/** Slide and page markers the PPTX/PDF extractors write into material text. */
+const LOCATION_MARKER = /---\s*(slide|page)\s+(\d+)\s*---/gi;
+
+type ExcerptLocation = { kind: "slide" | "page"; numbers: number[] };
+
+/** The slides or pages an excerpt spans, read from its markers; null when it has none. */
+function excerptLocation(content: string): ExcerptLocation | null {
+  const markers = [...content.matchAll(LOCATION_MARKER)];
+  if (markers.length === 0) return null;
+  const numbers = markers.map((marker) => Number(marker[2]));
+  // Text ahead of the first marker belongs to the slide before it.
+  const lead = content.slice(0, markers[0].index).trim();
+  if (lead && numbers[0] > 1) numbers.unshift(numbers[0] - 1);
+  return { kind: markers[0][1].toLowerCase() === "slide" ? "slide" : "page", numbers };
+}
+
+/** "slide 4", "slides 3–5", "pages 2, 7–8". */
+function formatLocation(kind: "slide" | "page", numbers: ReadonlySet<number>): string {
+  const sorted = [...numbers].sort((a, b) => a - b);
+  const runs: string[] = [];
+  let start = sorted[0];
+  for (let i = 1; i <= sorted.length; i++) {
+    if (sorted[i] === sorted[i - 1] + 1) continue;
+    const end = sorted[i - 1];
+    runs.push(start === end ? `${start}` : `${start}–${end}`);
+    start = sorted[i];
+  }
+  const noun = sorted.length === 1 ? kind : `${kind}s`;
+  return `${noun} ${runs.join(", ")}`;
+}
+
+/**
+ * The materials a turn's answer is based on, each named once in retrieval
+ * order, with the slides or pages the excerpts came from when known (#2304).
+ */
+export function ragSourceLabels(hits: readonly HybridRagHit[]): string[] {
   const titles: string[] = [];
+  const locations = new Map<string, { kind: "slide" | "page"; numbers: Set<number> }>();
   for (const hit of hits) {
     const title = hit.materialTitle?.trim();
-    if (title && !titles.includes(title)) titles.push(title);
+    if (!title) continue;
+    if (!titles.includes(title)) titles.push(title);
+    const location = excerptLocation(hit.content);
+    if (!location) continue;
+    const known = locations.get(title) ?? { kind: location.kind, numbers: new Set<number>() };
+    for (const number of location.numbers) known.numbers.add(number);
+    locations.set(title, known);
   }
-  return titles;
+  return titles.map((title) => {
+    const location = locations.get(title);
+    return location ? `${title} (${formatLocation(location.kind, location.numbers)})` : title;
+  });
 }

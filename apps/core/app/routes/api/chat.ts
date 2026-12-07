@@ -237,7 +237,7 @@ import {
 import {
   COURSE_MATERIALS_NO_COVERAGE_REPLY,
   isGeneralProgrammingQuestion,
-  ragSourceTitles,
+  ragSourceLabels,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
 import { buildCourseStaffPrompt, buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
@@ -2064,18 +2064,17 @@ export async function action({ request }: ActionFunctionArgs) {
          */
         let turnRagSources: string[] | null = null;
 
-        /**
-         * The topics a student's turn shows in place of `turnRagSources` (#1963).
-         * Null on every other turn. `turnRagSources` is still kept for a student
-         * turn — it is stored for staff oversight, but never sent to the student.
-         */
+        /** The accepted topics a student's turn also shows (#1963); null on every other turn. */
         let turnRagTopics: string[] | null = null;
 
-        /** A reply's source list as the browser receives it: topics for a student, file titles otherwise. */
-        const turnSourcesAnnotation = ():
-          | { ragSources: string[] | null }
-          | { ragTopics: string[] | null } =>
-          isLearnerTurn ? { ragTopics: turnRagTopics } : { ragSources: turnRagSources };
+        /** A reply's "Based on" materials (#2304), plus a student's topics. */
+        const turnSourcesAnnotation = (): {
+          ragSources: string[] | null;
+          ragTopics?: string[] | null;
+        } =>
+          isLearnerTurn
+            ? { ragSources: turnRagSources, ragTopics: turnRagTopics }
+            : { ragSources: turnRagSources };
 
         // Only a turn whose user message is already stored can have a saved partial reply (#2269).
         const retriedTurnUserId =
@@ -2343,10 +2342,12 @@ export async function action({ request }: ActionFunctionArgs) {
               headers: fixedHeaders,
               execute: (dataStream) => {
                 dataStream.write(formatDataStreamPart("text", text));
-                if (extraJson.ragTopics) {
-                  dataStream.writeMessageAnnotation({ ragTopics: extraJson.ragTopics });
-                } else if (extraJson.ragSources) {
-                  dataStream.writeMessageAnnotation({ ragSources: extraJson.ragSources });
+                const { ragSources, ragTopics } = extraJson;
+                if (ragSources || ragTopics) {
+                  dataStream.writeMessageAnnotation({
+                    ...(ragSources && { ragSources }),
+                    ...(ragTopics && { ragTopics }),
+                  });
                 }
                 dataStream.write(formatDataStreamPart("finish_message", { finishReason: "stop" }));
               },
@@ -2632,6 +2633,7 @@ export async function action({ request }: ActionFunctionArgs) {
             courseRagPromise,
           ]);
 
+          const toolRetrievedHits: HybridRagHit[] = [];
           const tools = buildChatToolRegistry({
             effectiveCourseId,
             webToolsEnabled,
@@ -2640,11 +2642,9 @@ export async function action({ request }: ActionFunctionArgs) {
             // model's text. A student's result is relabelled with topics before
             // the model or their browser sees it; staff keep file titles.
             onMaterialsRetrieved: async (hits) => {
-              const sources = turnRagSources;
-              if (sources !== null) {
-                for (const title of ragSourceTitles(hits)) {
-                  if (!sources.includes(title)) sources.push(title);
-                }
+              if (turnRagSources !== null) {
+                toolRetrievedHits.push(...hits);
+                turnRagSources = ragSourceLabels([...courseRagExcerpts, ...toolRetrievedHits]);
               }
               if (!isLearnerTurn || !effectiveCourseId) return null;
               const topicsByMaterial = await loadLearnerTopicsByMaterial(effectiveCourseId, hits);
@@ -2833,7 +2833,7 @@ export async function action({ request }: ActionFunctionArgs) {
           }
 
           if (effectiveCourseId) {
-            turnRagSources = ragSourceTitles(courseRagExcerpts);
+            turnRagSources = ragSourceLabels(courseRagExcerpts);
             turnRagTopics = isLearnerTurn
               ? learnerTopicLabels(courseRagExcerpts, learnerTopicsByMaterial)
               : null;
