@@ -638,10 +638,19 @@ function enforceSessionCharBudget<T extends ChatSessionMessage>(
     return result;
   }
 
-  const shares = waterFillShares(
-    result.map((message) => estimate(message)),
-    charBudget,
+  // The latest message carries this turn's actual question — often a long
+  // paste with the question at the end, which `hardTruncate` would cut off.
+  // Reserve its full size (capped at the whole budget) before water-filling
+  // the rest, so a long current message is never the one truncated just
+  // because an older turn happened to be even longer (#2294 review).
+  const lastIndex = result.length - 1;
+  const latestShare = Math.min(estimate(result[lastIndex]), charBudget);
+  const earlier = result.slice(0, lastIndex);
+  const earlierShares = waterFillShares(
+    earlier.map((message) => estimate(message)),
+    Math.max(0, charBudget - latestShare),
   );
+  const shares = [...earlierShares, latestShare];
   return result.map((message, index) => enforceMessageBudget(message, shares[index]));
 }
 

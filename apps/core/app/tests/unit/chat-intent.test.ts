@@ -94,4 +94,23 @@ describe("buildRetrievalQuery (#2294)", () => {
       "can i get a practice problem",
     );
   });
+
+  it("searches a short but self-contained new question on its own, not merged with the old topic", () => {
+    for (const question of [
+      "what is recursion?",
+      "explain big O notation",
+      "what's on the midterm?",
+    ]) {
+      expect(buildRetrievalQuery(question, "what does && mean")).toBe(question);
+    }
+  });
+
+  it("still merges other pronoun/continuation follow-ups with no topic of their own", () => {
+    expect(buildRetrievalQuery("quiz me on that", "what does && mean")).toBe(
+      "what does && mean\nquiz me on that",
+    );
+    expect(buildRetrievalQuery("another one please", "what does && mean")).toBe(
+      "what does && mean\nanother one please",
+    );
+  });
 });

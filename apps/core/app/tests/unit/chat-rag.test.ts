@@ -747,6 +747,28 @@ describe("prepareBoundedSessionContext", () => {
     expect(totalModelChars(bounded)).toBeLessThanOrEqual(1_000);
   });
 
+  it("keeps the latest message whole and truncates an older turn instead, when the latest is close to budget (#2294 review)", () => {
+    const tailMarker = "QUESTION: what is wrong with my loop on line 40?";
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      { id: "2", role: "assistant", content: "x".repeat(10_000) },
+      { id: "3", role: "user", content: `${"y".repeat(24_950)}\n${tailMarker}` },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 28_000,
+      recentCount: 3,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    // The latest message is kept whole — its tail (the real question) survives.
+    expect(String(bounded[2].content)).toContain(tailMarker);
+    expect(String(bounded[2].content).length).toBe(messages[2].content.length);
+    // The older reply is the one that gets truncated to make room.
+    expect(String(bounded[1].content).length).toBeLessThan(10_000);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(28_000);
+  });
+
   it("does not digest when total chars equal the 28k session budget exactly (#225 RAG-11)", () => {
     const messages = Array.from({ length: 20 }, (_, i) => ({
       id: String(i),
