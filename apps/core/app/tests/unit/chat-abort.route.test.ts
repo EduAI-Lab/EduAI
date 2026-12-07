@@ -2,6 +2,10 @@
 // Client abort / stop-button support for /api/chat (#267).
 import type { JsonObject, JsonValue } from "~/lib/json-value";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 import type { RouteRequestBody } from "../helpers/route-fixtures";
 
 vi.mock("ai", async (importOriginal) => {

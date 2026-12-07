@@ -1,6 +1,15 @@
+import type * as React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AIServiceIndicators } from "~/components/ai/ai-service-indicators";
+import { PolicyProvider } from "~/components/policy/policy-gate";
+
+/** The cloud chip only renders once an admin allows cloud providers (#2275). */
+function renderWithCloud(ui: React.ReactElement) {
+  return render(
+    <PolicyProvider policies={{ "ai.cloudProvidersEnabled": true }}>{ui}</PolicyProvider>,
+  );
+}
 
 const historyPayload = {
   windowHours: 72,
@@ -107,7 +116,7 @@ describe("Core AIServiceIndicators", () => {
   });
 
   it("does not fetch history when the cloud chip is clicked", async () => {
-    render(<AIServiceIndicators showDetails />);
+    renderWithCloud(<AIServiceIndicators showDetails />);
 
     fireEvent.click(await screen.findByRole("button", { name: /Managed cloud AI/i }));
 
@@ -131,12 +140,19 @@ describe("Core AIServiceIndicators", () => {
       "fetch",
       vi.fn(() => new Promise(() => {})),
     );
-    render(<AIServiceIndicators showDetails />);
+    renderWithCloud(<AIServiceIndicators showDetails />);
 
     expect(await screen.findByRole("button", { name: /Managed cloud AI/i })).toBeInTheDocument();
   });
 
-  it("hides the cloud chip only when no cloud key is configured", async () => {
+  it("hides the cloud chip while an admin has cloud providers off, the default (#2275)", async () => {
+    render(<AIServiceIndicators showDetails />);
+
+    await screen.findByRole("button", { name: /UBC-hosted AI/i });
+    expect(screen.queryByRole("button", { name: /Managed cloud AI/i })).toBeNull();
+  });
+
+  it("hides the cloud chip when no cloud key is configured", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({
@@ -149,7 +165,7 @@ describe("Core AIServiceIndicators", () => {
         }),
       })),
     );
-    render(<AIServiceIndicators showDetails />);
+    renderWithCloud(<AIServiceIndicators showDetails />);
 
     await screen.findByRole("button", { name: /UBC-hosted AI/i });
     expect(screen.queryByRole("button", { name: /Managed cloud AI/i })).toBeNull();

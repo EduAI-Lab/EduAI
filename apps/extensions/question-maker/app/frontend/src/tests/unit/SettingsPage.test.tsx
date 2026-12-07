@@ -1,5 +1,5 @@
 /**
- * Unit tests for SettingsPage (#1544): API key save/remove, default model
+ * Unit tests for SettingsPage (#1544): no cloud key fields (#2275), default model
  * selection, export preference persistence, Canvas connect/disconnect flow,
  * and logout wiring. Services and auth/theme hooks are mocked; the shared
  * SettingsPageScaffold/tabs render for real.
@@ -93,12 +93,18 @@ beforeEach(() => {
 });
 
 describe("SettingsPage", () => {
-  it("renders the Providers tab by default with all provider labels", async () => {
+  it("shows no cloud API key fields and never tests, stores or removes a key (#2275)", async () => {
+    apiKeyStorage.getAllApiKeys.mockResolvedValue({ google: "AIzaSyABCDEFGH1234" });
     render(<SettingsPage />);
-    expect(screen.getByText("Model Providers")).toBeInTheDocument();
-    await waitFor(() => expect(apiKeyStorage.getAllApiKeys).toHaveBeenCalled());
-    expect(screen.getByText("Google AI (Gemini)")).toBeInTheDocument();
-    expect(screen.getByText("OpenCode Go")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Default model")).toBeInTheDocument());
+
+    expect(screen.queryByText("Model Providers")).not.toBeInTheDocument();
+    expect(screen.queryByText("Google AI (Gemini)")).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("AIza-...")).not.toBeInTheDocument();
+    expect(eduaiService.testApiKey).not.toHaveBeenCalled();
+    expect(apiKeyStorage.setValidation).not.toHaveBeenCalled();
+    expect(apiKeyStorage.setApiKey).not.toHaveBeenCalled();
+    expect(apiKeyStorage.removeProviderSetting).not.toHaveBeenCalled();
   });
 
   it("does not load or show Canvas settings without platform authoring access", async () => {
@@ -111,146 +117,6 @@ describe("SettingsPage", () => {
 
     expect(screen.queryByText("Canvas Integration")).not.toBeInTheDocument();
     expect(canvasService.getIntegration).not.toHaveBeenCalled();
-  });
-
-  it("saves a new API key and shows it masked afterward", async () => {
-    apiKeyStorage.getAllApiKeys
-      .mockResolvedValueOnce({})
-      .mockResolvedValueOnce({ google: "AIzaSyABCDEFGH1234" });
-    apiKeyStorage.setApiKey.mockResolvedValue({ storedRemotely: true });
-    render(<SettingsPage />);
-    await waitFor(() => expect(screen.getByText("Google AI (Gemini)")).toBeInTheDocument());
-
-    const input = screen.getByPlaceholderText("AIza-...");
-    fireEvent.change(input, { target: { value: "AIzaSyABCDEFGH1234" } });
-    fireEvent.click(screen.getAllByText("Save")[0]);
-
-    await waitFor(() =>
-      expect(apiKeyStorage.setApiKey).toHaveBeenCalledWith("google", "AIzaSyABCDEFGH1234"),
-    );
-    await waitFor(() => expect(screen.getByText(/Configured/)).toBeInTheDocument());
-    expect(toastFn).toHaveBeenCalledWith("Google AI (Gemini) API key saved");
-  });
-
-  // Task 15: save-time validation replaces the per-poll cloud round-trip.
-  // Saving a key now also runs one testApiKey check and caches the verdict —
-  // these cases are new, not replacements of prior coverage (there was none
-  // before this task, since save previously did not validate at all).
-  it("validates the key once at save time and caches a passing verdict", async () => {
-    apiKeyStorage.getAllApiKeys
-      .mockResolvedValueOnce({})
-      .mockResolvedValueOnce({ google: "AIzaSyABCDEFGH1234" });
-    apiKeyStorage.setApiKey.mockResolvedValue({ storedRemotely: true });
-    eduaiService.testApiKey.mockResolvedValue({ success: true, configured: true });
-    apiKeyStorage.getValidation
-      .mockReturnValueOnce({ valid: null, validatedAt: null, error: null }) // initial refreshKeys
-      .mockReturnValue({
-        valid: true,
-        validatedAt: "2026-09-19T00:00:00.000Z",
-        error: null,
-      });
-
-    render(<SettingsPage />);
-    await waitFor(() => expect(screen.getByText("Google AI (Gemini)")).toBeInTheDocument());
-    fireEvent.change(screen.getByPlaceholderText("AIza-..."), {
-      target: { value: "AIzaSyABCDEFGH1234" },
-    });
-    fireEvent.click(screen.getAllByText("Save")[0]);
-
-    await waitFor(() =>
-      expect(eduaiService.testApiKey).toHaveBeenCalledWith({
-        google: { apiKey: "AIzaSyABCDEFGH1234", isEnabled: true },
-      }),
-    );
-    await waitFor(() =>
-      expect(apiKeyStorage.setValidation).toHaveBeenCalledWith(
-        "google",
-        expect.objectContaining({ valid: true, error: null }),
-      ),
-    );
-    await waitFor(() => expect(screen.getByText(/Valid — checked when saved/)).toBeInTheDocument());
-  });
-
-  // CORRECTED (review round 2): this mocked `statusCode: 401`, a response
-  // `test-api-key` cannot produce for a rejected key — it answers
-  // `Number(result.statusCode) === 429 ? 429 : 400`, so a genuine rejection is
-  // a 400 and a 401 there is only ever a dead session. Same assertions, real
-  // response shape.
-  it("caches and renders a rejected verdict with the server's reason", async () => {
-    apiKeyStorage.getAllApiKeys
-      .mockResolvedValueOnce({})
-      .mockResolvedValueOnce({ openai: "sk-bad" });
-    apiKeyStorage.setApiKey.mockResolvedValue({ storedRemotely: true });
-    eduaiService.testApiKey.mockResolvedValue({
-      success: false,
-      error: "Invalid API key",
-      configured: true,
-      statusCode: 400,
-    });
-    apiKeyStorage.getValidation
-      .mockReturnValueOnce({ valid: null, validatedAt: null, error: null })
-      .mockReturnValue({
-        valid: false,
-        validatedAt: "2026-09-19T00:00:00.000Z",
-        error: "Invalid API key",
-      });
-
-    render(<SettingsPage />);
-    await waitFor(() => expect(screen.getByText("OpenAI")).toBeInTheDocument());
-    // "sk-..." is also DeepSeek's placeholder; OpenAI is first in KEY_PROVIDERS order.
-    fireEvent.change(screen.getAllByPlaceholderText("sk-...")[0], {
-      target: { value: "sk-bad" },
-    });
-    fireEvent.click(screen.getAllByText("Save")[1]);
-
-    await waitFor(() =>
-      expect(apiKeyStorage.setValidation).toHaveBeenCalledWith(
-        "openai",
-        expect.objectContaining({ valid: false, error: "Invalid API key" }),
-      ),
-    );
-    await waitFor(() => expect(screen.getByText("Invalid API key")).toBeInTheDocument());
-  });
-
-  it("does not mark a key invalid when the save-time check hits a session 401", async () => {
-    // A 401 from `test-api-key` is a dead session or a role failure, never the
-    // provider refusing the key. Caching `valid: false` from it left the cloud
-    // chip red after re-login until the key was saved again.
-    apiKeyStorage.getAllApiKeys
-      .mockResolvedValueOnce({})
-      .mockResolvedValueOnce({ openai: "sk-good" });
-    apiKeyStorage.setApiKey.mockResolvedValue({ storedRemotely: true });
-    eduaiService.testApiKey.mockResolvedValue({
-      success: false,
-      error: "Authentication required",
-      configured: true,
-      statusCode: 401,
-    });
-
-    render(<SettingsPage />);
-    await waitFor(() => expect(screen.getByText("OpenAI")).toBeInTheDocument());
-    fireEvent.change(screen.getAllByPlaceholderText("sk-...")[0], {
-      target: { value: "sk-good" },
-    });
-    fireEvent.click(screen.getAllByText("Save")[1]);
-
-    await waitFor(() =>
-      expect(toastFn).toHaveBeenCalledWith(
-        expect.stringMatching(/could not verify the openai key/i),
-      ),
-    );
-    expect(apiKeyStorage.setValidation).not.toHaveBeenCalled();
-  });
-
-  it("removes an existing API key", async () => {
-    apiKeyStorage.getAllApiKeys
-      .mockResolvedValueOnce({ google: "AIzaSyABCDEFGH1234" })
-      .mockResolvedValueOnce({});
-    render(<SettingsPage />);
-    await waitFor(() => expect(screen.getByText(/Configured/)).toBeInTheDocument());
-    fireEvent.click(screen.getByText("Remove"));
-    await waitFor(() => expect(apiKeyStorage.removeProviderSetting).toHaveBeenCalledWith("google"));
-    expect(toastFn).toHaveBeenCalledWith("Google AI (Gemini) API key removed");
   });
 
   it("shows a no-models message when no models are configured", async () => {

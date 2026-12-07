@@ -467,10 +467,19 @@ export function DashboardView({
       {/* Analytics charts */}
       {analytics && (
         <ScrollReveal index={3} parallax={false}>
-          <CollapsibleSection title="At a glance" storageKey="eduai.dashboard.analyticsCollapsed">
-            {/* On the charts, not the header: collapsed, the tour step has no target and is skipped. */}
-            <div data-tour="dashboard-analytics">{analytics}</div>
-          </CollapsibleSection>
+          {/* The tour anchors on the whole section, not the charts: they start
+              collapsed (#2248) and don't mount until expanded, so a chart
+              anchor would make every new user's tour skip this step. */}
+          <div data-tour="dashboard-analytics">
+            <CollapsibleSection
+              title="At a glance"
+              storageKey="eduai.dashboard.analyticsCollapsed"
+              // #2248: folded away by default so the dashboard isn't crowded.
+              defaultCollapsed
+            >
+              {analytics}
+            </CollapsibleSection>
+          </div>
         </ScrollReveal>
       )}
 

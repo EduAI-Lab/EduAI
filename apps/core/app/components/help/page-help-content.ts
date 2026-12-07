@@ -27,6 +27,8 @@ function chatHelp(isStaff: boolean): PageHelpContent {
     tips: [
       "Pick a course from Courses in the navigation bar first — the chatbot only searches that course's materials.",
       "Your conversations are saved. Reopen one from History in the navigation bar or your dashboard.",
+      // #2246: testers never found the toggle under the message box on their own.
+      "Assistive Mode, under the message box, gives each answer a short summary, short steps and a clear next step, so it's easier to read and stay focused.",
       // #1962: students cannot open a course's files, so only staff can check one.
       isStaff
         ? "If an answer looks off, open the cited source to check the original material."

@@ -3,6 +3,10 @@
 // non-admin → /dashboard, ADMIN → loads tool-capable chat models.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 vi.mock("~/lib/auth/server", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));

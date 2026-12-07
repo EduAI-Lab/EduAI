@@ -109,6 +109,9 @@ export function SettingsView({
   const showCanvasSettings = roleHasCanvas && canvasEnabled;
   const showStudentNumberSettings = role === "STUDENT";
   const isAdmin = role === "ADMIN";
+  // #2275: hide cloud key inputs while an admin has cloud providers off.
+  const cloudProvidersEnabled = isEnabled("ai.cloudProvidersEnabled");
+  const visibleKeyProviders = cloudProvidersEnabled ? SETTINGS_KEY_PROVIDERS : [];
   // #2039: a non-admin sees API keys only while an admin's grant is active.
   const grantee = isAdmin ? null : apiAccess;
   const showApiKeySettings = isAdmin || grantee !== null;
@@ -500,8 +503,16 @@ export function SettingsView({
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <ProviderAccountNotice />
-                {SETTINGS_KEY_PROVIDERS.map((provider) => (
+                {cloudProvidersEnabled ? (
+                  <ProviderAccountNotice />
+                ) : (
+                  <p className="text-sm text-muted-foreground" data-testid="cloud-providers-off">
+                    {isAdmin
+                      ? "Cloud providers are turned off. Turn them on in Admin → Settings → AI & limits."
+                      : "Cloud providers are turned off by your administrator."}
+                  </p>
+                )}
+                {visibleKeyProviders.map((provider) => (
                   <div key={provider.id} className="space-y-2">
                     <Label className="mb-1">{provider.label}</Label>
                     {isProviderConfigured(provider.id) ? (

@@ -25,6 +25,8 @@ import {
   type ServiceState,
 } from "@eduai/ui";
 
+import { usePolicyGate } from "~/components/policy/policy-gate";
+
 /** Matches AI Tutor and Question Maker: the snapshot only changes when the cron probe runs. */
 const POLL_INTERVAL_MS = 300_000;
 
@@ -37,6 +39,7 @@ const STUDENT_STATUS_LINE = {
 } satisfies Record<ServiceState, string>;
 
 export function AIServiceIndicators({ showDetails = false }: { showDetails?: boolean }) {
+  const cloudEnabled = usePolicyGate().isEnabled("ai.cloudProvidersEnabled");
   const { cloud, ubc, checkedAt, stale, refresh } = useAiServiceStatus({
     endpoint: "/api/ai-status",
     intervalMs: POLL_INTERVAL_MS,
@@ -78,9 +81,9 @@ export function AIServiceIndicators({ showDetails = false }: { showDetails?: boo
     <span data-tour="ai-status" className="hidden sm:inline-flex">
       <SharedAIServiceIndicators
         cloud={showDetails ? cloud : { state: cloud.state }}
-        // Hide the chip only when no cloud key is configured, which classifyCloudStatus reports as
-        // `outage`. While loading or unknown it still shows, so a slow or failed poll isn't silent.
-        showCloud={cloud.state !== "outage"}
+        // Hidden when an admin turned cloud off (#2275) or no cloud key is configured (`outage`).
+        // While loading or unknown it still shows, so a slow or failed poll isn't silent.
+        showCloud={cloudEnabled && cloud.state !== "outage"}
         cloudLabel="Managed cloud AI"
         ubc={showDetails ? ubc : { state: ubc.state }}
         ubcHistory={

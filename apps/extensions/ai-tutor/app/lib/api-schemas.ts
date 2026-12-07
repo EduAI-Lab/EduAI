@@ -114,6 +114,7 @@ export const aiStatusSchema = z
     ubc: serviceStatusSchema,
     checkedAt: z.string().nullable().optional(),
     stale: z.boolean().optional(),
+    cloudEnabled: z.boolean().optional(),
   })
   .passthrough() satisfies z.ZodType<AiServiceStatusPair>;
 

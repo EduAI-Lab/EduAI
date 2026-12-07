@@ -45,6 +45,11 @@ import {
   withAdmissionRelease,
 } from "~/lib/ai/admission.server";
 import { registerActiveChatCancellation } from "~/lib/ai/active-chat-cancellations.server";
+import {
+  CLOUD_PROVIDERS_DISABLED_CODE,
+  CLOUD_PROVIDERS_DISABLED_MESSAGE,
+  isModelBlockedByCloudPolicy,
+} from "~/lib/ai/cloud-providers.server";
 import { createStreamFailure, raceStreamFailure, untilAborted } from "~/lib/ai/until-aborted";
 import { streamErrorPartMiddleware } from "~/lib/ai/stream-error-part";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
@@ -202,6 +207,8 @@ import {
   LATEST_TURN_FOCUS_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
   FINAL_ANSWER_ONLY_INSTRUCTION,
+  SHORT_FIRST_ANSWER_INSTRUCTION,
+  COURSE_CODE_INSTRUCTION,
   prepareBoundedSessionContext,
   resolveMaxContextMessages,
   resolveMaxDigestSourceMessages,
@@ -226,6 +233,7 @@ import {
 } from "~/lib/chat/learner-sources.server";
 import {
   COURSE_MATERIALS_NO_COVERAGE_REPLY,
+  isGeneralProgrammingQuestion,
   ragSourceTitles,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
@@ -695,6 +703,8 @@ function rejectProviderFailure(
   return chatApiReject(failure.status, providerFailureBody(failure), trace, headers);
 }
 
+// #2263: unprobed providers (Ollama) fail after the 200 is sent, so this body arrives as a stream
+// error part; fleet vLLM fails in the startup probe and gets it as a JSON rejection instead.
 function providerStreamErrorMessage(provider: string, cause: unknown, trace: ChatTrace): string {
   logStreamError(cause, trace);
   if (cause instanceof EmptyModelReplyError) {
@@ -1867,6 +1877,14 @@ export async function action({ request }: ActionFunctionArgs) {
             },
           );
         }
+        // #2275: cloud providers stay off unless an admin allows them (PIA).
+        if (await isModelBlockedByCloudPolicy(resolvedModelId)) {
+          return chatApiReject(
+            403,
+            { error: CLOUD_PROVIDERS_DISABLED_MESSAGE, code: CLOUD_PROVIDERS_DISABLED_CODE },
+            { chatMode, userId: actingUser.id },
+          );
+        }
         let parsedModel = initialParsedModel;
         let telemetryServerId: string | null = null;
 
@@ -2609,6 +2627,10 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${FINAL_ANSWER_ONLY_INSTRUCTION}
 
+    ${SHORT_FIRST_ANSWER_INSTRUCTION}
+
+    ${effectiveCourseId && !isServiceKeyCaller ? COURSE_CODE_INSTRUCTION : ""}
+
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
     Be helpful, conversational, and accurate. Use markdown for formatting. For mathematical expressions, use LaTeX delimiters: inline math with $$...$$ and display math with $$...$$ on its own line.`;
 
@@ -2703,13 +2725,32 @@ export async function action({ request }: ActionFunctionArgs) {
                 Array.isArray(message.experimental_attachments) &&
                 message.experimental_attachments.length > 0,
             );
+            const noCoverageEligible =
+              !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling;
+            const noCoverageIsFollowUp = trimmedMessages.some(
+              (message) => message.role === "assistant",
+            );
             const noCoverageReason = resolveNoCoverageReason({
-              eligible: !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling,
+              eligible: noCoverageEligible,
               courseRagNeeded,
-              isFollowUp: trimmedMessages.some((message) => message.role === "assistant"),
+              isFollowUp: noCoverageIsFollowUp,
               question: userQuestion,
               excerpts: courseRagExcerpts,
             });
+            // #2239: measure how often the general-CS skip actually fires, next
+            // to the no-coverage logging below, so prod can tell whether it's
+            // rare (safe) or common (worth tightening further).
+            if (
+              noCoverageEligible &&
+              !noCoverageIsFollowUp &&
+              courseRagExcerpts.length === 0 &&
+              isGeneralProgrammingQuestion(userQuestion)
+            ) {
+              console.info("[course-grounding] general-CS skip of the no-coverage reply", {
+                chatId: chat.id,
+                courseId: effectiveCourseId,
+              });
+            }
             if (noCoverageReason) {
               // Always on (not debug-gated) so prod can count how often this fires.
               console.info("[course-grounding] materials do not cover turn", {
@@ -2747,7 +2788,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText)}`,
+    ${buildRagSystemBlock(courseRagContextText, { allowGeneralCsCarveOut: !isServiceKeyCaller })}`,
               };
             } else if (courseRagInject && !resolvedSystemPrompt) {
               // Default tutor chat: tell the student materials were empty.
@@ -2780,7 +2821,15 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${MISSPELLING_TOLERANCE_INSTRUCTION}
 
-    ${FINAL_ANSWER_ONLY_INSTRUCTION}`;
+    ${FINAL_ANSWER_ONLY_INSTRUCTION}
+
+    ${SHORT_FIRST_ANSWER_INSTRUCTION}${
+      effectiveCourseId && !isServiceKeyCaller
+        ? `
+
+    ${COURSE_CODE_INSTRUCTION}`
+        : ""
+    }`;
 
             const baseSystemPrompt = [
               appendCustomInstructions(
@@ -2807,7 +2856,7 @@ export async function action({ request }: ActionFunctionArgs) {
             if (courseRagContextText) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText, { toolPath: true })}`;
+    ${buildRagSystemBlock(courseRagContextText, { toolPath: true, allowGeneralCsCarveOut: !isServiceKeyCaller })}`;
             } else if (courseRagInject && !resolvedSystemPrompt) {
               toolSystemPrompt = `${toolSystemPrompt}
 
@@ -3501,6 +3550,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 failedPick,
                 resolvedModelId,
                 jobType,
+                error,
                 affinityKey: isServiceKeyCaller
                   ? (chat?.id ?? undefined)
                   : (chat?.id ?? actingUser.id),

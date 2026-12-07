@@ -15,6 +15,11 @@ import {
 } from "~/lib/ai/providers";
 import { resolveActiveChatModel } from "~/lib/ai/providers.server";
 import {
+  CLOUD_PROVIDERS_DISABLED_MESSAGE,
+  areCloudProvidersEnabled,
+  isModelBlockedByCloudPolicy,
+} from "~/lib/ai/cloud-providers.server";
+import {
   classifyProviderFailure,
   createProviderFailure,
   providerErrorDiagnostic,
@@ -397,7 +402,7 @@ export type CompletionModelPolicyResult =
       modelId: string;
       parsedModel: NonNullable<ReturnType<typeof parseModelIdentifier>>;
     }
-  | { ok: false; status: 400 | 422 | 503; error: string };
+  | { ok: false; status: 400 | 403 | 422 | 503; error: string };
 
 /** Resolve concrete completion models through the active Core catalog. */
 export async function resolveCompletionModelPolicy(
@@ -413,6 +418,9 @@ export async function resolveCompletionModelPolicy(
   }
 
   try {
+    if (await isModelBlockedByCloudPolicy(modelIdentifier)) {
+      return { ok: false, status: 403, error: CLOUD_PROVIDERS_DISABLED_MESSAGE };
+    }
     const activeModel = await resolveActiveChatModel(modelIdentifier);
     if (!activeModel) {
       return {
@@ -509,6 +517,8 @@ export const DEFAULT_FLEET_FALLBACK_MODELS = "openai:gpt-4o-mini,google:gemini-2
 export async function resolveFleetFallbackModel(
   userSettings: UserProviderSettings,
 ): Promise<Extract<CompletionModelPolicyResult, { ok: true }> | null> {
+  // Every fallback candidate is a cloud provider; none qualifies while cloud is off.
+  if (!(await areCloudProvidersEnabled())) return null;
   const configured = process.env.COMPLETION_FLEET_FALLBACK_MODELS?.trim();
   const candidates = (configured || DEFAULT_FLEET_FALLBACK_MODELS)
     .split(",")

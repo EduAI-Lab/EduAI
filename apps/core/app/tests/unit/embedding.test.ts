@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 // Mock all server-side and external dependencies so only chunk helpers are exercised.
+// Hoisted, not the shared helper: the helper's state would be re-created by vi.resetModules.
+const cloudState = vi.hoisted(() => ({ enabled: true }));
+vi.mock("~/lib/ai/cloud-providers.server", () => ({
+  areCloudProvidersEnabled: async () => cloudState.enabled,
+}));
 vi.mock("~/lib/prisma.server", () => ({ default: {} }));
 vi.mock("ai", () => ({ embed: vi.fn(), embedMany: vi.fn() }));
 vi.mock("@ai-sdk/openai", () => ({
@@ -155,6 +160,25 @@ describe("generateEmbeddings", () => {
     else process.env.CMPS01_INTERNAL_BASE_URL = originalCmpsBaseUrl;
     if (originalCmpsInternalKey === undefined) delete process.env.CMPS01_INTERNAL_KEY;
     else process.env.CMPS01_INTERNAL_KEY = originalCmpsInternalKey;
+  });
+
+  it("refuses a cloud settings snapshot before any provider call while cloud is off", async () => {
+    const { CloudEmbeddingsDisabledError } = await import("~/lib/ai/embedding");
+    cloudState.enabled = false;
+    try {
+      await expect(
+        generateEmbeddings(["material text"], undefined, {
+          provider: "cloud",
+          model: "openai/text-embedding-3-small",
+          wantsLocal: false,
+          source: { provider: "course", model: "course" },
+        }),
+      ).rejects.toBeInstanceOf(CloudEmbeddingsDisabledError);
+      expect(embedManyMock).not.toHaveBeenCalled();
+      expect(createOpenAiMock).not.toHaveBeenCalled();
+    } finally {
+      cloudState.enabled = true;
+    }
   });
 
   it("returns an empty array for no chunks", async () => {
@@ -620,11 +644,11 @@ describe("wantsLocalEmbeddingProvider", () => {
     expect(wantsLocalEmbeddingProvider()).toBe(true);
   });
 
-  it("returns false for cloud or unset", () => {
+  it("returns false only for cloud; unset defaults to local", () => {
     process.env.EMBEDDING_PROVIDER = "cloud";
     expect(wantsLocalEmbeddingProvider()).toBe(false);
     delete process.env.EMBEDDING_PROVIDER;
-    expect(wantsLocalEmbeddingProvider()).toBe(false);
+    expect(wantsLocalEmbeddingProvider()).toBe(true);
   });
 });
 
