@@ -403,6 +403,7 @@ describe("ragTopics and the learner transcript (#1963)", () => {
         reviveStoredMessage({ messageId: "m3", role: "user", content: { content: "q" } }),
       ],
       new Set(["Labs"]),
+      new Set(["L14.pdf", "W1.pdf"]),
     );
 
     expect(current.metadata).toEqual({ ragSources: ["L14.pdf"], ragTopics: ["Labs"] });
@@ -437,6 +438,7 @@ describe("ragTopics and the learner transcript (#1963)", () => {
         }),
       ],
       new Set(),
+      new Set(["W1.pdf"]),
     );
 
     expect(preFileList.content).toBe("Trees are hierarchical.");
@@ -462,9 +464,35 @@ describe("ragTopics and the learner transcript (#1963)", () => {
         }),
       ],
       new Set(["Labs"]),
+      new Set(["L14.pdf"]),
     );
 
     expect(turn.metadata).toEqual({ ragSources: ["L14.pdf"], ragTopics: ["Labs"] });
+  });
+
+  it("drops a Based-on file hidden from students since the turn was answered (#2304)", () => {
+    const [turn] = toLearnerTranscript(
+      [
+        reviveStoredMessage({
+          messageId: "m1",
+          role: "assistant",
+          content: {
+            content: "a",
+            metadata: {
+              ragSources: ["Week 3 (slides 3–5)", "Midterm 2 – Answer Key (pages 1–3)", "L14.pdf"],
+              ragTopics: ["Labs"],
+            },
+          },
+        }),
+      ],
+      new Set(["Labs"]),
+      new Set(["Week 3", "L14.pdf"]),
+    );
+
+    expect(turn.metadata).toEqual({
+      ragSources: ["Week 3 (slides 3–5)", "L14.pdf"],
+      ragTopics: ["Labs"],
+    });
   });
 });
 

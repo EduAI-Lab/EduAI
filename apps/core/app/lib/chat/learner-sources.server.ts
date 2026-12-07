@@ -1,6 +1,7 @@
 import prisma from "~/lib/prisma.server";
 import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
 import { canViewMaterial } from "~/lib/rbac/permissions";
+import { materialGateFor } from "~/lib/materials/viewable-material.server";
 import type { HybridRagHit, RagExcerptHeader } from "~/lib/chat-rag";
 import { LEARNER_TOPIC_WHERE } from "~/lib/topics/learner-view.server";
 
@@ -152,4 +153,20 @@ export async function loadVisibleLearnerTopicNames(
     select: { name: true },
   });
   return new Set(topics.map((topic) => topic.name));
+}
+
+/**
+ * The titles of the files a student may see in this course right now (#2304), so
+ * a stored "Based on" label for a file hidden since the turn drops out of history.
+ */
+export async function loadVisibleLearnerMaterialTitles(
+  courseId: string | null,
+): Promise<ReadonlySet<string>> {
+  if (!courseId) return new Set();
+  const gate = await materialGateFor(courseId, { level: "student", rank: 0 });
+  const materials = await prisma.courseMaterial.findMany({
+    where: { courseId, deletedAt: null, ...gate },
+    select: { title: true },
+  });
+  return new Set(materials.map((material) => material.title.trim()));
 }

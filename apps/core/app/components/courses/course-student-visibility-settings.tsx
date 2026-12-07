@@ -623,7 +623,8 @@ export function CourseStudentVisibilitySettings({
             <Label htmlFor={browseId}>Let students browse files</Label>
             <p className="text-xs text-muted-foreground">
               Off by default. When on, students can list and preview the shown files on the course
-              page. Ask AI uses the shown files either way and never names a file to a student.
+              page. Ask AI uses the shown files either way, and each answer lists the shown files it
+              is based on.
             </p>
           </div>
           <Switch

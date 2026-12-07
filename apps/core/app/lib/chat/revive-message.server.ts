@@ -300,25 +300,40 @@ export function withoutModelThinking<M extends CitableMessage>(message: M): M {
   return next;
 }
 
+/** A "Based on" label's file title: the label minus its " (slides …)"/" (pages …)" suffix. */
+const SOURCE_LOCATION_SUFFIX = / \((?:slides?|pages?) [^()]*\)$/;
+
+function sourceLabelTitle(label: string): string {
+  return label.replace(SOURCE_LOCATION_SUFFIX, "");
+}
+
 /**
  * A transcript as a student may read it. The model's own citations are cut from
- * every reply's text (#1963); the retrieved "Based on" list stays (#2304). A
- * turn's topics stay, minus any not in `visibleTopics`, so one hidden since the
- * turn was answered (#2002) is not shown from history.
+ * every reply's text (#1963). A turn's topics and "Based on" files (#2304) stay,
+ * minus any not shown to students now, so one hidden since the turn (#2002) drops out.
  */
 export function toLearnerTranscript(
   messages: StoredChatMessage[],
   visibleTopics: ReadonlySet<string>,
+  visibleMaterialTitles: ReadonlySet<string>,
 ): StoredChatMessage[] {
   return messages.map((message) => {
     const scrubbed = withoutSourceCitations(message);
-    const ragTopics = scrubbed.metadata?.ragTopics;
-    if (!scrubbed.metadata || !ragTopics) return scrubbed;
+    const metadata = scrubbed.metadata;
+    if (!metadata || (!metadata.ragTopics && !metadata.ragSources)) return scrubbed;
+    const { ragTopics, ragSources } = metadata;
     return {
       ...scrubbed,
       metadata: {
-        ...scrubbed.metadata,
-        ragTopics: ragTopics.filter((topic) => visibleTopics.has(topic)),
+        ...metadata,
+        ...(ragTopics && { ragTopics: ragTopics.filter((topic) => visibleTopics.has(topic)) }),
+        ...(ragSources && {
+          ragSources: ragSources.filter(
+            (label) =>
+              visibleMaterialTitles.has(label) ||
+              visibleMaterialTitles.has(sourceLabelTitle(label)),
+          ),
+        }),
       },
     };
   });
