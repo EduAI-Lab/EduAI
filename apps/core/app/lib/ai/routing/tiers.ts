@@ -170,7 +170,8 @@ export async function pickModelForSpec(spec: PickSpec): Promise<TierModelRow | n
   return pickFromCandidates(allowed, spec);
 }
 
-const activeChatModelCache = new Map<string, { active: boolean; expiresAt: number }>();
+// Holds the pending lookup too, so concurrent misses share one query.
+const activeChatModelCache = new Map<string, { active: Promise<boolean>; expiresAt: number }>();
 
 /**
  * True when `provider:modelId` is an active chat model on an active provider, tiered or not.
@@ -182,16 +183,19 @@ export async function isActiveChatModel(registryId: string): Promise<boolean> {
   if (cached && Date.now() < cached.expiresAt) return cached.active;
   const parsed = parseModelIdentifier(registryId);
   if (!parsed) return false;
-  const row = await prisma.aIModel.findFirst({
-    where: {
-      modelId: parsed.modelId,
-      isActive: true,
-      type: "CHAT",
-      provider: { name: parsed.providerId, isActive: true },
-    },
-    select: { id: true },
-  });
-  const active = row !== null;
+  const active = prisma.aIModel
+    .findFirst({
+      where: {
+        modelId: parsed.modelId,
+        isActive: true,
+        type: "CHAT",
+        provider: { name: parsed.providerId, isActive: true },
+      },
+      select: { id: true },
+    })
+    .then((row) => row !== null);
   activeChatModelCache.set(registryId, { active, expiresAt: Date.now() + CACHE_TTL_MS });
+  // A failed lookup isn't cached, so the next call tries again.
+  active.catch(() => activeChatModelCache.delete(registryId));
   return active;
 }

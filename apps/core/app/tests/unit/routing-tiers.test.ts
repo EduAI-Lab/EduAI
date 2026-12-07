@@ -313,6 +313,18 @@ describe("isActiveChatModel (#2238)", () => {
     expect(prismaMock.aIModel.findFirst).toHaveBeenCalledTimes(2);
   });
 
+  it("shares one query between concurrent lookups", async () => {
+    prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
+
+    const results = await Promise.all([
+      isActiveChatModel("vllm:qwen-27b"),
+      isActiveChatModel("vllm:qwen-27b"),
+    ]);
+
+    expect(results).toEqual([true, true]);
+    expect(prismaMock.aIModel.findFirst).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses a non-vLLM model while routing is local-vLLM-only", async () => {
     process.env.VLLM_BASE_URL = "http://vllm.test";
     prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
