@@ -99,7 +99,7 @@ import {
   buildCourseResponseStylePrompt,
   appendCourseStyleToSystemPrompt,
 } from "~/lib/ai/response-style-tags";
-import { needsCourseRag } from "~/lib/ai/chat-intent";
+import { buildRetrievalQuery, needsCourseRag } from "~/lib/ai/chat-intent";
 import { capTokensForLongOutputIntent, didHitAppliedLongOutputCap } from "~/lib/ai/long-output-cap";
 import {
   buildCourseScopePolicyPrompt,
@@ -1665,6 +1665,17 @@ export async function action({ request }: ActionFunctionArgs) {
                 })
                 .filter((turn) => turn.content.trim().length > 0)
             : [];
+        let previousUserTurnText: string | null = null;
+        for (let i = lastUserMessageIndex - 1; i >= 0; i--) {
+          if (trimmedMessages[i].role === "user") {
+            previousUserTurnText = extractMessageText(trimmedMessages[i]);
+            break;
+          }
+        }
+        const retrievalQuery = buildRetrievalQuery(
+          lastUserMessageTextForRouting,
+          previousUserTurnText,
+        );
         const hasCourse = Boolean(effectiveCourseId);
         const courseRagNeeded = needsCourseRag(lastUserMessageTextForRouting, hasCourse);
         const courseScopeContext: CourseScopeContext | null = effectiveCourse
@@ -1754,7 +1765,7 @@ export async function action({ request }: ActionFunctionArgs) {
           const ragStartedAt = Date.now();
           try {
             routerRagPrefetch = await findRelevantContent(
-              lastUserMessageTextForRouting,
+              retrievalQuery,
               effectiveCourseId,
               HYBRID_RAG_MAX_CHUNKS,
               undefined,
@@ -2502,7 +2513,7 @@ export async function action({ request }: ActionFunctionArgs) {
           // admin/non-admin branch), `getChatModelCapabilities(model)`, and the
           // course-RAG fetch are mutually independent — none consumes another's
           // result, they only share inputs (`model`, `effectiveCourseId`,
-          // `userQuestion`) that were already resolved earlier in the request. The
+          // `retrievalQuery`) that were already resolved earlier in the request. The
           // original code awaited them one at a time, serializing three
           // network/DB round trips into TTFB. We now fire all three at once and
           // await together.
@@ -2533,7 +2544,7 @@ export async function action({ request }: ActionFunctionArgs) {
             const ragStartedAt = Date.now();
             try {
               const hits = await findRelevantContent(
-                userQuestion,
+                retrievalQuery,
                 effectiveCourseId,
                 HYBRID_RAG_MAX_CHUNKS,
                 undefined,

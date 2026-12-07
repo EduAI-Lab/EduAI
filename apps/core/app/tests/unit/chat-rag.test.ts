@@ -709,6 +709,7 @@ describe("prepareBoundedSessionContext", () => {
 
   it("drops oldest messages when everything is recent but still over budget", () => {
     const messages = [
+      { id: "0", role: "user", content: "z".repeat(400) },
       { id: "1", role: "user", content: "a".repeat(400) },
       { id: "2", role: "assistant", content: "b".repeat(400) },
       { id: "3", role: "user", content: "c".repeat(400) },
@@ -716,11 +717,34 @@ describe("prepareBoundedSessionContext", () => {
 
     const bounded = prepareBoundedSessionContext(messages, {
       charBudget: 500,
+      recentCount: 4,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(500);
+  });
+
+  it("keeps the previous exchange when a short follow-up comes after a long reply (#2294)", () => {
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      {
+        id: "2",
+        role: "assistant",
+        content: `&& is logical AND with short-circuit evaluation. ${"x".repeat(4_000)}`,
+      },
+      { id: "3", role: "user", content: "can i get a practice problem" },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 1_000,
       recentCount: 3,
     });
 
-    expect(bounded.length).toBeLessThan(messages.length);
-    expect(totalModelChars(bounded)).toBeLessThanOrEqual(500);
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    expect(bounded[0].content).toBe("what does && mean");
+    expect(bounded[2].content).toBe("can i get a practice problem");
+    expect(String(bounded[1].content)).toContain("short-circuit");
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(1_000);
   });
 
   it("does not digest when total chars equal the 28k session budget exactly (#225 RAG-11)", () => {

@@ -116,3 +116,19 @@ export function needsCourseRag(message: string, hasCourse: boolean): boolean {
 
   return false;
 }
+
+/** Follow-ups this short carry too little topic to retrieve on alone (#2294). */
+const FOLLOW_UP_MAX_WORDS = 8;
+
+/**
+ * The text to search course materials with. A short follow-up ("can i get a
+ * practice problem") is searched together with the user's previous turn, so it
+ * finds material on that topic rather than whatever matches its own few words.
+ */
+export function buildRetrievalQuery(latest: string, previousUserTurn: string | null): string {
+  const trimmed = latest.trim();
+  const previous = previousUserTurn?.trim();
+  if (!previous || !trimmed) return latest;
+  const words = trimmed.split(/\s+/).length;
+  return words <= FOLLOW_UP_MAX_WORDS ? `${previous}\n${trimmed}` : latest;
+}
