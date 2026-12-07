@@ -12,12 +12,23 @@ import {
   useTheme,
   type AccessibilityUiAccent,
 } from "@eduai/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { isBrowser } from "@eduai/ui/runtime-env";
 import { DEFAULT_UI_PREFERENCES, type UiTheme } from "~/lib/ui-preferences";
 
 // Read by the no-flash script in root.tsx, which sets <html data-accent> pre-hydration.
 // shortcut: device-local like the `theme` key; move to /api/preferences if accent must follow the account (#2303).
 const ACCENT_STORAGE_KEY = "accent";
+
+function readStoredAccent(): AccessibilityUiAccent {
+  if (!isBrowser()) return "default";
+  try {
+    const stored = window.localStorage.getItem(ACCENT_STORAGE_KEY);
+    return UI_ACCENT_VALUES.find((value) => value === stored) ?? "default";
+  } catch {
+    return "default";
+  }
+}
 
 export function AccessibilitySettingsTab() {
   const { assistive, setAssistive } = useAssistiveUi();
@@ -29,15 +40,16 @@ export function AccessibilitySettingsTab() {
   // account so the preference survives across devices.
   const theme = (nextTheme as UiTheme | undefined) ?? DEFAULT_UI_PREFERENCES.theme;
 
-  const [accent, setAccent] = useState<AccessibilityUiAccent>("default");
-  useEffect(() => {
-    const stored = localStorage.getItem(ACCENT_STORAGE_KEY);
-    setAccent(UI_ACCENT_VALUES.find((value) => value === stored) ?? "default");
-  }, []);
+  // Read on first render so the picker doesn't flash "Default"; storage can be blocked.
+  const [accent, setAccent] = useState<AccessibilityUiAccent>(readStoredAccent);
 
   const handleAccentChange = (value: AccessibilityUiAccent) => {
     setAccent(value);
-    localStorage.setItem(ACCENT_STORAGE_KEY, value);
+    try {
+      localStorage.setItem(ACCENT_STORAGE_KEY, value);
+    } catch {
+      // Storage blocked: the accent still applies for this page.
+    }
     if (value === "default") document.documentElement.removeAttribute("data-accent");
     else document.documentElement.setAttribute("data-accent", value);
   };

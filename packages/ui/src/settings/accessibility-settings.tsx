@@ -14,8 +14,8 @@ import { Switch } from "../ui/switch";
 
 export type UiDensity = "comfortable" | "compact";
 export type UiTheme = "system" | "light" | "dark";
-export const UI_ACCENT_VALUES = ["default", "blue", "green", "purple", "orange"] as const;
-export type UiAccent = (typeof UI_ACCENT_VALUES)[number];
+import { UI_ACCENT_VALUES, type UiAccent } from "./accent";
+export { UI_ACCENT_VALUES, type UiAccent };
 
 export interface AccessibilitySettingsProps {
   // Current values

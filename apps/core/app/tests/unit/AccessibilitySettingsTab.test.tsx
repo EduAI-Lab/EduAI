@@ -77,4 +77,29 @@ describe("AccessibilitySettingsTab", () => {
     expect(document.documentElement).not.toHaveAttribute("data-accent");
     expect(localStorage.getItem("accent")).toBe("default");
   });
+
+  it("shows the saved accent on the first render, with no flash of Default", () => {
+    localStorage.setItem("accent", "orange");
+    render(<AccessibilitySettingsTab />);
+    expect(screen.getByLabelText("orange")).toBeChecked();
+  });
+
+  it("still works when site storage is blocked", () => {
+    const blocked = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    localStorage.setItem("accent", "orange");
+    const get = vi.spyOn(localStorage, "getItem").mockImplementation(blocked);
+    const set = vi.spyOn(localStorage, "setItem").mockImplementation(blocked);
+    try {
+      render(<AccessibilitySettingsTab />);
+      expect(screen.getByLabelText("default")).toBeChecked();
+      fireEvent.click(screen.getByLabelText("blue"));
+      expect(document.documentElement).toHaveAttribute("data-accent", "blue");
+    } finally {
+      get.mockRestore();
+      set.mockRestore();
+      document.documentElement.removeAttribute("data-accent");
+    }
+  });
 });
