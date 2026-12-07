@@ -1574,7 +1574,7 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`course-tile.test.tsx`](packages/ui/src/tests/course-tile.test.tsx) | (#2214) The course title link mixes the course accent 50% toward the foreground in dark mode (`dark:text-[color-mix(...50%...)]`), so the title stays readable on the dark card. |
 | [`onboarding.test.tsx`](packages/ui/src/tests/onboarding.test.tsx) | (#2214) The "Bring it back anytime" toast is dismissed once the Getting started checklist reopens. |
 | [`tour-provider.test.tsx`](packages/ui/src/tests/tour-provider.test.tsx) | (#2214) The page tour counter counts only the steps actually shown ("2 of 2"). |
-| [`tour-provider.test.tsx`](packages/ui/src/tests/tour-provider.test.tsx) | (#2325) The total leaves out a later step on the same page whose target isn't rendered from the first step ("1 of 2", not "1 of 3"), still counts steps on other pages, and `LocalTour` counts only steps it can show ("1 of 1"). |
+| [`tour-provider.test.tsx`](packages/ui/src/tests/tour-provider.test.tsx) | (#2325) The total leaves out a later step on the same page whose target isn't rendered from the first step ("1 of 2", not "1 of 3"), still counts steps on other pages, and `LocalTour` counts only steps it can show ("1 of 1"). Done closes the tour even if a later same-page target renders after the step was shown. |
 | [`settings-page-scaffold.test.tsx`](packages/ui/src/tests/settings-page-scaffold.test.tsx) | (#2213) Clicking a tab reports the change through `onTabChange`. |
 | [`collapsible-section.test.tsx`](packages/ui/src/tests/collapsible-section.test.tsx) | (#2248) `defaultCollapsed` starts the section folded, and a saved choice still wins. |
 

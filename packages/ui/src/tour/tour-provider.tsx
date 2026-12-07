@@ -209,10 +209,20 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
   const otherSkipped = run ? [...run.skipped].filter((i) => i !== run.index) : [];
   const uncounted = new Set([...otherSkipped, ...(visible ? shown.missingAhead : [])]);
 
+  // Same-page steps missing when this one was shown don't count, so Done can appear early.
+  const isLast =
+    !!visible &&
+    !run.tour.steps.some(
+      (s, i) =>
+        i > run.index && !shown.missingAhead.has(i) && resolveStepRoute(s, shown.routes) !== null,
+    );
+
   const handleNext = React.useCallback(() => {
     if (!run || !shown) return;
-    goTo(run, shown.routes, run.index + 1, 1);
-  }, [run, shown, goTo]);
+    // Honour the Done the card offered, even if a missing target has rendered since.
+    if (isLast) finish(run.tour);
+    else goTo(run, shown.routes, run.index + 1, 1);
+  }, [run, shown, isLast, finish, goTo]);
 
   const handleBack = React.useCallback(() => {
     if (!run) return;
@@ -243,14 +253,7 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
           stepNumber={run.index + 1 - otherSkipped.filter((i) => i < run.index).length}
           totalSteps={run.tour.steps.length - uncounted.size}
           canGoBack={findAvailableStep(run.tour.steps, run.routes, run.index - 1, -1) !== null}
-          isLast={
-            !run.tour.steps.some(
-              (s, i) =>
-                i > run.index &&
-                !shown.missingAhead.has(i) &&
-                resolveStepRoute(s, shown.routes) !== null,
-            )
-          }
+          isLast={isLast}
           onNext={handleNext}
           onBack={handleBack}
           onClose={stopTour}
