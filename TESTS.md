@@ -2365,3 +2365,10 @@ The fixture server refuses to start outside `NODE_ENV=test` or against a databas
 These suites use simulated provider responses. Live model checks separately verify that the configured providers can complete the requested batches.
 
 The `@qm-progressive` browser scenarios hold the second model response in the deterministic provider fixture. They verify that the first draft appears while generation is active, then exercise normal completion and Stop generation. Run with `npx playwright test --config playwright.qm-topic.config.ts --grep @qm-progressive` from the E2E directory with the fixture stack running.
+
+CI also checks the Core API metadata and the existing Question Maker clients:
+
+- [Agent readiness manifest tests](apps/core/app/tests/unit/agent-readiness.manifest.test.ts) require every registered API path, including topic material context, to have a readiness classification.
+- [Generation PICT tests](apps/extensions/question-maker/app/backend/tests/integration/generate-questions.pict.integration.test.js) cover access and validation for the existing JSON endpoint with requests within the untyped five-question limit.
+- [API diagnostics tests](apps/extensions/question-maker/app/frontend/src/tests/unit/ApiTestPage.test.tsx) supply a topic ID when checking generation, difficulty validation, and provider errors.
+- [Question Maker authoring browser tests](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) check the Save control and use Save and Exit when verifying persisted draft selections and navigation.

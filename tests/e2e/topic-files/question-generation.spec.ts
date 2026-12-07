@@ -88,7 +88,9 @@ for (const action of ["finish", "stop"] as const) {
     const state = await setup(playwright);
     try {
       await details(page, state);
-      await page.getByLabel("What should the questions cover?").fill("PROGRESSIVE_E2E: ask about trees.");
+      await page
+        .getByLabel("What should the questions cover?")
+        .fill("PROGRESSIVE_E2E: ask about trees.");
       await page.getByRole("button", { name: "More questions" }).click();
       await page.getByRole("button", { name: "Generate", exact: true }).click();
 
@@ -100,10 +102,12 @@ for (const action of ["finish", "stop"] as const) {
       await expect(second).toHaveCount(0);
 
       if (action === "finish") {
-        await expect.poll(async () => {
-          const response = await state.api.post(FIXTURE + "/release-progressive");
-          return response.status();
-        }).toBe(200);
+        await expect
+          .poll(async () => {
+            const response = await state.api.post(FIXTURE + "/release-progressive");
+            return response.status();
+          })
+          .toBe(200);
         await expect(second).toBeVisible();
       } else {
         await stop.click();

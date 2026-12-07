@@ -20,10 +20,14 @@ describe("progressive generation transport", () => {
     const payload = complete([question]);
     post.mockImplementation(async (_url, _body, options) => {
       const json = JSON.stringify(payload, null, 2);
-      options.onDownloadProgress({ event: { target: {
-        responseText: json,
-        getResponseHeader: () => "application/json; charset=utf-8",
-      } } });
+      options.onDownloadProgress({
+        event: {
+          target: {
+            responseText: json,
+            getResponseHeader: () => "application/json; charset=utf-8",
+          },
+        },
+      });
       return { data: options.transformResponse[0](json, { "content-type": "application/json" }) };
     });
     const onQuestion = vi.fn();
@@ -32,12 +36,18 @@ describe("progressive generation transport", () => {
     expect(onQuestion).toHaveBeenCalledExactlyOnceWith(question, 1);
   });
   it("reports a JSON generation failure without calling the text parser", async () => {
-    post.mockResolvedValue({ data: { success: false, error: "Provider unavailable", data: { questions: [] } } });
-    await expect(streamQuestionGeneration(request, { onQuestion: vi.fn() })).rejects.toThrow("Provider unavailable");
+    post.mockResolvedValue({
+      data: { success: false, error: "Provider unavailable", data: { questions: [] } },
+    });
+    await expect(streamQuestionGeneration(request, { onQuestion: vi.fn() })).rejects.toThrow(
+      "Provider unavailable",
+    );
   });
   it("rejects an unexpected response object with a useful error", async () => {
     post.mockResolvedValue({ data: { unexpected: true } });
-    await expect(streamQuestionGeneration(request, { onQuestion: vi.fn() })).rejects.toThrow("Invalid question generation response");
+    await expect(streamQuestionGeneration(request, { onQuestion: vi.fn() })).rejects.toThrow(
+      "Invalid question generation response",
+    );
   });
   it("delivers a question before the HTTP response completes", async () => {
     let finish: (value: unknown) => void = () => {};
@@ -143,11 +153,15 @@ describe("progressive generation transport", () => {
   it("keeps drafts while invalidating a provider key rejected after partial success", async () => {
     const onQuestion = vi.fn();
     post.mockResolvedValue({
-      data: line({ type: "question", question, count: 1 }) + line(complete([question], {
-        code: "PROVIDER_API_KEY_REQUIRED",
-        error: "Key rejected",
-        data: { questions: [question], count: 1, requested: 10, incomplete: true },
-      })),
+      data:
+        line({ type: "question", question, count: 1 }) +
+        line(
+          complete([question], {
+            code: "PROVIDER_API_KEY_REQUIRED",
+            error: "Key rejected",
+            data: { questions: [question], count: 1, requested: 10, incomplete: true },
+          }),
+        ),
     });
     const result = await streamQuestionGeneration(request, { onQuestion });
     expect(result.data.questions).toEqual([question]);

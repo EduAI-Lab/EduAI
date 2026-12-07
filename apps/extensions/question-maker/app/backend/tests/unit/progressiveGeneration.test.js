@@ -10,7 +10,13 @@ const question = (number, type = "MCQ") => ({
   type,
   difficulty: "medium",
   answer: type === "MCQ" ? "A" : "A written answer explaining the question.",
-  choices: type === "MCQ" ? ["One", "Two", "Three", "Four"].map((text, index) => ({ letter: String.fromCharCode(65 + index), text })) : null,
+  choices:
+    type === "MCQ"
+      ? ["One", "Two", "Three", "Four"].map((text, index) => ({
+          letter: String.fromCharCode(65 + index),
+          text,
+        }))
+      : null,
 });
 const params = (count = 10, type = "MCQ") => ({
   numQuestions: count,
@@ -62,26 +68,39 @@ describe("composer question limits", () => {
 describe("progressive generation", () => {
   it("uses bounded pairs for 2B MCQs without anchoring the prompt on earlier drafts", async () => {
     let next = 0;
-    const generate = vi.fn(async request => Array.from({ length: request.numQuestions }, () => question(++next)));
+    const generate = vi.fn(async (request) =>
+      Array.from({ length: request.numQuestions }, () => question(++next)),
+    );
     const onQuestion = vi.fn();
-    const result = await generateProgressiveQuestions(generate, { ...params(10), model: "vllm:qwen3.5-2b-instruct" }, onQuestion);
+    const result = await generateProgressiveQuestions(
+      generate,
+      { ...params(10), model: "vllm:qwen3.5-2b-instruct" },
+      onQuestion,
+    );
     expect(result.questions).toHaveLength(10);
     expect(onQuestion).toHaveBeenCalledTimes(10);
     expect(generate).toHaveBeenCalledTimes(5);
     for (const [request] of generate.mock.calls) {
       expect(request.numQuestions).toBeLessThanOrEqual(2);
-      expect(request.systemPromptOverride).toContain(`exactly ${request.numQuestions} distinct MCQ`);
+      expect(request.systemPromptOverride).toContain(
+        `exactly ${request.numQuestions} distinct MCQ`,
+      );
       expect(request.userPromptOverride).toContain("Focus for this batch:");
-      expect(request.userPromptOverride).not.toContain("Avoid repeating these earlier question texts");
+      expect(request.userPromptOverride).not.toContain(
+        "Avoid repeating these earlier question texts",
+      );
       expect(request.difficultyDistribution.medium).toBe(request.numQuestions);
     }
     expect(result.questionTimeoutMs).toBeGreaterThan(75_000);
   });
   it("splits 2B pairs at difficulty boundaries instead of overshooting the requested mix", async () => {
     let next = 0;
-    const generate = vi.fn(async request => Array.from({ length: request.numQuestions }, () => question(++next)));
+    const generate = vi.fn(async (request) =>
+      Array.from({ length: request.numQuestions }, () => question(++next)),
+    );
     await generateProgressiveQuestions(generate, {
-      ...params(10), model: "vllm:qwen3.5-2b-instruct",
+      ...params(10),
+      model: "vllm:qwen3.5-2b-instruct",
       difficultyDistribution: { easy: 3, medium: 4, hard: 3 },
     });
     const totals = { easy: 0, medium: 0, hard: 0 };
@@ -90,9 +109,15 @@ describe("progressive generation", () => {
     expect(totals).toEqual({ easy: 3, medium: 4, hard: 3 });
   });
   it("replaces missing, placeholder, and unanswerable MCQs before emitting a complete draft", async () => {
-    const generate = vi.fn()
+    const generate = vi
+      .fn()
       .mockResolvedValueOnce([{ ...question(1), choices: [] }])
-      .mockResolvedValueOnce([{ ...question(2), choices: ["A", "B", "C", "D"].map(letter => ({ letter, text: `Option ${letter}` })) }])
+      .mockResolvedValueOnce([
+        {
+          ...question(2),
+          choices: ["A", "B", "C", "D"].map((letter) => ({ letter, text: `Option ${letter}` })),
+        },
+      ])
       .mockResolvedValueOnce([{ ...question(3), answer: "Z" }])
       .mockResolvedValue([question(4)]);
     const onQuestion = vi.fn();
@@ -107,22 +132,32 @@ describe("progressive generation", () => {
     const request = generate.mock.calls[0][0];
     expect(request.systemPromptOverride).toContain('"type": "MCQ"');
     expect(request.systemPromptOverride).toContain("Include exactly 6 distinct choices");
-    expect(request.systemPromptOverride).toContain("Copy any supplied topic IDs exactly as strings");
+    expect(request.systemPromptOverride).toContain(
+      "Copy any supplied topic IDs exactly as strings",
+    );
     expect(request.systemPromptOverride).toContain("use standard subject knowledge");
   });
   it("uses a written-answer schema and passage grounding for long answers", async () => {
     const generate = vi.fn(async () => [question(1, "LA")]);
-    await generateProgressiveQuestions(generate, { ...params(1, "LA"), materialSources: [{ text: "source" }] });
+    await generateProgressiveQuestions(generate, {
+      ...params(1, "LA"),
+      materialSources: [{ text: "source" }],
+    });
     const request = generate.mock.calls[0][0];
     expect(request.systemPromptOverride).toContain('"type": "LA"');
     expect(request.systemPromptOverride).toContain("Do not include choices");
     expect(request.systemPromptOverride).toContain("comprehensive written model answer");
-    expect(request.systemPromptOverride).toContain("Ground the question and answer in the supplied course passages");
+    expect(request.systemPromptOverride).toContain(
+      "Ground the question and answer in the supplied course passages",
+    );
     expect(request.systemPromptOverride).not.toContain("use standard subject knowledge");
   });
   it("preserves an explicitly supplied system prompt", async () => {
     const generate = vi.fn(async () => [question(1)]);
-    await generateProgressiveQuestions(generate, { ...params(1), systemPromptOverride: "Explicit format instructions" });
+    await generateProgressiveQuestions(generate, {
+      ...params(1),
+      systemPromptOverride: "Explicit format instructions",
+    });
     expect(generate.mock.calls[0][0].systemPromptOverride).toBe("Explicit format instructions");
   });
   it("allows general-subject questions without treating topic labels as missing source material", async () => {
@@ -223,7 +258,8 @@ describe("progressive generation", () => {
     let next = 0;
     const generate = vi.fn(async () => {
       const attempt = ++next;
-      if (attempt <= 3) throw Object.assign(new Error("declined"), { reasonCode: "PROVIDER_GENERATION_DECLINED" });
+      if (attempt <= 3)
+        throw Object.assign(new Error("declined"), { reasonCode: "PROVIDER_GENERATION_DECLINED" });
       return [question(attempt === 5 ? 4 : attempt)];
     });
     const result = await generateProgressiveQuestions(generate, params(10));

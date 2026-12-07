@@ -409,6 +409,9 @@ describe("ApiTestPage (dev-only diagnostic bench)", () => {
       fireEvent.change(screen.getByLabelText("Topic/Prompt"), {
         target: { value: "Recursion basics" },
       });
+      fireEvent.change(screen.getByLabelText("Question Maker topic IDs"), {
+        target: { value: "topic-recursion" },
+      });
       fireEvent.change(screen.getByLabelText("Number of Questions"), { target: { value: "10" } });
       fireEvent.click(screen.getByText("Generate Questions"));
       expect(toastFn.error).toHaveBeenCalledWith(
@@ -427,11 +430,15 @@ describe("ApiTestPage (dev-only diagnostic bench)", () => {
       fireEvent.change(screen.getByLabelText("Topic/Prompt"), {
         target: { value: "Recursion basics" },
       });
+      fireEvent.change(screen.getByLabelText("Question Maker topic IDs"), {
+        target: { value: "topic-recursion" },
+      });
       fireEvent.click(screen.getByText("Generate Questions"));
       await waitFor(() =>
         expect(eduaiServiceMock.generateQuestions).toHaveBeenCalledWith({
           prompt: "Recursion basics",
           courseCode: "COSC121",
+          topicIds: ["topic-recursion"],
           model: "vllm:qwen3.5-9b-instruct",
           apiKeys: {},
           numQuestions: 5,
@@ -448,6 +455,9 @@ describe("ApiTestPage (dev-only diagnostic bench)", () => {
       renderPage();
       fireEvent.change(screen.getByLabelText("Topic/Prompt"), {
         target: { value: "Recursion basics" },
+      });
+      fireEvent.change(screen.getByLabelText("Question Maker topic IDs"), {
+        target: { value: "topic-recursion" },
       });
       fireEvent.click(screen.getByText("Generate Questions"));
       expect(await screen.findByText("quota exceeded")).toBeInTheDocument();

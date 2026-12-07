@@ -196,7 +196,7 @@ test.describe("Question Maker authoring and AI workflows", () => {
       );
       await expect(page.getByRole("textbox", { name: "Option A" })).toHaveValue("Queue");
       await expect(page.getByRole("radio", { name: "Reviewed" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Save question" })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
     } finally {
       await instructorContext.dispose();
     }
@@ -287,7 +287,7 @@ test.describe("Question Maker authoring and AI workflows", () => {
 
       // Keep drafts 1 and 3, drop draft 2; only kept drafts are saved.
       await page.getByRole("checkbox", { name: "Keep draft 2" }).click();
-      await page.getByRole("button", { name: "Save 2 questions" }).click();
+      await page.getByRole("button", { name: "Save and Exit", exact: true }).click();
 
       await expect(page).toHaveURL(new RegExp(`/courses/${qmCourseId}\\?tab=questions`));
 

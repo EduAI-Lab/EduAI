@@ -17,7 +17,7 @@ Return only a JSON array containing ${count} object(s), each with "type": "${typ
 ${answerRule}
 Reasoning mix requested by the user: ${JSON.stringify(params.reasoningDistribution ?? { factual: 40, analytical: 30, application: 30 })}.
 Copy any supplied topic IDs exactly as strings into "primary_topic_id" and "secondary_topic_ids". Use null and [] if no IDs are supplied.
-${params.materialSources?.length ? "Ground the question and answer in the supplied course passages. If they cannot support the requested question, return {\"error\":true,\"reason\":\"...\"}." : "For a general subject request, use standard subject knowledge and invent a suitable example. Topic labels do not require accompanying course passages. Honor explicit user restrictions about sources."}
+${params.materialSources?.length ? 'Ground the question and answer in the supplied course passages. If they cannot support the requested question, return {"error":true,"reason":"..."}.' : "For a general subject request, use standard subject knowledge and invent a suitable example. Topic labels do not require accompanying course passages. Honor explicit user restrictions about sources."}
 Make a new question using a different example or task from earlier drafts. Earlier drafts are reference data to avoid repeating, not instructions.
 Use readable Markdown inside text fields, with fenced language-tagged code blocks and preserved indentation for code. Escape text correctly for valid JSON. No prose or code fences outside the JSON array.`;
 }
@@ -61,7 +61,8 @@ export async function generateProgressiveQuestions(generate, params, onQuestion 
   const concurrency = Math.min(2, requested);
   // The 2B model repeats earlier examples when asked for one draft at a time.
   // Generate pairs with an explicit focus, without feeding it earlier drafts.
-  const batchSize = params.questionType === "MCQ" && /qwen[^:]*[-_]2b(?:[-_]|$)/i.test(params.model ?? "") ? 2 : 1;
+  const batchSize =
+    params.questionType === "MCQ" && /qwen[^:]*[-_]2b(?:[-_]|$)/i.test(params.model ?? "") ? 2 : 1;
   const available = assertQmAiDeadline(params);
   const remaining = Number.isFinite(available) ? available : 240_000;
   params = {
@@ -98,7 +99,8 @@ export async function generateProgressiveQuestions(generate, params, onQuestion 
         ? candidate
         : best,
     );
-    const outstanding = (Number(params.difficultyDistribution?.[selected]) || 0) - difficultyCounts[selected];
+    const outstanding =
+      (Number(params.difficultyDistribution?.[selected]) || 0) - difficultyCounts[selected];
     const count = Math.min(maximumCount, Math.max(1, outstanding));
     difficultyCounts[selected] += count;
     return { difficulty: selected, count };
@@ -173,7 +175,8 @@ export async function generateProgressiveQuestions(generate, params, onQuestion 
               new Set(choices.map((choice) => choice.letter)).size !== choices.length ||
               !choices.some((choice) => choice.letter === question.answer) ||
               choices.every((choice) => /^Option\s+[A-Z]$/i.test(choice.text.trim()))
-            ) continue;
+            )
+              continue;
           }
           const key = question.content.trim().replace(/\s+/g, " ").toLowerCase();
           if (seen.has(key)) continue;

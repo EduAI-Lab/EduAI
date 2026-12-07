@@ -130,12 +130,14 @@ describe("progressive generation HTTP", () => {
 
   it.each(["SA", "LA"])("streams five %s drafts with written answers", async (questionType) => {
     let next = 0;
-    generate.mockImplementation(async () => [{
-      ...question(++next),
-      type: questionType,
-      choices: null,
-      answer: "The loop runs once for each item in the sequence.",
-    }]);
+    generate.mockImplementation(async () => [
+      {
+        ...question(++next),
+        type: questionType,
+        choices: null,
+        answer: "The loop runs once for each item in the sequence.",
+      },
+    ]);
     const response = await supertest(app)
       .post("/api/eduai/generate-questions")
       .send({ courseId: 7, prompt: "loops", questionType, numQuestions: 5, streaming: true })
@@ -143,8 +145,8 @@ describe("progressive generation HTTP", () => {
       .parse(parse);
     expect(response.status).toBe(200);
     const events = response.body.trim().split("\n").map(JSON.parse);
-    const drafts = events.filter(event => event.type === "question");
-    expect(drafts.map(event => event.count)).toEqual([1, 2, 3, 4, 5]);
+    const drafts = events.filter((event) => event.type === "question");
+    expect(drafts.map((event) => event.count)).toEqual([1, 2, 3, 4, 5]);
     for (const { question: draft } of drafts) {
       expect(draft).toMatchObject({
         type: questionType,
@@ -153,7 +155,9 @@ describe("progressive generation HTTP", () => {
       });
     }
     expect(events.at(-1)).toMatchObject({
-      type: "complete", success: true, data: { count: 5, requested: 5, incomplete: false },
+      type: "complete",
+      success: true,
+      data: { count: 5, requested: 5, incomplete: false },
     });
   });
 

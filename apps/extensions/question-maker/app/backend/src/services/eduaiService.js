@@ -792,7 +792,9 @@ CRITICAL: Your previous reply did not match the required JSON question format. R
                   if (typeof choice === "string" && choice.trim()) {
                     const labeled = choice.trim().match(/^\(?([A-Z])[).:\]]\s*([\s\S]+)$/i);
                     return {
-                      letter: labeled ? labeled[1].toUpperCase() : String.fromCharCode(65 + choiceIndex),
+                      letter: labeled
+                        ? labeled[1].toUpperCase()
+                        : String.fromCharCode(65 + choiceIndex),
                       text: labeled ? labeled[2].trim() : choice.trim(),
                     };
                   }
