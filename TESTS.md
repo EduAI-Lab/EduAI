@@ -1371,6 +1371,7 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`dashboard-view.test.tsx`](apps/core/app/tests/unit/dashboard-view.test.tsx) | (#2248) The analytics slot starts collapsed and shows once expanded. |
 | [`dashboard-view-config.test.tsx`](apps/core/app/tests/unit/dashboard-view-config.test.tsx) | (#2248) A student gets two stats: AI sessions this week and topics to explore. |
 | [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2242) Course chat on both the plain and tool-calling paths tells the model to write code with only the features the course teaches and to print the sample output exactly. |
+| [`output-safety.test.ts`](apps/core/app/tests/unit/output-safety.test.ts) | (#2296) `reconstructPrintedOutput` joins a word spelled across many single-character `System.out.print`/`println`/`console.log` calls, across fenced and unfenced code, and across a mix of print-like calls, while ignoring non-literal arguments. `checkOutputSafety` blocks a reply whose reconstructed code output or own prose text matches the blocked-word list, and does not false-positive on an ordinary course-chat code explanation or on course vocabulary (assignment, assessment, class, loop). |
 
 ## EduAI Integration Tests
 

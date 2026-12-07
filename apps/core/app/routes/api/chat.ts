@@ -52,6 +52,7 @@ import {
 } from "~/lib/ai/cloud-providers.server";
 import { createStreamFailure, raceStreamFailure, untilAborted } from "~/lib/ai/until-aborted";
 import { streamErrorPartMiddleware } from "~/lib/ai/stream-error-part";
+import { checkOutputSafety, OUTPUT_SAFETY_BLOCKED_REPLY } from "~/lib/ai/output-safety";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
 import { isActiveAdminUser } from "~/lib/api-keys/access.server";
 import { coalesceTokenUsage } from "~/lib/ai/routing/telemetry";
@@ -3167,6 +3168,26 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         };
 
+        /**
+         * Swap a finished assistant reply for a safe refusal when it (or what
+         * its generated code would actually print, joined — #2296) trips the
+         * output safety check. Call this on the final text before it is
+         * persisted or returned: for the three paths that compute the full
+         * reply before sending it, the swap happens before the student ever
+         * sees it; for live token streaming, the stream has already reached
+         * the client by the time this runs, so the swap only keeps the
+         * disallowed text out of what gets saved and reused as later context.
+         */
+        const enforceOutputSafety = (assistantText: string): string => {
+          const verdict = checkOutputSafety(assistantText);
+          if (!verdict.blocked) return assistantText;
+          console.warn("[output-safety] blocked a reply", {
+            chatId: chat?.id,
+            reason: verdict.reason,
+          });
+          return OUTPUT_SAFETY_BLOCKED_REPLY;
+        };
+
         chatApiDebug("Starting LLM stream", {
           chatMode,
           model,
@@ -3457,7 +3478,9 @@ export async function action({ request }: ActionFunctionArgs) {
                       ...turnSourcesAnnotation(),
                     });
                     void streamData?.close();
-                    const assistantText = text || extractAssistantText(response?.messages);
+                    const assistantText = enforceOutputSafety(
+                      text || extractAssistantText(response?.messages),
+                    );
                     if (assistantText) {
                       await appendMessages([
                         {
@@ -3714,12 +3737,14 @@ export async function action({ request }: ActionFunctionArgs) {
               : emptyOversightAuditResult();
             oversightStage = "application";
 
-            finalText = structuredAssistOutput
-              ? ensureAdhdAssistDiagram({
-                  text: audited.text || draft,
-                  userText: lastUserText,
-                })
-              : audited.text || draft;
+            finalText = enforceOutputSafety(
+              structuredAssistOutput
+                ? ensureAdhdAssistDiagram({
+                    text: audited.text || draft,
+                    userText: lastUserText,
+                  })
+                : audited.text || draft,
+            );
             const normalizedOversightUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
             // Both helpers no-op internally for an unpersisted regenerateOnly preview (#1246).
             await persistTurnTelemetry({
@@ -3896,7 +3921,7 @@ export async function action({ request }: ActionFunctionArgs) {
             // JSON/Markdown when constrained decoding is ignored or malformed.
             // Without oversight there is no later application pass to restore the
             // canonical ladder/diagram contract, so reject the result instead.
-            const normalizedText = renderedText
+            const compliantText = renderedText
               ? forceDeterministicCompliance(renderedText, {
                   wordCap: adhdWordCap,
                   profile: adhdProfile ?? "full_tutoring",
@@ -3905,9 +3930,10 @@ export async function action({ request }: ActionFunctionArgs) {
                   userText: lastUserText,
                 })
               : null;
-            if (!normalizedText) {
+            if (!compliantText) {
               throw new Error("Provider returned invalid structured Assist output");
             }
+            const normalizedText = enforceOutputSafety(compliantText);
 
             const messagesToPersist = buildOverseenAssistantMessagesToPersist(
               response?.messages,
@@ -4097,7 +4123,12 @@ export async function action({ request }: ActionFunctionArgs) {
               streamAbortController.signal,
             );
             // An orphan `</think>` survives the stream transform; see stripThinking.
-            const text = stripThinking(rawText ?? "");
+            // #2296: swapped for a safe refusal before it's persisted or returned
+            // below — the full non-streaming response isn't sent until later in
+            // this block, so a blocked reply here never reaches the client. The
+            // response.messages branch just below persists the provider's own
+            // messages directly and isn't covered by this swap.
+            const text = enforceOutputSafety(stripThinking(rawText ?? ""));
             providerResultResolved = true;
 
             if (response?.messages?.length) {
