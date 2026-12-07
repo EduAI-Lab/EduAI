@@ -1726,6 +1726,10 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`settings-view.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/settings-view.test.tsx) | (#2213) The settings view opens the tab named in `?tab=` and falls back to Account for an unknown value. |
 | [`RouteErrorState.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/RouteErrorState.test.tsx) | (#2213) The error page publishes a "Page not found" crumb so the trail does not end at a bare AI Tutor. |
 | [`not-found-route.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/not-found-route.test.tsx) | (#2213) The 404 route publishes a "Page not found" crumb so the trail does not end at a bare AI Tutor. |
+| [`send-to-ai-tutor.client.test.ts`](apps/extensions/ai-tutor/app/tests/unit/send-to-ai-tutor.client.test.ts) | The QM "Send to AI Tutor" link: `redirectToContextualCourse` carries `bankQuestionId` through to the course page; `api.getBankQuestion` unwraps `.question` and rethrows the server's own `error` text. |
+| [`AddActivityPanel.initial-bank-question.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/AddActivityPanel.initial-bank-question.test.tsx) | `initialBankQuestionId` opens the panel in bank mode and prefills the form (including the topic match) from the sent question; a failed fetch shows the server's reason, and drops it once the instructor writes their own; a question the instructor picks while the sent one is still loading is never overwritten. |
+| [`instructor.course.send-to-lesson.test.tsx`](apps/extensions/ai-tutor/app/tests/unit/instructor.course.send-to-lesson.test.tsx) | The "Add this question to which lesson?" card on the instructor course page: lists module → lesson with Add here links, Cancel drops the param, a course with no lessons says to create one first, a server error replaces the card, and no card without `bankQuestionId`. |
+| [`instructor.lesson.should-revalidate.test.ts`](apps/extensions/ai-tutor/app/tests/unit/instructor.lesson.should-revalidate.test.ts) | The lesson route skips its loader when only `?bankQuestionId=` is dropped (closing the prefilled dialog), but still refetches for other search changes, another lesson, or a form submit. |
 
 **E2E (Playwright):** `tests/e2e/ai-tutor-rbac.spec.ts` — login smoke tests for student, instructor, and admin shells (requires Core + AiTutor dev servers).
 
@@ -1831,6 +1835,7 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`mutation-request-schemas.test.js`](apps/extensions/ai-tutor/server/tests/unit/mutation-request-schemas.test.js) | `shared mutation request schemas` — coerces numeric import ids without dropping malformed array entries; rejects an invalid topic mapping instead of silently processing the valid subset; validates the remaining touched mutation payloads; validates partial module and lesson updates without accepting empty payloads. 4 cases. |
 | [`safe-errors.test.js`](apps/extensions/ai-tutor/server/tests/unit/safe-errors.test.js) | `safe route error boundaries` — drops internal messages, stacks, causes, and untrusted codes from diagnostics; preserves an intentional status and stable public fallback response. 2 cases. |
 | [`aiGuidanceRetry.test.js`](apps/extensions/ai-tutor/server/tests/unit/aiGuidanceRetry.test.js) | (#1757) A final 429 from Core is tagged `code: "RATE_LIMITED"` with Core's `retryAfter`, falling back to the `Retry-After` header when the body has none. |
+| [`bankQuestionByIdRoute.test.js`](apps/extensions/ai-tutor/server/tests/unit/bankQuestionByIdRoute.test.js) | `GET /courses/:courseId/bank-questions/:questionId` with only Core's HTTP faked: 200 returns the BankQuestion shape; 404 for another course's, unshared, or Core-404 questions; 422 with a plain reason for long-answer and select-all questions; 403 for a non-admin without calling Core; a path-like question id is a 404 that never reaches Core. |
 
 ---
 
@@ -2269,6 +2274,8 @@ Unit tests for the shared design-system component library (`@eduai/ui`). Run wit
 | [`QmAppLayout.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/QmAppLayout.test.tsx) | (#2070) The header shows the real Getting started checklist button on a non-dashboard route (here `/courses`), and clicking it sends the user to `/dashboard`. |
 | [`QmAppLayout.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/QmAppLayout.test.tsx) | (#2214) The sonner toast mock now includes `dismiss`, which the shared Getting started checklist calls when it is reopened, so the header-button test keeps passing. |
 | [`QmAppLayout.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/QmAppLayout.test.tsx) | The rail links back to EduAI for teaching staff; an admin's rail leaves it to the app switcher. |
+| [`coreUrl.bankQuestion.test.ts`](apps/extensions/question-maker/app/frontend/src/tests/unit/coreUrl.bankQuestion.test.ts) | `getAiTutorInstructorUrl` adds and encodes `bankQuestionId` after `coreCourseId`, drops a blank one, and keeps it when the course id is missing. |
+| [`AddQuestionDialogSendToAiTutor.test.tsx`](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogSendToAiTutor.test.tsx) | The "Send to AI Tutor" button: shares an unshared question then points the pre-opened tab at AI Tutor; closes the tab if sharing fails; opens directly when already shared; disabled on drafts; long-answer and select-all-that-apply questions are disabled with a reason and never shared or sent. |
 
 ---
 
