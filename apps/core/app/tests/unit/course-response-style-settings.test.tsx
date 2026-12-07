@@ -133,9 +133,7 @@ describe("CourseResponseStyleSettings", () => {
   it("renders in embedded mode without the outer card header", () => {
     render(<CourseResponseStyleSettings courseId="course-1" initialTags={[]} embedded />);
 
-    expect(
-      screen.getByText("Choose how the course chatbot should respond for students."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Choose how Ask AI should respond for students.")).toBeInTheDocument();
     expect(screen.queryByText(/students see that AI is enabled/)).not.toBeInTheDocument();
   });
 });

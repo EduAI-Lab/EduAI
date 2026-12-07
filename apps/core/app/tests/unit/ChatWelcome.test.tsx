@@ -9,7 +9,7 @@ import { ChatWelcome } from "~/components/chat/chat-welcome";
 describe("ChatWelcome — rendering", () => {
   it("renders the welcome heading", () => {
     render(<ChatWelcome onSelectPrompt={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: /course chat/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /ask ai/i })).toBeInTheDocument();
   });
 
   it("shows the model name when selectedModelInfo is provided", () => {

@@ -888,7 +888,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
     openCourseSection(/settings/i);
 
     const toggle = screen.getByRole("switch", {
-      name: /restrict course chat to this course/i,
+      name: /restrict ask ai to this course/i,
     });
     expect(toggle).toHaveAttribute("aria-checked", "false");
 
@@ -917,7 +917,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
     openCourseSection(/settings/i);
 
     const toggle = screen.getByRole("switch", {
-      name: /restrict course chat to this course/i,
+      name: /restrict ask ai to this course/i,
     });
     expect(toggle).toHaveAttribute("aria-checked", "true");
 
@@ -948,9 +948,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
 
     expect(screen.getByText(/turned off for the whole platform/i)).toBeInTheDocument();
     // Still editable, so an instructor can set it ahead of the platform switch.
-    expect(
-      screen.getByRole("switch", { name: /restrict course chat to this course/i }),
-    ).toBeEnabled();
+    expect(screen.getByRole("switch", { name: /restrict ask ai to this course/i })).toBeEnabled();
   });
 
   it("shows no platform warning while the platform policy is on (#1938)", () => {

@@ -94,7 +94,7 @@ const UNIT_ADMIN_QUICK_ACTIONS: DashboardQuickAction[] = [
     icon: <IconBook2 size={16} stroke={1.75} />,
   },
   {
-    label: "Course chat",
+    label: "Ask AI",
     description: "Chat within a course for unit-wide support and questions.",
     href: "/chat",
     icon: <IconMessageCircle size={16} stroke={1.75} />,

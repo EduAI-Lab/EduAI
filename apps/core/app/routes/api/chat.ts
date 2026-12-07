@@ -1690,7 +1690,7 @@ export async function action({ request }: ActionFunctionArgs) {
           return new Response(
             JSON.stringify({
               error: "IMAGE_MESSAGE_UNSUPPORTED",
-              message: "Course Chat does not support image messages.",
+              message: "Ask AI does not support image messages.",
             }),
             {
               status: 400,

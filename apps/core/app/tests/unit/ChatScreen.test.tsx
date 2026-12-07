@@ -352,9 +352,9 @@ describe("ChatScreen — header", () => {
     expect(captureApiKeysOwner).toHaveBeenCalledWith(baseData.user.id);
   });
 
-  it('renders the live page header as "Course Chat"', () => {
+  it('renders the live page header as "Ask AI"', () => {
     renderChatScreen();
-    expect(screen.getByRole("heading", { level: 1, name: "Course Chat" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ask AI" })).toBeInTheDocument();
   });
   it("uses the configured Assist model only when Auto is selected", () => {
     const assistAutoData: ChatBaseData = {
@@ -1851,8 +1851,6 @@ describe("ChatScreen — inside the Course Chat app (#1996)", () => {
     // The read-only transcript is a modal sheet, so the shell behind it is
     // aria-hidden while it is open. #2105: a non-admin keeps Core's rail on chat.
     const rail = screen.getByRole("navigation", { name: "Global", hidden: true });
-    expect(
-      within(rail).getByRole("link", { name: "Course Chat", hidden: true }),
-    ).toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: "Ask AI", hidden: true })).toBeInTheDocument();
   });
 });

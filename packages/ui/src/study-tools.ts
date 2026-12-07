@@ -12,21 +12,29 @@ export type StudyTool = {
   id: StudyToolId;
   name: string;
   icon: Icon;
+  /** One-line subtitle: the app switcher's description and the rail tooltip. */
+  description: string;
   /** Brand accent as a CSS colour; tints the tool's icon and buttons. */
   color: string;
+  /** Product-tour anchor (`data-tour`) on the tool's rail link. */
+  tourId?: string;
 };
 
 export const COURSE_CHAT_TOOL = {
   id: "course-chat",
-  name: "Course Chat",
+  // #2305: "Course Chat" read as chatting with classmates.
+  name: "Ask AI",
   icon: IconMessages,
+  description: "Ask AI about your course materials",
   color: "oklch(0.570 0.170 340)",
+  tourId: "ask-ai",
 } as const satisfies StudyTool;
 
 export const AI_TUTOR_TOOL = {
   id: "ai-tutor",
   name: "AI Tutor",
   icon: IconMessageChatbot,
+  description: "Guided lessons with an AI tutor",
   color: "oklch(0.560 0.130 165)",
 } as const satisfies StudyTool;
 

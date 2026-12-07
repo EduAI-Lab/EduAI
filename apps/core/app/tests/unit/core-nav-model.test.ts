@@ -34,6 +34,7 @@ describe("extensionEntries", () => {
           icon: IconMessageChatbot,
           // #2206: AI Tutor keeps its own colour on the rail.
           color: AI_TUTOR_TOOL.color,
+          description: AI_TUTOR_TOOL.description,
           external: true,
         },
       },

@@ -175,7 +175,7 @@ export function describeMaterialFailure(
     title: specific?.title ?? "Couldn't prepare this file for search",
     description: specific
       ? `${specific.cause} ${nextStep(true, specific)}`
-      : "The text was read successfully, but indexing it for course chat failed. The text is still saved, so this can be retried without uploading the file again.",
+      : "The text was read successfully, but indexing it for Ask AI failed. The text is still saved, so this can be retried without uploading the file again.",
     canRetry: true,
     duplicateOfId: null,
   };
