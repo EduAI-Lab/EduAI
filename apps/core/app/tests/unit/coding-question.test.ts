@@ -46,6 +46,14 @@ describe("isCodingQuestion: course logistics are not code (#2238 review)", () =>
     "What program is this course part of?",
     "Can you create a class list for the TAs?",
     "fix the class schedule conflict",
+    "Can you fix my enrollment in the co-op program",
+    "Please help me finish applying to the exchange program",
+    "Can you write the methods section of my lab report",
+    "Please fix the research methods described in section 3",
+    "Can you create a program to study for the midterm",
+    "How do I complete the program to apply for co-op",
+    "Give me the code of conduct for the course",
+    "Can you show me the research methods from lecture 3?",
   ])("ignores %s", (prompt) => {
     expect(isCodingQuestion(prompt)).toBe(false);
   });

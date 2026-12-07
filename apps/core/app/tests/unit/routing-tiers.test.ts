@@ -325,6 +325,14 @@ describe("isActiveChatModel (#2238)", () => {
     expect(prismaMock.aIModel.findFirst).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses a cloud model while cloud providers are off (#2275)", async () => {
+    cloudEnabled.mockResolvedValueOnce(false);
+    prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
+
+    expect(await isActiveChatModel("openai:gpt-4o")).toBe(false);
+    expect(prismaMock.aIModel.findFirst).not.toHaveBeenCalled();
+  });
+
   it("refuses a non-vLLM model while routing is local-vLLM-only", async () => {
     process.env.VLLM_BASE_URL = "http://vllm.test";
     prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });

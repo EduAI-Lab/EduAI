@@ -322,6 +322,14 @@ describe("Coding questions in course chat (#2238)", () => {
     expect(decision.features).toMatchObject({ codingAutoPinned: true });
   });
 
+  it("falls back to normal routing when the coding-model lookup fails", async () => {
+    mocks.isActiveChatModel.mockRejectedValue(new Error("db down"));
+    const decision = await resolveRoutedModel(coding, courseContext);
+
+    expect(decision.features).not.toMatchObject({ codingAutoPinned: true });
+    expect(mocks.matchPhase1Rules).toHaveBeenCalled();
+  });
+
   it("leaves Assist Auto on its own pinned model", async () => {
     const decision = await resolveRoutedModel(coding, { ...courseContext, adhdAssist: true });
 

@@ -465,7 +465,8 @@ export async function resolveRoutedModel(
     !context.imagesPresent &&
     !wantsWebTools &&
     isCodingQuestion(prompt) &&
-    (await isActiveChatModel(codingModelId))
+    // A failed lookup falls through to the normal tiers instead of failing the turn.
+    (await isActiveChatModel(codingModelId).catch(() => false))
   ) {
     return {
       modelId: codingModelId,

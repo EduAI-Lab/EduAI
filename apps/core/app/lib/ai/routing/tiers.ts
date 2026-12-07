@@ -175,10 +175,13 @@ const activeChatModelCache = new Map<string, { active: Promise<boolean>; expires
 
 /**
  * True when `provider:modelId` is an active chat model on an active provider, tiered or not.
- * Follows the local-vLLM-only rule like the tier pool, and caches for the same TTL.
+ * Follows the local-vLLM-only rule and the cloud switch like the tier pool, and caches
+ * the database lookup for the same TTL.
  */
 export async function isActiveChatModel(registryId: string): Promise<boolean> {
   if (isLocalVllmRouting() && !isVllmRegistryId(registryId)) return false;
+  // #2275: a cloud model with cloud off would 403 every coding question; let the tiers answer.
+  if (isCloudModelIdentifier(registryId) && !(await areCloudProvidersEnabled())) return false;
   const cached = activeChatModelCache.get(registryId);
   if (cached && Date.now() < cached.expiresAt) return cached.active;
   const parsed = parseModelIdentifier(registryId);
