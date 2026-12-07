@@ -2667,13 +2667,20 @@ export async function action({ request }: ActionFunctionArgs) {
                 courseStyleBlock,
               );
             }
-            // Base, then the student's saved prompt, then the rules (so it can't
-            // override them), then the course style (so staff can loosen them).
-            const withSavedPrompt = appendCustomInstructions(basePrompt, resolvedSystemPrompt);
-            return appendCourseStyleToSystemPrompt(
-              [withSavedPrompt, tutorRules].filter(Boolean).join("\n\n"),
-              courseStyleBlock,
+            // Base, rules, course style, then a saved prompt (#1606). With a saved
+            // prompt the rules move after it so it can't override them, and the
+            // course style follows them again so staff can still loosen them.
+            const rulesLast = Boolean(resolvedSystemPrompt) && Boolean(tutorRules);
+            const layered = appendCustomInstructions(
+              appendCourseStyleToSystemPrompt(
+                [basePrompt, rulesLast ? "" : tutorRules].filter(Boolean).join("\n\n"),
+                courseStyleBlock,
+              ),
+              resolvedSystemPrompt,
             );
+            return rulesLast
+              ? appendCourseStyleToSystemPrompt(`${layered}\n\n${tutorRules}`, courseStyleBlock)
+              : layered;
           };
 
           const defaultCourseSystemPrompt = [
