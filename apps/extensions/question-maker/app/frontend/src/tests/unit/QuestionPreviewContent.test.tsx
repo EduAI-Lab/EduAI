@@ -20,7 +20,10 @@ describe("formatted question preview", () => {
     );
     const question = screen.getByRole("region", { name: "Question" });
     const solution = screen.getByRole("region", { name: "Model answer" });
-    expect(await within(question).findByText("this loop")).toHaveClass("font-semibold");
+    // The first preview loads the shared Markdown renderer lazily.
+    expect(await within(question).findByText("this loop", {}, { timeout: 5000 })).toHaveClass(
+      "font-semibold",
+    );
     expect(within(question).getByRole("list")).toHaveTextContent("Trace the values.");
     await waitFor(() => expect(question.querySelector("pre")).toHaveTextContent("print(n)"));
     expect(question.querySelector("pre")?.textContent).toContain("    print(n)");
