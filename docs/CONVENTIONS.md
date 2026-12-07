@@ -33,6 +33,19 @@ See also: [Git Workflow Issue #120](https://github.com/EduAI-Lab/EduAI/issues/12
 
 ---
 
+### Prepare to push
+
+From the repository root, run `npm run check:prepush` with Node 24 and the lockfile dependencies installed (`npm ci` on a fresh checkout). Generate the Core and AI Tutor Prisma clients before typechecking if they are missing or stale. The [PR Tests workflow](../.github/workflows/pr-tests.yml) has the exact generation commands.
+
+The pre-push check runs the same four npm checks as GitHub's **Lint & Typecheck** job: formatting, generated onboarding copy, lint, and TypeScript. The workflow also verifies that the commits in `.git-blame-ignore-revs` resolve. Run the applicable tests separately.
+
+- **Oxlint** uses the [root configuration](../.oxlintrc.json), inherited by workspace configurations, and the repository's [anti-slop plugin](../anti-slop/index.ts). Use `npm run lint` so both workspace and root paths are checked. Errors fail CI. Warnings are reported.
+- **Oxfmt** uses the [root formatting configuration](../.oxfmtrc.json). Use `npm run format:check` to match GitHub's repository-wide check.
+
+The staged-file pre-commit hooks are a quick check. Run the root pre-push command before pushing code so changes outside the staged files and TypeScript errors are covered.
+
+---
+
 ## 3. Making Pull Requests
 
 ### Rules
