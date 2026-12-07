@@ -42,9 +42,9 @@ export interface AiStatusPageViewProps {
   /**
    * The managed-cloud verdict. Rendered as a single line, never as bars:
    * `ai_service_samples` records UBC hosts only, so there is no cloud history
-   * and the page must not imply otherwise.
+   * and the page must not imply otherwise. Null when cloud providers are off.
    */
-  cloud: ServiceStatus;
+  cloud: ServiceStatus | null;
   checkedAt: string | null;
   stale: boolean;
   onRefresh?: () => void;
@@ -96,22 +96,24 @@ export function AiStatusPageView({
           ) : null}
         </div>
 
-        <div
-          className="flex items-center gap-2 text-sm text-muted-foreground"
-          data-testid="cloud-status"
-        >
-          <span
-            aria-hidden
-            className={cn(
-              "h-2.5 w-2.5 shrink-0 rounded-full",
-              STATE_DOT[cloud.state] ?? STATE_DOT.unknown,
-            )}
-          />
-          <span>
-            Managed cloud AI · {STATE_WORD[cloud.state] ?? STATE_WORD.unknown}
-            {cloud.detail ? ` · ${cloud.detail}` : ""}
-          </span>
-        </div>
+        {cloud ? (
+          <div
+            className="flex items-center gap-2 text-sm text-muted-foreground"
+            data-testid="cloud-status"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "h-2.5 w-2.5 shrink-0 rounded-full",
+                STATE_DOT[cloud.state] ?? STATE_DOT.unknown,
+              )}
+            />
+            <span>
+              Managed cloud AI · {STATE_WORD[cloud.state] ?? STATE_WORD.unknown}
+              {cloud.detail ? ` · ${cloud.detail}` : ""}
+            </span>
+          </div>
+        ) : null}
 
         {stale ? (
           <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">

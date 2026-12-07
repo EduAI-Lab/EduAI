@@ -27,6 +27,8 @@ import {
   listCoreAdminBugReports,
   getCoreAdminBugReport,
   patchCoreAdminBugReportStatus,
+  patchCoreAdminBugReportArchived,
+  postCoreArchiveResolvedBugReports,
   listEduAiCourses,
   listEduAiCourseTopics,
   listEduAiCourseEnrollmentsServiceKey,
@@ -307,6 +309,38 @@ describe("patchCoreAdminBugReportStatus", () => {
     ).rejects.toMatchObject({
       status: 400,
     });
+  });
+});
+
+describe("bug report archive writes (#2210)", () => {
+  it("PATCHes the archive flag with the cookie and service key", async () => {
+    process.env.EDUAI_API_KEY = "svc-key";
+    const mockFetch = vi.fn().mockResolvedValue(okJson({ id: "br-1", archivedAt: null }));
+    vi.stubGlobal("fetch", mockFetch);
+
+    await patchCoreAdminBugReportArchived("cookie=abc", "br-1", false);
+
+    const [url, opts] = mockFetch.mock.calls[0];
+    expect(url).toBe("http://core.test/api/admin/bug-reports/br-1");
+    expect(opts.method).toBe("PATCH");
+    expect(JSON.parse(opts.body)).toEqual({ archived: false });
+    expect(opts.headers.Authorization).toBe("Bearer svc-key");
+    expect(opts.headers.cookie).toBe("cookie=abc");
+  });
+
+  it("POSTs archive-resolved with the cookie and service key", async () => {
+    process.env.EDUAI_API_KEY = "svc-key";
+    const mockFetch = vi.fn().mockResolvedValue(okJson({ ids: [], archivedAt: "x" }));
+    vi.stubGlobal("fetch", mockFetch);
+
+    await postCoreArchiveResolvedBugReports("cookie=abc");
+
+    const [url, opts] = mockFetch.mock.calls[0];
+    expect(url).toBe("http://core.test/api/admin/bug-reports");
+    expect(opts.method).toBe("POST");
+    expect(JSON.parse(opts.body)).toEqual({ archiveResolved: true, source: "AI_TUTOR" });
+    expect(opts.headers.Authorization).toBe("Bearer svc-key");
+    expect(opts.headers.cookie).toBe("cookie=abc");
   });
 });
 

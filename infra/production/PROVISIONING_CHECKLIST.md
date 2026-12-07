@@ -108,8 +108,8 @@ model.
       fixture/performance seeds as a normal production step.
 - [ ] Build Core and confirm the output is inside the reviewed release directory.
 - [ ] Install/update `eduai-core.service` from the repository template.
-- [ ] Confirm the Core unit uses the active release symlink and the root
-      `node_modules` path expected by its `ExecStart`.
+- [ ] Confirm the Core unit uses the active release symlink and the
+      `apps/core/server/index.js` entry expected by its `ExecStart`.
 - [ ] Confirm Core health returns HTTP 200 at
       `http://127.0.0.1:3000/api/health`.
 

@@ -8,6 +8,9 @@ const prismaMock = vi.hoisted(() => ({
 
 vi.mock("~/lib/prisma.server", () => ({ default: prismaMock }));
 
+const cloudEnabled = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("~/lib/ai/cloud-providers.server", () => ({ areCloudProvidersEnabled: cloudEnabled }));
+
 import {
   getCachedTierModels,
   invalidateTierModelCache,
@@ -263,5 +266,25 @@ describe("pickModelForSpec", () => {
 
     const picked = await pickModelForSpec({ kind: "exactTier", tier: 3, tieBreak: "energy" });
     expect(picked).toBeNull();
+  });
+
+  it("skips cloud tier models while cloud providers are off (#2275)", async () => {
+    delete process.env.VLLM_BASE_URL;
+    const cloudRow = {
+      ...tierRow("gemini-2.5-flash", "TIER_3"),
+      provider: { name: "google" },
+      estEnergyJoulesPerToken: 0.1,
+    };
+    prismaMock.aIModel.findMany.mockResolvedValue([
+      cloudRow,
+      tierRow("qwen2.5-32b-instruct", "TIER_3"),
+    ]);
+    const spec = { kind: "exactTier", tier: 3, tieBreak: "energy" } as const;
+
+    cloudEnabled.mockResolvedValueOnce(false);
+    expect((await pickModelForSpec(spec))?.registryId).toBe("vllm:qwen2.5-32b-instruct");
+
+    cloudEnabled.mockResolvedValueOnce(true);
+    expect((await pickModelForSpec(spec))?.registryId).toBe("google:gemini-2.5-flash");
   });
 });

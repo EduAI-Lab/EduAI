@@ -28,7 +28,7 @@ vi.mock("~/lib/ai/embedding", () => ({
   generateEmbedding: embeddingMock.generateEmbedding,
   generateEmbeddings: embeddingMock.generateEmbeddings,
   getExpectedEmbeddingDimension: () => 3,
-  resolveEffectiveEmbeddingSettings: () => ({
+  loadEffectiveEmbeddingSettings: async () => ({
     provider: "local",
     model: "test-embed",
     wantsLocal: true,
@@ -47,9 +47,9 @@ import {
 } from "~/lib/assistant/help-docs/index.server";
 import { helpCorpusHash, resolvedHelpPage } from "~/lib/assistant/help-docs/sources.server";
 
-function indexIsFresh() {
+async function indexIsFresh() {
   prismaMock.systemConfig.findUnique.mockResolvedValue({
-    value: helpCorpusHash(helpDocsEmbeddingSpace()),
+    value: helpCorpusHash(await helpDocsEmbeddingSpace()),
   });
 }
 
@@ -71,7 +71,7 @@ beforeEach(() => {
 
 describe("retrieveHelpDocs — fail closed", () => {
   it("an embedding provider failure is an error, not an empty result", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     embeddingMock.generateEmbedding.mockRejectedValue(new Error("connect ECONNREFUSED cmps01"));
     await expect(
       retrieveHelpDocs({ role: "STUDENT", query: "how do I find a course", maxDocs: 3 }),
@@ -79,7 +79,7 @@ describe("retrieveHelpDocs — fail closed", () => {
   });
 
   it("a database failure is an error, not an empty result", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     prismaMock.$queryRaw.mockRejectedValue(new Error("P1001 can't reach database"));
     await expect(
       retrieveHelpDocs({ role: "STUDENT", query: "how do I find a course", maxDocs: 3 }),
@@ -95,7 +95,7 @@ describe("retrieveHelpDocs — fail closed", () => {
   });
 
   it("finding nothing relevant IS a valid empty result", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     prismaMock.$queryRaw.mockResolvedValue([{ pageId: "find-a-course", similarity: 0.05 }]);
     await expect(
       retrieveHelpDocs({ role: "STUDENT", query: "weather in Kelowna", maxDocs: 3 }),
@@ -105,7 +105,7 @@ describe("retrieveHelpDocs — fail closed", () => {
 
 describe("retrieveHelpDocs — allowlist and slices", () => {
   it("never returns an admin or instructor page to a student, even if the index offers one", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     prismaMock.$queryRaw.mockResolvedValue([
       { pageId: "platform-admin", similarity: 0.9 },
       { pageId: "canvas-sync", similarity: 0.88 },
@@ -117,7 +117,7 @@ describe("retrieveHelpDocs — allowlist and slices", () => {
   });
 
   it("filters the SQL to the reader's own slices", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     prismaMock.$queryRaw.mockResolvedValue([]);
     await retrieveHelpDocs({ role: "INSTRUCTOR", query: "q", maxDocs: 3 });
     // The slice list is a nested `Prisma.join` fragment; its bound values
@@ -129,7 +129,7 @@ describe("retrieveHelpDocs — allowlist and slices", () => {
   });
 
   it("loads content from the manifest's own section, not from the stored chunk", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     prismaMock.$queryRaw.mockResolvedValue([{ pageId: "find-a-course", similarity: 0.9 }]);
     const [page] = await retrieveHelpDocs({ role: "STUDENT", query: "q", maxDocs: 3 });
     expect(page.content).toBe(resolvedHelpPage("find-a-course")?.content);
@@ -137,7 +137,7 @@ describe("retrieveHelpDocs — allowlist and slices", () => {
   });
 
   it("deduplicates pages and caps at maxDocs", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     prismaMock.$queryRaw.mockResolvedValue([
       { pageId: "find-a-course", similarity: 0.9 },
       { pageId: "find-a-course", similarity: 0.85 },
@@ -161,13 +161,13 @@ describe("retrieveHelpDocs — allowlist and slices", () => {
 
 describe("index lifecycle", () => {
   it("reports a fresh index without rebuilding", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     await expect(ensureHelpDocsIndex()).resolves.toBe("fresh");
     expect(embeddingMock.generateEmbeddings).not.toHaveBeenCalled();
   });
 
   it("the cron job is a no-op when the corpus hash is unchanged", async () => {
-    indexIsFresh();
+    await indexIsFresh();
     const result = await reindexHelpDocsIfStale();
     expect(result.rebuilt).toBe(false);
     expect(embeddingMock.generateEmbeddings).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe("index lifecycle", () => {
     expect(result.chunks).toBeGreaterThan(0);
     expect(prismaMock.systemConfig.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        update: expect.objectContaining({ value: helpCorpusHash(helpDocsEmbeddingSpace()) }),
+        update: expect.objectContaining({ value: helpCorpusHash(await helpDocsEmbeddingSpace()) }),
       }),
     );
   });
@@ -190,7 +190,7 @@ describe("index lifecycle", () => {
     // Stale before the lock, fresh once it is held: a concurrent writer got there first.
     prismaMock.systemConfig.findUnique
       .mockResolvedValueOnce({ value: "an-older-hash" })
-      .mockResolvedValueOnce({ value: helpCorpusHash(helpDocsEmbeddingSpace()) });
+      .mockResolvedValueOnce({ value: helpCorpusHash(await helpDocsEmbeddingSpace()) });
     embedAll();
     const result = await reindexHelpDocsIfStale();
     expect(result.rebuilt).toBe(false);

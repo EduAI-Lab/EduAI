@@ -5,6 +5,7 @@ import {
   buildRagAnswerInstructions,
   buildRagSystemBlock,
   buildEmptyCourseRagBlock,
+  EMPTY_COURSE_RAG_INSTRUCTION,
   capRagHitsForTool,
   capToolResultsInMessages,
   estimateMessageCharsForModel,
@@ -20,6 +21,9 @@ import {
   FINAL_ANSWER_ONLY_INSTRUCTION,
   RAG_COURSE_GROUNDING_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
+  RAG_ANSWER_RULES,
+  RAG_GENERAL_CS_CARVE_OUT,
+  SHORT_FIRST_ANSWER_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
   HYBRID_RAG_MAX_CHUNKS,
@@ -91,6 +95,18 @@ describe("FINAL_ANSWER_ONLY_INSTRUCTION", () => {
   });
 });
 
+describe("SHORT_FIRST_ANSWER_INSTRUCTION", () => {
+  it("asks for a short first answer, keeps complex answers whole and drops filler (#2244)", () => {
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain("Keep your first answer short");
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain("never cut a worked example off partway");
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain("When the student asks for more detail");
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain('"Great question!"');
+    expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain(
+      "Course instructions on response style take priority",
+    );
+  });
+});
+
 describe("buildRagAnswerInstructions", () => {
   it("includes general grounding rules without course-specific examples", () => {
     const text = buildRagAnswerInstructions();
@@ -116,10 +132,71 @@ describe("buildRagSystemBlock", () => {
 });
 
 describe("buildEmptyCourseRagBlock", () => {
-  it("forbids substituting general knowledge when search returns nothing", () => {
+  it("forbids substituting general knowledge for course content when search returns nothing", () => {
     const block = buildEmptyCourseRagBlock();
     expect(block).toContain("did not return relevant excerpts");
     expect(block).toContain("Do not substitute general world knowledge");
+  });
+
+  // #2239 (PR review): a zero-hit turn is the case most likely to hit a
+  // general programming/CS question, since course retrieval has nothing to
+  // match. Without this carve-out, the course-scope policy says "answer it"
+  // while this block says "say the materials don't cover it" in the same
+  // prompt — the hedge-then-answer pattern #2239 was meant to remove.
+  it("still allows a general programming/CS question to be answered from general knowledge", () => {
+    const block = buildEmptyCourseRagBlock();
+    expect(block).toMatch(
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question[\s\S]*?\s+is\s+not\s+missing\s+course\s+content/,
+    );
+  });
+
+  // #2239 (PR review): the carve-out above must not swallow a question that is
+  // *about this course's own* lecture/assignment content just because it also
+  // happens to be programming-flavored — that's the exact hallucination #1936
+  // was meant to close, for a programming course specifically.
+  it("does not carve out a question asking what this course's own materials say", () => {
+    const block = buildEmptyCourseRagBlock();
+    expect(block).toMatch(
+      /does\s+not\s+ask\s+what\s+this\s+course's\s+own\s+lectures,\s+assignments,\s+labs,\s+or\s+materials\s+say/,
+    );
+  });
+});
+
+describe("RAG_ANSWER_RULES", () => {
+  it("scopes the general-knowledge and insufficient-excerpts rules to claims about this course", () => {
+    expect(RAG_ANSWER_RULES).toContain(
+      "Do not use general world knowledge for a claim about this course's own content",
+    );
+    expect(RAG_ANSWER_RULES).toContain(
+      "If the excerpts are insufficient for a claim about this course's own content",
+    );
+  });
+
+  // #2239 (PR review, round 4): the carve-out moved to its own rule 8 so it
+  // can be left out entirely for service-key callers (AI Tutor, Question
+  // Maker), instead of a blanket "regardless of these rules" that also
+  // overrode rules 3, 5, 6 and 7, which have nothing to do with general
+  // knowledge.
+  it("keeps the general-CS carve-out out of the base rules, as its own rule", () => {
+    expect(RAG_ANSWER_RULES).not.toContain("general programming");
+    expect(RAG_GENERAL_CS_CARVE_OUT).toMatch(
+      /general\s+programming,\s+computer\s+science,\s+or\s+software\s+engineering\s+question[\s\S]*?\s+answer\s+it\s+from\s+general\s+knowledge/,
+    );
+  });
+});
+
+describe("buildRagAnswerInstructions", () => {
+  // #2239 (PR review, round 4): AI Tutor/Question Maker ground their own
+  // generation in the uploaded material and should not drift into general
+  // knowledge the way a student's own course-chat question may.
+  it("includes the general-CS carve-out by default, but not for service-key callers", () => {
+    expect(buildRagAnswerInstructions()).toContain(RAG_GENERAL_CS_CARVE_OUT);
+    expect(buildRagAnswerInstructions({ allowGeneralCsCarveOut: true })).toContain(
+      RAG_GENERAL_CS_CARVE_OUT,
+    );
+    expect(buildRagAnswerInstructions({ allowGeneralCsCarveOut: false })).not.toContain(
+      "general programming",
+    );
   });
 });
 
@@ -127,16 +204,7 @@ describe("tutorPolicy variants (#1918, #1909)", () => {
   const tutor = buildRagSystemBlock("Fact one.", { tutorPolicy: true });
 
   it("leaves the default output byte-for-byte unchanged", () => {
-    const rules = `Treat the course excerpts below as authoritative for this course.
-
-Course grounding rules (follow strictly):
-1. Answer only from the excerpts below for factual claims about this course.
-2. Do not use general world knowledge unless the same fact appears in the excerpts.
-3. If the question assumes something not stated in the excerpts, say the materials do not support that premise — do not invent an answer.
-4. If the excerpts are insufficient, say what they cover and what is missing; do not guess.
-5. If excerpts conflict, say they conflict; do not pick one version silently.
-6. Prefer the excerpts below over earlier assistant messages in the chat if they disagree.
-7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.`;
+    const rules = `Treat the course excerpts below as authoritative for this course.\n\n${RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}`;
     const head =
       "Here are relevant excerpts from the course materials to help answer the user's question:\n\nFact one.\n\n";
     const plain = `${head}${rules}\n\nBased on this information, provide a comprehensive answer to the user's question.`;
@@ -146,8 +214,7 @@ Course grounding rules (follow strictly):
     expect(buildRagSystemBlock("Fact one.", { toolPath: true })).toBe(
       `${head}${rules}\n\nBased on this information, provide a comprehensive answer. Use getInformation only if these excerpts are insufficient.`,
     );
-    const empty =
-      "The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.";
+    const empty = EMPTY_COURSE_RAG_INSTRUCTION;
     expect(buildEmptyCourseRagBlock()).toBe(empty);
     expect(buildEmptyCourseRagBlock({ tutorPolicy: false })).toBe(empty);
   });

@@ -13,6 +13,10 @@ import type { JsonObject, JsonValue } from "~/lib/json-value";
 import type { RouteRequestBody } from "../helpers/route-fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
   return {

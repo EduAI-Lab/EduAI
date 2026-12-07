@@ -25,6 +25,9 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vitest";
 import prisma from "~/lib/prisma.server";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/auth/server", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));

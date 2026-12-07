@@ -351,7 +351,7 @@ describe("_app layout — authenticated shell", () => {
       mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
       wrap();
 
-      expect(railLabels()).toEqual(["Dashboard", "Course Chat", "tray:help"]);
+      expect(railLabels()).toEqual(["Dashboard", "EduAI", "Course Chat", "tray:help"]);
       const chat = capturedModel?.entries.find(
         (entry) => entry.kind === "link" && entry.link.key === "app-course-chat",
       );
@@ -360,10 +360,27 @@ describe("_app layout — authenticated shell", () => {
       });
     });
 
-    it("adds Question Maker for an instructor, and never links AI Tutor or EduAI", () => {
+    it("adds Question Maker for an instructor, and never links AI Tutor itself", () => {
       wrap();
 
-      expect(railLabels()).toEqual(["Dashboard", "Course Chat", "Question Maker", "tray:help"]);
+      expect(railLabels()).toEqual([
+        "Dashboard",
+        "EduAI",
+        "Course Chat",
+        "Question Maker",
+        "tray:help",
+      ]);
+    });
+
+    // The rail is how learners move between apps, so it needs a way back to EduAI too.
+    it("links back to EduAI from the rail", () => {
+      mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
+      wrap();
+
+      const eduai = capturedModel?.entries.find(
+        (entry) => entry.kind === "link" && entry.link.key === "app-core",
+      );
+      expect(eduai).toMatchObject({ link: { label: "EduAI", href: "https://core.test/" } });
     });
 
     it("leaves an admin's rail to the app switcher, as Core does", () => {

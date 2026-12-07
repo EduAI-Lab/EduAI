@@ -102,7 +102,7 @@ function Chip({
           {...buttonProps}
           aria-label={`${label}: ${STATE_WORD[status.state]}`}
           className={cn(
-            "relative inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-card align-middle shadow-sm transition-colors cursor-pointer hover:bg-muted",
+            "relative inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card align-middle shadow-sm transition-colors cursor-pointer hover:bg-muted",
             active ? "text-foreground" : "text-muted-foreground",
             className,
           )}
@@ -110,7 +110,7 @@ function Chip({
           {children}
           <span
             className={cn(
-              "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-1 ring-card",
+              "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-1 ring-card",
               DOT_CLASS[status.state],
             )}
             aria-hidden
@@ -139,12 +139,12 @@ export function AIServiceIndicators({
       active={isServiceActive(ubc.state)}
       onClick={ubcHistory ? undefined : onRefresh}
     >
-      <span className="text-[9px] font-bold leading-none tracking-tight">UBC</span>
+      <span className="text-[11px] font-bold leading-none tracking-tight">UBC</span>
     </Chip>
   );
 
   return (
-    <div className={cn("inline-flex items-center gap-1", className)}>
+    <div className={cn("inline-flex items-center gap-1.5", className)}>
       {ubcHistory ? (
         <Popover onOpenChange={onUbcOpenChange}>
           <PopoverTrigger asChild>{ubcChip}</PopoverTrigger>
@@ -162,7 +162,7 @@ export function AIServiceIndicators({
           active={isServiceActive(cloud.state)}
           onClick={onRefresh}
         >
-          <IconCloud className="size-3.5" strokeWidth={1.75} />
+          <IconCloud className="size-[18px]" strokeWidth={1.75} />
         </Chip>
       )}
     </div>

@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { APICallError, NoSuchModelError, NoSuchProviderError } from "ai";
+import { APICallError, NoSuchModelError, NoSuchProviderError, RetryError } from "ai";
 import { describe, expect, it } from "vitest";
 import {
   classifyProviderFailure,
   createProviderFailure,
   normalizeRetryAfter,
+  providerErrorStatusCode,
 } from "~/lib/ai/provider-errors.server";
 
 describe("provider error normalization", () => {
@@ -107,6 +108,86 @@ describe("provider error normalization", () => {
       retryable: false,
       provider: "ollama",
     });
+  });
+});
+
+// #2263: the AI SDK retries 429/5xx itself and then throws RetryError, which
+// used to fall through to a non-retryable PROVIDER_REQUEST_FAILED.
+describe("provider error normalization: transient failures after SDK retries", () => {
+  function exhausted(cause: unknown) {
+    return new RetryError({
+      message: "Failed after 3 attempts. Last error: Service Unavailable",
+      reason: "maxRetriesExceeded",
+      errors: [cause, cause, cause],
+    });
+  }
+
+  it.each([429, 502, 503, 504])("classifies a RetryError around %i as retryable", (statusCode) => {
+    const result = classifyProviderFailure(
+      "vllm",
+      exhausted(apiCallError({ statusCode, isRetryable: true })),
+    );
+    expect(result).toMatchObject({
+      status: 503,
+      code: "PROVIDER_UNAVAILABLE",
+      retryable: true,
+    });
+  });
+
+  it("keeps the last attempt's Retry-After hint", () => {
+    const last = apiCallError({
+      statusCode: 429,
+      isRetryable: true,
+      responseHeaders: { "retry-after": "9" },
+    });
+    expect(classifyProviderFailure("ollama", exhausted(last))).toMatchObject({
+      code: "PROVIDER_UNAVAILABLE",
+      retryable: true,
+      retryAfter: 9,
+    });
+  });
+
+  it("unwraps a plain-object AI_RetryError too", () => {
+    const last = { name: "AI_APICallError", statusCode: 503, isRetryable: true };
+    expect(
+      classifyProviderFailure("ollama", { name: "AI_RetryError", lastError: last }),
+    ).toMatchObject({ code: "PROVIDER_UNAVAILABLE", retryable: true });
+  });
+
+  it("classifies a direct 408 as retryable", () => {
+    expect(
+      classifyProviderFailure("vllm", apiCallError({ statusCode: 408, isRetryable: true })),
+    ).toMatchObject({ code: "PROVIDER_UNAVAILABLE", retryable: true });
+  });
+
+  it("keeps a client 400 non-retryable", () => {
+    expect(
+      classifyProviderFailure("vllm", apiCallError({ statusCode: 400, isRetryable: false })),
+    ).toMatchObject({ status: 502, code: "PROVIDER_REQUEST_FAILED", retryable: false });
+  });
+
+  it("classifies a connection reset in the cause chain as retryable", () => {
+    const reset = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    const fetchFailed = new TypeError("fetch failed", { cause: reset });
+    expect(classifyProviderFailure("vllm", fetchFailed)).toMatchObject({
+      status: 503,
+      code: "PROVIDER_UNAVAILABLE",
+      retryable: true,
+    });
+  });
+
+  it("stops on a self-referential RetryError", () => {
+    const loop = new Error("loop");
+    loop.name = "AI_RetryError";
+    Object.assign(loop, { lastError: loop });
+    expect(classifyProviderFailure("vllm", loop).code).toBe("PROVIDER_REQUEST_FAILED");
+  });
+
+  it("exposes the upstream status behind a RetryError", () => {
+    expect(
+      providerErrorStatusCode(exhausted(apiCallError({ statusCode: 503, isRetryable: true }))),
+    ).toBe(503);
+    expect(providerErrorStatusCode(new Error("connection refused"))).toBeNull();
   });
 });
 

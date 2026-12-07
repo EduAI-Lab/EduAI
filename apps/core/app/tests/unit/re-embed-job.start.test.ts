@@ -15,6 +15,9 @@ const transaction = vi.hoisted(() => vi.fn());
 const queryRaw = vi.hoisted(() => vi.fn());
 const courseFindUniqueOrThrow = vi.hoisted(() => vi.fn());
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/prisma.server", () => ({
   default: {
     $transaction: transaction,
@@ -42,6 +45,7 @@ vi.mock("~/lib/logging.server", () => ({
 }));
 
 import { startReEmbedJob } from "~/lib/ai/re-embed-job.server";
+import { cloudProvidersState } from "../helpers/cloud-providers";
 
 const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -142,6 +146,20 @@ describe("startReEmbedJob consistency (#1112)", () => {
       expect.objectContaining({
         where: expect.objectContaining({ id: "job_1" }),
         data: expect.objectContaining({ status: "RUNNING" }),
+      }),
+    );
+  });
+
+  it("snapshots the local model for a cloud course while cloud providers are off (#2275)", async () => {
+    cloudProvidersState.enabled = false;
+    try {
+      await startReEmbedJob("course_1");
+    } finally {
+      cloudProvidersState.enabled = true;
+    }
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ embeddingProviderSnapshot: "local" }),
       }),
     );
   });

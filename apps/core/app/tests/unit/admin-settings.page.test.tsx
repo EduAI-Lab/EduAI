@@ -1,6 +1,6 @@
 /**
  * The admin Settings page's tabs: General (the General policy card and the
- * help assistant), AI & limits (daily caps, Bedrock overflow) and Roles (Instructors,
+ * help assistant), AI & limits (cloud provider switch, daily caps, Bedrock overflow) and Roles (Instructors,
  * Teaching Assistants, Unit Admins, in that order), with the selected tab kept
  * in `?tab=` and General as the default.
  */
@@ -21,13 +21,20 @@ vi.mock("~/components/settings/assistant-settings-cards", () => ({
 vi.mock("~/components/settings/bedrock-overflow-settings", () => ({
   BedrockOverflowSettingsCard: () => <section aria-label="AWS Bedrock overflow" />,
 }));
+const setPolicy = vi.hoisted(() => vi.fn());
 vi.mock("~/hooks/api/use-policies", () => ({
   usePolicies: () => ({
     policies: {},
     isLoading: false,
     error: null,
-    setPolicy: vi.fn(),
+    setPolicy,
     definitions: [
+      {
+        key: "ai.cloudProvidersEnabled",
+        label: "Allow cloud AI providers",
+        description: "",
+        default: false,
+      },
       {
         key: "chat.webToolsEnabled",
         label: "Web search tools enabled",
@@ -117,7 +124,15 @@ describe("Admin Settings — tabs", () => {
     await screen.findByRole("tab", { name: "AI & limits" });
     const sections = screen.getAllByRole("region").map((el) => el.getAttribute("aria-label"));
     expect(sections).toEqual(["Local chatbot daily caps", "AWS Bedrock overflow"]);
-    expect(cardTitles()).toEqual([]);
+    expect(cardTitles()).toEqual(["Cloud AI providers"]);
+  });
+
+  it("shows the cloud provider switch off by default and toggles it (#2275)", async () => {
+    renderPage("/admin/settings?tab=ai");
+    const toggle = await screen.findByRole("switch", { name: "Allow cloud AI providers" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(toggle);
+    expect(setPolicy).toHaveBeenCalledWith("ai.cloudProvidersEnabled", true);
   });
 
   it("shows Instructors, Teaching Assistants and Unit Admins in that order on ?tab=roles", async () => {

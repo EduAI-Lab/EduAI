@@ -39,6 +39,9 @@ const TARGET_DIRECTION = Array.from({ length: EMBEDDING_DIMENSION }, (_, i) =>
 // irrelevant, only the fixed query vector and the seeded corpus matter.
 const embed = vi.fn(async (..._args: unknown[]) => ({ embedding: TARGET_DIRECTION }));
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("ai", () => ({
   embed: (...args: unknown[]) => embed(...args),
   embedMany: vi.fn(),

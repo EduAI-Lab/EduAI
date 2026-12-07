@@ -15,6 +15,9 @@ const embedMany = vi.fn(async ({ values }: { values: string[] }) => ({
   embeddings: values.map((_, index) => makeEmbedding(index + 1)),
 }));
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("ai", () => ({
   embed: vi.fn(),
   embedMany: (...args: unknown[]) => embedMany(...(args as [Parameters<typeof embedMany>[0]])),

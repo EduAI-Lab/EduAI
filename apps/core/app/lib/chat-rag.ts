@@ -42,13 +42,30 @@ export const MISSPELLING_TOLERANCE_INSTRUCTION =
 export const FINAL_ANSWER_ONLY_INSTRUCTION =
   'Work out your answer before you reply. Show only the clean solution steps, and when you give a numeric result, state it once at the end. Leave out drafts, re-checks and self-corrections such as "Wait, let me re-check" or "Self-Correction:". Course instructions on how much to solve take priority over this.';
 
-/** When retrieval ran but returned no usable excerpts for a course-intent query. */
-export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. Tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for missing course content.`;
+/** Beta testers found default answers a "mountain of text" that streamed by too fast to follow (#2244). */
+export const SHORT_FIRST_ANSWER_INSTRUCTION =
+  'Keep your first answer short. For a simple or direct question, answer in two to four sentences or up to five short bullet points, covering only what was asked. Give a longer answer only when the question genuinely needs one, such as a worked example, a multi-step derivation or a comparison, and never cut a worked example off partway to stay short. When the student asks for more detail, give the complete explanation. Start with the answer itself, with no filler such as "Great question!" or "Certainly!". Do not end by offering more detail; the app shows a More detail button under your answer. Course instructions on response style take priority over this.';
+
+/**
+ * Generated course code used features the lectures never taught and printed extra
+ * prompts the sample output doesn't have (#2242). Only course chat gets this.
+ */
+export const COURSE_CODE_INSTRUCTION =
+  "When you write code for a course exercise, write it the way a student in this course could: use only the language features the course materials show, and keep to the simplest ones. If the course materials use Java, that means plain indexed for or while loops instead of for-each loops, your own comparisons instead of helpers such as Math.max or Math.min, a running maximum or minimum that starts from the first element instead of Integer.MIN_VALUE or Integer.MAX_VALUE, and loops that end through their condition instead of break or continue. Read input with the Scanner calls the problem needs, without hasNextInt or other input checks it does not ask for. If the problem shows a sample output, the program must print exactly that output and nothing else: copy every label from it word for word (for example 'Column sums:'), and print no input prompts such as 'Enter the number of rows:'. Write every method and task the problem lists; never leave one out or as a placeholder. Course instructions take priority over this.";
+
+/**
+ * When retrieval ran but returned no usable excerpts for a course-intent query.
+ * #2239: a general programming/CS question is not "missing course content" —
+ * without this carve-out, a zero-hit CS question (the case most likely to miss
+ * retrieval) gets told to answer it (course-scope policy) and to refuse it
+ * (this block) in the same prompt.
+ */
+export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. For a question about this course's own content, tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for that course-specific content. A general programming, computer science, or software engineering question that does not ask what this course's own lectures, assignments, labs, or materials say is not missing course content — answer it from general knowledge even when the course search found nothing.`;
 
 /** Empty-search block for turns that also carry the course tutoring rules (#1918). */
 const TUTOR_EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for the latest message, so the course materials do not cover it (unless it was already discussed in this chat). Before you reply, check which tutoring rule applies:
 - Graded work: rules 1 and 2. Guide only; never write the solution code or the final answer.
-- Any other course question, and the student has not yet said yes to general information: reply only that it is not in the course materials and ask whether they want general information or a search. Do not explain the topic yet.
+- Any other course question, and the student has not yet said yes to general information: reply only that it is not in the course materials and ask whether they want general information or a search. Do not explain the topic yet. A general programming or computer science question that does not ask what this course's own materials say is not one of these: answer it from general knowledge.
 - Greetings, thanks, or follow-ups about this chat: rule 7.
 Do not invent course facts.`;
 
@@ -64,9 +81,9 @@ const SHARED_RAG_ANSWER_RULES = `5. If excerpts conflict, say they conflict; do 
 /** General answer policy appended after excerpts (Layer 1 grounding). */
 export const RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 1. Answer only from the excerpts below for factual claims about this course.
-2. Do not use general world knowledge unless the same fact appears in the excerpts.
+2. Do not use general world knowledge for a claim about this course's own content, unless the same fact appears in the excerpts.
 3. If the question assumes something not stated in the excerpts, say the materials do not support that premise — do not invent an answer.
-4. If the excerpts are insufficient, say what they cover and what is missing; do not guess.
+4. If the excerpts are insufficient for a claim about this course's own content, say what they cover and what is missing; do not guess.
 ${SHARED_RAG_ANSWER_RULES}`;
 
 /** Rules 1-4 reworded to fit the course tutoring rules; 5-7 are shared. */
@@ -77,11 +94,21 @@ const TUTOR_RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 4. If the excerpts are insufficient, do not guess; follow the course tutoring rules above.
 ${SHARED_RAG_ANSWER_RULES}`;
 
+/**
+ * Separate from RAG_ANSWER_RULES so callers that ground service-key
+ * generation (AI Tutor, Question Maker) can leave it out — those answers
+ * should stay grounded in the uploaded material, not drift into general
+ * knowledge the way a student's own course-chat question may (#2239).
+ */
+export const RAG_GENERAL_CS_CARVE_OUT = `8. A general programming, computer science, or software engineering question that does not ask what this course's own lectures, assignments, labs, or materials say is not a claim about this course — answer it from general knowledge, even when the excerpts above are unrelated or insufficient.`;
+
 export type BuildRagAnswerInstructionsOptions = {
   /** Tool-calling path may fall back to getInformation when excerpts are thin. */
   toolPath?: boolean;
   /** The prompt also carries the course tutoring rules, so don't contradict them (#1918). */
   tutorPolicy?: boolean;
+  /** Service-key callers (AI Tutor, Question Maker) ground their own generation and should not get this (#2239). */
+  allowGeneralCsCarveOut?: boolean;
 };
 
 /** Shared suffix after excerpt block — hybrid RAG and tool preload both use this. */
@@ -91,13 +118,18 @@ export function buildRagAnswerInstructions(
   const closing = options.toolPath
     ? "Based on this information, provide a comprehensive answer. Use getInformation only if these excerpts are insufficient."
     : "Based on this information, provide a comprehensive answer to the user's question.";
+  const carveOut = options.allowGeneralCsCarveOut ?? true;
   if (options.tutorPolicy) {
     const search = options.toolPath
       ? " Use getInformation only if these excerpts are insufficient."
       : "";
-    return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${TUTOR_RAG_ANSWER_RULES}\n\nReply to the user's most recent message using these excerpts and following the course tutoring rules above.${search}`;
+    const tutorRules = carveOut
+      ? `${TUTOR_RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}`
+      : TUTOR_RAG_ANSWER_RULES;
+    return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${tutorRules}\n\nReply to the user's most recent message using these excerpts and following the course tutoring rules above.${search}`;
   }
-  return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${RAG_ANSWER_RULES}\n\n${closing}`;
+  const rules = carveOut ? `${RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}` : RAG_ANSWER_RULES;
+  return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${rules}\n\n${closing}`;
 }
 
 /** System prompt section: excerpt block + grounding suffix. */

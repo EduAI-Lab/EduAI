@@ -517,3 +517,31 @@ describe("ChatMessage — a student's course turn (#1963)", () => {
     expect(screen.getByRole("button", { name: /Searching course materials/ })).toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// More detail affordance (#2244)
+// ---------------------------------------------------------------------------
+
+describe("ChatMessage — More detail affordance (#2244)", () => {
+  it("shows More detail when requested", () => {
+    render(<ChatMessage message={aiMessage} showMoreDetail onMoreDetail={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "More detail" })).toBeInTheDocument();
+  });
+
+  it("calls onMoreDetail when clicked", () => {
+    const onMoreDetail = vi.fn();
+
+    render(<ChatMessage message={aiMessage} showMoreDetail onMoreDetail={onMoreDetail} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "More detail" }));
+
+    expect(onMoreDetail).toHaveBeenCalledOnce();
+  });
+
+  it("does not show More detail by default", () => {
+    render(<ChatMessage message={aiMessage} onMoreDetail={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: "More detail" })).not.toBeInTheDocument();
+  });
+});

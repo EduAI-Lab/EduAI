@@ -212,6 +212,7 @@ export { BugReportsAdminView } from "./bug-reports/bug-reports-admin-view";
 export type { BugReportsAdminViewProps } from "./bug-reports/bug-reports-admin-view";
 export type {
   AdminBugReportRow,
+  ArchiveResolvedResult,
   BugReportStatus,
   BugReportContext,
   ReporterNoteDelivery,

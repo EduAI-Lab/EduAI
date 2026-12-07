@@ -45,6 +45,11 @@ import {
   withAdmissionRelease,
 } from "~/lib/ai/admission.server";
 import { registerActiveChatCancellation } from "~/lib/ai/active-chat-cancellations.server";
+import {
+  CLOUD_PROVIDERS_DISABLED_CODE,
+  CLOUD_PROVIDERS_DISABLED_MESSAGE,
+  isModelBlockedByCloudPolicy,
+} from "~/lib/ai/cloud-providers.server";
 import { createStreamFailure, raceStreamFailure, untilAborted } from "~/lib/ai/until-aborted";
 import { streamErrorPartMiddleware } from "~/lib/ai/stream-error-part";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
@@ -57,6 +62,11 @@ import {
   resolveFleetHostAfterFailure,
 } from "~/lib/ai/routing/fleet/resolve-fleet";
 import { createStreamStartupProbe } from "~/lib/ai/routing/fleet/probe-stream";
+import {
+  aiStreamFirstTokenTimeoutMs,
+  aiStreamStallTimeoutMs,
+  streamStallTimeoutMiddleware,
+} from "~/lib/ai/stream-stall-timeout";
 import { fleetRoutingEnabled } from "~/lib/ai/routing/fleet/registry";
 import { buildFleetRouterFeatures, parseWorkloadFeature } from "~/lib/ai/routing/fleet/types";
 import { parseJobType, type FleetPick } from "~/lib/ai/routing/fleet/types";
@@ -156,6 +166,7 @@ import {
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
+import { EmptyModelReplyError, emptyReplyTransform } from "~/lib/ai/empty-reply-guard";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import {
@@ -196,6 +207,8 @@ import {
   LATEST_TURN_FOCUS_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
   FINAL_ANSWER_ONLY_INSTRUCTION,
+  SHORT_FIRST_ANSWER_INSTRUCTION,
+  COURSE_CODE_INSTRUCTION,
   prepareBoundedSessionContext,
   resolveMaxContextMessages,
   resolveMaxDigestSourceMessages,
@@ -220,6 +233,7 @@ import {
 } from "~/lib/chat/learner-sources.server";
 import {
   COURSE_MATERIALS_NO_COVERAGE_REPLY,
+  isGeneralProgrammingQuestion,
   ragSourceTitles,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
@@ -691,8 +705,18 @@ function rejectProviderFailure(
   return chatApiReject(failure.status, providerFailureBody(failure), trace, headers);
 }
 
+// #2263: unprobed providers (Ollama) fail after the 200 is sent, so this body arrives as a stream
+// error part; fleet vLLM fails in the startup probe and gets it as a JSON rejection instead.
 function providerStreamErrorMessage(provider: string, cause: unknown, trace: ChatTrace): string {
   logStreamError(cause, trace);
+  if (cause instanceof EmptyModelReplyError) {
+    return JSON.stringify({
+      error: cause.message,
+      code: "EMPTY_MODEL_REPLY",
+      retryable: true,
+      provider,
+    });
+  }
   return JSON.stringify(providerFailureBody(classifyProviderFailure(provider, cause)));
 }
 
@@ -1855,6 +1879,14 @@ export async function action({ request }: ActionFunctionArgs) {
             },
           );
         }
+        // #2275: cloud providers stay off unless an admin allows them (PIA).
+        if (await isModelBlockedByCloudPolicy(resolvedModelId)) {
+          return chatApiReject(
+            403,
+            { error: CLOUD_PROVIDERS_DISABLED_MESSAGE, code: CLOUD_PROVIDERS_DISABLED_CODE },
+            { chatMode, userId: actingUser.id },
+          );
+        }
         let parsedModel = initialParsedModel;
         let telemetryServerId: string | null = null;
 
@@ -2597,6 +2629,10 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${FINAL_ANSWER_ONLY_INSTRUCTION}
 
+    ${SHORT_FIRST_ANSWER_INSTRUCTION}
+
+    ${effectiveCourseId && !isServiceKeyCaller ? COURSE_CODE_INSTRUCTION : ""}
+
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
     Be helpful, conversational, and accurate. Use markdown for formatting. For mathematical expressions, use LaTeX delimiters: inline math with $$...$$ and display math with $$...$$ on its own line.`;
 
@@ -2725,14 +2761,33 @@ export async function action({ request }: ActionFunctionArgs) {
             // else could hold the answer: service-key callers (AI Tutor / Question
             // Maker) keep their own handling, an attached file may answer it, and
             // the tool loop can search again or go to the web.
+            const noCoverageEligible =
+              !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling;
+            const noCoverageIsFollowUp = trimmedMessages.some(
+              (message) => message.role === "assistant",
+            );
             const noCoverageReason = resolveNoCoverageReason({
-              eligible: !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling,
+              eligible: noCoverageEligible,
               tutorPolicy: usesCourseTutorPolicy,
               courseRagNeeded,
-              isFollowUp: trimmedMessages.some((message) => message.role === "assistant"),
+              isFollowUp: noCoverageIsFollowUp,
               question: userQuestion,
               excerpts: courseRagExcerpts,
             });
+            // #2239: measure how often the general-CS skip actually fires, next
+            // to the no-coverage logging below, so prod can tell whether it's
+            // rare (safe) or common (worth tightening further).
+            if (
+              noCoverageEligible &&
+              !noCoverageIsFollowUp &&
+              courseRagExcerpts.length === 0 &&
+              isGeneralProgrammingQuestion(userQuestion)
+            ) {
+              console.info("[course-grounding] general-CS skip of the no-coverage reply", {
+                chatId: chat.id,
+                courseId: effectiveCourseId,
+              });
+            }
             if (noCoverageReason) {
               // Always on (not debug-gated) so prod can count how often this fires.
               console.info("[course-grounding] materials do not cover turn", {
@@ -2770,7 +2825,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText, { tutorPolicy: usesCourseTutorPolicy })}`,
+    ${buildRagSystemBlock(courseRagContextText, { tutorPolicy: usesCourseTutorPolicy, allowGeneralCsCarveOut: !isServiceKeyCaller })}`,
               };
             } else if (courseRagInject && !resolvedSystemPrompt) {
               // Default tutor chat: tell the student materials were empty.
@@ -2803,7 +2858,15 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${MISSPELLING_TOLERANCE_INSTRUCTION}
 
-    ${FINAL_ANSWER_ONLY_INSTRUCTION}`;
+    ${FINAL_ANSWER_ONLY_INSTRUCTION}
+
+    ${SHORT_FIRST_ANSWER_INSTRUCTION}${
+      effectiveCourseId && !isServiceKeyCaller
+        ? `
+
+    ${COURSE_CODE_INSTRUCTION}`
+        : ""
+    }`;
 
             const baseSystemPrompt = [
               layerCoursePrompt(eduAiToolBasePrompt, webToolsEnabled),
@@ -2822,7 +2885,7 @@ export async function action({ request }: ActionFunctionArgs) {
             if (courseRagContextText) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText, { toolPath: true, tutorPolicy: usesCourseTutorPolicy })}`;
+    ${buildRagSystemBlock(courseRagContextText, { toolPath: true, tutorPolicy: usesCourseTutorPolicy, allowGeneralCsCarveOut: !isServiceKeyCaller })}`;
             } else if (courseRagInject && !resolvedSystemPrompt) {
               toolSystemPrompt = `${toolSystemPrompt}
 
@@ -3338,6 +3401,9 @@ export async function action({ request }: ActionFunctionArgs) {
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
           let streamErrored = false;
+          // A stall aborts the whole turn (tools, later steps); kept apart from
+          // streamAbortController, which means the client cancelled.
+          const stallAbortController = new AbortController();
 
           // The AI SDK returns synchronously, but several compatible adapters and
           // long-standing route tests return a promise. Normalizing both shapes
@@ -3350,14 +3416,29 @@ export async function action({ request }: ActionFunctionArgs) {
             // type cannot carry on its own.
             ...(streamConfig as Parameters<typeof streamText>[0]),
             // A connection dropped mid-reply reaches onError instead of erroring the response body.
+            // Stall timeout is local-only: cloud reasoning models can pause long between chunks.
             model: wrapLanguageModel({
               model: streamConfig.model,
-              middleware: streamErrorPartMiddleware,
+              middleware: [
+                streamErrorPartMiddleware,
+                ...(parsedModel.providerId === "vllm" || parsedModel.providerId === "ollama"
+                  ? [
+                      streamStallTimeoutMiddleware(
+                        aiStreamStallTimeoutMs(),
+                        aiStreamFirstTokenTimeoutMs(),
+                        (error) => stallAbortController.abort(error),
+                      ),
+                    ]
+                  : []),
+              ],
             }),
             experimental_output: structuredOutput,
-            experimental_transform: stripThinkingTransform(),
+            experimental_transform: [stripThinkingTransform(), emptyReplyTransform()],
             providerOptions: usageProviderOptions(parsedModel.providerId),
-            abortSignal: streamAbortController.signal,
+            abortSignal: AbortSignal.any([
+              streamAbortController.signal,
+              stallAbortController.signal,
+            ]),
             onChunk: probe
               ? () => {
                   probe.hooks.signalReady();
@@ -3429,7 +3510,8 @@ export async function action({ request }: ActionFunctionArgs) {
               streamErrored = true;
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
-              void streamData?.close();
+              // A stalled tool turn can report more than one error; the first one closes StreamData.
+              void streamData?.close().catch(() => {});
               streamFailure.fail(error instanceof Error ? error : new Error(String(error)));
             },
           });
@@ -3497,6 +3579,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 failedPick,
                 resolvedModelId,
                 jobType,
+                error,
                 affinityKey: isServiceKeyCaller
                   ? (chat?.id ?? undefined)
                   : (chat?.id ?? actingUser.id),

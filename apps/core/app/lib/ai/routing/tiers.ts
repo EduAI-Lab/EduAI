@@ -5,6 +5,8 @@
 import type { RouterTier } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
 import { isLocalVllmRouting, isVllmRegistryId } from "./local-vllm";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
+import { isCloudModelIdentifier } from "~/lib/ai/provider-types";
 
 export type TierModelRow = {
   registryId: string;
@@ -155,6 +157,13 @@ export function pickFromCandidates(rows: TierModelRow[], spec: PickSpec): TierMo
 }
 
 export async function pickModelForSpec(spec: PickSpec): Promise<TierModelRow | null> {
-  const rows = await getCachedTierModels();
-  return pickFromCandidates(rows, spec);
+  const [rows, cloudAllowed] = await Promise.all([
+    getCachedTierModels(),
+    areCloudProvidersEnabled(),
+  ]);
+  // #2275: Auto never routes to a cloud model while the admin switch is off.
+  const allowed = cloudAllowed
+    ? rows
+    : rows.filter((row) => !isCloudModelIdentifier(row.registryId));
+  return pickFromCandidates(allowed, spec);
 }

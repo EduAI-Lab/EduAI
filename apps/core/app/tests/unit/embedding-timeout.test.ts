@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", () => ({
+  areCloudProvidersEnabled: async () => true,
+}));
 vi.mock("~/lib/prisma.server", () => ({ default: {} }));
 vi.mock("ai", () => ({ embed: vi.fn(), embedMany: vi.fn() }));
 vi.mock("@ai-sdk/openai", () => ({
@@ -92,7 +95,8 @@ async function loadLocalEmbeddingModule(): Promise<EmbeddingModule> {
   return import("~/lib/ai/embedding");
 }
 
-describe("embedding provider request deadlines", () => {
+// Each test re-imports the embedding graph after vi.resetModules, which nears 5s under full-suite load.
+describe("embedding provider request deadlines", { timeout: 15_000 }, () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();

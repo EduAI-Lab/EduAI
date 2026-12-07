@@ -5,6 +5,10 @@
 // refused even when Core had a platform key for the provider.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 vi.mock("~/lib/ai/providers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("~/lib/ai/providers")>();
   return {

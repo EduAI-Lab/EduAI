@@ -70,6 +70,7 @@ type DecodedProviderError = {
   isRetryable: boolean;
   retryAfter: number | null;
   cause?: unknown;
+  lastError?: unknown;
 };
 
 const UNREADABLE_PROVIDER_ERROR: DecodedProviderError = {
@@ -80,6 +81,7 @@ const UNREADABLE_PROVIDER_ERROR: DecodedProviderError = {
   isRetryable: false,
   retryAfter: null,
   cause: undefined,
+  lastError: undefined,
 };
 
 /**
@@ -99,6 +101,7 @@ const thrownProviderErrorSchema = z
         isRetryable: z.boolean().catch(false),
         responseHeaders: retryAfterHeaderSchema,
         cause: z.unknown(),
+        lastError: z.unknown(),
       })
       .transform(({ responseHeaders, ...fields }) => ({ ...fields, retryAfter: responseHeaders })),
   ])
@@ -137,13 +140,13 @@ export function createProviderFailure(
 
 /** Classify a provider throw into the stable failure envelope Core serves to clients. */
 export function classifyProviderFailure(provider: string, cause: unknown): ProviderFailure {
-  const fields = decodeProviderError(cause);
+  const { raw, fields } = unwrapRetryError(cause);
 
-  if (NoSuchProviderError.isInstance(cause) || fields.name === "AI_NoSuchProviderError") {
+  if (NoSuchProviderError.isInstance(raw) || fields.name === "AI_NoSuchProviderError") {
     return createProviderFailure(provider, "INVALID_PROVIDER_CONFIG");
   }
 
-  if (NoSuchModelError.isInstance(cause) || fields.name === "AI_NoSuchModelError") {
+  if (NoSuchModelError.isInstance(raw) || fields.name === "AI_NoSuchModelError") {
     return createProviderFailure(provider, "MODEL_UNAVAILABLE");
   }
 
@@ -151,7 +154,11 @@ export function classifyProviderFailure(provider: string, cause: unknown): Provi
     return createProviderFailure(provider, "PROVIDER_TIMEOUT");
   }
 
-  if (APICallError.isInstance(cause) || isApiCallErrorLike(fields)) {
+  if (isConnectionError(fields)) {
+    return createProviderFailure(provider, "PROVIDER_UNAVAILABLE");
+  }
+
+  if (APICallError.isInstance(raw) || isApiCallErrorLike(fields)) {
     const { statusCode, retryAfter } = fields;
 
     if (statusCode === 401 || statusCode === 403) {
@@ -160,7 +167,7 @@ export function classifyProviderFailure(provider: string, cause: unknown): Provi
     if (statusCode === 404) {
       return createProviderFailure(provider, "MODEL_UNAVAILABLE", { retryAfter });
     }
-    if (statusCode === 429 || (statusCode !== null && statusCode >= 500)) {
+    if (statusCode === 408 || statusCode === 429 || (statusCode !== null && statusCode >= 500)) {
       return createProviderFailure(provider, "PROVIDER_UNAVAILABLE", { retryAfter });
     }
     // #2009: vLLM / LiteLLM refuse a prompt that, with maxTokens, overflows the
@@ -176,6 +183,11 @@ export function classifyProviderFailure(provider: string, cause: unknown): Provi
   }
 
   return createProviderFailure(provider, "PROVIDER_REQUEST_FAILED");
+}
+
+/** The upstream HTTP status behind a provider throw, if it reached the provider at all. */
+export function providerErrorStatusCode(cause: unknown): number | null {
+  return unwrapRetryError(cause).fields.statusCode;
 }
 
 export function providerFailureBody(failure: ProviderFailure): ProviderFailureBody {
@@ -236,6 +248,43 @@ function isTimeoutError(error: DecodedProviderError): boolean {
   let current = error;
   for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
     if (current.name === "TimeoutError" || current.name === "AI_TimeoutError") return true;
+    if (current.cause === undefined || current.cause === null) return false;
+    current = decodeProviderError(current.cause);
+  }
+  return false;
+}
+
+type UnwrappedProviderError = { raw: unknown; fields: DecodedProviderError };
+
+/** #2263: once its retries run out the AI SDK throws RetryError; the provider's status is on `lastError`. */
+function unwrapRetryError(cause: unknown): UnwrappedProviderError {
+  let raw = cause;
+  let fields = decodeProviderError(raw);
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    if (fields.name !== "AI_RetryError" || fields.lastError === undefined) break;
+    raw = fields.lastError;
+    fields = decodeProviderError(raw);
+  }
+  return { raw, fields };
+}
+
+/** Socket-level failures (`fetch failed` wraps these in `cause`): the host, not the request. */
+const CONNECTION_ERROR_CODES = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EPIPE",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EAI_AGAIN",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+function isConnectionError(error: DecodedProviderError): boolean {
+  let current = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    if (CONNECTION_ERROR_CODES.has(current.code)) return true;
     if (current.cause === undefined || current.cause === null) return false;
     current = decodeProviderError(current.cause);
   }

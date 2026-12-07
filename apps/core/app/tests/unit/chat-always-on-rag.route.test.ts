@@ -117,7 +117,12 @@ import {
   buildCourseStaffPrompt,
   buildCourseTutorPolicyPrompt,
 } from "~/lib/ai/course-tutor-policy";
-import { buildEmptyCourseRagBlock, MISSPELLING_TOLERANCE_INSTRUCTION } from "~/lib/chat-rag";
+import {
+  buildEmptyCourseRagBlock,
+  COURSE_CODE_INSTRUCTION,
+  MISSPELLING_TOLERANCE_INSTRUCTION,
+  SHORT_FIRST_ANSWER_INSTRUCTION,
+} from "~/lib/chat-rag";
 import { encodeTextDataUrl } from "~/lib/chat/chat-attachments";
 
 const CHAT_ID = "cjld2cjxh0000qzrmn831i7rn";
@@ -276,12 +281,28 @@ describe("Smart course RAG gate (#484)", () => {
       expect(lastStreamConfig().system).not.toContain("Course grounding rules");
     });
 
+    it("tells the model to write course code with taught features and the exact sample output (#2242)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(COURSE_CODE_INSTRUCTION);
+    });
+
     it("tells the model to read past typos and phonetic spelling (#2243)", async () => {
       vi.mocked(findRelevantContent).mockResolvedValue([]);
       mockStream();
       const res = await action(makeRequest(baseBody()));
       expect(res.status).toBe(200);
       expect(lastStreamConfig().system).toContain(MISSPELLING_TOLERANCE_INSTRUCTION);
+    });
+
+    it("asks the model for a short first answer (#2244)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(SHORT_FIRST_ANSWER_INSTRUCTION);
     });
 
     it("answers a misspelled general question instead of the no-coverage reply (#2243)", async () => {
@@ -837,12 +858,28 @@ describe("Smart course RAG gate (#484)", () => {
       expect(lastStreamConfig().maxTokens).toBe(8192);
     });
 
+    it("tells the tool-path model to write course code with taught features and the exact sample output (#2242)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(COURSE_CODE_INSTRUCTION);
+    });
+
     it("tells the tool-path model to read past typos and phonetic spelling (#2243)", async () => {
       vi.mocked(findRelevantContent).mockResolvedValue([]);
       mockStream();
       const res = await action(makeRequest(baseBody()));
       expect(res.status).toBe(200);
       expect(lastStreamConfig().system).toContain(MISSPELLING_TOLERANCE_INSTRUCTION);
+    });
+
+    it("asks the tool-path model for a short first answer (#2244)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(SHORT_FIRST_ANSWER_INSTRUCTION);
     });
 
     it("preloads only when inject gate passes", async () => {
