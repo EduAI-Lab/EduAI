@@ -7,7 +7,8 @@ vi.mock("../../services/api", () => ({
 import { streamQuestionGeneration } from "../../services/questionGenerationStream";
 const request = { prompt: "loops", courseId: 7, questionType: "MCQ" as const, numQuestions: 10 };
 const question = { content: "First question", type: "MCQ" };
-const line = (event: unknown) => JSON.stringify(event) + "\n";
+type TestStreamEvent = { type: string; [field: string]: unknown };
+const line = (event: TestStreamEvent) => JSON.stringify(event) + "\n";
 const complete = (questions: unknown[], extra = {}) => ({
   type: "complete",
   success: true,
@@ -50,7 +51,7 @@ describe("progressive generation transport", () => {
     );
   });
   it("delivers a question before the HTTP response completes", async () => {
-    let finish: (value: unknown) => void = () => {};
+    let finish: (value: { data: string }) => void = () => {};
     let options: any;
     post.mockImplementation((_url, _body, config) => {
       options = config;

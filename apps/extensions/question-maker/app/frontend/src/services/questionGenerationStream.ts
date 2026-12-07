@@ -1,3 +1,4 @@
+import { isString } from "@eduai/ui/primitive-union";
 import api, { invalidateProviderKeyOnAuthFailure } from "./api";
 import type { AxiosError } from "axios";
 import type {
@@ -23,7 +24,7 @@ export async function streamQuestionGeneration(
   const body = { ...request, streaming: true };
   const receiveQuestion = (question: GeneratedQuestion, count: number) => {
     if (count <= received) return;
-    if (count !== received + 1 || typeof question?.content !== "string")
+    if (count !== received + 1 || !isString(question?.content))
       throw new Error("Invalid question generation stream.");
     received++;
     options.onQuestion(question, received);
@@ -43,9 +44,7 @@ export async function streamQuestionGeneration(
       } else if (event.type === "complete") {
         completion = event;
       } else if (event.type === "error") {
-        throw new Error(
-          typeof event.error === "string" ? event.error : "Question generation stopped.",
-        );
+        throw new Error(isString(event.error) ? event.error : "Question generation stopped.");
       }
     }
   };
@@ -65,7 +64,7 @@ export async function streamQuestionGeneration(
     headers: { Accept: "application/x-ndjson" },
     onDownloadProgress: (progress) => {
       const target = progress.event?.target as XMLHttpRequest | undefined;
-      if (typeof target?.responseText !== "string" || streamError) return;
+      if (!target || !isString(target.responseText) || streamError) return;
       const contentType = target.getResponseHeader?.("content-type");
       if (contentType && !contentType.includes("application/x-ndjson")) return;
       try {
@@ -77,11 +76,11 @@ export async function streamQuestionGeneration(
     },
   });
   if (streamError) throw streamError;
-  if (typeof response.data === "string") {
+  if (isString(response.data)) {
     consume(response.data, true);
   } else if (
     response.data &&
-    typeof response.data.success === "boolean" &&
+    (response.data.success === true || response.data.success === false) &&
     Array.isArray(response.data.data?.questions)
   ) {
     // Older backends can answer this endpoint with a normal JSON envelope.
