@@ -3,6 +3,7 @@
 // (ai-tutor/server, question-maker backend), which do not resolve extensionless
 // relative imports even though `moduleResolution: bundler` accepts them here.
 export * from "./errors.js";
+export * from "./figureReference.js";
 
 // Prisma dropped UserRole.TA in Core (the unify migration) — a course TA is a
 // STUDENT-platform user with an EnrollmentRole.TA enrollment. Platform UserRole

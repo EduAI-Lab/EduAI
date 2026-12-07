@@ -316,6 +316,8 @@ export type Activity = {
   options: { choices?: string[] } | null;
   answer?: ActivityAnswer | null;
   hints: string[];
+  /** Image shown with the question (#2295); a validated raster data URL. */
+  figure?: ActivityFigure | null;
   promptTemplateId?: number | null;
   promptTemplate?: { id: number; name: string } | null;
   mainTopic: Topic | null;
@@ -329,6 +331,8 @@ export type Activity = {
   /** The requesting student's latest attempt (#2030); absent for staff views. */
   lastSubmission?: ActivityLastSubmission | null;
 };
+
+export type ActivityFigure = { dataUrl: string; alt: string };
 
 export type ActivityLastSubmission = {
   answer: { answerText: string | null; answerOption: number | null };

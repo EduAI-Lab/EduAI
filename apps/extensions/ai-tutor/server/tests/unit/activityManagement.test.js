@@ -33,8 +33,14 @@ vi.mock("../../src/services/liveCoursePrincipal.js", () => ({
   LIVE_COURSE_AUTH_UNAVAILABLE_MESSAGE: "Course authorization unavailable",
 }));
 
-const { ActivityMutationError, createActivityForLesson, updateActivityForEditor } =
-  await import("../../src/services/activityManagement.js");
+const {
+  ActivityMutationError,
+  activityWarnings,
+  createActivityForLesson,
+  updateActivityForEditor,
+} = await import("../../src/services/activityManagement.js");
+const { CreateActivitySchema, UpdateActivitySchema } =
+  await import("../../../shared/schemas/activity.js");
 
 const user = { id: "instructor-1", role: "INSTRUCTOR" };
 
@@ -223,5 +229,72 @@ describe("activity authoring service boundaries", () => {
         payload: { title: "Nope" },
       }),
     ).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("question figures (#2295)", () => {
+  const figure = { dataUrl: "data:image/png;base64,iVBORw0KGgo=", alt: "Flowchart of the if/else" };
+
+  it("stores an attached figure in the activity config on create", async () => {
+    lessonFindUnique.mockResolvedValue(lessonFixture());
+    topicFindUnique.mockResolvedValue({ id: "topic-main", courseOfferingId: 20 });
+
+    await createActivityForLesson({
+      lessonId: 10,
+      user,
+      payload: {
+        question: "What does Figure 2.1 print?",
+        mainTopicId: "topic-main",
+        secondaryTopicIds: [],
+        enableTeachMode: true,
+        enableGuideMode: false,
+        figure,
+      },
+    });
+
+    expect(activityCreate.mock.calls[0][0].data.config.figure).toEqual(figure);
+  });
+
+  it("replaces and removes the figure on update without touching other config", async () => {
+    activityFindUnique.mockResolvedValue(activityFixture());
+    await updateActivityForEditor({ activityId: 30, user, payload: { figure } });
+    expect(activityUpdate.mock.calls[0][0].data.config).toEqual({
+      question: "Old question",
+      untouched: "preserved",
+      figure,
+    });
+
+    activityFindUnique.mockResolvedValue({
+      ...activityFixture(),
+      config: { question: "Old question", figure },
+    });
+    await updateActivityForEditor({ activityId: 30, user, payload: { figure: null } });
+    expect(activityUpdate.mock.calls[1][0].data.config).toEqual({ question: "Old question" });
+  });
+
+  it("warns when the question cites a figure that is not attached", () => {
+    expect(activityWarnings({ config: { question: "What does Figure 2.1 print?" } })).toEqual([
+      expect.objectContaining({ code: "FIGURE_NOT_ATTACHED" }),
+    ]);
+    expect(
+      activityWarnings({ config: { question: "What does Figure 2.1 print?", figure } }),
+    ).toEqual([]);
+    expect(activityWarnings({ config: { question: "What does x print?" } })).toEqual([]);
+  });
+
+  it("accepts raster data URLs, defaults blank alt text, and rejects SVG or oversize images", () => {
+    const base = { question: "Q", mainTopicId: "t" };
+    expect(CreateActivitySchema.parse({ ...base, figure }).figure).toEqual(figure);
+    expect(CreateActivitySchema.parse(base).figure).toBeNull();
+    expect(
+      UpdateActivitySchema.parse({ figure: { dataUrl: figure.dataUrl, alt: "  " } }).figure.alt,
+    ).toBe("Figure for this question");
+    expect(
+      UpdateActivitySchema.safeParse({
+        figure: { dataUrl: "data:image/svg+xml;base64,PHN2Zz4=", alt: "x" },
+      }).success,
+    ).toBe(false);
+    const oversize = `data:image/png;base64,${"A".repeat(3 * 1024 * 1024)}`;
+    expect(UpdateActivitySchema.safeParse({ figure: { dataUrl: oversize } }).success).toBe(false);
   });
 });

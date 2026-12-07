@@ -192,6 +192,11 @@ function mapLastSubmission(submission) {
   };
 }
 
+function mapFigure(figure) {
+  if (!figure || typeof figure.dataUrl !== "string") return null;
+  return { dataUrl: figure.dataUrl, alt: typeof figure.alt === "string" ? figure.alt : "" };
+}
+
 /**
  * Map an Activity row (with optional eager-loaded relations) to the
  * Activity DTO consumed by the student/instructor activity views.
@@ -264,6 +269,7 @@ export function mapActivity(activity, options = {}) {
     })(),
     // Coerce non-array hints to `[]` so the client can iterate safely.
     hints: Array.isArray(config.hints) ? config.hints : [],
+    figure: mapFigure(config.figure),
     mainTopic: activity.mainTopic
       ? { id: activity.mainTopic.id, name: activity.mainTopic.name }
       : null,

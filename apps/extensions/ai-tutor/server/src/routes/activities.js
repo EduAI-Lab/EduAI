@@ -45,6 +45,7 @@ import {
 import { createSubmissionWithNextAttempt } from "../services/submissionAttempts.js";
 import {
   ActivityMutationError,
+  activityWarnings,
   createActivityForLesson,
   updateActivityForEditor,
 } from "../services/activityManagement.js";
@@ -121,6 +122,12 @@ async function requireLiveStaffAccess(res, course, user, message) {
     return false;
   }
   return true;
+}
+
+// Authoring responses carry `warnings` only when there is something to flag.
+function withWarnings(mapped, activity) {
+  const warnings = activityWarnings(activity);
+  return warnings.length > 0 ? { ...mapped, warnings } : mapped;
 }
 
 const activityCourseInclude = {
@@ -693,7 +700,7 @@ router.post(
         payload,
         user: authUser,
       });
-      res.status(201).json(mapActivity(activity, { includeAnswer: true }));
+      res.status(201).json(withWarnings(mapActivity(activity, { includeAnswer: true }), activity));
     } catch (e) {
       if (e instanceof ActivityMutationError) {
         // JSON.stringify drops an undefined value, so an error without a
@@ -739,7 +746,7 @@ router.patch(
         payload,
         user: instructor,
       });
-      res.json(mapActivity(updated, { includeAnswer: true }));
+      res.json(withWarnings(mapActivity(updated, { includeAnswer: true }), updated));
     } catch (e) {
       if (e instanceof ActivityMutationError) {
         // JSON.stringify drops an undefined value, so an error without a

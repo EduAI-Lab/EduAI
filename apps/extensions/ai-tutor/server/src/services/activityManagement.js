@@ -7,6 +7,7 @@
  * business-logic layer while preserving the existing endpoint contract.
  */
 
+import { findFigureReference } from "@eduai/types";
 import { prisma } from "../config/database.js";
 import {
   authorizeLiveCoursePrincipal,
@@ -31,6 +32,19 @@ const ACTIVITY_INCLUDE = {
     include: { topic: true },
   },
 };
+
+/** Warnings for a saved activity, e.g. question text citing a figure with none attached. */
+export function activityWarnings(activity) {
+  const config = activity?.config ?? {};
+  const reference = config.figure ? null : findFigureReference(config.question);
+  if (!reference) return [];
+  return [
+    {
+      code: "FIGURE_NOT_ATTACHED",
+      message: `The question mentions "${reference}" but no figure image is attached, so students can't see it.`,
+    },
+  ];
+}
 
 function normalizeCustomPrompt(value) {
   if (typeof value !== "string") return null;
@@ -143,6 +157,15 @@ export async function createActivityForLesson({ lessonId, payload, user }) {
   });
   const resolvedPosition = lastActivity ? lastActivity.position + 1 : 0;
 
+  const config = {
+    question: payload.question,
+    questionType: payload.type ?? "MCQ",
+    options: payload.options,
+    answer: payload.answer ?? null,
+    hints: Array.isArray(payload.hints) ? payload.hints : [],
+  };
+  if (payload.figure) config.figure = payload.figure;
+
   return prisma.activity.create({
     data: {
       title: payload.title ?? null,
@@ -156,13 +179,7 @@ export async function createActivityForLesson({ lessonId, payload, user }) {
       enableTeachMode: payload.enableTeachMode,
       enableGuideMode: payload.enableGuideMode,
       enableCustomMode: payload.enableCustomMode ?? false,
-      config: {
-        question: payload.question,
-        questionType: payload.type ?? "MCQ",
-        options: payload.options,
-        answer: payload.answer ?? null,
-        hints: Array.isArray(payload.hints) ? payload.hints : [],
-      },
+      config,
       secondaryTopics:
         normalizedSecondaryIds.length > 0
           ? {
@@ -191,6 +208,7 @@ function hasUpdateFields(payload) {
     "options",
     "answer",
     "hints",
+    "figure",
     "enableTeachMode",
     "enableGuideMode",
   ].some((field) => typeof payload[field] !== "undefined");
@@ -229,6 +247,12 @@ function setConfigFields(payload, currentConfig) {
     currentConfig.hints = Array.isArray(payload.hints)
       ? payload.hints.map((hint) => hint.trim()).filter((hint) => hint.length > 0)
       : [];
+    changed = true;
+  }
+
+  if (typeof payload.figure !== "undefined") {
+    if (payload.figure === null) delete currentConfig.figure;
+    else currentConfig.figure = { dataUrl: payload.figure.dataUrl, alt: payload.figure.alt };
     changed = true;
   }
 

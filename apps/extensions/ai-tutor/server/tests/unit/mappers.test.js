@@ -432,6 +432,13 @@ describe("mapActivity", () => {
     expect(mapActivity(activity).hints).toEqual([]);
   });
 
+  it("passes the figure through and nulls a missing or malformed one", () => {
+    const figure = { dataUrl: "data:image/png;base64,AA==", alt: "Chart" };
+    expect(mapActivity(baseActivity({ config: { figure } })).figure).toEqual(figure);
+    expect(mapActivity(baseActivity({ config: { figure: { alt: "x" } } })).figure).toBeNull();
+    expect(mapActivity(baseActivity({})).figure).toBeNull();
+  });
+
   it("defaults hints to empty array when config missing", () => {
     expect(mapActivity(baseActivity({})).hints).toEqual([]);
   });
