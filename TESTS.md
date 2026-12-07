@@ -351,6 +351,7 @@ Assert-only: [`ext-ext-isolation.test.ts`](apps/core/app/tests/unit/ext-ext-isol
 | [`ai-tutor/unit-admin-content-authoring.spec.ts`](tests/e2e/tests/ai-tutor/unit-admin-content-authoring.spec.ts) | (#2170) The Add lesson dialog names its module in the new wording ("A lesson is one topic inside …"), and the unit admin opens More options to reach the AI mode toggles and the hint. |
 | [`ai-tutor/unit-admin-course-detail.spec.ts`](tests/e2e/tests/ai-tutor/unit-admin-course-detail.spec.ts) | (#2170) The Add module dialog names the course it writes into, in the new wording ("A module is a unit of …"). |
 | [`ai-tutor/student-lesson-player.spec.ts`](tests/e2e/tests/ai-tutor/student-lesson-player.spec.ts) | (#2213) On the last question the lesson player replaces the disabled Next button with a "Back to module" link (single-lesson module), and Previous still walks back to the first question. |
+| [`core/week15-student-ta-exploration-round2.spec.ts`](tests/e2e/tests/core/week15-student-ta-exploration-round2.spec.ts) | (#2302) Chat rename: the owner's PATCH renames (trimmed), an empty or over-80-character title gets 400, and another user gets 404. Replaces the old "PATCH -> 405" check. |
 
 ---
 
