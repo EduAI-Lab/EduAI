@@ -4,7 +4,7 @@
  * are mocked so we exercise only this page's own logic.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const { navigateMock, useAuthMock, bugReportApi, canTriageBugReportsMock, toastFn } = vi.hoisted(
   () => {
@@ -13,7 +13,13 @@ const { navigateMock, useAuthMock, bugReportApi, canTriageBugReportsMock, toastF
     return {
       navigateMock: vi.fn(),
       useAuthMock: vi.fn(),
-      bugReportApi: { list: vi.fn(), updateStatus: vi.fn(), get: vi.fn() },
+      bugReportApi: {
+        list: vi.fn(),
+        updateStatus: vi.fn(),
+        get: vi.fn(),
+        setArchived: vi.fn(),
+        archiveResolved: vi.fn(),
+      },
       canTriageBugReportsMock: vi.fn(),
       toastFn: toast,
     };
@@ -32,10 +38,12 @@ vi.mock("@eduai/ui", () => ({
       <p>{subheading}</p>
     </div>
   ),
-  BugReportsAdminView: ({ reports, isLoading, title }: any) => (
+  BugReportsAdminView: ({ reports, isLoading, title, onSetArchived, onArchiveResolved }: any) => (
     <div>
       <span>{title}</span>
       <span>{isLoading ? "loading" : `count:${reports.length}`}</span>
+      <button onClick={() => onSetArchived("a", false)}>unarchive</button>
+      <button onClick={() => onArchiveResolved()}>archive resolved</button>
     </div>
   ),
 }));
@@ -69,13 +77,33 @@ describe("BugReportsAdminPage", () => {
       isLoading: false,
     });
     canTriageBugReportsMock.mockReturnValue(true);
-    bugReportApi.list.mockResolvedValue([{ id: "a" }, { id: "b" }]);
+    bugReportApi.list.mockImplementation(({ archived }: { archived: boolean }) =>
+      Promise.resolve(archived ? [{ id: "c" }] : [{ id: "a" }, { id: "b" }]),
+    );
 
     render(<BugReportsAdminPage />);
 
     expect(screen.getByText("Bug reports")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("count:2")).toBeInTheDocument());
-    expect(bugReportApi.list).toHaveBeenCalledWith({ source: "QUESTION_MAKER" });
+    await waitFor(() => expect(screen.getByText("count:3")).toBeInTheDocument());
+    expect(bugReportApi.list).toHaveBeenCalledWith({ source: "QUESTION_MAKER", archived: false });
+    expect(bugReportApi.list).toHaveBeenCalledWith({ source: "QUESTION_MAKER", archived: true });
+  });
+
+  it("wires archive and unarchive to the API (#2210)", async () => {
+    useAuthMock.mockReturnValue({
+      user: { id: 1, role: "ADMIN", authorizedUnits: [] },
+      isLoading: false,
+    });
+    canTriageBugReportsMock.mockReturnValue(true);
+    bugReportApi.list.mockResolvedValue([]);
+
+    render(<BugReportsAdminPage />);
+    await waitFor(() => expect(screen.getByText("count:0")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText("unarchive"));
+    fireEvent.click(screen.getByText("archive resolved"));
+    expect(bugReportApi.setArchived).toHaveBeenCalledWith("a", false);
+    expect(bugReportApi.archiveResolved).toHaveBeenCalledTimes(1);
   });
 
   it("shows an error toast and navigates home when loading fails", async () => {

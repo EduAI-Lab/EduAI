@@ -20,9 +20,11 @@ vi.mock("~/lib/prisma.server", () => ({
       findUnique: vi.fn(),
       count: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     user: { findUnique: vi.fn() },
     $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
   },
 }));
 
@@ -106,6 +108,8 @@ beforeEach(() => {
   // (`requireAdmin` re-checks this — #1571 pattern). The deactivated-admin
   // regression test below overrides it per call.
   vi.mocked(prisma.user.findUnique).mockResolvedValue({ role: "ADMIN", isActive: true } as never);
+  vi.mocked(prisma.$transaction).mockImplementation(((fn: (tx: typeof prisma) => Promise<object>) =>
+    fn(prisma)) as never);
 });
 
 describe("GET /api/admin/bug-reports (#304)", () => {
@@ -255,6 +259,38 @@ describe("GET /api/admin/bug-reports (#304)", () => {
     expect(listCall![3]).toBe(20);
   });
 
+  it.each([
+    ["false", null, `br."archivedAt" IS NULL`],
+    ["true", { not: null }, `br."archivedAt" IS NOT NULL`],
+  ])("filters archived=%s (#2210)", async (param, archivedAt, sql) => {
+    mockUser("ADMIN");
+    await adminLoader(makeArgs(`/api/admin/bug-reports?archived=${param}`));
+    expect(prisma.bugReport.count).toHaveBeenCalledWith({ where: { archivedAt } });
+    const whereSql = vi.mocked(prisma.$queryRaw).mock.calls[0]![1] as { strings: string[] };
+    expect(whereSql.strings.join("")).toContain(sql);
+  });
+
+  it("lists archived and active reports together without the archived param", async () => {
+    mockUser("ADMIN");
+    await adminLoader(makeArgs("/api/admin/bug-reports"));
+    expect(prisma.bugReport.count).toHaveBeenCalledWith({ where: {} });
+  });
+
+  it("rejects an unknown archived filter with 400", async () => {
+    mockUser("ADMIN");
+    const res = await adminLoader(makeArgs("/api/admin/bug-reports?archived=maybe"));
+    expect(res.status).toBe(400);
+  });
+
+  it("returns archivedAt on list rows", async () => {
+    mockUser("ADMIN");
+    const archivedAt = new Date("2026-11-30T12:00:00Z");
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ ...LIST_ROW, archivedAt }] as never);
+    const res = await adminLoader(makeArgs("/api/admin/bug-reports"));
+    const body = await res.json();
+    expect(body.reports[0].archivedAt).toBe(archivedAt.toISOString());
+  });
+
   it("clamps list limit to at most 200", async () => {
     mockUser("ADMIN");
     await adminLoader(makeArgs("/api/admin/bug-reports?limit=999&offset=5"));
@@ -289,8 +325,31 @@ describe("PATCH /api/admin/bug-reports/:id (#304)", () => {
     expect(await res.json()).toEqual({ id: "br-1", status: "IN_PROGRESS" });
     expect(prisma.bugReport.update).toHaveBeenCalledWith({
       where: { id: "br-1" },
-      data: { status: "IN_PROGRESS" },
+      data: { status: "IN_PROGRESS", archivedAt: null },
       select: { id: true, status: true },
+    });
+  });
+
+  it("keeps the archive flag when the status is set to RESOLVED (#2210)", async () => {
+    mockUser("ADMIN");
+    const res = await adminAction(
+      makeArgs("/api/admin/bug-reports/br-1", "PATCH", { status: "RESOLVED" }, { id: "br-1" }),
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.bugReport.update).mock.calls[0]![0].data).toEqual({
+      status: "RESOLVED",
+    });
+  });
+
+  it("un-archives a report reopened to UNHANDLED (#2210)", async () => {
+    mockUser("ADMIN");
+    const res = await adminAction(
+      makeArgs("/api/admin/bug-reports/br-1", "PATCH", { status: "UNHANDLED" }, { id: "br-1" }),
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.bugReport.update).mock.calls[0]![0].data).toEqual({
+      status: "UNHANDLED",
+      archivedAt: null,
     });
   });
 
@@ -441,6 +500,139 @@ describe("PATCH /api/admin/bug-reports/:id — reporter note", () => {
     const res = await patchNote(NOTE);
     expect(res.status).toBe(403);
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /api/admin/bug-reports/:id — archive (#2210)", () => {
+  const ARCHIVED_AT = new Date("2026-11-30T12:00:00Z");
+  const patchArchived = (archived: boolean, id = "br-1") =>
+    adminAction(makeArgs(`/api/admin/bug-reports/${id}`, "PATCH", { archived }, { id }));
+
+  it("archives a report with a timestamp", async () => {
+    mockUser("ADMIN");
+    vi.mocked(prisma.bugReport.update).mockResolvedValue({
+      id: "br-1",
+      archivedAt: ARCHIVED_AT,
+    } as never);
+    const res = await patchArchived(true);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: "br-1", archivedAt: ARCHIVED_AT.toISOString() });
+    const call = vi.mocked(prisma.bugReport.update).mock.calls[0]![0];
+    expect(call.where).toEqual({ id: "br-1" });
+    expect(call.data.archivedAt).toBeInstanceOf(Date);
+  });
+
+  it("unarchives by clearing the timestamp", async () => {
+    mockUser("ADMIN");
+    vi.mocked(prisma.bugReport.update).mockResolvedValue({ id: "br-1", archivedAt: null } as never);
+    const res = await patchArchived(false);
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.bugReport.update).mock.calls[0]![0].data).toEqual({ archivedAt: null });
+  });
+
+  it("returns 404 for a missing report", async () => {
+    mockUser("ADMIN");
+    const { Prisma } = await import("@prisma/client");
+    vi.mocked(prisma.bugReport.update).mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError("not found", { code: "P2025", clientVersion: "5" }),
+    );
+    const res = await patchArchived(true, "ghost");
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 403 for a non-admin", async () => {
+    mockUser("INSTRUCTOR");
+    const res = await patchArchived(true);
+    expect(res.status).toBe(403);
+    expect(prisma.bugReport.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/admin/bug-reports — archive resolved (#2210)", () => {
+  const postArchive = (body: RouteRequestBody) =>
+    adminAction(makeArgs("/api/admin/bug-reports", "POST", body));
+
+  it("archives every active resolved report and returns their ids", async () => {
+    mockUser("ADMIN");
+    vi.mocked(prisma.bugReport.findMany).mockResolvedValue([{ id: "a" }, { id: "b" }] as never);
+    vi.mocked(prisma.bugReport.updateMany).mockResolvedValue({ count: 2 });
+    const res = await postArchive({ archiveResolved: true });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ids).toEqual(["a", "b"]);
+    expect(body.archivedAt).toEqual(expect.any(String));
+    expect(prisma.bugReport.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.bugReport.findMany).toHaveBeenCalledWith({
+      where: { status: "RESOLVED", archivedAt: null },
+      select: { id: true },
+    });
+    const update = vi.mocked(prisma.bugReport.updateMany).mock.calls[0]![0]!;
+    // The full filter is repeated so a row reopened mid-transaction is skipped.
+    expect(update.where).toEqual({ status: "RESOLVED", archivedAt: null, id: { in: ["a", "b"] } });
+    expect(update.data).toEqual({ archivedAt: new Date(body.archivedAt) });
+  });
+
+  it("returns only the ids actually archived when a row was reopened mid-transaction", async () => {
+    mockUser("ADMIN");
+    vi.mocked(prisma.bugReport.findMany)
+      .mockResolvedValueOnce([{ id: "a" }, { id: "b" }] as never)
+      .mockResolvedValueOnce([{ id: "a" }] as never);
+    vi.mocked(prisma.bugReport.updateMany).mockResolvedValue({ count: 1 });
+    const res = await postArchive({ archiveResolved: true, source: "AI_TUTOR" });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ids).toEqual(["a"]);
+    expect(vi.mocked(prisma.bugReport.updateMany).mock.calls[0]![0]!.where).toEqual({
+      status: "RESOLVED",
+      archivedAt: null,
+      source: "AI_TUTOR",
+      id: { in: ["a", "b"] },
+    });
+    expect(vi.mocked(prisma.bugReport.findMany).mock.calls[1]![0]).toEqual({
+      where: { id: { in: ["a", "b"] }, archivedAt: new Date(body.archivedAt) },
+      select: { id: true },
+    });
+  });
+
+  it("scopes to one source when given", async () => {
+    mockUser("ADMIN");
+    vi.mocked(prisma.bugReport.findMany).mockResolvedValue([] as never);
+    const res = await postArchive({ archiveResolved: true, source: "QUESTION_MAKER" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ids: [] });
+    expect(prisma.bugReport.findMany).toHaveBeenCalledWith({
+      where: { status: "RESOLVED", archivedAt: null, source: "QUESTION_MAKER" },
+      select: { id: true },
+    });
+    expect(prisma.bugReport.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown source with 400", async () => {
+    mockUser("ADMIN");
+    const res = await postArchive({ archiveResolved: true, source: "NOPE" });
+    expect(res.status).toBe(400);
+  });
+
+  it("requires archiveResolved: true", async () => {
+    mockUser("ADMIN");
+    const res = await postArchive({});
+    expect(res.status).toBe(422);
+    expect(prisma.bugReport.findMany).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 for a non-admin", async () => {
+    mockUser("STUDENT");
+    const res = await postArchive({ archiveResolved: true });
+    expect(res.status).toBe(403);
+    expect(prisma.bugReport.findMany).not.toHaveBeenCalled();
+  });
+
+  it("still rejects POST on a single report with 405", async () => {
+    mockUser("ADMIN");
+    const res = await adminAction(
+      makeArgs("/api/admin/bug-reports/br-1", "POST", { archiveResolved: true }, { id: "br-1" }),
+    );
+    expect(res.status).toBe(405);
   });
 });
 

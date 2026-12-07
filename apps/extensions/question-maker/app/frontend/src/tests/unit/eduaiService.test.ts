@@ -307,7 +307,7 @@ describe("eduaiService helper builders", () => {
     expect(req).toEqual({
       prompt: "prompt",
       courseCode: "C1",
-      model: "google:gemini-2.5-flash",
+      model: "vllm:qwen3.5-9b-instruct",
       numQuestions: 10,
       difficultyDistribution: { easy: 1, medium: 2, hard: 2 },
       reasoningDistribution: { factual: 40, analytical: 30, application: 30 },
@@ -321,7 +321,7 @@ describe("eduaiService helper builders", () => {
     expect(req).toEqual({
       messages: [{ role: "user", content: "hi" }],
       courseCode: "C1",
-      model: "google:gemini-2.5-flash",
+      model: "vllm:qwen3.5-9b-instruct",
       streaming: true,
     });
   });

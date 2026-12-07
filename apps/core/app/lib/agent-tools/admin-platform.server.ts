@@ -17,6 +17,7 @@ import {
   validateEmbeddingSettingsUpdate,
 } from "~/lib/ai/embedding-config";
 import { clearCourseEmbeddingSettingsCache } from "~/lib/ai/embedding";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 import { invalidateTierModelCache } from "~/lib/ai/routing/tiers";
 import { InvalidOllamaBaseUrlError, ollamaTagsUrl } from "~/lib/ai/ollama-url.server";
 import { resolveVllmApiKey } from "~/lib/ai/vllm-api-key.server";
@@ -366,7 +367,7 @@ export async function getAdminCourseEmbeddingSettings(
     embeddedWithModel: course.embeddedWithModel,
     lastEmbeddedAt: course.lastEmbeddedAt,
   };
-  const effective = resolveEffectiveEmbeddingSettings(fields);
+  const effective = resolveEffectiveEmbeddingSettings(fields, await areCloudProvidersEnabled());
   return adminPayload({
     settings: fields,
     effective,
@@ -399,7 +400,11 @@ export async function updateAdminCourseEmbeddingSettings(
     embeddedWithModel: course.embeddedWithModel,
     lastEmbeddedAt: course.lastEmbeddedAt,
   };
-  const validated = validateEmbeddingSettingsUpdate(current, parsed.value);
+  const validated = validateEmbeddingSettingsUpdate(
+    current,
+    parsed.value,
+    await areCloudProvidersEnabled(),
+  );
   if (!validated.ok) return { error: "VALIDATION_ERROR", fields: { body: validated.error } };
 
   await prisma.course.update({

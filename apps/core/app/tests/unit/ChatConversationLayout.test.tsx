@@ -684,3 +684,103 @@ describe("ChatConversationLayout — student turn topics (#1963)", () => {
     expect(screen.getByText("Topics: Labs")).toBeInTheDocument();
   });
 });
+
+describe("ChatConversationLayout — More detail follow-up (#2244)", () => {
+  const twoReplies = [
+    { id: "a1", role: "assistant" as const, content: "First answer" },
+    { id: "u2", role: "user" as const, content: "Next question" },
+    { id: "a2", role: "assistant" as const, content: "Second answer" },
+  ];
+
+  it("offers More detail on the latest reply only", () => {
+    const onMoreDetail = vi.fn();
+    render(
+      <ChatConversationLayout {...baseProps} messages={twoReplies} onMoreDetail={onMoreDetail} />,
+    );
+
+    const buttons = screen.getAllByRole("button", { name: "More detail" });
+    expect(buttons).toHaveLength(1);
+    buttons[0].click();
+    expect(onMoreDetail).toHaveBeenCalledOnce();
+  });
+
+  it("hides More detail while a reply is in flight", () => {
+    render(
+      <ChatConversationLayout
+        {...baseProps}
+        messages={twoReplies}
+        isLoading
+        onMoreDetail={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "More detail" })).not.toBeInTheDocument();
+  });
+
+  it("shows Continue instead of More detail on a reply that hit the length cap", () => {
+    render(
+      <ChatConversationLayout
+        {...baseProps}
+        messages={twoReplies}
+        cappedMessageIds={new Set(["a2"])}
+        onContinue={vi.fn()}
+        onMoreDetail={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More detail" })).not.toBeInTheDocument();
+  });
+
+  it("offers More detail on a reply cut off mid-stream, which has no Continue (#2244 review)", () => {
+    render(
+      <ChatConversationLayout
+        {...baseProps}
+        messages={twoReplies}
+        incompleteMessageIds={new Set(["a2"])}
+        onMoreDetail={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("This reply was cut off.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More detail" })).toBeInTheDocument();
+  });
+
+  it("offers More detail on the continuation once a capped reply is continued (#2244 review)", () => {
+    render(
+      <ChatConversationLayout
+        {...baseProps}
+        messages={[
+          ...twoReplies,
+          { id: "u3", role: "user" as const, content: "Continue" },
+          { id: "a3", role: "assistant" as const, content: "The rest" },
+        ]}
+        cappedMessageIds={new Set()}
+        onContinue={vi.fn()}
+        onMoreDetail={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "More detail" })).toHaveLength(1);
+  });
+
+  it("hides More detail on an Assist reply, which ends with its own Next? offer", () => {
+    render(
+      <ChatConversationLayout
+        {...baseProps}
+        messages={twoReplies}
+        adhdAssistByMessageId={{ a2: true }}
+        onMoreDetail={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "More detail" })).not.toBeInTheDocument();
+  });
+
+  it("omits More detail when the view wires no handler", () => {
+    render(<ChatConversationLayout {...baseProps} messages={twoReplies} />);
+
+    expect(screen.queryByRole("button", { name: "More detail" })).not.toBeInTheDocument();
+  });
+});

@@ -3,13 +3,16 @@ import { requireRole } from "../middleware/auth.js";
 import { getEduAiCookieForRequest } from "../services/eduaiAuth.js";
 import {
   BugReportError,
+  archiveResolvedAdminBugReports,
   createBugReport,
   getAdminBugReport,
   listAdminBugReports,
+  setAdminBugReportArchived,
   updateBugReportStatus,
 } from "../services/bugReports.js";
 import { logSafeError, sendSafeError } from "../utils/safeErrors.js";
 import {
+  BugReportArchiveUpdateSchema,
   BugReportCreateSchema,
   BugReportStatusUpdateSchema,
 } from "../../../shared/schemas/mutations.js";
@@ -68,7 +71,36 @@ router.get("/admin/bug-reports/:bugReportId", requireRole("ADMIN"), async (req, 
   }
 });
 
+router.post("/admin/bug-reports/archive-resolved", requireRole("ADMIN"), async (req, res) => {
+  try {
+    const cookie = getEduAiCookieForRequest(req);
+    res.json(await archiveResolvedAdminBugReports(cookie));
+  } catch (error) {
+    logSafeError("[bug-reports] archive resolved failed", error);
+    const status = typeof error?.status === "number" ? error.status : 500;
+    sendSafeError(res, error, "Unable to archive resolved bug reports", { status });
+  }
+});
+
 router.patch("/admin/bug-reports/:bugReportId", requireRole("ADMIN"), async (req, res) => {
+  const archiveBody = BugReportArchiveUpdateSchema.safeParse(req.body);
+  if (archiveBody.success) {
+    try {
+      const cookie = getEduAiCookieForRequest(req);
+      res.json(
+        await setAdminBugReportArchived(req.params.bugReportId, archiveBody.data.archived, cookie),
+      );
+    } catch (error) {
+      if (error instanceof BugReportError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      logSafeError("[bug-reports] archive failed", error);
+      const status = typeof error?.status === "number" ? error.status : 500;
+      sendSafeError(res, error, "Unable to update bug report", { status });
+    }
+    return;
+  }
+
   const parsedBody = BugReportStatusUpdateSchema.safeParse(req.body);
   if (!parsedBody.success) {
     return res.status(400).json({ error: "Invalid bug report status" });

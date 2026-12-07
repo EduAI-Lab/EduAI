@@ -10,6 +10,17 @@ export type SupportedProvider = "openai" | "google" | "ollama" | "vllm" | "openc
  */
 export const LOCAL_INFERENCE_PROVIDERS: SupportedProvider[] = ["ollama", "vllm"];
 
+/** Anything not served by local inference (vLLM/Ollama) is a cloud provider (#2275). */
+export function isCloudProvider(providerId: string): boolean {
+  return !LOCAL_INFERENCE_PROVIDERS.some((local) => local === providerId);
+}
+
+/** True for a `provider:model` id whose provider is a cloud provider. */
+export function isCloudModelIdentifier(identifier: string): boolean {
+  const separator = identifier.indexOf(":");
+  return separator > 0 && isCloudProvider(identifier.slice(0, separator));
+}
+
 export interface UserProviderSettings {
   [key: string]: {
     apiKey?: string;

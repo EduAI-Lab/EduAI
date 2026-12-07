@@ -92,12 +92,12 @@ id -nG eduai-cron | tr ' ' '\n' | grep -qx eduai-dev || {
 }
 echo "  user eduai-cron ok (member of eduai-dev)"
 
-# Core is exec'd directly rather than via `npm run start`, so this path must exist.
-if [ ! -f "$REPO/node_modules/@react-router/serve/bin.js" ]; then
-  echo "ERROR: $REPO/node_modules/@react-router/serve/bin.js missing (run npm install)."
+# Core is exec'd directly rather than via `npm run start`, so these paths must exist.
+if [ ! -f "$REPO/apps/core/server/index.js" ] || [ ! -f "$REPO/node_modules/@react-router/express/package.json" ]; then
+  echo "ERROR: $REPO/apps/core/server/index.js or its dependencies missing (pull, then run npm install)."
   exit 1
 fi
-echo "  react-router-serve ok"
+echo "  core server entry ok"
 
 CRON_SRC="$REPO/infra/cron"
 CRON_DIR=/opt/eduai/cron

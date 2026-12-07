@@ -113,6 +113,10 @@ export async function tryActivateBedrockOverflow(
   const caps = overflowCaps(settings, options.userId);
   if (caps.length === 0) return null;
 
+  // #2275: Bedrock is a cloud provider, so overflow also needs the platform switch.
+  const { areCloudProvidersEnabled } = await import("~/lib/ai/cloud-providers.server");
+  if (!(await areCloudProvidersEnabled())) return null;
+
   for (const cap of caps) {
     const result = await checkRateLimit(cap.key, cap.limit, cap.windowMs);
     if (result.limited) return null;

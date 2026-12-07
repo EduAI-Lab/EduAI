@@ -38,7 +38,7 @@ MOCK_PID=$!
 sleep 1
 
 echo "==> Starting app instance on 127.0.0.1:$PORT (production build)..."
-(cd .. && HOST=127.0.0.1 npx react-router-serve ./build/server/index.js) &
+(cd .. && HOST=127.0.0.1 node server/index.js ./build/server/index.js) &
 APP_PID=$!
 
 echo "==> Ready: app on http://127.0.0.1:${PORT}, mock LLM on http://127.0.0.1:8801"

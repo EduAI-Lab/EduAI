@@ -332,9 +332,13 @@ describe("CourseStudentVisibilitySettings (#2002, #2061)", () => {
     openTopics();
     openFiles("No topic");
 
-    expect(screen.getAllByRole("checkbox", { name: /^File u/ })).toHaveLength(200);
+    // Label lookup, not getAllByRole with a name: computing 250 accessible
+    // names pushed this past the 5 s test timeout in CI.
+    const listed = screen.getAllByLabelText(/^File u/);
+    expect(listed).toHaveLength(200);
+    expect(listed.every((el) => el.getAttribute("role") === "checkbox")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Show more (50 not listed)" }));
-    expect(screen.getAllByRole("checkbox", { name: /^File u/ })).toHaveLength(250);
+    expect(screen.getAllByLabelText(/^File u/)).toHaveLength(250);
   });
 
   it("schedules a file for a later date", async () => {

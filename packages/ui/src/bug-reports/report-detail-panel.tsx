@@ -18,6 +18,7 @@ import { ReporterNoteSection, type SaveReporterNote } from "./reporter-note-sect
 import type { AdminBugReportRow, BugReportStatus } from "./types";
 import {
   BUG_TYPE_LABELS,
+  canToggleArchive,
   formatDateTime,
   getContextLabel,
   getReporterEmail,
@@ -46,6 +47,8 @@ export function ReportDetailPanel({
   onCopyReport,
   onOpenViewer,
   onSaveReporterNote,
+  onToggleArchived,
+  archivingReportId = null,
 }: {
   report: AdminBugReportRow | null;
   open: boolean;
@@ -59,6 +62,8 @@ export function ReportDetailPanel({
   onOpenViewer: (type: Exclude<ViewerType, null>, reportId: string) => void | Promise<void>;
   /** Saves and emails the admin's status note; the section is left out without it. */
   onSaveReporterNote?: SaveReporterNote;
+  onToggleArchived?: (report: AdminBugReportRow) => void;
+  archivingReportId?: string | null;
 }) {
   const role = report ? getReporterRole(report) : null;
   const email = report ? getReporterEmail(report) : null;
@@ -87,6 +92,18 @@ export function ReportDetailPanel({
                 disabled={updatingReportId === report.id}
                 onStatusChange={onStatusChange}
               />
+              {onToggleArchived && canToggleArchive(report) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="ml-auto"
+                  disabled={archivingReportId === report.id}
+                  onClick={() => onToggleArchived(report)}
+                >
+                  {report.archivedAt ? "Unarchive" : "Archive"}
+                </Button>
+              )}
             </div>
 
             <dl className="flex flex-col gap-3">

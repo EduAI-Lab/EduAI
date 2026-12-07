@@ -231,7 +231,7 @@ Four system units under `infra/s378/systemd/`, owned by the `eduai-dev` group:
 
 | Unit | Process |
 |---|---|
-| `eduai-core.service` | Core on `3000` (SSR, `react-router-serve`) |
+| `eduai-core.service` | Core on `3000` (SSR, `apps/core/server/index.js`; drains for up to 25s on stop, `TimeoutStopSec=45`) |
 | `eduai-cron-worker.service` | Dedicated Core cron scheduler and shell-job worker |
 | `eduai-aitutor-server.service` | AI Tutor API on `4000` |
 | `eduai-qm-backend.service` | Question Maker API on `8000` |

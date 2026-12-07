@@ -46,4 +46,22 @@ describe("CollapsibleSection", () => {
     fireEvent.click(button);
     expect(screen.getByRole("button", { name: "Expand" })).not.toHaveAttribute("aria-controls");
   });
+  it("can start collapsed by default, and a saved choice still wins (#2248)", () => {
+    const { unmount } = render(
+      <CollapsibleSection title="At a glance" storageKey={KEY} defaultCollapsed>
+        <p>Charts</p>
+      </CollapsibleSection>,
+    );
+    expect(screen.queryByText("Charts")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand" })).toBeInTheDocument();
+    unmount();
+
+    window.localStorage.setItem(KEY, "false");
+    render(
+      <CollapsibleSection title="At a glance" storageKey={KEY} defaultCollapsed>
+        <p>Charts</p>
+      </CollapsibleSection>,
+    );
+    expect(screen.getByText("Charts")).toBeInTheDocument();
+  });
 });

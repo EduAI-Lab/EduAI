@@ -13,6 +13,8 @@ const mockCreateBugReport = vi.fn();
 const mockGetAdminBugReport = vi.fn();
 const mockListAdminBugReports = vi.fn();
 const mockUpdateBugReportStatus = vi.fn();
+const mockSetAdminBugReportArchived = vi.fn();
+const mockArchiveResolvedAdminBugReports = vi.fn();
 const mockGetEduAiCookieForRequest = vi.fn();
 
 vi.mock("../../src/services/bugReports.js", () => ({
@@ -21,6 +23,8 @@ vi.mock("../../src/services/bugReports.js", () => ({
   getAdminBugReport: (...args) => mockGetAdminBugReport(...args),
   listAdminBugReports: (...args) => mockListAdminBugReports(...args),
   updateBugReportStatus: (...args) => mockUpdateBugReportStatus(...args),
+  setAdminBugReportArchived: (...args) => mockSetAdminBugReportArchived(...args),
+  archiveResolvedAdminBugReports: (...args) => mockArchiveResolvedAdminBugReports(...args),
 }));
 
 vi.mock("../../src/services/eduaiAuth.js", () => ({
@@ -45,6 +49,8 @@ beforeEach(() => {
   mockGetAdminBugReport.mockReset();
   mockListAdminBugReports.mockReset();
   mockUpdateBugReportStatus.mockReset();
+  mockSetAdminBugReportArchived.mockReset();
+  mockArchiveResolvedAdminBugReports.mockReset();
   mockGetEduAiCookieForRequest.mockReset().mockReturnValue("cookie=abc");
 });
 
@@ -268,5 +274,60 @@ describe("PATCH /api/admin/bug-reports/:bugReportId", () => {
     expect(res.status).toBe(403);
     // The public message stays generic — only the status crosses the boundary.
     expect(res.body).toEqual({ error: "Unable to update bug report" });
+  });
+});
+
+describe("PATCH /api/admin/bug-reports/:bugReportId — archive (#2210)", () => {
+  it("returns 403 for a non-admin", async () => {
+    const app = buildApp({ role: "INSTRUCTOR" });
+    const res = await request(app).patch("/api/admin/bug-reports/br-1").send({ archived: true });
+    expect(res.status).toBe(403);
+    expect(mockSetAdminBugReportArchived).not.toHaveBeenCalled();
+  });
+
+  it("archives for an admin without touching the status", async () => {
+    mockSetAdminBugReportArchived.mockResolvedValue({ id: "br-1", archivedAt: "2026-11-30" });
+    const app = buildApp({ role: "ADMIN" });
+
+    const res = await request(app).patch("/api/admin/bug-reports/br-1").send({ archived: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: "br-1", archivedAt: "2026-11-30" });
+    expect(mockSetAdminBugReportArchived).toHaveBeenCalledWith("br-1", true, "cookie=abc");
+    expect(mockUpdateBugReportStatus).not.toHaveBeenCalled();
+  });
+
+  it("maps a BugReportError to its status", async () => {
+    mockSetAdminBugReportArchived.mockRejectedValue(new MockBugReportError(404, "not found"));
+    const app = buildApp({ role: "ADMIN" });
+    const res = await request(app).patch("/api/admin/bug-reports/br-1").send({ archived: false });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("POST /api/admin/bug-reports/archive-resolved (#2210)", () => {
+  it("returns 403 for a non-admin", async () => {
+    const app = buildApp({ role: "STUDENT" });
+    const res = await request(app).post("/api/admin/bug-reports/archive-resolved");
+    expect(res.status).toBe(403);
+    expect(mockArchiveResolvedAdminBugReports).not.toHaveBeenCalled();
+  });
+
+  it("archives resolved reports for an admin", async () => {
+    mockArchiveResolvedAdminBugReports.mockResolvedValue({ ids: ["a"], archivedAt: "2026-11-30" });
+    const app = buildApp({ role: "ADMIN" });
+    const res = await request(app).post("/api/admin/bug-reports/archive-resolved");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ids: ["a"], archivedAt: "2026-11-30" });
+    expect(mockArchiveResolvedAdminBugReports).toHaveBeenCalledWith("cookie=abc");
+  });
+
+  it("forwards the upstream status", async () => {
+    const upstream = new Error("nope");
+    upstream.status = 403;
+    mockArchiveResolvedAdminBugReports.mockRejectedValue(upstream);
+    const app = buildApp({ role: "ADMIN" });
+    const res = await request(app).post("/api/admin/bug-reports/archive-resolved");
+    expect(res.status).toBe(403);
   });
 });

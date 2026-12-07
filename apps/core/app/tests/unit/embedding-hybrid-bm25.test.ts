@@ -18,6 +18,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
 const getCourseRagSettingsMock = vi.hoisted(() => vi.fn());
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/courses/server", () => ({
   getCourseRagSettings: getCourseRagSettingsMock,
 }));

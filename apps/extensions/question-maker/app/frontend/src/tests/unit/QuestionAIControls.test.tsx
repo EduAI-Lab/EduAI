@@ -90,6 +90,13 @@ describe("QuestionAIControls", () => {
   it("shows the UBC-unavailable notice when status is error and a UBC model is selected", () => {
     render(<QuestionAIControls {...baseProps({ status: "error" })} />);
     expect(screen.getByText(/UBC-hosted model unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText(/cloud model/i)).not.toBeInTheDocument();
+  });
+
+  it("shows only the UBC-hosted status chip, with no cloud chip (#2275)", () => {
+    render(<QuestionAIControls {...baseProps()} />);
+    expect(screen.getByLabelText("UBC-hosted AI status")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Cloud AI status")).not.toBeInTheDocument();
   });
 
   it("does not show the UBC-unavailable notice for external models", () => {
