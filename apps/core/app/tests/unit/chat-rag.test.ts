@@ -237,6 +237,9 @@ describe("tutorPolicy variants (#1918, #1909)", () => {
     // Rules 5-7 are shared with the default block.
     expect(tutor).toContain("5. If excerpts conflict");
     expect(tutor).toContain("7. Do not write source names, file names, or a Sources line");
+    // #2240: keep one deck's content from being presented as another's.
+    expect(tutor).toContain("8. Each excerpt is headed by its source number");
+    expect(tutor).toContain("never present another source's content as part of it");
   });
 
   it("does not tell the model to turn the student away when nothing was retrieved", () => {
@@ -914,5 +917,16 @@ describe("excerpt headers (#1963)", () => {
     expect(
       selectCappedRagExcerpts(budgetHits, 4, 400, header).map((hit) => hit.materialId),
     ).toEqual(["m1"]);
+  });
+
+  it("keeps the full text on a copy the cap cuts short (#2240)", () => {
+    const long = "y".repeat(300);
+    const [capped] = selectCappedRagExcerpts(
+      [{ content: long, similarity: 0.9, materialTitle: "" }],
+      4,
+      150,
+    );
+    expect(capped.content.endsWith("…")).toBe(true);
+    expect(capped.fullContent).toBe(long);
   });
 });

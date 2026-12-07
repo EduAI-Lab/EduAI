@@ -238,7 +238,7 @@ import {
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
 import { buildCourseStaffPrompt, buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
-import { withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
+import { topSearchSimilarity, withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import {
   readBoundedChatJson,
@@ -3211,7 +3211,7 @@ export async function action({ request }: ActionFunctionArgs) {
           supportsTools,
           courseRagNeeded,
           courseRagInject,
-          ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+          ragTopSimilarity: topSearchSimilarity(courseRagHits),
           ragChunkCount: courseRagHits.length,
           webToolsEnabled,
           forceHybridRag: effectiveForceHybridRag,
@@ -3866,7 +3866,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode: effectiveCourseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
                 ragLatencyMs,
@@ -4027,7 +4027,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
               }),
@@ -4206,7 +4206,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode: effectiveCourseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
                 ragLatencyMs,

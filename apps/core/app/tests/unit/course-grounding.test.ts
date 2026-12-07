@@ -6,8 +6,10 @@ import {
   findUncoveredCourseItemRefs,
   isGeneralProgrammingQuestion,
   ragSourceTitles,
+  extractDeckRefs,
   resolveNoCoverageReason,
   titleNamesCourseItem,
+  titleNamesDeck,
 } from "~/lib/ai/course-grounding";
 import type { HybridRagHit } from "~/lib/chat-rag";
 
@@ -49,6 +51,34 @@ describe("extractCourseItemRefs", () => {
 
   it("leaves content containers alone — their chunks rarely repeat the number", () => {
     expect(extractCourseItemRefs("Explain tidy data from lecture 14 and chapter 3")).toEqual([]);
+  });
+});
+
+describe("lecture deck references (#2240)", () => {
+  it("reads lecture codes, lecture numbers and deck numbers", () => {
+    expect(extractDeckRefs("the iclicker questions in slide deck 2 (java)")).toEqual([
+      { major: 2, minor: null },
+    ]);
+    expect(extractDeckRefs("What's at the end of L1.2?")).toEqual([{ major: 1, minor: 2 }]);
+    expect(extractDeckRefs("lecture 10 and lecture 10 again")).toEqual([
+      { major: 10, minor: null },
+    ]);
+    expect(extractDeckRefs("What is a for loop?")).toEqual([]);
+  });
+
+  it("does not read a bare L<number> without a section as a deck", () => {
+    expect(extractDeckRefs("what's the difference between L1 and L2 cache")).toEqual([]);
+    expect(extractDeckRefs("is L10 in the notes?")).toEqual([]);
+  });
+
+  it("matches the L-prefixed deck titles the course uses", () => {
+    const deck2 = { major: 2, minor: null };
+    expect(titleNamesDeck("L2.1_ErrorTypes_SW_Java_(ch1_part2)", deck2)).toBe(true);
+    expect(titleNamesDeck("L2.2_DataTypes_Variables_Literals_(ch2_part1)", deck2)).toBe(true);
+    expect(titleNamesDeck("L1.2_IntroToComputers_FirstProgram_(ch1_part1)", deck2)).toBe(false);
+    expect(titleNamesDeck("L1.2_IntroToComputers", { major: 1, minor: 2 })).toBe(true);
+    expect(titleNamesDeck("L10_Methods_Basics_(ch6_part1)", { major: 1, minor: null })).toBe(false);
+    expect(titleNamesDeck("assignment2", deck2)).toBe(false);
   });
 });
 

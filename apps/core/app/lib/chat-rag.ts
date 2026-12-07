@@ -21,6 +21,12 @@ export type HybridRagHit = {
    * to no topic, so it can never surface a file name in a student's chat.
    */
   materialId?: string;
+  /** Pulled in because the question named its file or deck (#2240), not by similarity. */
+  namedInQuestion?: boolean;
+  /** The material's final chunk, so the model can say how a deck ends (#2240). */
+  lastOfMaterial?: boolean;
+  /** Set on a copy the size cap cut short: the full text, so the copy keeps its source number. */
+  fullContent?: string;
 };
 
 /** The header line written above one excerpt in the prompt. */
@@ -86,13 +92,14 @@ export const RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 4. If the excerpts are insufficient for a claim about this course's own content, say what they cover and what is missing; do not guess.
 ${SHARED_RAG_ANSWER_RULES}`;
 
-/** Rules 1-4 reworded to fit the course tutoring rules; 5-7 are shared. */
+/** Rules 1-4 reworded to fit the course tutoring rules; 5-7 are shared; 8 is for student source numbers. */
 const TUTOR_RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 1. Take factual claims about this course only from the excerpts below or course material already discussed in this chat.
 2. Do not use general world knowledge for course content unless the student said yes to general information.
 3. Numbers and scenarios in a student's pasted question are not course facts; use them even if the excerpts do not mention them. If a question assumes a course fact (a date, a lab, a policy) that is not stated, say the materials do not support that premise.
 4. If the excerpts are insufficient, do not guess; follow the course tutoring rules above.
-${SHARED_RAG_ANSWER_RULES}`;
+${SHARED_RAG_ANSWER_RULES}
+8. Each excerpt is headed by its source number; excerpts with different numbers come from different files, and "named in the question" marks the slides or file the student asked about ("last slides" marks where that file ends). When the student asks about one set of slides or one file, use only those excerpts, never present another source's content as part of it, and if the student asks for a part (such as a practice section) that those excerpts do not show, say what the slides do show there (for "last slides", how they end) and that you do not see that part; do not ask them to paste it. Never say you have no access to the course files.`;
 
 /**
  * Separate from RAG_ANSWER_RULES so callers that ground service-key
@@ -124,7 +131,8 @@ export function buildRagAnswerInstructions(
       ? " Use getInformation only if these excerpts are insufficient."
       : "";
     const tutorRules = carveOut
-      ? `${TUTOR_RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}`
+      ? // The tutor rules already end at 8 (student source numbers), so this one is 9.
+        `${TUTOR_RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT.replace(/^8\./, "9.")}`
       : TUTOR_RAG_ANSWER_RULES;
     return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${tutorRules}\n\nReply to the user's most recent message using these excerpts and following the course tutoring rules above.${search}`;
   }
@@ -906,7 +914,11 @@ export function selectCappedRagExcerpts(
 
     const room = maxChars - total - overhead - header.length;
     if (room > HYBRID_RAG_MIN_TRUNCATE_CHARS) {
-      excerpts.push({ ...item, content: `${item.content.slice(0, room)}…` });
+      excerpts.push({
+        ...item,
+        content: `${item.content.slice(0, room)}…`,
+        fullContent: item.fullContent ?? item.content,
+      });
     }
     break;
   }

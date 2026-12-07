@@ -137,6 +137,44 @@ export function titleNamesCourseItem(title: string, ref: CourseItemRef): boolean
   return refPatterns(ref, ref.kind === "assignment" ? 1 : 2).title.test(title);
 }
 
+/** A lecture deck the question names: "L1.2", "lecture 10", "slide deck 2" (#2240). */
+export type DeckRef = { major: number; minor: number | null };
+
+// A bare "L<n>" needs the ".<minor>" ("L1.2"): "L1 and L2 cache" is not about decks.
+const DECK_REF_RE =
+  /(?:\b(?:lecture|lec|slide\s*deck|deck)\s*#?\s*0*(\d{1,2})(?:\.(\d{1,2}))?|\bL0*(\d{1,2})\.(\d{1,2}))(?!\d|\.\d)/gi;
+
+/** Lecture decks the question names, de-duplicated. */
+export function extractDeckRefs(question: string): DeckRef[] {
+  const refs: DeckRef[] = [];
+  for (const match of question.matchAll(DECK_REF_RE)) {
+    const minor = match[2] ?? match[4];
+    const ref = {
+      major: Number(match[1] ?? match[3]),
+      minor: minor === undefined ? null : Number(minor),
+    };
+    if (!refs.some((seen) => seen.major === ref.major && seen.minor === ref.minor)) refs.push(ref);
+  }
+  return refs;
+}
+
+/** True when a title starts with a lecture-deck code ("L1.2_…", "Lec 3 …"), like `titleNamesDeck`. */
+export function isDeckTitle(title: string): boolean {
+  return /^\s*L(?:ec(?:ture)?)?[\s_-]*\d/i.test(title);
+}
+
+/**
+ * True when a deck title starts with the lecture code: "L1.2_Intro…" for L1.2,
+ * and "L2.1_…" or "L2_…" for deck 2.
+ * shortcut: needs the "L<n>" title prefix COSC 111 uses; match slide headings if other courses name decks differently.
+ */
+export function titleNamesDeck(title: string, ref: DeckRef): boolean {
+  const minor = ref.minor === null ? "(?:\\.\\d+)?" : `\\.0*${ref.minor}`;
+  return new RegExp(`^\\s*L(?:ec(?:ture)?)?[\\s_-]*0*${ref.major}${minor}(?![\\d.])`, "i").test(
+    title,
+  );
+}
+
 /**
  * Course items the question names that no excerpt or material title
  * mentions. Lenient on purpose — titles and abbreviations count — because a

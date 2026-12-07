@@ -501,7 +501,7 @@ describe("Smart course RAG gate (#484)", () => {
       expect(body).not.toHaveProperty("ragSources");
       const system = String(lastStreamConfig().system);
       expect(system).toContain("**Topics**: Data cleaning");
-      expect(system).toContain("**Source**: Course material");
+      expect(system).toMatch(/\*\*Source \d+\*\* · Course material/);
       expect(system).not.toMatch(/ZZ-TEST-DATA301|301_1_Intro/);
       // Staff oversight keeps the file titles on the stored turn.
       const stored = JSON.stringify(vi.mocked(prisma.chatMessage.createMany).mock.calls);
