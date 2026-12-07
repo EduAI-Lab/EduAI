@@ -7,8 +7,8 @@ vi.mock("../../services/api", () => ({
 import { streamQuestionGeneration } from "../../services/questionGenerationStream";
 const request = { prompt: "loops", courseId: 7, questionType: "MCQ" as const, numQuestions: 10 };
 const question = { content: "First question", type: "MCQ" };
-type TestStreamEvent = { type: string; [field: string]: unknown };
-const line = (event: TestStreamEvent) => JSON.stringify(event) + "\n";
+type TestStreamEvent = { type: string };
+const line = <T extends TestStreamEvent>(event: T) => JSON.stringify(event) + "\n";
 const complete = (questions: unknown[], extra = {}) => ({
   type: "complete",
   success: true,
