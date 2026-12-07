@@ -58,6 +58,24 @@ describe("learner labels (#1963)", () => {
     expect(header(sameFile)).toMatch(/^\*\*Source 1\*\*/);
   });
 
+  it("numbers two file-less hits apart even when they open the same way", () => {
+    const header = learnerExcerptHeader(TOPICS);
+    const disclaimer = "Note: this excerpt is provided for study purposes only. ".repeat(2);
+    const first = {
+      content: `${disclaimer}Loops repeat code.`,
+      similarity: 0.5,
+      materialTitle: "",
+    };
+    const second = {
+      content: `${disclaimer}Arrays hold values.`,
+      similarity: 0.5,
+      materialTitle: "",
+    };
+
+    expect(header(first)).toMatch(/^\*\*Source 1\*\*/);
+    expect(header(second)).toMatch(/^\*\*Source 2\*\*/);
+  });
+
   it("keeps a file-less hit's number when the cap cuts it short", () => {
     const header = learnerExcerptHeader(TOPICS);
     const loose = { content: "x".repeat(200), similarity: 0.5, materialTitle: "" };

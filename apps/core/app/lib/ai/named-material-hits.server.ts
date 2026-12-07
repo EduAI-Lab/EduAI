@@ -274,7 +274,8 @@ export async function withNamedMaterialHits(
         prisma.materialChunk.findMany({
           where: { materialId: material.id },
           orderBy: { index: "asc" },
-          take: NAMED_MATERIAL_SCAN_LIMIT,
+          // One extra row says whether the file goes on past the limit.
+          take: NAMED_MATERIAL_SCAN_LIMIT + 1,
           select: { content: true, materialId: true, index: true },
         }),
       ),
@@ -289,7 +290,7 @@ export async function withNamedMaterialHits(
   }
   const endsKnown = (materialId: string) =>
     isDeckTitle(titleById.get(materialId) ?? "") &&
-    (counts.get(materialId) ?? 0) < NAMED_MATERIAL_SCAN_LIMIT;
+    (counts.get(materialId) ?? 0) <= NAMED_MATERIAL_SCAN_LIMIT;
   // Per file: two decks can share a slide such as "Outline", and each should still show it.
   const seen = new Set(keptHits.map((hit) => `${hit.materialId ?? ""}\u0000${hit.content}`));
   // pickNamedChunks takes turns across files, so each named file gets a slot.

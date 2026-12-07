@@ -129,7 +129,8 @@ export function buildRagAnswerInstructions(
       ? " Use getInformation only if these excerpts are insufficient."
       : "";
     const tutorRules = carveOut
-      ? `${TUTOR_RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}`
+      ? // The tutor rules already end at 8 (student source numbers), so this one is 9.
+        `${TUTOR_RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT.replace(/^8\./, "9.")}`
       : TUTOR_RAG_ANSWER_RULES;
     return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${tutorRules}\n\nReply to the user's most recent message using these excerpts and following the course tutoring rules above.${search}`;
   }
