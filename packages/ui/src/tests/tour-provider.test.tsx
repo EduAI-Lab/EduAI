@@ -47,6 +47,14 @@ const TOURS = {
       { id: "hero", target: "hero", title: "Hero", body: "The hero." },
     ],
   },
+  trailingMissing: {
+    id: "trailingMissing",
+    storageKey: "test:tour:trailingMissing",
+    steps: [
+      { id: "hero", target: "hero", title: "Hero", body: "The hero." },
+      { id: "gone", target: "missing", title: "Gone", body: "Never shown.", waitMs: 0 },
+    ],
+  },
 } satisfies Record<string, TourDefinition>;
 
 /** Minimal in-memory router: each path renders the targets its page would have. */
@@ -93,12 +101,21 @@ describe("TourProvider", () => {
     render(<Harness />);
     act(() => controls.startTour("basic"));
     expect(await screen.findByText("Welcome")).toBeInTheDocument();
-    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    // #2325: the absent same-page step is left out of the total from the start.
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Hero" })).toBeInTheDocument();
     expect(screen.queryByText("Absent")).not.toBeInTheDocument();
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+  });
+
+  it("offers Done when every later step on the page is missing (#2325)", async () => {
+    render(<Harness />);
+    act(() => controls.startTour("trailingMissing"));
+    expect(await screen.findByRole("heading", { name: "Hero" })).toBeInTheDocument();
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
   });
 
@@ -136,6 +153,8 @@ describe("TourProvider", () => {
     act(() => controls.startTour("journey"));
     expect(await screen.findByText("Pick a course")).toBeInTheDocument();
     expect(screen.getByTestId("location")).toHaveTextContent("/courses");
+    // A step on another page can't be checked yet, so it still counts.
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Inside the course")).toBeInTheDocument();
@@ -200,8 +219,8 @@ describe("LocalTour", () => {
   it("runs a single-screen tour in place and skips absent targets", () => {
     render(<Dialog />);
     expect(screen.getByText("Step A")).toBeInTheDocument();
-    expect(screen.getByText("1 of 2")).toBeInTheDocument();
-    // Step B's target is absent, so A is the last step.
+    // #2325: Step B's target is absent, so it isn't counted and A is the last step.
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByTestId("tour-overlay")).not.toBeInTheDocument();
   });

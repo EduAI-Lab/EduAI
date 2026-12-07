@@ -247,6 +247,18 @@ describe("CourseDashboard", () => {
     expect(glance.getByText("1 failed")).toBeInTheDocument();
   });
 
+  // #2325: the tour's analytics step needs this anchor, present while collapsed.
+  it.each(["STUDENT", "INSTRUCTOR", "TA"] as const)(
+    "anchors the tour's At a glance step for a %s while the section is collapsed",
+    (role) => {
+      const { container } = renderDashboard({ role, data: data([course()]) });
+      const anchor = container.querySelector('[data-tour="dashboard-analytics"]');
+      expect(anchor).not.toBeNull();
+      expect(within(anchor as HTMLElement).getByText("At a glance")).toBeInTheDocument();
+      expect(within(anchor as HTMLElement).getByRole("button", { name: "Expand" })).toBeVisible();
+    },
+  );
+
   it("gives an instructor one Material status panel instead of repeating its counts in At a glance", () => {
     renderDashboard({ role: "INSTRUCTOR", data: data([course()]) });
     const aside = within(screen.getByRole("complementary", { name: "Activity" }));
