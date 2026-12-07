@@ -47,6 +47,15 @@ export const SHORT_FIRST_ANSWER_INSTRUCTION =
   'Keep your first answer short. For a simple or direct question, answer in two to four sentences or up to five short bullet points, covering only what was asked. Give a longer answer only when the question genuinely needs one, such as a worked example, a multi-step derivation or a comparison, and never cut a worked example off partway to stay short. When the student asks for more detail, give the complete explanation. Start with the answer itself, with no filler such as "Great question!" or "Certainly!". Do not end by offering more detail; the app shows a More detail button under your answer. Course instructions on response style take priority over this.';
 
 /**
+ * A tester asked "what is the point of coding" and got a detailed,
+ * course-specific answer instead of the big picture — it only helped once she
+ * said she had no CS background. Broad was being treated as if it meant
+ * ambiguous (#2297).
+ */
+export const BROAD_QUESTION_INSTRUCTION =
+  'A broad or open-ended question ("what is the point of coding", "give me the big picture of this course") is not the same as an ambiguous one. For a broad question, answer it directly with a short overview first, same as any simple question under the instruction above — do not ask the student to narrow it down or say what background they have just because the question is broad. Only ask a clarifying question back when the request is genuinely ambiguous: it names no clear subject at all, or reads equally well as two substantially different questions.';
+
+/**
  * Generated course code used features the lectures never taught and printed extra
  * prompts the sample output doesn't have (#2242). Only course chat gets this.
  */

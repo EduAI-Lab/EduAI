@@ -23,6 +23,7 @@ import {
   RAG_ANSWER_RULES,
   RAG_GENERAL_CS_CARVE_OUT,
   SHORT_FIRST_ANSWER_INSTRUCTION,
+  BROAD_QUESTION_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
   HYBRID_RAG_MAX_CHUNKS,
@@ -103,6 +104,17 @@ describe("SHORT_FIRST_ANSWER_INSTRUCTION", () => {
     expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain(
       "Course instructions on response style take priority",
     );
+  });
+});
+
+describe("BROAD_QUESTION_INSTRUCTION", () => {
+  it("answers a broad question directly instead of asking the student to narrow it down (#2297)", () => {
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("is not the same as an ambiguous one");
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("answer it directly with a short overview first");
+    expect(BROAD_QUESTION_INSTRUCTION).toContain(
+      "do not ask the student to narrow it down or say what background they have",
+    );
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("genuinely ambiguous");
   });
 });
 

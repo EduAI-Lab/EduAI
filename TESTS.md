@@ -1371,6 +1371,8 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`dashboard-view.test.tsx`](apps/core/app/tests/unit/dashboard-view.test.tsx) | (#2248) The analytics slot starts collapsed and shows once expanded. |
 | [`dashboard-view-config.test.tsx`](apps/core/app/tests/unit/dashboard-view-config.test.tsx) | (#2248) A student gets two stats: AI sessions this week and topics to explore. |
 | [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2242) Course chat on both the plain and tool-calling paths tells the model to write code with only the features the course teaches and to print the sample output exactly. |
+| [`chat-rag.test.ts`](apps/core/app/tests/unit/chat-rag.test.ts) | (#2297) `BROAD_QUESTION_INSTRUCTION` tells the model a broad question is not the same as an ambiguous one, to answer it directly with a short overview instead of asking the student to narrow it down or say their background, and to only ask back when the request is genuinely ambiguous. |
+| [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2297) Both the hybrid and tool-path course prompts carry the broad-question instruction. |
 
 ## EduAI Integration Tests
 
