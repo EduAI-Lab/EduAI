@@ -367,7 +367,7 @@ html.dark body {
 /* ── Accent colours (#2303) ─────────────────────────────────
  * Set on <html> from Settings → Accessibility; also on the picker swatches.
  * Must follow :root/.dark so these win at equal specificity. Fills stay dark
- * enough for white --primary-foreground; .dark only lightens --primary-text. */
+ * enough for white --primary-foreground; .dark lightens --primary-text and --ring. */
 /* Only the "Default" swatch carries this; it must not inherit the active accent. */
 [data-accent="default"] {
   --primary: var(--color-blue-900);
@@ -396,17 +396,22 @@ html.dark body {
   --accent: oklch(0.58 0.17 45);
   --ring: oklch(0.48 0.15 45);
 }
+/* Dark mode needs a light focus ring too, like .dark's own blue-600 (#2303 review). */
 .dark[data-accent="blue"] {
   --primary-text: var(--color-blue-400);
+  --ring: var(--color-blue-400);
 }
 .dark[data-accent="green"] {
   --primary-text: oklch(0.72 0.15 150);
+  --ring: oklch(0.72 0.15 150);
 }
 .dark[data-accent="purple"] {
   --primary-text: oklch(0.72 0.15 300);
+  --ring: oklch(0.72 0.15 300);
 }
 .dark[data-accent="orange"] {
   --primary-text: oklch(0.75 0.14 55);
+  --ring: oklch(0.75 0.14 55);
 }
 
 @layer base {
