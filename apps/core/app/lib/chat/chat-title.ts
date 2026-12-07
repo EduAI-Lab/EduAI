@@ -8,7 +8,7 @@ const MAX_TITLE_CHARS = 60;
 export function titleFromFirstMessage(text: string): string | null {
   const clean = text
     .replace(/```[\w-]*/g, " ")
-    .replace(/^\s*(?:#+|>+|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/^\s*(?:#+|>+|[-*+])\s+/gm, "")
     .replace(/`|\*\*|__/g, "")
     .replace(/\s+/g, " ")
     .trim();

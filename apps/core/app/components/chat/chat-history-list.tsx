@@ -44,7 +44,8 @@ export function ChatHistoryList({
 
   const startRename = (chat: ChatHistoryItem) => {
     setEditingId(chat.id);
-    setDraftTitle(chatHistoryRowLabel(chat).slice(0, 80));
+    // Untitled chats start empty; the preview shows as a placeholder, not a title to save.
+    setDraftTitle(chat.title ?? "");
   };
 
   const handleRename = async () => {
@@ -159,6 +160,7 @@ export function ChatHistoryList({
                   autoFocus
                   aria-label="Conversation title"
                   value={draftTitle}
+                  placeholder={chatHistoryRowLabel(chat)}
                   maxLength={80}
                   readOnly={isRenaming}
                   onChange={(event) => setDraftTitle(event.target.value)}

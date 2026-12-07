@@ -140,7 +140,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         // Owner only, ADMIN included: renaming is the owner's own label (#2302).
         const owned = await prisma.chat.findFirst({
           where: { id: chatId, userId: session.user.id },
-          select: { id: true },
+          select: { id: true, updatedAt: true },
         });
         if (!owned) {
           return new Response(JSON.stringify({ error: "Chat not found" }), {
@@ -150,7 +150,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
         }
         const chat = await prisma.chat.update({
           where: { id: chatId },
-          data: { title },
+          // Keep updatedAt: a rename isn't activity, so the chat keeps its place in history.
+          data: { title, updatedAt: owned.updatedAt },
           select: { id: true, title: true },
         });
         return new Response(JSON.stringify({ chat }), {

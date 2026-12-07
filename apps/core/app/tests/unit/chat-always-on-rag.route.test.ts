@@ -359,6 +359,17 @@ describe("Smart course RAG gate (#484)", () => {
       await expect(response.json()).resolves.toMatchObject({ courseCode: "COSC101" });
     });
 
+    it("titles an existing untitled chat when its question arrives (#2302)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody({ chatId: CHAT_ID })));
+      expect(res.status).toBe(200);
+      expect(prisma.chat.update).toHaveBeenCalledWith({
+        where: { id: CHAT_ID },
+        data: { title: "What is gradient descent?" },
+      });
+    });
+
     it("injects grounding block for course-intent queries", async () => {
       vi.mocked(findRelevantContent).mockResolvedValue([
         { content: "Trees are hierarchical.", similarity: 0.7, materialTitle: "Ch 3" },

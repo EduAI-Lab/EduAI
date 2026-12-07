@@ -1376,6 +1376,13 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         }
 
+        // A chat created before its first question (a saved system prompt) is
+        // titled when the question arrives (#2302).
+        if (!ephemeral && !regenerateOnly && chat && !chat.title && autoTitle) {
+          await prisma.chat.update({ where: { id: chat.id }, data: { title: autoTitle } });
+          chat = { ...chat, title: autoTitle };
+        }
+
         // regenerateOnly always sets adhdAssist to request a one-off override — must
         // never persist it as the chat's new stored default (#1246).
         if (

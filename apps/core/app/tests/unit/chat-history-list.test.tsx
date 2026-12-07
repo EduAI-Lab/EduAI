@@ -78,6 +78,25 @@ describe("ChatHistoryList rename (#2302)", () => {
       />,
     );
 
+  it("starts an untitled chat's rename empty, with the preview only as a placeholder", () => {
+    render(
+      <ChatHistoryList
+        chats={[{ ...chat, title: null, preview: "What is recursion?" }]}
+        isLoading={false}
+        error={null}
+        activeChatId={null}
+        onSelect={vi.fn()}
+        onNewChat={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename conversation" }));
+    const input = screen.getByRole("textbox", { name: "Conversation title" });
+    expect(input).toHaveValue("");
+    expect(input).toHaveAttribute("placeholder", "What is recursion?");
+  });
+
   it("saves on Enter via PATCH and refreshes the list", async () => {
     mockApiFetch.mockResolvedValueOnce({ chat: { id: chat.id, title: "Recursion notes" } });
     const onRefresh = vi.fn().mockResolvedValue(undefined);

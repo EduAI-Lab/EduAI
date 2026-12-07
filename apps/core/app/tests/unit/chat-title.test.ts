@@ -29,4 +29,10 @@ describe("titleFromFirstMessage (#2302)", () => {
     const title = titleFromFirstMessage("x".repeat(100));
     expect(title).toBe(`${"x".repeat(59)}…`);
   });
+
+  it("keeps a leading number, since a numbered question isn't a list (#2302 review)", () => {
+    expect(titleFromFirstMessage("1. is this a trick question?")).toBe(
+      "1. is this a trick question?",
+    );
+  });
 });
