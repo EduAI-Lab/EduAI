@@ -108,11 +108,11 @@ export function PageHelpButton({
           title="Help"
           data-tour="page-help"
           className={cn(
-            "flex size-9 min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            "flex size-11 min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             className,
           )}
         >
-          <IconHelpCircle size={18} aria-hidden="true" />
+          <IconHelpCircle size={22} aria-hidden="true" />
         </button>
         {showIndicator ? (
           <span

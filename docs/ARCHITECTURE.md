@@ -130,9 +130,9 @@ Model IDs look like `google:gemini-2.5-flash` or `ollama:gpt-oss:120b` — provi
 
 The effective provider/model is resolved **per course** by `resolveEffectiveEmbeddingSettings`: the `Course.embeddingProvider` / `Course.embeddingModel` columns win when set, otherwise `EMBEDDING_PROVIDER` / `OLLAMA_EMBEDDING_MODEL` (or `VLLM_EMBEDDING_MODEL`, or `OPENROUTER_EMBEDDING_MODEL`) from the server env. Allowed models are whitelisted (`ALLOWED_LOCAL_EMBEDDING_MODELS` / `ALLOWED_CLOUD_EMBEDDING_MODELS`).
 
-- **Local** (`EMBEDDING_PROVIDER=local` or `ollama`; the dev-server default): uses an OpenAI-compatible vLLM embedding endpoint when `VLLM_EMBEDDING_BASE_URL` is set, otherwise **Ollama** (`OLLAMA_BASE_URL` + `mxbai-embed-large`).
+- **Local** (`EMBEDDING_PROVIDER` unset, `local` or `ollama`; the default): uses an OpenAI-compatible vLLM embedding endpoint when `VLLM_EMBEDDING_BASE_URL` is set, otherwise **Ollama** (`OLLAMA_BASE_URL` + `mxbai-embed-large`).
   **There is no silent cloud fallback.** A local failure throws with a message telling the operator to fix the local service or switch the course to `cloud` — index and query must stay in the same model space.
-- **Cloud** (`EMBEDDING_PROVIDER=cloud` or unset) at the default `EMBEDDING_DIMENSION=1024`: **OpenRouter** `openai/text-embedding-3-small` @ 1024 dims → **OpenAI** direct with `dimensions: 1024` → OpenRouter's default model. Throws if none is configured.
+- **Cloud** (`EMBEDDING_PROVIDER=cloud`, only while the admin `ai.cloudProvidersEnabled` switch is on; otherwise it resolves to local and cloud-indexed courses skip RAG until re-embedded) at the default `EMBEDDING_DIMENSION=1024`: **OpenRouter** `openai/text-embedding-3-small` @ 1024 dims → **OpenAI** direct with `dimensions: 1024` → OpenRouter's default model. Throws if none is configured.
 - **Legacy** `EMBEDDING_DIMENSION=3072`: OpenRouter → Google `gemini-embedding-001` → OpenAI (pre–LOCAL-EMBEDDINGS).
 - Every embedding request has a per-attempt deadline (`EMBEDDING_REQUEST_TIMEOUT_MS`, default 30 s) and is retried at most twice on transient errors.
 

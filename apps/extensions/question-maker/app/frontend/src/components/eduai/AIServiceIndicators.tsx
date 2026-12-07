@@ -1,18 +1,12 @@
 /**
- * Compact AI-service status for the site header: two small chips — UBC-hosted and
- * cloud — instead of one combined badge, so it's obvious at a glance which path is
- * live without hovering. The backend probes a single provider per check (cloud key
- * if present, else the UBC-hosted model), so only the live provider can be reported
- * "Online"; the other chip reads "Not in use" rather than implying it's offline.
- * Clicking either chip re-checks. Shared by the site header and every in-flow AI
- * surface (Add Question, Composer, Upload, Profile, API test bench); when a question
- * is generating it also shows the Generating/Review phase label.
+ * Compact UBC-hosted AI status chip for every in-flow AI surface (Add Question,
+ * Composer, Upload, Profile, API test bench). Clicking it re-checks. When a question
+ * is generating it also shows the Generating/Review phase label. No cloud chip: QM
+ * runs on UBC-hosted models (#2275); the header's chip covers cloud when an admin enables it.
  */
 import { Tooltip } from "@/components/ui/tooltip";
-import { IconCloud } from "@tabler/icons-react";
 import type { QuestionGenerationPhase } from "../../hooks/useEduAIStatus";
 import {
-  isCloudProvider,
   isCampusProvider,
   type AIProvider,
   type CampusProvider,
@@ -82,18 +76,9 @@ export const AIServiceIndicators = ({
 }: AIServiceIndicatorsProps) => {
   const isOk = status === "ok";
   const ubcOnline = isOk && isCampusProvider(provider);
-  const cloudOnline = isOk && isCloudProvider(provider);
 
   const ubcDot: DotState =
     status === "loading" ? "loading" : ubcOnline ? "online" : status === "error" ? "error" : "idle";
-  const cloudDot: DotState =
-    status === "loading"
-      ? "loading"
-      : cloudOnline
-        ? "online"
-        : status === "error"
-          ? "error"
-          : "idle";
 
   const ubcTip =
     status === "loading"
@@ -102,15 +87,7 @@ export const AIServiceIndicators = ({
         ? "UBC-hosted AI · Online"
         : status === "error"
           ? message || "UBC-hosted AI unavailable (needs UBC wifi/VPN)"
-          : "UBC-hosted AI · Not in use — cloud key active";
-  const cloudTip =
-    status === "loading"
-      ? "Checking cloud AI…"
-      : cloudOnline
-        ? "Cloud AI · Online (your provider key)"
-        : status === "error"
-          ? message || "Cloud AI unavailable — add a provider key in Settings"
-          : "Cloud AI · Not in use — UBC-hosted model active";
+          : "UBC-hosted AI · Not in use";
 
   const phaseLabel =
     questionGenerationPhase === "generating"
@@ -129,15 +106,6 @@ export const AIServiceIndicators = ({
         onClick={onRefresh}
       >
         <span className="text-[9px] font-bold leading-none tracking-tight">UBC</span>
-      </Chip>
-      <Chip
-        label="Cloud AI status"
-        tooltip={cloudTip}
-        dot={cloudDot}
-        active={cloudOnline}
-        onClick={onRefresh}
-      >
-        <IconCloud className="size-3.5" strokeWidth={1.75} />
       </Chip>
       {phaseLabel !== null && (
         <span

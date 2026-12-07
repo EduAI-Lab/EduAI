@@ -1228,7 +1228,7 @@ export function QuestionComposerPage() {
 
     const ubcOffline =
       eduaiStatus.status === "error" && isUbcModelId(form.generationModel)
-        ? "UBC model offline — connect to UBC Wi-Fi/VPN or pick a cloud model in step 3"
+        ? "UBC model offline — connect to UBC Wi-Fi/VPN"
         : null;
 
     return (

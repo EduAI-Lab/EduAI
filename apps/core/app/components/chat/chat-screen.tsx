@@ -48,6 +48,7 @@ import { cancelChatRequest, fetchChatWithRequestId } from "./chat-request-cancel
 import { resolveCourseChangeAction } from "./chat-course-change";
 import { isAutoRoutingModelId } from "~/lib/chat-auto-model";
 import { usePersistedChatModel } from "~/lib/chat/chat-model-preference";
+import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
 import { asJsonObject, asPresentText, asText } from "~/lib/json-value";
 import type { OwnChatHistory } from "~/routes/chat-layout";
@@ -913,6 +914,19 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     [append],
   );
 
+  // The button hides once the request is loading, but a double click can land
+  // before that re-render and send the follow-up twice.
+  const moreDetailPendingRef = useRef(false);
+  const handleMoreDetail = useCallback(async () => {
+    if (moreDetailPendingRef.current) return;
+    moreDetailPendingRef.current = true;
+    try {
+      await append({ role: "user", content: MORE_DETAIL_REQUEST });
+    } finally {
+      moreDetailPendingRef.current = false;
+    }
+  }, [append]);
+
   useEffect(() => {
     const finishedLoading = wasLoadingRef.current && !isLoading;
     wasLoadingRef.current = isLoading;
@@ -1132,6 +1146,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     cappedMessageIds,
     incompleteMessageIds,
     onContinue: handleContinue,
+    onMoreDetail: handleMoreDetail,
     wasAutoRoutedByMessageId,
     streamingWasAutoRouted,
     adhdAssistByMessageId,

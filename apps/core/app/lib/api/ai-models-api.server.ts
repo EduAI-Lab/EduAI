@@ -13,7 +13,12 @@ import {
 } from "~/lib/pagination.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withNoStore } from "~/lib/api/cache-control.server";
-import { PROVIDER_CONFIGS, type SupportedProvider } from "~/lib/ai/provider-types";
+import {
+  LOCAL_INFERENCE_PROVIDERS,
+  PROVIDER_CONFIGS,
+  type SupportedProvider,
+} from "~/lib/ai/provider-types";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 import { completionPlatformKey } from "~/lib/assistant/user-ai-keys.server";
 
 // Keyed providers only: local inference needs no key, and Bedrock never serves a pick.
@@ -74,6 +79,14 @@ export async function handleAiModelsApiRequest(request: Request) {
 
       const where: Prisma.AIModelWhereInput = {};
       if (providerId) where.providerId = providerId;
+      // #2275: only the admin catalogue UI (cookie session) sees cloud models while cloud is off.
+      // An x-api-key call is an extension acting for a user, even though it runs as ADMIN, and
+      // `usable=1` lets an extension forwarding an admin's cookie ask for callable models only.
+      const isAdminCatalogue =
+        !apiKeySession && session?.user?.role === "ADMIN" && url.searchParams.get("usable") !== "1";
+      if (!isAdminCatalogue && !(await areCloudProvidersEnabled())) {
+        where.provider = { name: { in: LOCAL_INFERENCE_PROVIDERS } };
+      }
       if (search) {
         where.OR = [
           { name: { contains: search, mode: "insensitive" } },

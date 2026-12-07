@@ -31,7 +31,7 @@ export const CORE_TOURS = {
         target: "dashboard-analytics",
         placement: "top",
         title: "Activity at a glance",
-        body: "These charts summarise material status and AI activity so you can see how things are tracking.",
+        body: "Charts of material status and AI activity live here. They start folded away to keep the dashboard tidy; press Expand to see how things are tracking.",
       },
       {
         id: "ai-status",

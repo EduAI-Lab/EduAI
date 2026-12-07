@@ -14,6 +14,8 @@ import {
 import { withAutoChatModel } from "~/lib/chat-auto-model";
 import { getRoutingModelSettings } from "~/lib/routing-model-settings.server";
 import { getAssistModelId } from "~/lib/assist-model-settings.server";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
+import { isCloudProvider } from "~/lib/ai/provider-types";
 import type { ChatModelOption } from "~/components/chat/chat-view-types";
 import type { ChatTranscript } from "~/hooks/api/use-chat-history";
 import type { User } from "~/lib/auth/types";
@@ -66,41 +68,45 @@ export async function requireChatSessionUser(
  * validate the stored last-course against what the user can still see.
  */
 export async function loadChatBaseDataForUser(user: User): Promise<ChatBaseData> {
-  const [routingModelSettings, assistModelId, dbModels, availableCourseCodes] = await Promise.all([
-    getRoutingModelSettings(),
-    getAssistModelId(),
-    prisma.aIModel.findMany({
-      where: { isActive: true, provider: { isActive: true } },
-      // Select only what ChatModelOption needs. `include: { provider: true }`
-      // pulled every model + provider column into memory to build a 7-field
-      // object; the extra columns never reached the client either way.
-      select: {
-        modelId: true,
-        name: true,
-        description: true,
-        maxTokens: true,
-        supportsImages: true,
-        supportsTools: true,
-        provider: { select: { name: true } },
-      },
-      orderBy: [{ provider: { name: "asc" } }, { name: "asc" }],
-    }),
-    getAccessibleCourseCodes(user),
-  ]);
+  const [routingModelSettings, assistModelId, dbModels, availableCourseCodes, cloudAllowed] =
+    await Promise.all([
+      getRoutingModelSettings(),
+      getAssistModelId(),
+      prisma.aIModel.findMany({
+        where: { isActive: true, provider: { isActive: true } },
+        // Select only what ChatModelOption needs. `include: { provider: true }`
+        // pulled every model + provider column into memory to build a 7-field
+        // object; the extra columns never reached the client either way.
+        select: {
+          modelId: true,
+          name: true,
+          description: true,
+          maxTokens: true,
+          supportsImages: true,
+          supportsTools: true,
+          provider: { select: { name: true } },
+        },
+        orderBy: [{ provider: { name: "asc" } }, { name: "asc" }],
+      }),
+      getAccessibleCourseCodes(user),
+      areCloudProvidersEnabled(),
+    ]);
 
   const routerAutoEnabled =
     routingModelSettings.autoLlmEnabled || routingModelSettings.autoRulesEnabled;
   const showRoutingModels = routerAutoEnabled;
 
-  const registryModels: ChatModelOption[] = dbModels.map((model) => ({
-    id: `${model.provider.name}:${model.modelId}`,
-    name: model.name,
-    description: model.description,
-    provider: model.provider.name,
-    maxTokens: model.maxTokens || undefined,
-    supportsImages: model.supportsImages,
-    supportsTools: model.supportsTools,
-  }));
+  const registryModels: ChatModelOption[] = dbModels
+    .filter((model) => cloudAllowed || !isCloudProvider(model.provider.name))
+    .map((model) => ({
+      id: `${model.provider.name}:${model.modelId}`,
+      name: model.name,
+      description: model.description,
+      provider: model.provider.name,
+      maxTokens: model.maxTokens || undefined,
+      supportsImages: model.supportsImages,
+      supportsTools: model.supportsTools,
+    }));
 
   const chatModels = withAutoChatModel(registryModels, routingModelSettings);
 

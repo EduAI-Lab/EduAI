@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { IconListCheck, IconMessageChatbot, IconMessages, IconPuzzle } from "@tabler/icons-react";
+import {
+  IconListCheck,
+  IconMessageChatbot,
+  IconMessages,
+  IconPuzzle,
+  IconSchool,
+} from "@tabler/icons-react";
 
 import type { LauncherApp } from "../app-launcher";
 import { AI_TUTOR_TOOL, COURSE_CHAT_TOOL } from "../study-tools";
@@ -9,7 +15,8 @@ const app = (id: string, url = `https://${id}.test/`): LauncherApp =>
   ({ id, name: `App ${id}`, url }) as LauncherApp;
 
 describe("appRailIcon", () => {
-  it("uses the study tools' icons, the checklist for Question Maker, and the puzzle piece otherwise", () => {
+  it("uses the study tools' icons, the school for EduAI, the checklist for Question Maker, and the puzzle piece otherwise", () => {
+    expect(appRailIcon("core")).toBe(IconSchool);
     expect(appRailIcon("course-chat")).toBe(IconMessages);
     expect(appRailIcon("ai-tutor")).toBe(IconMessageChatbot);
     expect(appRailIcon("question-maker")).toBe(IconListCheck);
@@ -43,6 +50,20 @@ describe("appRailEntries", () => {
     expect(entries.map((entry) => entry.kind === "link" && entry.link.color)).toEqual([
       AI_TUTOR_TOOL.color,
       undefined,
+    ]);
+  });
+
+  it("tints EduAI and Question Maker with their app switcher colours, like AI Tutor", () => {
+    const entries = appRailEntries(
+      [
+        { ...app("core"), color: "blue" },
+        { ...app("question-maker"), color: "orange" },
+      ],
+      [],
+    );
+    expect(entries.map((entry) => entry.kind === "link" && entry.link.color)).toEqual([
+      "blue",
+      "orange",
     ]);
   });
 });

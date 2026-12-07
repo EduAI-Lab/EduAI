@@ -302,12 +302,11 @@ export function QuestionAIControls({
         />
       </div>
 
-      {/* UBC-hosted unavailable notice — only relevant when a UBC model is selected,
-                so it doesn't flicker in/out for cloud users on every status re-check. */}
+      {/* Only relevant when a UBC model is selected, so it doesn't flicker on every status re-check. */}
       {status === "error" && isUbcModel && (
         <div className="rounded-md border border-red-200 bg-red-50 dark:bg-red-950/30 dark:border-red-900 px-3 py-2 text-xs text-red-700 dark:text-red-300">
           <span className="font-semibold">UBC-hosted model unavailable.</span> Connect to UBC
-          wifi/VPN, or pick a cloud model above and add its API key.
+          wifi/VPN.
         </div>
       )}
 

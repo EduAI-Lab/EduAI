@@ -19,6 +19,8 @@ import {
   useHistoryOnOpen,
   AIServiceIndicators,
   PageHelpButton,
+  appRailEntries,
+  railListsApps,
   termLabel,
   visibleAppsForRole,
   type HistoryPayload,
@@ -47,7 +49,7 @@ import {
 } from "@/components/layout/QmLayoutContext";
 import { ProfileCoursesDialog } from "@/components/profile/ProfileCoursesDialog";
 import { useCourses } from "@/hooks/useCourses";
-import { useAiServicesStatus, revalidateCloud } from "@/hooks/useAiServicesStatus";
+import { useAiServicesStatus } from "@/hooks/useAiServicesStatus";
 import eduaiService from "@/services/eduaiService";
 import { useBugReport } from "@/contexts/BugReportContext";
 import { getFooterNavForUser, getNavForUser, getNavSecondaryForUser } from "@/lib/rbac/nav";
@@ -185,6 +187,7 @@ function buildQmNavModel({
   onLogout: () => void;
   onReportBug?: () => void;
 }): NavShellModel {
+  const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user?.role);
   const entries: NavShellEntry[] = [];
   for (const item of getNavForUser(user)) {
     if (item.key === "courses") {
@@ -192,6 +195,15 @@ function buildQmNavModel({
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });
     }
+  }
+  // A rail link back to EduAI, as AI Tutor's rail has; admins keep the app switcher.
+  if (user && railListsApps(user.role)) {
+    entries.push(
+      ...appRailEntries(
+        launcherApps.filter((app) => app.id === "core"),
+        [CURRENT_APP_ID],
+      ),
+    );
   }
   const helpLinks: NavShellLink[] = [];
   for (const item of getNavSecondaryForUser(user)) {
@@ -226,7 +238,7 @@ function buildQmNavModel({
         subtitle: termLabel(course.term, course.year),
       })),
     },
-    launcherApps: visibleAppsForRole(getLauncherApps(launcherCourseId), user?.role),
+    launcherApps,
     currentAppId: CURRENT_APP_ID,
     onLogout,
     onReportBug,
@@ -335,6 +347,7 @@ function QmAppLayoutInner() {
           <div data-tour="eduai-status">
             <AIServiceIndicators
               cloud={aiStatus.cloud}
+              showCloud={aiStatus.cloudEnabled}
               ubc={aiStatus.ubc}
               ubcHistory={
                 <AIServiceHistoryPanel
@@ -352,14 +365,7 @@ function QmAppLayoutInner() {
                   }}
                 />
               }
-              onRefresh={() => {
-                // Clicking the cloud chip re-validates on demand (task 15) —
-                // the one live provider round-trip this hook otherwise
-                // avoids. revalidateCloud() caches the fresh verdict, then
-                // aiStatus.refresh() re-runs the (synchronous, cache-only)
-                // fetcher so the chip picks it up immediately.
-                void revalidateCloud().then(() => aiStatus.refresh());
-              }}
+              onRefresh={() => aiStatus.refresh()}
               onUbcOpenChange={onAiHistoryOpenChange}
             />
           </div>

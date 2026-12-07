@@ -114,6 +114,7 @@ function helpTopics({
         </>,
         "Course Chat conversations are tied to a selected course and use that course's uploaded materials.",
         "Your conversations are saved — reopen any of them from the dashboard or from History in Course Chat's navigation bar.",
+        "Turn on Assistive Mode under the message box to get each answer as a short summary, short steps and a clear next step. Replies may take a little longer. Set it as your default in Settings → Accessibility.",
       ],
     },
     {

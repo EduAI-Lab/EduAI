@@ -4,6 +4,9 @@
 // optional reEmbed-after-save branch.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/auth/server", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));
@@ -48,6 +51,7 @@ import { startOrResumeReEmbedJob } from "~/lib/ai/re-embed-job.server";
 import { logAuditAction } from "~/lib/logging.server";
 import { QueueUnavailableError } from "~/lib/queue/errors.server";
 import type { RouteRequestBody } from "../helpers/route-fixtures";
+import { cloudProvidersState } from "../helpers/cloud-providers";
 
 const BASE_COURSE = {
   id: "course-1",
@@ -110,6 +114,22 @@ describe("GET /api/courses/:courseId/embedding-settings", () => {
     const body = await res.json();
     expect(body.settings.embeddingProvider).toBe("openai");
     expect(body.allowedLocalModels).toEqual(["local-model"]);
+    expect(body.allowedCloudModels).toEqual(["cloud-model"]);
+    expect(body.cloudAllowed).toBe(true);
+  });
+
+  it("hides cloud models and resolves under the policy while cloud providers are off", async () => {
+    cloudProvidersState.enabled = false;
+    try {
+      const res = await loader(makeLoaderArgs());
+      const body = await res.json();
+      expect(body.cloudAllowed).toBe(false);
+      expect(body.allowedCloudModels).toEqual([]);
+      const { resolveEffectiveEmbeddingSettings } = await import("~/lib/ai/embedding");
+      expect(resolveEffectiveEmbeddingSettings).toHaveBeenCalledWith(expect.anything(), false);
+    } finally {
+      cloudProvidersState.enabled = true;
+    }
   });
 });
 
