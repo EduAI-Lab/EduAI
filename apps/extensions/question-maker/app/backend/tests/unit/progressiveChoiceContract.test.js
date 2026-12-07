@@ -69,24 +69,14 @@ describe("progressive MCQ provider contract", () => {
     let next = 0;
     axios.post.mockImplementation(async () => {
       const number = ++next;
-      return {
-        status: 200,
-        data: {
-          content: JSON.stringify([
-            {
-              ...row(`Question ${number}`),
-              ...(number <= 2
-                ? {}
-                : {
-                    choices: texts.map((text, index) => ({
-                      letter: String.fromCharCode(65 + index),
-                      text,
-                    })),
-                  }),
-            },
-          ]),
-        },
-      };
+      const draft = row(`Question ${number}`);
+      if (number > 2) {
+        draft.choices = texts.map((text, index) => ({
+          letter: String.fromCharCode(65 + index),
+          text,
+        }));
+      }
+      return { status: 200, data: { content: JSON.stringify([draft]) } };
     });
     const emitted = [];
     const result = await generateProgressiveQuestions(

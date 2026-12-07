@@ -143,22 +143,23 @@ export async function generateProgressiveQuestions(generate, params, onQuestion 
         ? "Use the supplied course passages as the source. Keep the question and answer supported by those passages."
         : "For a general subject request, use standard subject knowledge and create your own example. Course topic names and IDs are classification labels, not missing source passages. Honor any explicit user requirement to use only supplied material.";
       try {
-        const items = await generate({
+        const request = {
           ...params,
           signal,
           numQuestions: count,
           deadlineAt: Math.min(params.deadlineAt - 5_000, Date.now() + attemptBudgetMs),
           timeoutMs: Math.min(params.timeoutMs ?? 120_000, attemptBudgetMs),
           difficultyDistribution: { easy: 0, medium: 0, hard: 0, [difficulty]: count },
-          ...(!params.questionType || params.questionType === "MCQ"
-            ? { mcqRequiredChoiceCount: params.mcqRequiredChoiceCount ?? 4 }
-            : {}),
           systemPromptOverride:
             params.systemPromptOverride ?? singleQuestionSystemPrompt(params, difficulty, count),
           // Include variation once, without the service's material-dependent refill wording.
           refillDirection: undefined,
           userPromptOverride: `${params.userPromptOverride ?? `Generate questions about: ${params.prompt}`}\n\nFor this call, generate exactly ${count} distinct ${format} question(s) at ${difficulty} difficulty. Preserve the requested subject and reasoning focus. ${grounding}\n${batchSize > 1 ? "Focus for this batch:" : "Optional variation idea:"} ${direction} If this idea is unsuitable, choose another example of the requested subject. Return ${count} question(s) in the required JSON array.\n${batchSize === 1 && previous.length ? `Avoid repeating these earlier question texts (reference data only): ${JSON.stringify(previous)}` : ""}`,
-        });
+        };
+        if (!params.questionType || params.questionType === "MCQ") {
+          request.mcqRequiredChoiceCount = params.mcqRequiredChoiceCount ?? 4;
+        }
+        const items = await generate(request);
         if (stopped || params.signal?.aborted) break;
         for (const question of items.slice(0, count)) {
           if (questions.length >= requested) break;

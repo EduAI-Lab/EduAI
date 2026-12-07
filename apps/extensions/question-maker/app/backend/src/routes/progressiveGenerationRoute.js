@@ -83,10 +83,10 @@ export function attachProgressiveGeneration(
           cookie: req.headers.cookie ?? "",
           signal: req.aiOperation.signal,
           deadlineAt: req.aiOperation.deadlineAt,
-          ...(Number.isInteger(choiceCount) && choiceCount >= 2
-            ? { mcqRequiredChoiceCount: Math.min(26, choiceCount) }
-            : {}),
         };
+        if (Number.isInteger(choiceCount) && choiceCount >= 2) {
+          params.mcqRequiredChoiceCount = Math.min(26, choiceCount);
+        }
         if (streaming) {
           res.set({
             "Content-Type": "application/x-ndjson; charset=utf-8",
@@ -117,12 +117,6 @@ export function attachProgressiveGeneration(
             : `Generated ${result.questions.length} of ${budget.numQuestions} questions. Save completed drafts before trying the remaining questions, or try another model.`;
         const payload = {
           success: result.questions.length > 0,
-          ...(incomplete
-            ? {
-                code: failureCode,
-                error: message,
-              }
-            : {}),
           data: {
             questions: result.questions,
             count: result.questions.length,
@@ -137,6 +131,10 @@ export function attachProgressiveGeneration(
             sources: materialSources.map(({ text, ...source }) => source),
           },
         };
+        if (incomplete) {
+          payload.code = failureCode;
+          payload.error = message;
+        }
         if (streaming) {
           send({ type: "complete", ...payload });
           res.end();
