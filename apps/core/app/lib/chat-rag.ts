@@ -589,6 +589,9 @@ function shrinkStructuredContentToBudget<T extends ChatSessionMessage>(
 /** Verbatim turns never dropped: the previous exchange plus the latest message (#2294). */
 const MIN_VERBATIM_TURNS = 3;
 
+/** Below this per-turn share an earlier turn is dropped, not truncated to a stub. */
+const MIN_EARLIER_TURN_CHARS = 50;
+
 /**
  * Splits `charBudget` so messages under an even share keep their full size and
  * the rest share what remains. A short follow-up then survives whole while the
@@ -645,10 +648,15 @@ function enforceSessionCharBudget<T extends ChatSessionMessage>(
   // because an older turn happened to be even longer (#2294 review).
   const lastIndex = result.length - 1;
   const latestShare = Math.min(estimate(result[lastIndex]), charBudget);
+  const earlierBudget = charBudget - latestShare;
+  // No room left: drop earlier turns rather than send near-empty stubs.
+  if (earlierBudget < MIN_EARLIER_TURN_CHARS * lastIndex) {
+    return [enforceMessageBudget(result[lastIndex], latestShare)];
+  }
   const earlier = result.slice(0, lastIndex);
   const earlierShares = waterFillShares(
     earlier.map((message) => estimate(message)),
-    Math.max(0, charBudget - latestShare),
+    earlierBudget,
   );
   const shares = [...earlierShares, latestShare];
   return result.map((message, index) => enforceMessageBudget(message, shares[index]));

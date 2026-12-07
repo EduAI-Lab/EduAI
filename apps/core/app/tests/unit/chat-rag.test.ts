@@ -769,6 +769,22 @@ describe("prepareBoundedSessionContext", () => {
     expect(totalModelChars(bounded)).toBeLessThanOrEqual(28_000);
   });
 
+  it("drops earlier turns when the latest message fills the budget (#2294 review)", () => {
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      { id: "2", role: "assistant", content: "x".repeat(10_000) },
+      { id: "3", role: "user", content: "y".repeat(30_000) },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 28_000,
+      recentCount: 3,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["3"]);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(28_000);
+  });
+
   it("does not digest when total chars equal the 28k session budget exactly (#225 RAG-11)", () => {
     const messages = Array.from({ length: 20 }, (_, i) => ({
       id: String(i),
