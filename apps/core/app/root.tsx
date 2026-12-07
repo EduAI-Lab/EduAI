@@ -330,11 +330,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Meta />
         {/* HydratedRouter does not retain ServerRouter's nonce context. */}
         <Links nonce={nonce} />
-        {/* Inline script: match next-themes class + color-scheme before hydration */}
+        {/* Inline script: match next-themes class + color-scheme (and the #2303 accent) before hydration */}
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((t==='system'||!t)&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.add(d?'dark':'light');r.style.colorScheme=d?'dark':'light'}catch(e){}})()`,
+            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((t==='system'||!t)&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.add(d?'dark':'light');r.style.colorScheme=d?'dark':'light';var a=localStorage.getItem('accent');if(/^(blue|green|purple|orange)$/.test(a))r.setAttribute('data-accent',a)}catch(e){}})()`,
           }}
         />
       </head>

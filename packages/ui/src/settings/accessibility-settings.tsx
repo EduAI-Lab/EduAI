@@ -14,6 +14,8 @@ import { Switch } from "../ui/switch";
 
 export type UiDensity = "comfortable" | "compact";
 export type UiTheme = "system" | "light" | "dark";
+export const UI_ACCENT_VALUES = ["default", "blue", "green", "purple", "orange"] as const;
+export type UiAccent = (typeof UI_ACCENT_VALUES)[number];
 
 export interface AccessibilitySettingsProps {
   // Current values
@@ -22,6 +24,8 @@ export interface AccessibilitySettingsProps {
   motionReduced: boolean;
   /** Assistive mode is an optional feature — omit to hide the toggle. */
   assistive?: boolean;
+  /** Accent colour (#2303) — omit to hide the picker. */
+  accent?: UiAccent;
 
   // Callbacks
   onThemeChange: (value: UiTheme) => void;
@@ -29,6 +33,8 @@ export interface AccessibilitySettingsProps {
   onMotionReducedChange: (value: boolean) => void;
   /** Required when `assistive` prop is provided. */
   onAssistiveChange?: (value: boolean) => void;
+  /** Required when `accent` prop is provided. */
+  onAccentChange?: (value: UiAccent) => void;
 
   /** Override the card description text. */
   description?: string;
@@ -49,10 +55,12 @@ export function AccessibilitySettings({
   density,
   motionReduced,
   assistive,
+  accent,
   onThemeChange,
   onDensityChange,
   onMotionReducedChange,
   onAssistiveChange,
+  onAccentChange,
   description = "Personalize how EduAI looks and feels. These settings are optional for everyone.",
 }: AccessibilitySettingsProps) {
   return (
@@ -168,6 +176,38 @@ export function AccessibilitySettings({
               </Label>
             </RadioGroup>
           </div>
+
+          {/* Accent colour — swatches pick up the base.css [data-accent] tokens */}
+          {accent !== undefined && onAccentChange && (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-base">Accent colour</Label>
+                <p className="text-sm text-muted-foreground">
+                  Choose the colour used for buttons and highlights.
+                </p>
+              </div>
+              <RadioGroup
+                value={accent}
+                onValueChange={(value) =>
+                  onAccentChange(UI_ACCENT_VALUES.find((v) => v === value) ?? "default")
+                }
+                aria-label="Accent colour"
+                className="grid gap-2 sm:grid-cols-3"
+              >
+                {UI_ACCENT_VALUES.map((value) => (
+                  <Label key={value} htmlFor={`accent-${value}`} className={settingsChoiceClass}>
+                    <RadioGroupItem value={value} id={`accent-${value}`} />
+                    <span
+                      aria-hidden
+                      data-accent={value}
+                      className="size-4 shrink-0 rounded-full bg-primary"
+                    />
+                    <span className="font-normal capitalize">{value}</span>
+                  </Label>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
