@@ -94,14 +94,25 @@ function contentWords(text: string): string[] {
 }
 
 /**
- * "intro" names "introduction" and "loop" names "loops"; either word may be the
- * short one. A prefix under 5 letters only counts as a plural, so "java" doesn't
- * name "javascript".
+ * Short forms students use for a deck's topic. A general prefix rule matched
+ * "class" to "classroom" and "java" to "javascript", so only these count.
  */
+const SHORT_FORMS: ReadonlyArray<readonly [string, string]> = [
+  ["intro", "introduction"],
+  ["intro", "introductory"],
+  ["prog", "programming"],
+  ["calc", "calculus"],
+  ["stats", "statistics"],
+  ["algo", "algorithm"],
+  ["algos", "algorithms"],
+];
+
+/** The same word, its plural, or a known short form ("intro" for "introduction"). */
 function sameWord(a: string, b: string): boolean {
+  if (a === b) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (!long.startsWith(short)) return false;
-  return short.length >= 5 || ["", "s", "es"].includes(long.slice(short.length));
+  if (long.startsWith(short) && ["s", "es"].includes(long.slice(short.length))) return true;
+  return SHORT_FORMS.some(([form, word]) => form === short && word === long);
 }
 
 /**
@@ -307,7 +318,23 @@ export async function withNamedMaterialHits(
     namedInQuestion: true,
     lastOfMaterial: endsKnown(chunk.materialId) && chunk.index === lastIndex.get(chunk.materialId),
   }));
-  return [...namedHits, ...keptHits];
+  // A search hit from a named file is part of what the student named, so it gets the same marks.
+  const lastContent = new Map(
+    chunks
+      .filter((chunk) => chunk.index === lastIndex.get(chunk.materialId))
+      .map((chunk) => [chunk.materialId, chunk.content]),
+  );
+  const markedKept = keptHits.map((hit) =>
+    hit.materialId && namedIds.has(hit.materialId)
+      ? {
+          ...hit,
+          namedInQuestion: true,
+          lastOfMaterial:
+            endsKnown(hit.materialId) && lastContent.get(hit.materialId) === hit.content,
+        }
+      : hit,
+  );
+  return [...namedHits, ...markedKept];
 }
 
 /** The best similarity the search itself found; named hits carry a fixed 1 that isn't one. */

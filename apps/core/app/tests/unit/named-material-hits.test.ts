@@ -265,6 +265,9 @@ describe("decks named by topic (#2240)", () => {
     expect(headlineNamesDeck(["classes"], ["class"])).toBe(true);
     expect(headlineNamesDeck(["java"], ["javascript"])).toBe(false);
     expect(headlineNamesDeck(["javascript"], ["java"])).toBe(false);
+    expect(headlineNamesDeck(["classes"], ["classroom"])).toBe(false);
+    expect(headlineNamesDeck(["class"], ["classroom"])).toBe(false);
+    expect(headlineNamesDeck(["intro"], ["introduction"])).toBe(true);
   });
 
   it("pulls in the named deck, marks it, and drops other decks' search hits", async () => {
@@ -364,5 +367,37 @@ describe("named hits from a deck sharing a slide with another file (#2240 review
     );
 
     expect(hits.map((hit) => hit.materialId)).toEqual(["m-l21", "m-syl"]);
+  });
+});
+
+describe("search hits from the named deck (#2240 review)", () => {
+  it("marks a search hit from the named deck as named, and as its last slide when it is", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockReset();
+    vi.mocked(prisma.materialChunk.findMany).mockReset();
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "m-l21", title: "L2.1_ErrorTypes" },
+    ] as never);
+    vi.mocked(prisma.materialChunk.findMany).mockResolvedValue([
+      { content: "Intro slide", materialId: "m-l21", index: 0 },
+      { content: "Practice: find the error", materialId: "m-l21", index: 9 },
+    ] as never);
+    const fromSearch = {
+      content: "Practice: find the error",
+      similarity: 0.7,
+      materialTitle: "L2.1_ErrorTypes",
+      materialId: "m-l21",
+    };
+
+    const hits = await withNamedMaterialHits(
+      "the end of slide deck 2",
+      "c1",
+      [fromSearch],
+      student,
+    );
+
+    expect(hits.find((hit) => hit.content === "Practice: find the error")).toMatchObject({
+      namedInQuestion: true,
+      lastOfMaterial: true,
+    });
   });
 });

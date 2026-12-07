@@ -25,6 +25,8 @@ export type HybridRagHit = {
   namedInQuestion?: boolean;
   /** The material's final chunk, so the model can say how a deck ends (#2240). */
   lastOfMaterial?: boolean;
+  /** Set on a copy the size cap cut short: the full text, so the copy keeps its source number. */
+  fullContent?: string;
 };
 
 /** The header line written above one excerpt in the prompt. */
@@ -912,7 +914,11 @@ export function selectCappedRagExcerpts(
 
     const room = maxChars - total - overhead - header.length;
     if (room > HYBRID_RAG_MIN_TRUNCATE_CHARS) {
-      excerpts.push({ ...item, content: `${item.content.slice(0, room)}…` });
+      excerpts.push({
+        ...item,
+        content: `${item.content.slice(0, room)}…`,
+        fullContent: item.fullContent ?? item.content,
+      });
     }
     break;
   }

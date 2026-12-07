@@ -58,6 +58,30 @@ describe("learner labels (#1963)", () => {
     expect(header(sameFile)).toMatch(/^\*\*Source 1\*\*/);
   });
 
+  it("gives a capped copy its own hit's number when two hits share an opening", () => {
+    const header = learnerExcerptHeader(TOPICS);
+    const disclaimer = "Note: this excerpt is provided for study purposes only. ".repeat(2);
+    const first = {
+      content: `${disclaimer}Loops repeat code.`,
+      similarity: 0.5,
+      materialTitle: "",
+    };
+    const second = {
+      content: `${disclaimer}Arrays hold values.`,
+      similarity: 0.5,
+      materialTitle: "",
+    };
+    header(first);
+    header(second);
+
+    const cappedSecond = {
+      ...second,
+      content: `${disclaimer.slice(0, 40)}…`,
+      fullContent: second.content,
+    };
+    expect(header(cappedSecond)).toMatch(/^\*\*Source 2\*\*/);
+  });
+
   it("numbers two file-less hits apart even when they open the same way", () => {
     const header = learnerExcerptHeader(TOPICS);
     const disclaimer = "Note: this excerpt is provided for study purposes only. ".repeat(2);
@@ -82,7 +106,9 @@ describe("learner labels (#1963)", () => {
 
     expect(header(HITS[0])).toMatch(/^\*\*Source 1\*\*/);
     expect(header(loose)).toMatch(/^\*\*Source 2\*\*/);
-    expect(header({ ...loose, content: `${"x".repeat(120)}…` })).toMatch(/^\*\*Source 2\*\*/);
+    expect(
+      header({ ...loose, content: `${"x".repeat(120)}…`, fullContent: loose.content }),
+    ).toMatch(/^\*\*Source 2\*\*/);
   });
 
   it("marks the deck the student named and where it ends", () => {

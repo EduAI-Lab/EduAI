@@ -83,16 +83,9 @@ export function learnerTopicLabels(
  */
 export function learnerExcerptHeader(topicsByMaterial: LearnerTopicsByMaterial): RagExcerptHeader {
   const sourceNumbers = new Map<string, number>();
-  const keyFor = (hit: HybridRagHit) => {
-    if (hit.materialId) return hit.materialId;
-    const key = `content:${hit.content}`;
-    // The cap renders a long hit as its opening plus "…"; give it the number of the hit it came from.
-    if (!sourceNumbers.has(key) && hit.content.endsWith("…")) {
-      const opening = `content:${hit.content.slice(0, -1)}`;
-      for (const seen of sourceNumbers.keys()) if (seen.startsWith(opening)) return seen;
-    }
-    return key;
-  };
+  // A capped copy carries its full text, so it keeps the number of the hit it came from.
+  const keyFor = (hit: HybridRagHit) =>
+    hit.materialId ?? `content:${hit.fullContent ?? hit.content}`;
   return (hit) => {
     const key = keyFor(hit);
     const number = sourceNumbers.get(key) ?? sourceNumbers.size + 1;

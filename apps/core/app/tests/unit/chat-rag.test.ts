@@ -918,4 +918,15 @@ describe("excerpt headers (#1963)", () => {
       selectCappedRagExcerpts(budgetHits, 4, 400, header).map((hit) => hit.materialId),
     ).toEqual(["m1"]);
   });
+
+  it("keeps the full text on a copy the cap cuts short (#2240)", () => {
+    const long = "y".repeat(300);
+    const [capped] = selectCappedRagExcerpts(
+      [{ content: long, similarity: 0.9, materialTitle: "" }],
+      4,
+      150,
+    );
+    expect(capped.content.endsWith("…")).toBe(true);
+    expect(capped.fullContent).toBe(long);
+  });
 });
