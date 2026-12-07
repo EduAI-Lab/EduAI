@@ -94,6 +94,13 @@ describe("titleNamesCourseItem (#2278)", () => {
     expect(titleNamesCourseItem("L2.1_ErrorTypes", { kind: "lab", number: 2 })).toBe(false);
     expect(titleNamesCourseItem("Lab 15 - Recursion", { kind: "lab", number: 15 })).toBe(true);
     expect(titleNamesCourseItem("lab15", { kind: "lab", number: 15 })).toBe(true);
+    // Same for every kind but assignments: a lone initial names other files too.
+    expect(titleNamesCourseItem("M2 - Recursion", { kind: "midterm", number: 2 })).toBe(false);
+    expect(titleNamesCourseItem("T3_Graphs", { kind: "tutorial", number: 3 })).toBe(false);
+    expect(titleNamesCourseItem("Q4 review", { kind: "quiz", number: 4 })).toBe(false);
+    expect(titleNamesCourseItem("E1 notes", { kind: "exam", number: 1 })).toBe(false);
+    expect(titleNamesCourseItem("Midterm 2 practice", { kind: "midterm", number: 2 })).toBe(true);
+    expect(titleNamesCourseItem("Quiz4", { kind: "quiz", number: 4 })).toBe(true);
   });
 });
 
