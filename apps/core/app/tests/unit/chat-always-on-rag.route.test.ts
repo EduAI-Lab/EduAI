@@ -351,7 +351,8 @@ describe("Smart course RAG gate (#484)", () => {
         { signal: expect.any(AbortSignal) },
       );
       expect(prisma.chat.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ courseId: COURSE_ID }),
+        // #2302: a new chat is titled from its first user message.
+        data: expect.objectContaining({ courseId: COURSE_ID, title: "What is gradient descent?" }),
       });
       expect(lastStreamConfig().system).toContain("Current course context: COSC101");
       expect(lastStreamConfig().system).not.toContain("MATH 999");

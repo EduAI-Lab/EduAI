@@ -165,6 +165,7 @@ import {
 } from "~/lib/chat/revive-message.server";
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
+import { titleFromFirstMessage } from "~/lib/chat/chat-title";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
 import { EmptyModelReplyError, emptyReplyTransform } from "~/lib/ai/empty-reply-guard";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
@@ -1329,6 +1330,11 @@ export async function action({ request }: ActionFunctionArgs) {
         // run the model against the incoming messages only.
         const ephemeral = isServiceKeyCaller;
 
+        // A new chat is titled from its first user message (#2302).
+        const autoTitle = titleFromFirstMessage(
+          extractMessageText(normalizedIncomingMessages.find((m) => m.role === "user")),
+        );
+
         // Persist any system-prompt change onto the chat loaded above.
         // regenerateOnly is a read-only content preview (#1246) — must never write
         // any field onto the chat, not just adhdAssist (review on #1365).
@@ -1348,6 +1354,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 courseId: effectiveCourseId,
                 systemPrompt: trimmedSystemPrompt,
                 adhdAssist,
+                title: autoTitle,
               },
             });
           }
@@ -1409,6 +1416,7 @@ export async function action({ request }: ActionFunctionArgs) {
               courseId: effectiveCourseId,
               systemPrompt: trimmedSystemPrompt,
               adhdAssist,
+              title: autoTitle,
             },
           });
         }

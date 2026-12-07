@@ -4,6 +4,7 @@ import { parseCursorParams, splitPage } from "~/lib/cursor-list.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withErrorResponse } from "~/lib/errors.server";
+import { z } from "zod";
 
 export async function loader({ request, params }: LoaderFunctionArgs) {
   return withErrorResponse(
@@ -91,14 +92,20 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   );
 }
 
+const MAX_TITLE_CHARS = 80;
+const renameBodySchema = z.object({ title: z.string() });
+
 /**
  * DELETE /api/chats/:chatId (#302, §10) — owner-only; ADMIN may delete any
  * chat. Returns 204 on success.
+ *
+ * PATCH /api/chats/:chatId (#2302) — body `{ title }`; renames the caller's own
+ * chat. Returns 200 `{ chat: { id, title } }`.
  */
 export async function action({ request, params }: ActionFunctionArgs) {
   return withErrorResponse(
     async () => {
-      if (request.method !== "DELETE") {
+      if (request.method !== "DELETE" && request.method !== "PATCH") {
         return new Response(JSON.stringify({ error: "Method not allowed" }), {
           status: 405,
           headers: { "Content-Type": "application/json" },
@@ -117,6 +124,37 @@ export async function action({ request, params }: ActionFunctionArgs) {
       if (!chatId) {
         return new Response(JSON.stringify({ error: "Chat ID required" }), {
           status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      if (request.method === "PATCH") {
+        const body = renameBodySchema.safeParse(await request.json().catch(() => null));
+        const title = body.success ? body.data.title.trim() : "";
+        if (!title || title.length > MAX_TITLE_CHARS) {
+          return new Response(
+            JSON.stringify({ error: `Title must be 1-${MAX_TITLE_CHARS} characters` }),
+            { status: 400, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        // Owner only, ADMIN included: renaming is the owner's own label (#2302).
+        const owned = await prisma.chat.findFirst({
+          where: { id: chatId, userId: session.user.id },
+          select: { id: true },
+        });
+        if (!owned) {
+          return new Response(JSON.stringify({ error: "Chat not found" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const chat = await prisma.chat.update({
+          where: { id: chatId },
+          data: { title },
+          select: { id: true, title: true },
+        });
+        return new Response(JSON.stringify({ chat }), {
+          status: 200,
           headers: { "Content-Type": "application/json" },
         });
       }
