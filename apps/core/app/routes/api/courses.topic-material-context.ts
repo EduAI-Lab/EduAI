@@ -4,7 +4,9 @@ import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withErrorResponse } from "~/lib/errors.server";
 import { getTopicMaterialContext, TopicContextError } from "~/lib/materials/topic-context.server";
 
-const json = (status: number, body: unknown) =>
+type TopicContextResponse = Awaited<ReturnType<typeof getTopicMaterialContext>> | { error: string };
+
+const json = (status: number, body: TopicContextResponse) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
