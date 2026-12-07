@@ -200,7 +200,7 @@ export function AccessibilitySettings({
                     <span
                       aria-hidden
                       data-accent={value}
-                      className="size-4 shrink-0 rounded-full bg-primary"
+                      className="size-4 shrink-0 rounded-full bg-primary ring-1 ring-border"
                     />
                     <span className="font-normal capitalize">{value}</span>
                   </Label>
