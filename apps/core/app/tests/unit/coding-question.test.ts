@@ -54,6 +54,9 @@ describe("isCodingQuestion: course logistics are not code (#2238 review)", () =>
     "How do I complete the program to apply for co-op",
     "Give me the code of conduct for the course",
     "Can you show me the research methods from lecture 3?",
+    "Can you give me the course code for this class?",
+    "Show me the join code for the lab section",
+    "Can you fix the loophole in my schedule?",
   ])("ignores %s", (prompt) => {
     expect(isCodingQuestion(prompt)).toBe(false);
   });

@@ -19,7 +19,10 @@ const MODIFIER = String.raw`(?:a|an|the|my|this|that|our|your|some|me|java|pytho
  */
 const CODE_FOLLOWER = String.raw`(?:\s+(?:that|which|so|called|named|in\s+(?:java|python))\b|\s+to\s+(?:print|read|compute|calculate|return|sort|find|count|check|store|sum|reverse|add|search)\b|(?=\s*(?:[.,?!:;]|$)))`;
 
-const CODE_OBJECT = String.raw`(?:code(?!\s+of\b)|snippets?|loops?|arrays?|(?:methods?|functions?|class(?:es)?|programs?)${CODE_FOLLOWER})`;
+/** "course code", "join code", "access code": platform words, not source code. */
+const NOT_SOURCE_CODE = String.raw`(?<!\b(?:course|join|access|enrol|enroll|enrolment|enrollment|invite|invitation|promo|discount|class|section)\s)`;
+
+const CODE_OBJECT = String.raw`(?:${NOT_SOURCE_CODE}code(?!\s+of\b)\b|snippets?\b|loops?\b|arrays?\b|(?:methods?|functions?|class(?:es)?|programs?)${CODE_FOLLOWER})`;
 
 /** A request to produce or repair code: the verb, up to three modifiers, then the object. */
 const CODE_REQUEST = new RegExp(
@@ -28,8 +31,10 @@ const CODE_REQUEST = new RegExp(
 );
 
 /** "show me the code for a while loop": only code-only nouns, never "code of conduct". */
-const CODE_SHOW_REQUEST =
-  /\b(?:show|give)\b[^.?!\n]{0,40}\b(?:code(?!\s+of\b)|snippets?|loops?)\b/i;
+const CODE_SHOW_REQUEST = new RegExp(
+  String.raw`\b(?:show|give)\b[^.?!\n]{0,40}\b(?:${NOT_SOURCE_CODE}code(?!\s+of\b)|snippets?|loops?)\b`,
+  "i",
+);
 
 export function isCodingQuestion(prompt: string): boolean {
   return (
