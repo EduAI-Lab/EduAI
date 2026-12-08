@@ -250,7 +250,7 @@ function ChatMessageBody({
     // User message - flat transcript layout: right-aligned muted bubble, no avatar
     return (
       <div className={cn("flex justify-end mb-4", highlightClass)}>
-        <div className="rounded-2xl bg-muted/60 px-4 py-3 max-w-[80%] min-w-0">
+        <div className="rounded-2xl bg-muted/60 px-4 py-3 max-w-[80%] min-w-0 text-foreground dark:bg-muted dark:ring-1 dark:ring-border">
           <ChatAttachmentChips
             className="mb-2"
             items={(message.experimental_attachments ?? [])
