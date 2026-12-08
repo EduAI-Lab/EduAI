@@ -237,6 +237,8 @@ import {
   ragSourceTitles,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
+import { buildCourseStaffPrompt, buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
+import { topSearchSimilarity, withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import {
   readBoundedChatJson,
@@ -2634,19 +2636,55 @@ export async function action({ request }: ActionFunctionArgs) {
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
     Be helpful, conversational, and accurate. Use markdown for formatting. For mathematical expressions, use LaTeX delimiters: inline math with $$...$$ and display math with $$...$$ on its own line.`;
 
-          const defaultCourseSystemPrompt = [
-            appendCustomInstructions(
+          // An attached file may be what the student is asking about.
+          const conversationHasAttachments = trimmedMessages.some(
+            (message) =>
+              Array.isArray(message.experimental_attachments) &&
+              message.experimental_attachments.length > 0,
+          );
+          // #1918/#1909: students get the tutor rules on every path. They sit
+          // before the course style so course staff can loosen them, but move
+          // after a saved system prompt so it cannot override them.
+          const usesCourseTutorPolicy = isLearnerTurn && !isServiceKeyCaller;
+          // #2278: staff get full solutions instead of the tutor rules.
+          const isCourseStaffTurn =
+            !isServiceKeyCaller &&
+            // Same line as materialGateFor: every non-student level is staff (admins, unit admins too).
+            courseAccess != null &&
+            courseAccess.level !== "student";
+          const layerCoursePrompt = (basePrompt: string, webSearch: boolean) => {
+            const tutorRules = usesCourseTutorPolicy
+              ? buildCourseTutorPolicyPrompt({ webSearch })
+              : isCourseStaffTurn
+                ? buildCourseStaffPrompt()
+                : "";
+            // Sessionless service-key prompts still REPLACE the base:
+            // structured JSON generation cannot carry a tutor persona
+            // above it. Admin API-key and browser sessions layer (#1606).
+            if (replacesBasePrompt) {
+              return appendCourseStyleToSystemPrompt(
+                resolvedSystemPrompt ?? basePrompt,
+                courseStyleBlock,
+              );
+            }
+            // Base, rules, course style, then a saved prompt (#1606). With a saved
+            // prompt the rules move after it so it can't override them, and the
+            // course style follows them again so staff can still loosen them.
+            const rulesLast = Boolean(resolvedSystemPrompt) && Boolean(tutorRules);
+            const layered = appendCustomInstructions(
               appendCourseStyleToSystemPrompt(
-                // Sessionless service-key prompts still REPLACE the base:
-                // structured JSON generation cannot carry a tutor persona
-                // above it. Admin API-key and browser sessions layer (#1606).
-                replacesBasePrompt
-                  ? (resolvedSystemPrompt ?? eduAiCourseDefaultPrompt)
-                  : eduAiCourseDefaultPrompt,
+                [basePrompt, rulesLast ? "" : tutorRules].filter(Boolean).join("\n\n"),
                 courseStyleBlock,
               ),
-              replacesBasePrompt ? null : resolvedSystemPrompt,
-            ),
+              resolvedSystemPrompt,
+            );
+            return rulesLast
+              ? appendCourseStyleToSystemPrompt(`${layered}\n\n${tutorRules}`, courseStyleBlock)
+              : layered;
+          };
+
+          const defaultCourseSystemPrompt = [
+            layerCoursePrompt(eduAiCourseDefaultPrompt, false),
             courseScopePolicyBlock,
           ]
             .filter(Boolean)
@@ -2674,6 +2712,18 @@ export async function action({ request }: ActionFunctionArgs) {
               );
             }
             courseRagHits = courseRagResult.hits;
+            // #2278: "Assignment 2" names a file the similarity search misses.
+            if (courseAccess) {
+              courseRagHits = await withNamedMaterialHits(
+                userQuestion,
+                effectiveCourseId,
+                courseRagHits,
+                courseAccess,
+              ).catch((error) => {
+                console.warn("[course-rag] named material lookup failed", error);
+                return courseRagHits;
+              });
+            }
             courseRagInject = shouldInjectCourseRag({
               hasCourse,
               courseRagNeeded,
@@ -2720,11 +2770,6 @@ export async function action({ request }: ActionFunctionArgs) {
             // else could hold the answer: service-key callers (AI Tutor / Question
             // Maker) keep their own handling, an attached file may answer it, and
             // the tool loop can search again or go to the web.
-            const conversationHasAttachments = trimmedMessages.some(
-              (message) =>
-                Array.isArray(message.experimental_attachments) &&
-                message.experimental_attachments.length > 0,
-            );
             const noCoverageEligible =
               !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling;
             const noCoverageIsFollowUp = trimmedMessages.some(
@@ -2732,6 +2777,7 @@ export async function action({ request }: ActionFunctionArgs) {
             );
             const noCoverageReason = resolveNoCoverageReason({
               eligible: noCoverageEligible,
+              tutorPolicy: usesCourseTutorPolicy,
               courseRagNeeded,
               isFollowUp: noCoverageIsFollowUp,
               question: userQuestion,
@@ -2788,7 +2834,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText, { allowGeneralCsCarveOut: !isServiceKeyCaller })}`,
+    ${buildRagSystemBlock(courseRagContextText, { tutorPolicy: usesCourseTutorPolicy, allowGeneralCsCarveOut: !isServiceKeyCaller })}`,
               };
             } else if (courseRagInject && !resolvedSystemPrompt) {
               // Default tutor chat: tell the student materials were empty.
@@ -2801,7 +2847,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildEmptyCourseRagBlock()}`,
+    ${buildEmptyCourseRagBlock({ tutorPolicy: usesCourseTutorPolicy })}`,
               };
             } else {
               streamConfig = {
@@ -2832,15 +2878,7 @@ export async function action({ request }: ActionFunctionArgs) {
     }`;
 
             const baseSystemPrompt = [
-              appendCustomInstructions(
-                appendCourseStyleToSystemPrompt(
-                  replacesBasePrompt
-                    ? (resolvedSystemPrompt ?? eduAiToolBasePrompt)
-                    : eduAiToolBasePrompt,
-                  courseStyleBlock,
-                ),
-                replacesBasePrompt ? null : resolvedSystemPrompt,
-              ),
+              layerCoursePrompt(eduAiToolBasePrompt, webToolsEnabled),
               courseScopePolicyBlock,
             ]
               .filter(Boolean)
@@ -2856,11 +2894,11 @@ export async function action({ request }: ActionFunctionArgs) {
             if (courseRagContextText) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText, { toolPath: true, allowGeneralCsCarveOut: !isServiceKeyCaller })}`;
+    ${buildRagSystemBlock(courseRagContextText, { toolPath: true, tutorPolicy: usesCourseTutorPolicy, allowGeneralCsCarveOut: !isServiceKeyCaller })}`;
             } else if (courseRagInject && !resolvedSystemPrompt) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildEmptyCourseRagBlock()}`;
+    ${buildEmptyCourseRagBlock({ tutorPolicy: usesCourseTutorPolicy })}`;
             }
 
             streamConfig = {
@@ -3173,7 +3211,7 @@ export async function action({ request }: ActionFunctionArgs) {
           supportsTools,
           courseRagNeeded,
           courseRagInject,
-          ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+          ragTopSimilarity: topSearchSimilarity(courseRagHits),
           ragChunkCount: courseRagHits.length,
           webToolsEnabled,
           forceHybridRag: effectiveForceHybridRag,
@@ -3828,7 +3866,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode: effectiveCourseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
                 ragLatencyMs,
@@ -3989,7 +4027,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
               }),
@@ -4168,7 +4206,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode: effectiveCourseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
                 ragLatencyMs,
