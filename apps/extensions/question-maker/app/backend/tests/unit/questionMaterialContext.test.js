@@ -68,6 +68,27 @@ describe("question generation material context", () => {
       code: "TOPICS_NOT_LINKED_TO_CORE",
     });
   });
+  it.each([
+    [401, "QM_TOPIC_CONTEXT_AUTH_REQUIRED"],
+    [403, "QM_TOPIC_CONTEXT_FORBIDDEN"],
+  ])("provides an actionable error when Core rejects access with HTTP %s", async (status, code) => {
+    getTopicMaterialContextFromCore.mockRejectedValue({ status });
+    await expect(questionMaterialContext(args)).rejects.toMatchObject({
+      status,
+      code,
+      isMaterialContextError: true,
+    });
+  });
+  it("explains when a selected topic is no longer active in Core", async () => {
+    getTopicMaterialContextFromCore.mockRejectedValue({
+      code: "INVALID_SELECTED_TOPICS",
+      status: 400,
+    });
+    await expect(questionMaterialContext(args)).rejects.toMatchObject({
+      code: "QM_SELECTED_TOPICS_UNAVAILABLE",
+      status: 400,
+    });
+  });
   it("never falls back to general generation when files are unavailable", async () => {
     getTopicMaterialContextFromCore.mockRejectedValue({
       code: "SELECTED_TOPICS_HAVE_NO_USABLE_FILES",

@@ -284,6 +284,7 @@ describe("AddQuestionDialog create mode", () => {
     );
     const request = vi.mocked(eduaiServiceDefault.generateQuestions).mock.calls[0][0];
 
+    expect(request.prompt).not.toContain("Course topics:");
     expect(request.prompt).not.toContain("[t1] Topic One");
     expect(request.prompt).not.toContain("[t2] Topic Two");
   });

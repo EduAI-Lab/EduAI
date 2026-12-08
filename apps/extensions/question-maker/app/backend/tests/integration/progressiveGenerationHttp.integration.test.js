@@ -114,6 +114,28 @@ describe("progressive generation HTTP", () => {
     expect(response.body.data.incomplete).toBe(false);
   });
 
+  it.each([false, true])("allows explicit null topics (streaming: %s)", async (streaming) => {
+    generate.mockResolvedValue([question(1)]);
+    const request = supertest(app).post("/api/eduai/generate-questions").send({
+      courseId: 7,
+      prompt: "loops",
+      questionType: "MCQ",
+      numQuestions: 1,
+      topicIds: null,
+      mcqRequiredChoiceCount: 4.7,
+      streaming,
+    });
+    const response = await (streaming ? request.buffer(true).parse(parse) : request);
+    expect(response.status).toBe(200);
+    const responseBody = streaming
+      ? response.body.trim().split("\n").map(JSON.parse).at(-1)
+      : response.body;
+    expect(responseBody).toMatchObject({ success: true, data: { count: 1 } });
+    expect(generate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ materialSources: [], mcqRequiredChoiceCount: 4 }),
+    );
+  });
+
   it("rejects an inaccessible course before opening a question stream", async () => {
     access.mockResolvedValue({ course: null, access: null });
     const response = await supertest(app).post("/api/eduai/generate-questions").send({

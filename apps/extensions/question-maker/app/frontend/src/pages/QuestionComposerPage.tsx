@@ -706,13 +706,13 @@ export function QuestionComposerPage() {
             }
           }
         }
-        if (topics.length > 0) {
-          const topicLines = topics
-            .filter((topic) =>
-              [current.primaryTopicId, ...current.secondaryTopicIds].includes(String(topic.id)),
-            )
-            .map((topic) => `- [${topic.id}] ${topic.name}`)
-            .join("\n");
+        const topicLines = topics
+          .filter((topic) =>
+            [current.primaryTopicId, ...current.secondaryTopicIds].includes(String(topic.id)),
+          )
+          .map((topic) => `- [${topic.id}] ${topic.name}`)
+          .join("\n");
+        if (topicLines) {
           sections.push(
             `Course topics:\n${topicLines}\n\nUse these topic IDs for "primary_topic_id" and "secondary_topic_ids".`,
           );
@@ -1084,7 +1084,7 @@ export function QuestionComposerPage() {
         );
       } finally {
         // Remove every saved draft on success or partial failure to prevent duplicates.
-        if (savedIndexes.size > 0) {
+        if (mountedRef.current && savedIndexes.size > 0) {
           setDrafts((prev) => prev.filter((_, i) => !savedIndexes.has(i)));
           setDraftErrors([]);
           setEditingDraftIndex(null);

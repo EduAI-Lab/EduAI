@@ -1059,13 +1059,13 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
             }
           }
         }
-        if (topics.length > 0) {
-          const topicLines = topics
-            .filter((topic) =>
-              [form.primaryTopicId, ...form.variantSecondaryTopics].includes(String(topic.id)),
-            )
-            .map((topic) => `- [${topic.id}] ${topic.name}`)
-            .join("\n");
+        const topicLines = topics
+          .filter((topic) =>
+            [form.primaryTopicId, ...form.variantSecondaryTopics].includes(String(topic.id)),
+          )
+          .map((topic) => `- [${topic.id}] ${topic.name}`)
+          .join("\n");
+        if (topicLines) {
           sections.push(
             `Course topics:\n${topicLines}\n\nUse these topic IDs for "primary_topic_id" and "secondary_topic_ids".`,
           );

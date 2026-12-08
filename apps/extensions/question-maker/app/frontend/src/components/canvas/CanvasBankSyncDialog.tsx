@@ -75,18 +75,24 @@ export const CanvasBankSyncDialog = ({
   }, [open]);
 
   useEffect(() => {
+    setSelectedTopicId("");
+    setTopics([]);
+    setLocalBanks([]);
+    setTargetBankId(selectedLocalBankId ? String(selectedLocalBankId) : "__new__");
     if (!open || !localCourseId) return;
+    let current = true;
     void (async () => {
       const [topicList, bankList] = await Promise.all([
         courseService.getCourseTopics(localCourseId),
         questionBankService.listBanks(localCourseId),
       ]);
+      if (!current) return;
       setTopics(topicList);
       setLocalBanks(bankList);
-      if (selectedLocalBankId) {
-        setTargetBankId(String(selectedLocalBankId));
-      }
     })();
+    return () => {
+      current = false;
+    };
   }, [open, localCourseId, selectedLocalBankId]);
 
   useEffect(() => {

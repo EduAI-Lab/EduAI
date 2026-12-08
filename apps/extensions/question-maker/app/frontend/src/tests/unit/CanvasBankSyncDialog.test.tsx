@@ -141,6 +141,21 @@ describe("CanvasBankSyncDialog", () => {
     expect(await screen.findByTestId("linked-canvas-course")).toHaveTextContent("Canvas course 7");
   });
 
+  it("clears a selected topic when the dialog moves to a different course", async () => {
+    mockLinkedCourse();
+    courseService.getCourseTopics.mockImplementation(async (id: number) =>
+      id === 5 ? [{ id: "t1", name: "Topic One" }] : [{ id: "t2", name: "Topic Two" }],
+    );
+    const onClose = vi.fn();
+    const { rerender } = renderDialog({ onClose });
+    await screen.findByText("No topic");
+    await selectOption(1, "Topic One");
+    expect(screen.getAllByRole("combobox")[1]).toHaveTextContent("Topic One");
+    rerender(<CanvasBankSyncDialog open onClose={onClose} localCourseId={6} />);
+    await waitFor(() => expect(courseService.getCourseTopics).toHaveBeenCalledWith(6));
+    expect(screen.getAllByRole("combobox")[1]).toHaveTextContent("No topic");
+  });
+
   it("syncs untagged questions into a new bank named after the Canvas bank", async () => {
     mockLinkedCourse();
     canvasService.importQuestionBank.mockResolvedValue({
