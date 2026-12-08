@@ -108,7 +108,14 @@ describe("GlobalNavRail — entries", () => {
     // #2105: Course Chat sits in the learner's rail, extensions after it.
     // Extension entries depend on which VITE_*_URL vars the env sets.
     const labels = railLabels(rail).filter((l) => l !== "AI Tutor");
-    expect(labels).toEqual(["Account", "Dashboard", "Courses", "Ask AI", "Help"]);
+    expect(labels).toEqual([
+      "Account",
+      "Dashboard",
+      "Courses",
+      "Ask AI",
+      "Help",
+      "Report a bug",
+    ]);
   });
 
   it("adds Admin and Admin Chatbot for ADMIN, in order", () => {
@@ -120,6 +127,7 @@ describe("GlobalNavRail — entries", () => {
       "Admin",
       "Admin Chatbot",
       "Help",
+      "Report a bug",
     ]);
   });
 

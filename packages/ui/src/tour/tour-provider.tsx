@@ -203,10 +203,17 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
     return () => controller.abort();
   }, [run, pathname, search, navigate, goTo]);
 
-  const visible = run && shown && shown.token === run.token && shown.index === run.index;
-  const step = visible ? run.tour.steps[run.index] : null;
+  const visible = run !== null && shown !== null && shown.token === run.token;
+  const step = visible ? run.tour.steps[shown.index] : null;
+  // Buttons and the counter follow the step actually on screen. While the next
+  // target is still loading, `run.index` is already ahead of `shown.index`.
+  const shownIndex = visible ? shown.index : (run?.index ?? null);
   // A step skipped earlier can reappear later, so the current index never counts as skipped.
-  const otherSkipped = run ? [...run.skipped].filter((i) => i !== run.index) : [];
+  // Keyed off `shown.index`, not `run.index` — the step actually on screen,
+  // which the Back/Next/Done state (and the counter) must match while the
+  // next target is still loading and `run.index` is already ahead.
+  const otherSkipped =
+    run && shownIndex !== null ? [...run.skipped].filter((i) => i !== shownIndex) : [];
   const uncounted = new Set([...otherSkipped, ...(visible ? shown.missingAhead : [])]);
 
   // Same-page steps missing when this one was shown don't count, so Done can appear early.
@@ -214,20 +221,23 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
     !!visible &&
     !run.tour.steps.some(
       (s, i) =>
-        i > run.index && !shown.missingAhead.has(i) && resolveStepRoute(s, shown.routes) !== null,
+        i > shown.index &&
+        !shown.missingAhead.has(i) &&
+        resolveStepRoute(s, shown.routes) !== null,
     );
 
   const handleNext = React.useCallback(() => {
     if (!run || !shown) return;
-    // Honour the Done the card offered, even if a missing target has rendered since.
+    // Honour the Done the card offered, even if a missing target has rendered
+    // since. Advance from the step on screen (shown.index), not run.index.
     if (isLast) finish(run.tour);
-    else goTo(run, shown.routes, run.index + 1, 1);
+    else goTo(run, shown.routes, shown.index + 1, 1);
   }, [run, shown, isLast, finish, goTo]);
 
   const handleBack = React.useCallback(() => {
-    if (!run) return;
-    goTo({ ...run, backFrom: run.index }, run.routes, run.index - 1, -1);
-  }, [run, goTo]);
+    if (!run || !shown) return;
+    goTo({ ...run, backFrom: shown.index }, run.routes, shown.index - 1, -1);
+  }, [run, shown, goTo]);
 
   const value = React.useMemo<TourContextValue>(
     () => ({
@@ -250,9 +260,9 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
         <TourOverlay
           step={step}
           target={shown.element}
-          stepNumber={run.index + 1 - otherSkipped.filter((i) => i < run.index).length}
+          stepNumber={shown.index + 1 - otherSkipped.filter((i) => i < shown.index).length}
           totalSteps={run.tour.steps.length - uncounted.size}
-          canGoBack={findAvailableStep(run.tour.steps, run.routes, run.index - 1, -1) !== null}
+          canGoBack={findAvailableStep(run.tour.steps, run.routes, shown.index - 1, -1) !== null}
           isLast={isLast}
           onNext={handleNext}
           onBack={handleBack}

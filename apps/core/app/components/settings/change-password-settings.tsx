@@ -1,18 +1,9 @@
 import { useState } from "react";
 import { Spinner } from "@eduai/ui";
-import { IconLock } from "@tabler/icons-react";
 
 import { authClient } from "~/lib/auth/client";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Input,
-  Label,
-} from "@eduai/ui";
+import { Button, Input, Label } from "@eduai/ui";
+import { SettingsActions, SettingsNote, SettingsRow, SettingsSection } from "./settings-rows";
 
 export function ChangePasswordSettings() {
   const [current, setCurrent] = useState("");
@@ -52,68 +43,60 @@ export function ChangePasswordSettings() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <IconLock className="h-5 w-5" />
-          Change password
-        </CardTitle>
-        <CardDescription>
-          Must be at least 8 characters with upper and lower case letters, numbers, and symbols — or
-          a passphrase of at least 16 characters. Passwords expire annually and cannot be reused.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          {error && (
-            <p className="text-sm text-destructive" role="alert">
+    <form onSubmit={(e) => void handleSubmit(e)}>
+      <SettingsSection
+        title="Change password"
+        description="Must be at least 8 characters with upper and lower case letters, numbers, and symbols — or a passphrase of at least 16 characters. Passwords expire annually and cannot be reused."
+      >
+        {error && (
+          <SettingsNote>
+            <p className="text-destructive" role="alert">
               {error}
             </p>
-          )}
-          {success && (
-            <p className="text-sm text-green-600 dark:text-green-500" role="status">
+          </SettingsNote>
+        )}
+        {success && (
+          <SettingsNote>
+            <p className="text-green-600 dark:text-green-500" role="status">
               Password changed successfully.
             </p>
-          )}
-
-          <div className="space-y-2">
-            <Label htmlFor="cp-current">Current password</Label>
-            <Input
-              id="cp-current"
-              type="password"
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-              autoComplete="current-password"
-              disabled={saving}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="cp-new">New password</Label>
-            <Input
-              id="cp-new"
-              type="password"
-              value={next}
-              onChange={(e) => setNext(e.target.value)}
-              autoComplete="new-password"
-              disabled={saving}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="cp-confirm">Confirm new password</Label>
-            <Input
-              id="cp-confirm"
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              autoComplete="new-password"
-              disabled={saving}
-              aria-invalid={mismatch}
-            />
-            {mismatch && <p className="text-xs text-destructive">Passwords don't match</p>}
-          </div>
-
+          </SettingsNote>
+        )}
+        <SettingsRow label={<Label htmlFor="cp-current">Current password</Label>}>
+          <Input
+            id="cp-current"
+            type="password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            autoComplete="current-password"
+            disabled={saving}
+          />
+        </SettingsRow>
+        <SettingsRow label={<Label htmlFor="cp-new">New password</Label>}>
+          <Input
+            id="cp-new"
+            type="password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            autoComplete="new-password"
+            disabled={saving}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label={<Label htmlFor="cp-confirm">Confirm new password</Label>}
+          hint={mismatch ? <p className="text-xs text-destructive">Passwords don't match</p> : null}
+        >
+          <Input
+            id="cp-confirm"
+            type="password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="new-password"
+            disabled={saving}
+            aria-invalid={mismatch}
+          />
+        </SettingsRow>
+        <SettingsActions>
           <Button type="submit" disabled={!canSubmit}>
             {saving ? (
               <>
@@ -124,8 +107,8 @@ export function ChangePasswordSettings() {
               "Change password"
             )}
           </Button>
-        </form>
-      </CardContent>
-    </Card>
+        </SettingsActions>
+      </SettingsSection>
+    </form>
   );
 }

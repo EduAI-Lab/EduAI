@@ -380,11 +380,13 @@ describe("CourseDetailStudentView", () => {
     expect(screen.getByText("Variables")).toBeInTheDocument();
   });
 
-  it("shows no materials anywhere: no tabs, no upload control, no material wording", () => {
+  it("shows no upload controls, and tells students the course already has its materials", () => {
     wrap(<CourseDetailStudentView course={COURSE} topics={[TOPIC]} />);
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.queryByTestId("upload-widget")).not.toBeInTheDocument();
-    expect(screen.queryByText(/material/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/this course already knows the materials your instructor shared/i),
+    ).toBeInTheDocument();
   });
 
   it("makes course chat for this course the page's main action", () => {
