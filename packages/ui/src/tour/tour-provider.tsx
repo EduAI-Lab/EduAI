@@ -190,18 +190,24 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
 
   const visible = run !== null && shown !== null && shown.token === run.token;
   const step = visible ? run.tour.steps[shown.index] : null;
+  // Buttons and the counter follow the step actually on screen. While the next
+  // target is still loading, `run.index` is already ahead of `shown.index`.
+  const shownIndex = visible ? shown.index : (run?.index ?? null);
   // A step skipped earlier can reappear later, so the current index never counts as skipped.
-  const otherSkipped = run ? [...run.skipped].filter((i) => i !== run.index) : [];
+  const otherSkipped =
+    run && shownIndex !== null ? [...run.skipped].filter((i) => i !== shownIndex) : [];
 
   const handleNext = React.useCallback(() => {
     if (!run || !shown) return;
-    goTo(run, shown.routes, run.index + 1, 1);
+    // Advance from the step on screen. `run.index` may already be ahead while
+    // the next target is still loading, and using it would skip a step.
+    goTo(run, shown.routes, shown.index + 1, 1);
   }, [run, shown, goTo]);
 
   const handleBack = React.useCallback(() => {
-    if (!run) return;
-    goTo({ ...run, backFrom: run.index }, run.routes, run.index - 1, -1);
-  }, [run, goTo]);
+    if (!run || !shown) return;
+    goTo({ ...run, backFrom: shown.index }, run.routes, shown.index - 1, -1);
+  }, [run, shown, goTo]);
 
   const value = React.useMemo<TourContextValue>(
     () => ({
@@ -226,8 +232,8 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
           target={shown.element}
           stepNumber={shown.index + 1 - otherSkipped.filter((i) => i < shown.index).length}
           totalSteps={run.tour.steps.length - otherSkipped.length}
-          canGoBack={findAvailableStep(run.tour.steps, run.routes, run.index - 1, -1) !== null}
-          isLast={findAvailableStep(run.tour.steps, shown.routes, run.index + 1, 1) === null}
+          canGoBack={findAvailableStep(run.tour.steps, run.routes, shown.index - 1, -1) !== null}
+          isLast={findAvailableStep(run.tour.steps, shown.routes, shown.index + 1, 1) === null}
           onNext={handleNext}
           onBack={handleBack}
           onClose={stopTour}

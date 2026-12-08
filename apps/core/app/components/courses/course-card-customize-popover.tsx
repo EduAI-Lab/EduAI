@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconDotsVertical, IconX } from "@tabler/icons-react";
 import {
@@ -48,6 +48,12 @@ export function CourseCardCustomizePopover({
   const [draftColor, setDraftColor] = useState<string | null>(null);
   const [draftNickname, setDraftNickname] = useState("");
   const [hexInput, setHexInput] = useState("");
+  const openedFromKeyboard = useRef(false);
+
+  const setTriggerNode = useCallback((node: HTMLButtonElement | null) => {
+    triggerRef.current = node;
+    anchorRef.current = node?.closest("article") ?? node;
+  }, []);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -84,7 +90,26 @@ export function CourseCardCustomizePopover({
       setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const items = focusableIn(panel);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!(active instanceof Node) || !panel.contains(active)) return;
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      }
     };
     window.addEventListener("resize", bump);
     window.addEventListener("scroll", bump, true);
@@ -96,6 +121,18 @@ export function CourseCardCustomizePopover({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKey);
     };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      if (openedFromKeyboard.current) {
+        triggerRef.current?.focus({ preventScroll: true });
+        openedFromKeyboard.current = false;
+      }
+      return;
+    }
+    if (!openedFromKeyboard.current) return;
+    focusableIn(panelRef.current)[0]?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {
@@ -258,10 +295,7 @@ export function CourseCardCustomizePopover({
       <Tooltip {...menuTip.tooltipProps}>
         <TooltipTrigger asChild>
           <button
-            ref={(node) => {
-              triggerRef.current = node;
-              anchorRef.current = node?.closest("article") ?? node;
-            }}
+            ref={setTriggerNode}
             {...menuTip.triggerProps}
             type="button"
             aria-label={`Customize ${courseName}`}
@@ -275,6 +309,9 @@ export function CourseCardCustomizePopover({
             )}
             onClick={(event) => {
               event.stopPropagation();
+              // A keyboard click (Enter/Space) has no pointer detail. Only then
+              // move focus into the panel, so a mouse open looks the same.
+              openedFromKeyboard.current = event.detail === 0;
               setOpen((value) => !value);
             }}
           >
@@ -286,4 +323,9 @@ export function CourseCardCustomizePopover({
       {panel}
     </>
   );
+}
+
+function focusableIn(root: HTMLElement | null): HTMLElement[] {
+  if (!root) return [];
+  return [...root.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])")];
 }
