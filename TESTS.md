@@ -2411,6 +2411,10 @@ The fixture server refuses to start outside `NODE_ENV=test` or against a databas
 
 - Single-question streaming tests cover one bounded retry, no retry after authorization errors, consistent JSON and streaming choice-count normalization, and specific errors for inaccessible or stale Core topics.
 
+- [Topic field tests](apps/extensions/question-maker/app/frontend/src/tests/unit/ComposerMetadataFields.test.tsx) cover the explicit no-topic option and the inherited display for untagged variants. [Question details tests](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogView.test.tsx) check that clearing a draft’s primary topic sends null.
+- [Canvas route tests](apps/extensions/question-maker/app/backend/tests/integration/canvasRouteCoverage.integration.test.js) exercise bank imports with a null or course-owned topic and verify that a foreign topic is rejected before importing.
+- [API interceptor tests](apps/extensions/question-maker/app/frontend/src/tests/unit/api.test.ts) cover local reset times and the fallback message for an invalid reset timestamp.
+
 ## Question Maker progressive generation
 
 - Backend unit tests in `progressiveGeneration.test.js` and `progressiveChoiceContract.test.js` cover type limits, batch size, concurrency, deadlines, retries, duplicate rejection, choice normalization, and cancellation.

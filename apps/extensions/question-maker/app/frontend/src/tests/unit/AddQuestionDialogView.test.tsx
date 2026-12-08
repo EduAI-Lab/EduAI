@@ -6,7 +6,7 @@
  * footer actions — the largest untested surface of the component.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import type { QuestionVariantEntry } from "@/types/question";
 
 const toastFn = vi.fn() as any;
@@ -452,6 +452,28 @@ describe("AddQuestionDialog view mode", () => {
     );
     await waitFor(() => expect(onUpdateQuestionMetadata).toHaveBeenCalled());
     expect(toastFn).toHaveBeenCalledWith("Question details saved", expect.any(Object));
+  });
+
+  it("clears a draft question's primary topic when saving its metadata", async () => {
+    updateQuestion.mockResolvedValue({});
+    updateVariant.mockResolvedValue({});
+    const entry = makeEntry({ isDraft: true, variant: { ...makeEntry().variant, isDraft: true } });
+    renderView({ entry });
+    const editButtons = await screen.findAllByRole("button", { name: "Edit" });
+    fireEvent.click(editButtons[editButtons.length - 1]);
+    await screen.findByLabelText("Description");
+    const topicField = screen.getByText("Primary topic", { selector: "label" }).parentElement!;
+    const topic = within(topicField).getByRole("combobox");
+    await waitFor(() => expect(topic).toBeEnabled());
+    fireEvent.keyDown(topic, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "No topic" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(updateQuestion).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ primaryTopicId: null }),
+      ),
+    );
   });
 
   it("cancels metadata editing without saving", async () => {
