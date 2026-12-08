@@ -4,6 +4,7 @@ import { FALLBACK_GENERATION_MODEL } from "../services/modelCatalog.js";
 import { qmAiProviderCallAdmission, qmAiUserRateLimit } from "../middleware/aiAdmission.js";
 import {
   generateProgressiveQuestions,
+  normalizeMcqChoiceCount,
   progressiveProviderCost,
   validateComposerGeneration,
 } from "../services/progressiveGeneration.js";
@@ -61,7 +62,7 @@ export function attachProgressiveGeneration(
           cookie: req.headers.cookie ?? "",
           signal: req.aiOperation.signal,
         });
-        const choiceCount = Number(req.body.mcqRequiredChoiceCount);
+        const choiceCount = normalizeMcqChoiceCount(req.body.mcqRequiredChoiceCount);
         const params = {
           ...budget,
           materialSources,
@@ -84,9 +85,7 @@ export function attachProgressiveGeneration(
           signal: req.aiOperation.signal,
           deadlineAt: req.aiOperation.deadlineAt,
         };
-        if (Number.isInteger(choiceCount) && choiceCount >= 2) {
-          params.mcqRequiredChoiceCount = Math.min(26, choiceCount);
-        }
+        if (choiceCount !== undefined) params.mcqRequiredChoiceCount = choiceCount;
         if (streaming) {
           res.set({
             "Content-Type": "application/x-ndjson; charset=utf-8",

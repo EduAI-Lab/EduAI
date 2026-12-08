@@ -3,7 +3,10 @@
  * All routes require authentication and delegate to eduaiService for actual API interactions.
  */
 import express from "express";
-import { validateComposerGeneration } from "../services/progressiveGeneration.js";
+import {
+  normalizeMcqChoiceCount,
+  validateComposerGeneration,
+} from "../services/progressiveGeneration.js";
 import { attachProgressiveGeneration } from "./progressiveGenerationRoute.js";
 import { config } from "../config/settings.js";
 import { authenticateToken } from "../middleware/auth.js";
@@ -423,10 +426,7 @@ router.post("/generate-questions", qmAiUserRateLimit, generationAdmission, async
       cookie: req.headers.cookie ?? "",
       signal: req.aiOperation?.signal,
     });
-    const mcqN =
-      mcqRequiredChoiceCount != null && Number.isFinite(Number(mcqRequiredChoiceCount))
-        ? Math.min(26, Math.max(2, Math.floor(Number(mcqRequiredChoiceCount))))
-        : undefined;
+    const mcqN = normalizeMcqChoiceCount(mcqRequiredChoiceCount);
 
     // Older deployed clients express their selection in the composer metadata.
     const questionType = ["MCQ", "SA", "LA"].includes(req.body.questionType)

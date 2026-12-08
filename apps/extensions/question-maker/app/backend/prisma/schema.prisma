@@ -113,7 +113,7 @@ model QuestionMetadata {
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
 
   course                     Course                      @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  primaryTopic               Topics?                     @relation("QuestionMetadataPrimaryTopic", fields: [primaryTopicId], references: [id], onDelete: Cascade)
+  primaryTopic               Topics?                     @relation("QuestionMetadataPrimaryTopic", fields: [primaryTopicId], references: [id], onDelete: SetNull)
   creator                    User?                       @relation("QuestionMetadataCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   variants                   Variants[]
   selectionCursors           VariantSelectionCursor[]

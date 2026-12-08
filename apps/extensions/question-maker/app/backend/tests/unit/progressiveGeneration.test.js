@@ -230,6 +230,28 @@ describe("progressive generation", () => {
     expect(result.questionTimeoutMs).toBe(47_000);
     expect(progressiveProviderCost(10)).toBe(30);
   });
+  it("retries one unusable single draft within the original deadline", async () => {
+    const generate = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([question(1)]);
+    const operation = params(1);
+    const result = await generateProgressiveQuestions(generate, operation);
+    expect(result.questions).toHaveLength(1);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.calls[1][0].deadlineAt).toBe(generate.mock.calls[0][0].deadlineAt);
+    expect(progressiveProviderCost(1)).toBe(4);
+  });
+
+  it.each([401, 403])("does not retry a single draft after HTTP %s", async (status) => {
+    const generate = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error("Access denied"), { status }));
+    const result = await generateProgressiveQuestions(generate, params(1));
+    expect(result.failure).toMatchObject({ status });
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
   it("preserves the 120s provider allowance and repair time for a single question", async () => {
     const generate = vi.fn(async () => [question(1)]);
     await generateProgressiveQuestions(generate, params(1));

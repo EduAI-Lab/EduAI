@@ -3,8 +3,15 @@ import { inferComposerQuestionType } from "./composerQuestionType.js";
 
 export const generationQuestionLimit = (type) => (type === "MCQ" ? 10 : 5);
 export const progressiveAttemptLimit = (count) =>
-  count + (count > 1 ? Math.max(2, Math.ceil(count / 2)) : 0);
+  count + (count > 1 ? Math.max(2, Math.ceil(count / 2)) : 1);
 export const progressiveProviderCost = (count) => 2 * progressiveAttemptLimit(count);
+
+export function normalizeMcqChoiceCount(value) {
+  const count = Number(value);
+  return value != null && Number.isFinite(count)
+    ? Math.min(26, Math.max(2, Math.floor(count)))
+    : undefined;
+}
 
 function singleQuestionSystemPrompt(params, difficulty, count = 1) {
   const type = params.questionType ?? "MCQ";

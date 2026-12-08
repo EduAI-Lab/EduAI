@@ -2363,6 +2363,8 @@ The fixture server refuses to start outside `NODE_ENV=test` or against a databas
 - [Canvas route tests](apps/extensions/question-maker/app/backend/tests/integration/canvasRouteCoverage.integration.test.js) and [Canvas DB integration](apps/extensions/question-maker/app/backend/tests/integration/canvasImportExport.integration.test.js) cover accepting and persisting a null topic.
 - The `@qm-review-generation` [Playwright flow](tests/e2e/topic-files/question-generation.spec.ts) checks a generation request with an empty topic selection, a successful save with a null primary topic, and creating and clearing the course's first topic.
 
+- Single-question streaming tests cover one bounded retry, no retry after authorization errors, consistent JSON and streaming choice-count normalization, and specific errors for inaccessible or stale Core topics.
+
 ## Question Maker progressive generation
 
 - Backend unit tests in `progressiveGeneration.test.js` and `progressiveChoiceContract.test.js` cover type limits, batch size, concurrency, deadlines, retries, duplicate rejection, choice normalization, and cancellation.

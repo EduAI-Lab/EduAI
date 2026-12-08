@@ -2,6 +2,10 @@ import { prisma } from "../config/database.js";
 import { getTopicMaterialContextFromCore } from "./coreApiService.js";
 
 const messages = {
+  QM_TOPIC_CONTEXT_AUTH_REQUIRED: "Sign in again to load files for the selected topics.",
+  QM_TOPIC_CONTEXT_FORBIDDEN: "You no longer have access to the selected topics’ course files.",
+  QM_SELECTED_TOPICS_UNAVAILABLE:
+    "A selected topic is no longer available in Core. Refresh the course topics and select an active topic.",
   INVALID_SELECTED_TOPICS: "Select valid topics belonging to this course.",
   TOPICS_NOT_LINKED_TO_CORE:
     "Selected topics must be synced with Core before generating questions.",
@@ -58,7 +62,13 @@ export async function questionMaterialContext({
       },
     );
   } catch (error) {
-    if (messages[error.code]) throw materialContextError(error.code, error.status);
+    const status = Number(error?.status ?? error?.statusCode);
+    if (status === 401) throw materialContextError("QM_TOPIC_CONTEXT_AUTH_REQUIRED", 401);
+    if (status === 403) throw materialContextError("QM_TOPIC_CONTEXT_FORBIDDEN", 403);
+    if (error?.code === "INVALID_SELECTED_TOPICS") {
+      throw materialContextError("QM_SELECTED_TOPICS_UNAVAILABLE", 400);
+    }
+    if (messages[error?.code]) throw materialContextError(error.code, error.status);
     throw error;
   }
   if (

@@ -122,6 +122,7 @@ describe("progressive generation HTTP", () => {
       questionType: "MCQ",
       numQuestions: 1,
       topicIds: null,
+      mcqRequiredChoiceCount: 4.7,
       streaming,
     });
     const response = await (streaming ? request.buffer(true).parse(parse) : request);
@@ -131,7 +132,7 @@ describe("progressive generation HTTP", () => {
       : response.body;
     expect(responseBody).toMatchObject({ success: true, data: { count: 1 } });
     expect(generate).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ materialSources: [] }),
+      expect.objectContaining({ materialSources: [], mcqRequiredChoiceCount: 4 }),
     );
   });
 

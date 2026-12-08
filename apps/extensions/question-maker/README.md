@@ -63,9 +63,9 @@ High-level API prefixes: `/api/auth`, `/api/course`, `/api/topics`, `/api/questi
 
 Leave topics unselected to generate general questions, or select a primary topic and secondary topics to ground generation in their course files. New composers do not select the first topic automatically; remembered selections are restored, including a cleared selection. Use **Clear topics for general generation** to remove a remembered selection. You can create, save, or import questions without a primary topic. **Add topic** in Details can create the course's first topic.
 
-An untagged question has no primary-topic badge. Secondary topics still appear on its card. Topic-restricted assessments require a matching primary topic.
+An untagged question has no primary-topic badge. Secondary topics still appear on its card. Deleting a primary topic clears that reference and preserves the question and its variants. Topic-restricted assessments require a matching primary topic.
 
-For API clients, omit `primaryTopicId` or send `null` when creating an untagged question. Send `primaryTopicId: null` on update to clear it. Omitting that field on update preserves the saved topic. For AI generation, omit `topicIds` or send `null` or `[]` to generate without course-file grounding. Apply the Question Maker migration `20261208120000_allow_null_question_primary_topic` before deploying this version.
+For API clients, omit `primaryTopicId` or send `null` when creating an untagged question. Send `primaryTopicId: null` on update to clear it. Omitting that field on update preserves the saved topic. For AI generation, omit `topicIds` or send `null` or `[]` to generate without course-file grounding. Apply the Question Maker migrations `20261208120000_allow_null_question_primary_topic` and `20261208130000_preserve_questions_when_topic_is_deleted` before deploying this version.
 
 For explicitly selected topics, Question Maker maps them to Core and retrieves passages from their linked, processed course files. Each selected topic must be synchronized with Core and covered by usable material. Foreign topics, missing files, or denied retrieval stop generation before the model is called; an unusable selected topic never silently falls back to general generation.
 
