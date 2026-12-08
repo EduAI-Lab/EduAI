@@ -114,6 +114,32 @@ describe("api response interceptor", () => {
     expect(window.location.href).toBe("https://qm.example.com/");
   });
 
+  it("adds the local reset time to a generation rate-limit error", async () => {
+    const resetAt = "2026-12-08T13:42:00Z";
+    const localReset = new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).format(new Date(resetAt));
+    const data = { code: "QM_AI_REQUEST_LIMIT_EXCEEDED", resetAt, error: "Raw message" };
+    const error = { response: { status: 429, data } };
+    await expect(capturedRejected?.(error)).rejects.toBe(error);
+    expect(data.error).toContain("20 requests per 15 minutes. You have used 20.");
+    expect(data.error).toContain(localReset);
+    expect(window.location.href).toBe("https://qm.example.com/");
+  });
+
+  it("preserves the server message when the rate-limit reset time is invalid", async () => {
+    const data = {
+      code: "QM_AI_REQUEST_LIMIT_EXCEEDED",
+      resetAt: "invalid",
+      error: "Try again later.",
+    };
+    const error = { response: { status: 429, data } };
+    await expect(capturedRejected?.(error)).rejects.toBe(error);
+    expect(data.error).toBe("Try again later.");
+  });
+
   it("does not redirect when there is no response object (network error)", async () => {
     const error = { message: "Network Error" };
 

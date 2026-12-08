@@ -24,6 +24,7 @@ const {
     getCanvasQuizzes: vi.fn(),
     getCanvasQuizQuestions: vi.fn(),
     importQuizFromCanvas: vi.fn(),
+    importQuestionBankFromCanvas: vi.fn(),
   },
   mockCoreCanvas: {
     proxyCoreCanvasGetIntegration: vi.fn(),
@@ -50,7 +51,10 @@ vi.mock("../../src/config/settings.js", () => {
   };
   return { config: cfg, default: cfg };
 });
-vi.mock("../../src/services/canvasService.js", () => canvas);
+vi.mock("../../src/services/canvasService.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...canvas,
+}));
 vi.mock("../../src/services/coreApiService.js", () => ({
   getCourseEnrollmentsFromCore: mockEnrollments,
   getCourseFromCore: vi.fn().mockResolvedValue({ id: "cuid-core-course", department: "COSC" }),
@@ -267,5 +271,48 @@ describe("POST /api/canvas/import/:canvasCourseId/quizzes/:quizId", () => {
       COURSE.userId,
       "session=v",
     );
+  });
+});
+
+describe("POST /api/canvas/import/:canvasCourseId/banks/:canvasBankId", () => {
+  it.each([null, "topic-1"])(
+    "syncs a Canvas bank with primary topic %j",
+    async (primaryTopicId) => {
+      authAs(INSTRUCTOR, "INSTRUCTOR");
+      mockTopicFindFirst.mockResolvedValue({ id: "topic-1" });
+      canvas.importQuestionBankFromCanvas.mockResolvedValue({ bankId: "bank-1" });
+      const response = await request(app)
+        .post("/api/canvas/import/10/banks/20")
+        .set("Cookie", "session=v")
+        .send({ localCourseId: 1, primaryTopicId });
+      expect(response.status).toBe(200);
+      expect(canvas.importQuestionBankFromCanvas).toHaveBeenCalledWith(
+        INSTRUCTOR.id,
+        10,
+        20,
+        COURSE.id,
+        { primaryTopicId, targetBankId: undefined },
+        COURSE.userId,
+        "session=v",
+      );
+      if (primaryTopicId) {
+        expect(mockTopicFindFirst).toHaveBeenCalledWith({
+          where: { id: primaryTopicId, courseId: COURSE.id },
+        });
+      } else {
+        expect(mockTopicFindFirst).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("rejects a topic outside the destination course before importing", async () => {
+    authAs(INSTRUCTOR, "INSTRUCTOR");
+    mockTopicFindFirst.mockResolvedValue(null);
+    const response = await request(app)
+      .post("/api/canvas/import/10/banks/20")
+      .set("Cookie", "session=v")
+      .send({ localCourseId: 1, primaryTopicId: "foreign" });
+    expect(response.status).toBe(404);
+    expect(canvas.importQuestionBankFromCanvas).not.toHaveBeenCalled();
   });
 });
