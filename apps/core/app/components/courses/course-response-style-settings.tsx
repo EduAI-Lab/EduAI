@@ -21,7 +21,12 @@ interface CourseResponseStyleSettingsProps {
   embedded?: boolean;
 }
 
-export function CourseResponseStyleSettings({
+export function CourseResponseStyleSettings(props: CourseResponseStyleSettingsProps) {
+  // A course switch reuses the page. Keep drafts and save feedback with the course that owns them.
+  return <ResponseStyleForm key={props.courseId} {...props} />;
+}
+
+function ResponseStyleForm({
   courseId,
   initialTags,
   initialAiInstructions = "",
