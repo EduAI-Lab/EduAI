@@ -250,7 +250,7 @@ describe("AddQuestionDialog create mode", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("generates a question via AI and populates the form", async () => {
+  it("generates an untagged question and populates the form", async () => {
     eduaiServiceDefault.generateQuestions.mockResolvedValue({
       data: {
         questions: [
@@ -274,16 +274,17 @@ describe("AddQuestionDialog create mode", () => {
     fireEvent.click(screen.getByLabelText("Generate with AI assistant"));
     const promptBox = await screen.findByPlaceholderText(/Time complexity of quicksort/);
     fireEvent.change(promptBox, { target: { value: "Sorting algorithms" } });
-    fireEvent.click(screen.getByText("Generate question"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Generate (?:\d+ )?questions?$/i }));
 
     await waitFor(() =>
       expect(screen.getByDisplayValue("AI generated question text")).toBeInTheDocument(),
     );
     expect(eduaiServiceDefault.generateQuestions).toHaveBeenCalledWith(
-      expect.objectContaining({ topicIds: ["t1"] }),
+      expect.objectContaining({ topicIds: [] }),
     );
     const request = vi.mocked(eduaiServiceDefault.generateQuestions).mock.calls[0][0];
-    expect(request.prompt).toContain("[t1] Topic One");
+
+    expect(request.prompt).not.toContain("[t1] Topic One");
     expect(request.prompt).not.toContain("[t2] Topic Two");
   });
 
