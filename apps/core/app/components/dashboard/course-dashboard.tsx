@@ -673,7 +673,8 @@ export function CourseDashboard({
               <RecentChatsPanel chats={data.recentChats.slice(0, 4)} loading={false} />
             </div>
           </SidePanel>
-          <div className="flex flex-col gap-3">
+          {/* #2325: tour anchor on the wrapper so the step still shows while collapsed. */}
+          <div className="flex flex-col gap-3" data-tour="dashboard-analytics">
             <CollapsibleSection
               title="At a glance"
               storageKey="eduai.dashboard.analyticsCollapsed"

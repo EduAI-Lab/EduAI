@@ -64,8 +64,15 @@ describe("readActivityAnswer", () => {
     expect(readActivityAnswer(partly)).toEqual({ correctIndex: 2, text: undefined });
   });
 
-  it("yields no fields for a legacy scalar answer, a null answer or no answer", () => {
-    expect(readActivityAnswer(3)).toEqual({});
+  it("reads a legacy integer as a zero-based correct choice", () => {
+    expect(readActivityAnswer(0)).toEqual({ correctIndex: 0 });
+    expect(readActivityAnswer(2)).toEqual({ correctIndex: 2 });
+  });
+
+  it("yields no fields for invalid indices, strings or missing answers", () => {
+    expect(readActivityAnswer(-1)).toEqual({});
+    expect(readActivityAnswer(1.5)).toEqual({});
+    expect(readActivityAnswer("2")).toEqual({});
     expect(readActivityAnswer("Paris")).toEqual({});
     expect(readActivityAnswer(null)).toEqual({});
     expect(readActivityAnswer(undefined)).toEqual({});

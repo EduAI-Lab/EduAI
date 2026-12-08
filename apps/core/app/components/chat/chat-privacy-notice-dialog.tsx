@@ -22,7 +22,7 @@ export function ChatPrivacyNoticeDialog({ open, onAcknowledge }: ChatPrivacyNoti
           <AlertDialogDescription asChild>
             <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
               <p>
-                Course chats in EduAI are not private. Your instructor, teaching assistants, and
+                Ask AI chats in EduAI are not private. Your instructor, teaching assistants, and
                 platform admins can view your conversation history for this course.
               </p>
               <p>

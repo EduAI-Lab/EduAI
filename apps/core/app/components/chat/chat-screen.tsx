@@ -6,6 +6,7 @@ import {
   useFetcher,
   useLocation,
   useNavigate,
+  useNavigation,
   useOutletContext,
   useSearchParams,
 } from "react-router";
@@ -17,6 +18,7 @@ import { ChatHistoryColumn, ChatHistoryHeaderActions } from "~/components/chat/c
 import { withLiveMessageCount } from "~/components/chat/chat-history-utils";
 import { ChatPrivacyNoticeDialog } from "~/components/chat/chat-privacy-notice-dialog";
 import { ChatTranscriptViewer } from "~/components/chat/chat-transcript-viewer";
+import { useCourseSwitchConfirmation } from "~/components/chat/use-course-switch-confirmation";
 import type { ChatCourseOption, ChatModelOption } from "~/components/chat/chat-view-types";
 import { useApiKeys } from "~/hooks/use-api-keys";
 import type { ChatTranscript } from "~/hooks/api/use-chat-history";
@@ -29,6 +31,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
+  ConfirmDialog,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -162,6 +165,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     initialTranscript && initialTranscript.canEdit ? initialTranscript : null;
 
   const navigate = useNavigate();
+  const navigation = useNavigation();
   const location = useLocation();
   const navigationState = location.state as ChatNavigationState | null;
   const { assistive, setAssistive } = useAssistiveUi();
@@ -807,7 +811,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   }, [stopActiveChatRequest]);
   useEffect(() => () => stopActiveChatRequestRef.current(), []);
 
-  const handleCourseChange = useCallback(
+  const applyCourseChange = useCallback(
     (courseId: string | null) => {
       const course = availableCourses.find((candidate) => candidate.id === courseId);
       const action = resolveCourseChangeAction({
@@ -854,6 +858,13 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
       stopActiveChatRequest,
     ],
   );
+
+  const { requestCourseChange, dialogProps } = useCourseSwitchConfirmation({
+    input,
+    selectedCourseId,
+    chatId,
+    onSwitch: applyCourseChange,
+  });
 
   // AI SDK v4 swallows AbortError from stop(), so onError/onFinish never run.
   // Clear the latch here or the next turn keeps the aborted turn's model.
@@ -987,8 +998,8 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   useEffect(() => {
     if (!incomingCourseId) return;
     if (!availableCourses.some((course) => course.id === incomingCourseId)) return;
-    handleCourseChange(incomingCourseId);
-  }, [incomingCourseId, availableCourses, handleCourseChange]);
+    requestCourseChange(incomingCourseId);
+  }, [incomingCourseId, availableCourses, requestCourseChange]);
 
   const historyListProps = {
     chats: withLiveMessageCount(chats, chatId, messages.length),
@@ -1114,6 +1125,14 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   const canRetryChat =
     chatError !== null && messages.length > 0 && chatError?.kind !== "rate-limit";
 
+  // The saved chat is cleared before the router publishes its loading state.
+  // Accept new input only after the destination consumes its course handoff.
+  const switchingCourse =
+    (editableTranscript !== null && !chatId) ||
+    Boolean(incomingCourseId) ||
+    (navigation.location?.pathname === "/chat" &&
+      new URLSearchParams(navigation.location.search).has("courseId"));
+
   const sharedViewProps = {
     chatModels,
     selectedModel,
@@ -1121,7 +1140,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     selectedModelInfo,
     selectedCourseId,
     selectedCourseCode,
-    setSelectedCourseId: handleCourseChange,
+    setSelectedCourseId: requestCourseChange,
     availableCourses,
     messages,
     input,
@@ -1140,7 +1159,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     onStop: handleStop,
     onSelectPrompt: handlePromptSelect,
     isStudentWithCourseChat,
-    disabledReason,
+    disabledReason: switchingCourse ? "switching-course" : disabledReason,
     routedModelByMessageId,
     streamingRoutedRegistryId,
     cappedMessageIds,
@@ -1161,12 +1180,12 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   return (
     <CoreAppShell
       user={user}
-      title="Course Chat"
+      title="Ask AI"
       breadcrumbs={
         selectedCourseCode ? (
           <Breadcrumb>
             <BreadcrumbList>
-              <BreadcrumbItem>Course Chat</BreadcrumbItem>
+              <BreadcrumbItem>Ask AI</BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
                 <BreadcrumbPage>{selectedCourseCode}</BreadcrumbPage>
@@ -1187,6 +1206,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
           <ChatCourseScopedView {...sharedViewProps} />
         </div>
       </div>
+      <ConfirmDialog {...dialogProps} />
       {/* Read-only view for non-owned chats (deep links, dashboard recent chats) */}
       <Sheet
         open={readOnlyTranscript !== null}

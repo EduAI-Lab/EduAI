@@ -188,7 +188,7 @@ describe("describeMaterialFailure — failureCode refines the message", () => {
     const notice = describeMaterialFailure({ ...failedIndexing, failureCode: null });
 
     expect(notice?.description).toMatch(
-      /text was read successfully, but indexing it for course chat failed/i,
+      /text was read successfully, but indexing it for Ask AI failed/i,
     );
   });
 
@@ -200,7 +200,7 @@ describe("describeMaterialFailure — failureCode refines the message", () => {
     });
 
     expect(notice?.description).toMatch(
-      /text was read successfully, but indexing it for course chat failed/i,
+      /text was read successfully, but indexing it for Ask AI failed/i,
     );
   });
 

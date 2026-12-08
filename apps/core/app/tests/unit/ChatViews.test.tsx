@@ -30,8 +30,7 @@ const baseProps = {
 describe("Chat views — role layouts", () => {
   it("course-scoped view shows course selector pill", () => {
     render(<ChatCourseScopedView {...baseProps} />);
-    // Course-scoped view shows a course selector pill that says "Select course"
-    expect(screen.getByText("Course")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose course" })).toBeInTheDocument();
   });
 
   it("emits the selected course id to the chat handler", () => {
@@ -45,7 +44,7 @@ describe("Chat views — role layouts", () => {
       />,
     );
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Course" }), {
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Choose course" }), {
       button: 0,
       ctrlKey: false,
     });

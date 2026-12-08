@@ -116,3 +116,35 @@ export function needsCourseRag(message: string, hasCourse: boolean): boolean {
 
   return false;
 }
+
+/** Follow-ups this short carry too little topic to retrieve on alone (#2294). */
+const FOLLOW_UP_MAX_WORDS = 8;
+
+/**
+ * A short message that leans on the previous turn instead of naming its own
+ * topic: a bare pronoun/continuation reference ("it", "that", "another",
+ * "more"), or a generic request with no topic noun of its own ("practice
+ * problem", "quiz me", "an example", "go on"). A short but self-contained
+ * question ("what is recursion?", "what's on the midterm?") matches none of
+ * these, so it is searched alone rather than merged with the old topic
+ * (review on #2294: word count alone can't tell the two apart).
+ */
+const FOLLOW_UP_SIGNAL_RE =
+  /\b(it|that|this|these|those|another|more|again|also|too|same|similar|instead|continue)\b|\b(practice\s+problem|quiz\s+me|test\s+me|an?\s+examples?|elaborate|go\s+on|keep\s+going|one\s+more|what\s+about|how\s+about)\b/i;
+
+/**
+ * The text to search course materials with. A short follow-up ("can i get a
+ * practice problem") is searched together with the user's previous turn, so it
+ * finds material on that topic rather than whatever matches its own few words.
+ * A short but self-contained new question is searched on its own instead, so
+ * it isn't pulled toward the previous topic's material.
+ */
+export function buildRetrievalQuery(latest: string, previousUserTurn: string | null): string {
+  const trimmed = latest.trim();
+  const previous = previousUserTurn?.trim();
+  if (!previous || !trimmed) return latest;
+  const words = trimmed.split(/\s+/).length;
+  const isShort = words <= FOLLOW_UP_MAX_WORDS;
+  const looksLikeFollowUp = isShort && FOLLOW_UP_SIGNAL_RE.test(trimmed);
+  return looksLikeFollowUp ? `${previous}\n${trimmed}` : latest;
+}

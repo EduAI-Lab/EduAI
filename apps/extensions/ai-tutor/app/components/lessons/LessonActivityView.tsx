@@ -38,6 +38,7 @@ import {
   type CourseAccentColor,
 } from "@eduai/ui";
 import StudentActivityFeedbackCard from "~/components/StudentActivityFeedbackCard";
+import { QuestionFigure } from "~/components/QuestionFigure";
 import { Spinner } from "@eduai/ui";
 import type { Activity } from "~/lib/types";
 import { cn } from "~/lib/utils";
@@ -244,6 +245,7 @@ export function LessonActivityView({
               {line}
             </p>
           ))}
+          {activity?.figure && <QuestionFigure figure={activity.figure} className="pt-1" />}
           {hints.length > 0 && (
             <div className="space-y-2 pt-1">
               <Button

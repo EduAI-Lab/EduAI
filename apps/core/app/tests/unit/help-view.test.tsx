@@ -30,7 +30,7 @@ describe("HelpView", () => {
     expect(screen.getByRole("heading", { name: "Getting started" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Command palette" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Courses" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Course Chat" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ask AI" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Course materials" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Administration" })).not.toBeInTheDocument();
   });
@@ -82,9 +82,7 @@ describe("HelpView", () => {
 
   it("shows the chat-scope topic to everyone", () => {
     renderHelp("STUDENT");
-    expect(
-      screen.getByRole("heading", { name: "Course chat vs. general chat" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ask AI vs. general chat" })).toBeInTheDocument();
   });
 
   it("limits AI models and platform policies to platform ADMIN", () => {
@@ -138,7 +136,7 @@ describe("HelpView", () => {
     expect(screen.queryByText(/admin chatbot/i)).toBeNull();
     expect(screen.queryByRole("link", { name: "Chatbot" })).toBeNull();
     const chatLink = screen
-      .getAllByRole("link", { name: "Course Chat" })
+      .getAllByRole("link", { name: "Ask AI" })
       .find((el) => el.getAttribute("href") === "/chat");
     expect(chatLink).toBeDefined();
   });

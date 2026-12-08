@@ -56,9 +56,9 @@ export const POLICY_FLAGS = {
     default: false,
   },
   "chat.courseScopeGuardrailEnabled": {
-    label: "Course chat restriction available",
+    label: "Ask AI restriction available",
     description:
-      'Lets each course\'s "Restrict Course Chat to this course" setting redirect clearly off-topic student questions (a second-pass classifier). When off, that setting has no effect in any course. Courses still opt in one by one.',
+      'Lets each course\'s "Restrict Ask AI to this course" setting redirect clearly off-topic student questions (a second-pass classifier). When off, that setting has no effect in any course. Courses still opt in one by one.',
     default: true,
   },
   "ai.cloudProvidersEnabled": {

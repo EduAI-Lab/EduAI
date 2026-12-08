@@ -19,14 +19,14 @@ describe("getLauncherApps", () => {
       URLS.aiTutor,
       URLS.questionMaker,
     ]);
-    expect(apps.map((a) => a.name)).toEqual(["EduAI", "Course Chat", "AI Tutor", "Question Maker"]);
+    expect(apps.map((a) => a.name)).toEqual(["EduAI", "Ask AI", "AI Tutor", "Question Maker"]);
   });
 
   it("describes Course Chat and AI Tutor differently", () => {
     const byId = Object.fromEntries(
       getLauncherApps({ currentAppId: "core", urls: URLS }).map((a) => [a.id, a]),
     );
-    expect(byId["course-chat"].description).toBe("Ask questions about your course materials");
+    expect(byId["course-chat"].description).toBe("Ask AI about your course materials");
     expect(byId["ai-tutor"].description).toBe("Guided lessons with an AI tutor");
   });
 

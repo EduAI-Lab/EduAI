@@ -21,6 +21,9 @@ import internalRoutes from "./routes/internal.js";
 import { corsOptions } from "./config/cors.js";
 import { prisma } from "./config/database.js";
 
+const ACTIVITY_AUTHORING_PATH = /^\/api\/(?:lessons\/[^/]+\/activities|activities\/[^/]+)\/?$/;
+const activityAuthoringJson = express.json({ limit: "3mb" });
+
 function isAllowedAdminPath(path) {
   return (
     path === "/me" ||
@@ -65,6 +68,10 @@ export async function createApp(options = {}) {
 
   // Bug reports carry a screenshot data URL (Core accepts up to 512k) plus logs.
   app.use("/api/bug-reports", express.json({ limit: "2mb" }));
+  // Activity create/update can carry a figure data URL (≤ 2 MB image, base64-inflated).
+  app.use((req, res, next) =>
+    ACTIVITY_AUTHORING_PATH.test(req.path) ? activityAuthoringJson(req, res, next) : next(),
+  );
   // JSON parser for our own routes
   app.use(express.json());
 
