@@ -3558,6 +3558,38 @@ export async function action({ request }: ActionFunctionArgs) {
           // OutputSafetyBlockedError (#2338 review) rather than treating it
           // like any other mid-stream failure.
           let outputSafetyTripped = false;
+          // Guards persistOutputSafetyRefusal below against running twice —
+          // it's called from onError (always) and, if onFinish still manages
+          // to fire too (see that function), from there as well.
+          let outputSafetyPersisted = false;
+          /**
+           * Review #2338 round 4 (evanbones): calling `stopStream()` (below,
+           * in outputSafetyTransform) terminates the AI SDK's stitchable
+           * stream immediately. For a reply that trips in its first step, the
+           * SDK's own event-processor `flush` — the thing that normally
+           * invokes `onFinish` — sees zero recorded steps and returns before
+           * ever calling it, so the `onFinish` branch that used to persist
+           * this refusal never runs: no assistant message, no telemetry row.
+           * Persisting here, from `onError` (which the SDK always calls for
+           * an in-band `error` part, independent of whether flush later
+           * decides to call `onFinish`), doesn't depend on that internal
+           * flush behavior at all. The flag makes this safe to also call from
+           * `onFinish` for the rarer case where an earlier step already
+           * completed before the trip (recordedSteps non-empty, so `onFinish`
+           * still fires) — second call is a no-op.
+           */
+          const persistOutputSafetyRefusal = async (finishReason: string) => {
+            if (outputSafetyPersisted) return;
+            outputSafetyPersisted = true;
+            await persistIncompleteReply(OUTPUT_SAFETY_BLOCKED_REPLY, finishReason, {
+              incomplete: false,
+            });
+            await persistTurnTelemetry({
+              responseText: OUTPUT_SAFETY_BLOCKED_REPLY,
+              usage: undefined,
+              finishReason,
+            });
+          };
           // A stall aborts the whole turn (tools, later steps); kept apart from
           // streamAbortController, which means the client cancelled.
           const stallAbortController = new AbortController();
@@ -3631,41 +3663,40 @@ export async function action({ request }: ActionFunctionArgs) {
                     if (!streaming) {
                       return;
                     }
-                    const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
                     if (streamErrored) {
                       if (outputSafetyTripped) {
-                        // #2338 review: outputSafetyTransform holds back the
-                        // delta that actually matched, so `text`/`response.messages`
-                        // here is everything up to just before it — nearly the
-                        // whole disallowed reply, which would otherwise pass
-                        // enforceOutputSafety's own check once truncated and get
-                        // saved (and reused as context) almost intact. Save the
-                        // refusal instead, never the truncated partial. Saved as
-                        // a normal complete message, not `incomplete: true` —
-                        // review (#2338): that flag drives the client's
-                        // continue/regenerate affordance on reload, which makes
-                        // no sense for a deliberate, complete refusal.
-                        await persistIncompleteReply(
-                          OUTPUT_SAFETY_BLOCKED_REPLY,
-                          String(finishReason ?? "error"),
-                          { incomplete: false },
-                        );
-                      } else {
-                        // A mid-stream abort for any other reason must still not
-                        // persist the raw partial text unchecked.
-                        await persistIncompleteReply(
-                          enforceOutputSafety(text || extractAssistantText(response?.messages)),
-                          String(finishReason ?? "error"),
-                        );
+                        // #2338 review round 4: onError already persisted the
+                        // refusal (and its telemetry) — see
+                        // persistOutputSafetyRefusal above for why this can't
+                        // wait for onFinish. This call is only a safety net
+                        // for the rare case onFinish still fires (an earlier
+                        // step already completed before the trip); the flag
+                        // inside makes it a no-op when onError already ran.
+                        await persistOutputSafetyRefusal(String(finishReason ?? "error"));
+                        return;
                       }
+                      // A mid-stream abort for any other reason must still not
+                      // persist the raw partial text unchecked.
+                      const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
+                      await persistIncompleteReply(
+                        enforceOutputSafety(text || extractAssistantText(response?.messages)),
+                        String(finishReason ?? "error"),
+                      );
+                      await persistTurnTelemetry({
+                        responseText: text ?? "",
+                        usage: {
+                          promptTokens: normalizedUsage.promptTokens ?? undefined,
+                          completionTokens: normalizedUsage.completionTokens ?? undefined,
+                          totalTokens: normalizedUsage.totalTokens ?? undefined,
+                        },
+                        finishReason: String(finishReason ?? "stop"),
+                      });
+                      // onError already closed StreamData and sent the error part; a failed turn saves no reply.
+                      return;
                     }
+                    const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
                     await persistTurnTelemetry({
-                      // #2338 review: telemetry must never record the raw
-                      // truncated partial once the reply was blocked — it still
-                      // has every character up to the trip point intact.
-                      responseText: outputSafetyTripped
-                        ? OUTPUT_SAFETY_BLOCKED_REPLY
-                        : (text ?? ""),
+                      responseText: text ?? "",
                       usage: {
                         promptTokens: normalizedUsage.promptTokens ?? undefined,
                         completionTokens: normalizedUsage.completionTokens ?? undefined,
@@ -3673,8 +3704,6 @@ export async function action({ request }: ActionFunctionArgs) {
                       },
                       finishReason: String(finishReason ?? "stop"),
                     });
-                    // onError already closed StreamData and sent the error part; a failed turn saves no reply.
-                    if (streamErrored) return;
                     logResponseCompliance(text, {
                       finishReason,
                       promptTokens: usage?.promptTokens,
@@ -3707,9 +3736,14 @@ export async function action({ request }: ActionFunctionArgs) {
                       });
                     }
                   },
-            onError: ({ error }) => {
+            onError: async ({ error }) => {
               streamErrored = true;
-              if (error instanceof OutputSafetyBlockedError) outputSafetyTripped = true;
+              if (error instanceof OutputSafetyBlockedError) {
+                outputSafetyTripped = true;
+                // Review #2338 round 4: must happen here, not only in
+                // onFinish — see persistOutputSafetyRefusal's comment above.
+                await persistOutputSafetyRefusal("content-filter");
+              }
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
               // A stalled tool turn can report more than one error; the first one closes StreamData.
