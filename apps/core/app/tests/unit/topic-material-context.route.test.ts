@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("~/lib/auth/request-session.server", () => ({ getRequestSession: vi.fn() }));
-vi.mock("~/lib/auth/course-access.server", () => ({ resolveCourseAccessGate: vi.fn() }));
+vi.mock("~/lib/auth/course-access.server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/lib/auth/course-access.server")>()),
+  resolveCourseAccessGate: vi.fn(),
+}));
 vi.mock("~/lib/errors.server", () => ({
   withErrorResponse: (fn: () => Promise<Response>) => fn(),
 }));

@@ -45,10 +45,21 @@ describe("question generation material context", () => {
     });
     expect(getTopicMaterialContextFromCore).not.toHaveBeenCalled();
   });
-  it("rejects missing topic selection and unmapped topics", async () => {
-    await expect(questionMaterialContext({ ...args, topicIds: [] })).rejects.toMatchObject({
+  it.each([undefined, null, []])(
+    "allows general generation without a topic selection: %j",
+    async (topicIds) => {
+      expect(await questionMaterialContext({ ...args, topicIds })).toEqual([]);
+      expect(prisma.topics.findMany).not.toHaveBeenCalled();
+      expect(getTopicMaterialContextFromCore).not.toHaveBeenCalled();
+    },
+  );
+  it.each(["qm-a", {}, [""], [null]])("rejects malformed selections: %j", async (topicIds) => {
+    await expect(questionMaterialContext({ ...args, topicIds })).rejects.toMatchObject({
       code: "INVALID_SELECTED_TOPICS",
     });
+    expect(getTopicMaterialContextFromCore).not.toHaveBeenCalled();
+  });
+  it("rejects unmapped selected topics", async () => {
     prisma.topics.findMany.mockResolvedValue([
       { id: "qm-a", coreTopicId: null },
       { id: "qm-b", coreTopicId: "core-b" },

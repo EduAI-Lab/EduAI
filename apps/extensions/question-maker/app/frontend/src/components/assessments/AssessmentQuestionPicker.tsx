@@ -91,7 +91,7 @@ export function AssessmentQuestionPicker({
       if (filter.types.length > 0 && !filter.types.includes(entry.questionType)) return false;
       if (filter.difficulties.length > 0 && !filter.difficulties.includes(entry.variant.difficulty))
         return false;
-      if (filter.primaryTopicId && entry.primaryTopicId.toString() !== filter.primaryTopicId)
+      if (filter.primaryTopicId && entry.primaryTopicId?.toString() !== filter.primaryTopicId)
         return false;
       if (filter.secondaryTopicIds.length > 0) {
         const variantSecondary = entry.variant.secondaryTopicsId ?? [];

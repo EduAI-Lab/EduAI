@@ -4,7 +4,7 @@
  * real design system; the composer page's own flow is covered in QuestionComposerPage.test.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router";
 
@@ -107,6 +107,34 @@ const detailsValue = {
 };
 
 describe("WizardDetailsStep", () => {
+  it("creates the first topic from an empty course", async () => {
+    const onChange = vi.fn();
+    const onCreateTopic = vi.fn().mockResolvedValue({ id: "new-topic", name: "Python" });
+    renderInRouter(
+      <WizardDetailsStep
+        mode="question"
+        value={{ ...detailsValue, primaryTopicId: "" }}
+        topics={[]}
+        onChange={onChange}
+        onCreateTopic={onCreateTopic}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add topic", exact: true }));
+    fireEvent.change(screen.getByPlaceholderText("New topic name"), {
+      target: { value: "Python" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ primaryTopicId: "new-topic" }));
+    expect(onCreateTopic).toHaveBeenCalledWith("Python");
+  });
+  it("clears all topic selections for general generation", () => {
+    const onChange = vi.fn();
+    renderInRouter(
+      <WizardDetailsStep mode="question" value={detailsValue} topics={[]} onChange={onChange} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear topics for general generation" }));
+    expect(onChange).toHaveBeenCalledWith({ primaryTopicId: "", secondaryTopicIds: [] });
+  });
   it("lists difficulty and thinking-skill options with hints and reports changes", () => {
     const onChange = vi.fn();
     renderInRouter(

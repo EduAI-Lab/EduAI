@@ -80,6 +80,64 @@ async function details(
     .fill("Ask a question grounded in the selected-topic course files.");
 }
 
+test("@qm-review-generation generates without topics and creates the first course topic", async ({
+  page,
+  playwright,
+}) => {
+  const state = await setup(playwright);
+  try {
+    const emptyCourse = await createQmCourseForInstructor(apiFixture(playwright), state.api, {
+      name: "General generation without topics",
+    });
+    await signInThroughPage(
+      page,
+      state.user,
+      UI + "/courses/" + emptyCourse.qmCourseId + "/questions/new",
+    );
+    await page.getByRole("button", { name: /Generate with AI/ }).click();
+    await expect(page.getByText(/No topics yet/)).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("#ai-model").click();
+    await page.getByRole("option", { name: /QM topic E2E/ }).click();
+    await page
+      .getByLabel("What should the questions cover?")
+      .fill("GENERAL_GENERATION_E2E: ask a basic arithmetic question.");
+    const requestPromise = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/api/eduai/generate-questions") && request.method() === "POST",
+    );
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    expect((await requestPromise).postDataJSON().topicIds).toEqual([]);
+    await expect(
+      page.getByText("General generation draft: what is two plus two?", { exact: true }),
+    ).toBeVisible();
+    const createdQuestion = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname.endsWith("/api/questions"),
+    );
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const saved = await createdQuestion;
+    expect(saved.status()).toBe(201);
+    expect(saved.request().postDataJSON().primaryTopicId).toBeNull();
+    expect((await saved.json()).data.primaryTopicId).toBeNull();
+    await expect(page.getByText("Question saved as a draft.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Edit details", exact: true }).click();
+    await page.getByRole("button", { name: "Add topic", exact: true }).click();
+    await page.getByLabel("New topic name").fill("Arithmetic");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("combobox").filter({ hasText: "Arithmetic" })).toBeVisible();
+    await page.getByRole("button", { name: "Clear topics for general generation" }).click();
+    await page.reload();
+    await page.getByRole("button", { name: /Generate with AI/ }).click();
+    await expect(
+      page.getByRole("combobox").filter({ hasText: "Select primary topic" }),
+    ).toBeVisible();
+  } finally {
+    await state.api.dispose();
+  }
+});
+
 for (const action of ["finish", "stop"] as const) {
   test(`@qm-progressive shows the first draft before the second completion and can ${action}`, async ({
     page,

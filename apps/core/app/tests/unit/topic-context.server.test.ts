@@ -22,7 +22,11 @@ beforeEach(() => {
     { id: "linked-file", title: "Trees.pdf", derivedTopics: [{ topicId: "topic-a" }] },
   ] as never);
   vi.mocked(prisma.$queryRaw).mockResolvedValue([
-    { content: "A tree is an acyclic connected graph." },
+    {
+      materialId: "linked-file",
+      chunks: ["A tree is an acyclic connected graph."],
+      fallbackText: null,
+    },
   ]);
 });
 describe("topic-scoped course file context", () => {
@@ -44,11 +48,12 @@ describe("topic-scoped course file context", () => {
         },
       }),
     );
-    expect(prisma.$queryRaw).toHaveBeenCalledWith(
+    expect(prisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(
       expect.any(Array),
-      "linked-file",
-      "course-a",
+      48000,
       "Trees OR traversal",
+      expect.objectContaining({ values: ["linked-file"] }),
+      "course-a",
     );
     expect(result.sources).toEqual([
       {
@@ -77,21 +82,35 @@ describe("topic-scoped course file context", () => {
     ).rejects.toMatchObject({ code: "SELECTED_TOPICS_HAVE_NO_USABLE_FILES" });
   });
   it("bounds context and uses raw text only from the same linked file if chunks are missing", async () => {
-    vi.mocked(prisma.$queryRaw)
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ content: "Trees raw text" }]);
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+      { materialId: "linked-file", chunks: null, fallbackText: "Trees raw text" },
+    ]);
     const result = await getTopicMaterialContext("course-a", ["topic-a"], "");
     expect(result.sources[0].text).toBe("Trees raw text");
-    expect(prisma.$queryRaw).toHaveBeenLastCalledWith(
-      expect.any(Array),
-      48000,
-      "linked-file",
-      "course-a",
-    );
-    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ content: "x".repeat(100000) }]);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { materialId: "linked-file", chunks: ["x".repeat(100000)], fallbackText: null },
+    ]);
     expect(
       (await getTopicMaterialContext("course-a", ["topic-a"], "")).sources[0].text.length,
     ).toBeLessThanOrEqual(48000);
+  });
+  it("loads passages and a raw-text fallback for multiple eligible files in one query", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "linked-file", title: "Trees.pdf", derivedTopics: [{ topicId: "topic-a" }] },
+      { id: "fallback-file", title: "Trees.txt", derivedTopics: [{ topicId: "topic-a" }] },
+    ] as never);
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { materialId: "linked-file", chunks: ["Ranked passage", "Next passage"], fallbackText: null },
+      { materialId: "fallback-file", chunks: null, fallbackText: "Raw text" },
+    ]);
+
+    const context = await getTopicMaterialContext("course-a", ["topic-a"], "");
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(context.sources.map((source) => source.text)).toEqual([
+      "Ranked passage\n\nNext passage",
+      "Raw text",
+    ]);
   });
   it("rejects an oversized set rather than silently dropping selected files", async () => {
     vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue(Array(41).fill({}) as never);

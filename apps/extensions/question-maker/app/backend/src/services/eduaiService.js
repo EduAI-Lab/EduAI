@@ -193,7 +193,11 @@ function longAnswerRows(rows) {
   return rows.flatMap((row) => {
     const type = typeof row.type === "string" ? row.type.trim().toUpperCase() : "";
     const answer = typeof row.answer === "string" ? row.answer.trim() : "";
-    const hasChoices = Array.isArray(row.choices) ? row.choices.length > 0 : row.choices != null;
+    const hasChoices = Array.isArray(row.choices)
+      ? row.choices.length > 0
+      : typeof row.choices === "string"
+        ? row.choices.trim().length > 0
+        : row.choices != null && Object.keys(row.choices).length > 0;
     if (
       (type && !["LA", "LONG ANSWER", "LONG_ANSWER"].includes(type)) ||
       hasChoices ||
@@ -787,14 +791,33 @@ CRITICAL: Your previous reply did not match the required JSON question format. R
                 .filter((c) => c.letter && c.text);
             }
             if (Array.isArray(rawChoices) && rawChoices.length > 0) {
+              // Reserve supplied labels before assigning labels to unlabelled options.
+              // For example, ["B) first", "second"] must retain both choices.
+              const reservedLetters = new Set(
+                rawChoices.flatMap((choice) => {
+                  const letter =
+                    typeof choice === "string"
+                      ? choice.trim().match(/^\(?([A-Z])[).:\]]\s*[\s\S]+$/i)?.[1]
+                      : choice?.letter;
+                  return typeof letter === "string" ? [letter.trim().toUpperCase()] : [];
+                }),
+              );
+              const fallbackLetter = (index) => {
+                let letter = index < 26 ? String.fromCharCode(65 + index) : undefined;
+                if (!letter || reservedLetters.has(letter)) {
+                  letter = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)).find(
+                    (candidate) => !reservedLetters.has(candidate),
+                  );
+                }
+                if (letter) reservedLetters.add(letter);
+                return letter;
+              };
               choices = rawChoices
                 .map((choice, choiceIndex) => {
                   if (typeof choice === "string" && choice.trim()) {
                     const labeled = choice.trim().match(/^\(?([A-Z])[).:\]]\s*([\s\S]+)$/i);
                     return {
-                      letter: labeled
-                        ? labeled[1].toUpperCase()
-                        : String.fromCharCode(65 + choiceIndex),
+                      letter: labeled ? labeled[1].toUpperCase() : fallbackLetter(choiceIndex),
                       text: labeled ? labeled[2].trim() : choice.trim(),
                     };
                   }
@@ -803,13 +826,13 @@ CRITICAL: Your previous reply did not match the required JSON question format. R
                       typeof choice.letter === "string" ? choice.letter.toUpperCase().trim() : null;
                     const text = typeof choice.text === "string" ? choice.text.trim() : "";
 
-                    if (letter && text) {
+                    if (letter && /^[A-Z]$/.test(letter) && text) {
                       return { letter, text };
                     }
                   }
                   return null;
                 })
-                .filter((choice) => choice !== null);
+                .filter((choice) => choice?.letter);
 
               // Ensure unique letters
               const seenLetters = new Set();

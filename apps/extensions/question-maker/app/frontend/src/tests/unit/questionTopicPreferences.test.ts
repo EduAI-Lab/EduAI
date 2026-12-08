@@ -10,6 +10,13 @@ beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
 describe("question topic preferences", () => {
+  it("remembers clearing topics without auto-selecting the first course topic", () => {
+    saveQuestionTopicPreferences("alice", 5, { primaryTopicId: "", secondaryTopicIds: [] });
+    expect(loadQuestionTopicPreferences("alice", 5, topics)).toEqual({
+      primaryTopicId: "",
+      secondaryTopicIds: [],
+    });
+  });
   it("restores both primary and secondary selections", () => {
     saveQuestionTopicPreferences("alice", 5, chosen);
     expect(loadQuestionTopicPreferences("alice", 5, topics)).toEqual(chosen);
@@ -36,7 +43,7 @@ describe("question topic preferences", () => {
   });
   it("isolates selections by user and course", () => {
     saveQuestionTopicPreferences("alice", 5, chosen);
-    const defaults = { primaryTopicId: "trees", secondaryTopicIds: [] };
+    const defaults = { primaryTopicId: "", secondaryTopicIds: [] };
     expect(loadQuestionTopicPreferences("bob", 5, topics)).toEqual(defaults);
     expect(loadQuestionTopicPreferences("alice", 6, topics)).toEqual(defaults);
     expect(loadQuestionTopicPreferences(undefined, 5, topics)).toEqual(defaults);
@@ -47,8 +54,8 @@ describe("question topic preferences", () => {
       secondaryTopicIds: ["graphs", "graphs", "trees", "deleted"],
     });
     expect(loadQuestionTopicPreferences("alice", 5, topics)).toEqual({
-      primaryTopicId: "trees",
-      secondaryTopicIds: ["graphs"],
+      primaryTopicId: "",
+      secondaryTopicIds: ["graphs", "trees"],
     });
     expect(loadQuestionTopicPreferences("alice", 5, [])).toEqual({
       primaryTopicId: "",
@@ -60,7 +67,7 @@ describe("question topic preferences", () => {
     (value) => {
       vi.spyOn(Storage.prototype, "getItem").mockReturnValue(value);
       expect(loadQuestionTopicPreferences("alice", 5, topics)).toEqual({
-        primaryTopicId: "trees",
+        primaryTopicId: "",
         secondaryTopicIds: value.startsWith("{") ? ["graphs"] : [],
       });
     },
@@ -74,7 +81,7 @@ describe("question topic preferences", () => {
     });
     expect(() => saveQuestionTopicPreferences("alice", 5, chosen)).not.toThrow();
     expect(loadQuestionTopicPreferences("alice", 5, topics)).toEqual({
-      primaryTopicId: "trees",
+      primaryTopicId: "",
       secondaryTopicIds: [],
     });
   });

@@ -178,7 +178,9 @@ export function BankDetailPage() {
           questionDescription: question.description,
           questionType: question.type,
           primaryTopicId: question.primaryTopicId,
-          primaryTopicName: resolveTopicName(question.primaryTopicId),
+          primaryTopicName: question.primaryTopicId
+            ? resolveTopicName(question.primaryTopicId)
+            : undefined,
           courseId: question.courseId,
           secondaryTopicNames: secondaryNames.length ? secondaryNames : undefined,
           isAiGenerated: variant.isAiGenerated,

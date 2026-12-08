@@ -185,7 +185,7 @@ router.post(
         typeof rawDescription === "string" && rawDescription.trim() ? rawDescription.trim() : null;
 
       const primaryTopicId = normalizePrimaryTopicId(rawPrimaryTopicId);
-      if (!primaryTopicId) {
+      if (rawPrimaryTopicId != null && primaryTopicId === null) {
         return res.status(400).json({
           success: false,
           error: "Valid primaryTopicId is required",
@@ -522,7 +522,7 @@ router.put(
 
       if (primaryTopicId !== undefined) {
         const resolvedTopicId = normalizePrimaryTopicId(primaryTopicId);
-        if (!resolvedTopicId) {
+        if (primaryTopicId !== null && resolvedTopicId === null) {
           return res.status(400).json({
             success: false,
             error: "Valid primaryTopicId is required",
@@ -588,7 +588,7 @@ router.post(
       if (denyTaNotOwner(req, res)) return;
 
       const resolvedTopicId = normalizePrimaryTopicId(req.body?.primaryTopicId);
-      if (!resolvedTopicId) {
+      if (req.body?.primaryTopicId !== null && resolvedTopicId === null) {
         return res.status(400).json({
           success: false,
           error: "Valid primaryTopicId is required",
@@ -726,7 +726,8 @@ router.post(
 
       const result = await saveExtractedQuestions(req.qmCourse.userId, {
         courseId: req.qmCourse.id,
-        primaryTopicId: normalizePrimaryTopicId(primaryTopicId) ?? undefined,
+        primaryTopicId:
+          primaryTopicId === null ? null : (normalizePrimaryTopicId(primaryTopicId) ?? undefined),
         topicName,
         questions,
         assessment,

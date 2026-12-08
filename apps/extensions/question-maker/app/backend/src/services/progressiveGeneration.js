@@ -1,4 +1,5 @@
 import { assertQmAiDeadline, validateGenerationBudget } from "../middleware/aiAdmission.js";
+import { inferComposerQuestionType } from "./composerQuestionType.js";
 
 export const generationQuestionLimit = (type) => (type === "MCQ" ? 10 : 5);
 export const progressiveAttemptLimit = (count) =>
@@ -34,14 +35,8 @@ export function validateComposerGeneration(body = {}) {
     };
   }
   if (!questionType) {
-    const match = budget.prompt.match(
-      /(?:^|\n)Question parameters \(use these in your response\):\r?\n- Type: (Multiple choice|Short answer|Long answer)[ \t]*(?:\r?\n|$)/i,
-    );
-    questionType = match
-      ? { "multiple choice": "MCQ", "short answer": "SA", "long answer": "LA" }[
-          match[1].toLowerCase()
-        ]
-      : undefined;
+    questionType =
+      inferComposerQuestionType(budget.prompt) ?? (body.streaming === true ? "MCQ" : undefined);
   }
   const maxQuestions = Math.min(budget.maxQuestions, generationQuestionLimit(questionType));
   if (budget.numQuestions > maxQuestions) {

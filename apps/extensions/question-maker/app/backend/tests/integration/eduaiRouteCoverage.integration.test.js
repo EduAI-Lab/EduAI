@@ -329,6 +329,34 @@ describe("POST /api/eduai/chat", () => {
 });
 
 describe("POST /api/eduai/generate-questions", () => {
+  it.each([
+    ["Multiple choice", "MCQ"],
+    ["Short answer", "SA"],
+    ["Long answer", "LA"],
+  ])("infers %s from legacy composer metadata", async (label, questionType) => {
+    const { config } = await import("../../src/config/settings.js");
+    const originalLimit = config.qmGeneratePromptMaxChars;
+    config.qmGeneratePromptMaxChars = 1000;
+    try {
+      authAs(INSTRUCTOR);
+      accessibleCourse();
+      eduaiService.generateQuestions.mockResolvedValue([{ type: questionType }]);
+      const res = await request(app)
+        .post("/api/eduai/generate-questions")
+        .set("Cookie", "session=v")
+        .send({
+          courseCode: "COSC 101",
+          numQuestions: 1,
+          prompt: `Loops\n\nQuestion parameters (use these in your response):\n- Type: ${label}\n- Difficulty: medium`,
+        });
+      expect(res.status).toBe(200);
+      expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
+        expect.objectContaining({ questionType }),
+      );
+    } finally {
+      config.qmGeneratePromptMaxChars = originalLimit;
+    }
+  });
   it("forwards the composer's selected long-answer format", async () => {
     authAs(INSTRUCTOR);
     accessibleCourse();

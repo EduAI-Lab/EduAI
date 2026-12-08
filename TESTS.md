@@ -2356,10 +2356,17 @@ The fixture server refuses to start outside `NODE_ENV=test` or against a databas
 - [Prompt contract tests](apps/extensions/question-maker/app/backend/tests/unit/eduaiGenerationTopicContract.test.js) cover formatting instructions for MCQ/SA/LA, JSON repair and preserving formatted text through parsing. [Service tests](apps/extensions/question-maker/app/backend/tests/unit/eduaiService.test.js) check that custom extraction prompts retain their original text-preservation contract.
 - [Browser flow](tests/e2e/topic-files/question-generation.spec.ts), tagged `@qm-readable-drafts`, uses real Core/QM services and a deterministic external-provider fixture. It checks formatted question/answer display, a narrow-screen layout, discard, and unchanged Markdown in persisted question/answer fields. Run `npm run test:qm-readable-drafts --prefix tests/e2e` using the dedicated fixture stack.
 
+## Question Maker nullable primary topics
+
+- [Question route integration tests](apps/extensions/question-maker/app/backend/tests/integration/questionsRouteCoverage.integration.test.js) cover creating and approving questions with omitted or null topics, checking whether a topic can be cleared, and updating a question to clear it.
+- [Generation and save integration](apps/extensions/question-maker/app/frontend/src/tests/integration/QuestionGenerationSave.test.tsx) exercises generation and saves two untagged drafts in a course without topics. [Question card tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx) verify that untagged questions omit the primary badge while keeping any secondary labels.
+- [Canvas route tests](apps/extensions/question-maker/app/backend/tests/integration/canvasRouteCoverage.integration.test.js) and [Canvas DB integration](apps/extensions/question-maker/app/backend/tests/integration/canvasImportExport.integration.test.js) cover accepting and persisting a null topic.
+- The `@qm-review-generation` [Playwright flow](tests/e2e/topic-files/question-generation.spec.ts) checks a generation request with an empty topic selection, a successful save with a null primary topic, and creating and clearing the course's first topic.
+
 ## Question Maker progressive generation
 
 - Backend unit tests in `progressiveGeneration.test.js` and `progressiveChoiceContract.test.js` cover type limits, batch size, concurrency, deadlines, retries, duplicate rejection, choice normalization, and cancellation.
-- HTTP tests in `progressiveGenerationHttp.integration.test.js` use the existing generation endpoint. They verify that drafts arrive before completion, JSON callers remain compatible, course access is enforced, ten MCQs or five written answers can be streamed, and partial results survive provider rate limits.
+- HTTP tests in `progressiveGenerationHttp.integration.test.js` use the existing generation endpoint. They verify that drafts arrive before completion, JSON callers remain compatible, course access is enforced, ten MCQs or five written answers can be streamed, partial results survive provider rate limits, and disconnecting a streaming client aborts pending provider work.
 - Frontend tests in `questionGenerationStream.test.ts`, `QuestionComposerPage.test.tsx`, and `QuestionWizardSteps.test.tsx` cover JSON fallback, fragmented streams, draft retention, cancellation, and provider key rejection after partial success.
 - The [stream transport unit tests](apps/extensions/question-maker/app/frontend/src/tests/unit/questionGenerationStream.test.ts) also verify that all ten drafts arrive in order before the HTTP request completes, that the final response does not replay drafts, and that a skipped sequence number reports an error while retaining the draft already delivered. Run `npm run test:unit -- questionGenerationStream.test.ts` from `apps/extensions/question-maker/app/frontend`.
 
@@ -2373,3 +2380,10 @@ CI also checks the Core API metadata and the existing Question Maker clients:
 - [Generation PICT tests](apps/extensions/question-maker/app/backend/tests/integration/generate-questions.pict.integration.test.js) cover access and validation for the existing JSON endpoint with requests within the untyped five-question limit.
 - [API diagnostics tests](apps/extensions/question-maker/app/frontend/src/tests/unit/ApiTestPage.test.tsx) supply a topic ID when checking generation, difficulty validation, and provider errors.
 - [Question Maker authoring browser tests](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) check the Save control and use Save and Exit when verifying persisted draft selections and navigation.
+
+## Question Maker generation review regressions
+
+- Backend unit tests in `questionMaterialContext.test.js` cover optional topic selections, malformed selections, and failures for unusable explicitly selected topics. `eduaiGenerationTopicContract.test.js` covers mixed labelled/unlabelled MCQ choices and empty stray choices on long answers.
+- `eduaiRouteCoverage.integration.test.js` covers legacy format inference for MCQ, short answer and long answer. `progressiveGenerationHttp.integration.test.js` verifies that a disconnected streaming client aborts pending provider work.
+- Frontend unit tests cover first-topic creation, clearing remembered topics, preserving rapid field updates and draft identity during regeneration. The save integration suite checks that discarded drafts are never persisted.
+- The `@qm-review-generation` Playwright flow generates in a course without topics, creates its first topic, clears the selection and verifies that it remains cleared after reload. Run with the existing `playwright.qm-topic.config.ts` on data301-1.

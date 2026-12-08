@@ -58,6 +58,7 @@ vi.mock("@/services/apiKeyStorage", async (importOriginal) => {
 const originalAdapter = api.defaults.adapter;
 let saved: Array<Parameters<typeof questionService.createVariant>[1]>;
 let failNextVariant: boolean;
+let createdTopics: Array<string | null>;
 let releaseWrite: (() => void) | undefined;
 let blockWrite: Promise<void> | undefined;
 
@@ -71,10 +72,15 @@ beforeEach(() => {
     },
   );
   localStorage.clear();
+  saveQuestionTopicPreferences("integration-author", 5, {
+    primaryTopicId: "t1",
+    secondaryTopicIds: [],
+  });
   vi.mocked(courseService.getCourseTopics).mockResolvedValue([
     { id: "t1", name: "Trees", courseId: 5, createdAt: "", updatedAt: "" },
   ]);
   saved = [];
+  createdTopics = [];
   failNextVariant = false;
   blockWrite = undefined;
   releaseWrite = undefined;
@@ -99,6 +105,7 @@ beforeEach(() => {
     if (blockWrite) await blockWrite;
     let data;
     if (config.method === "post" && config.url === "/api/questions") {
+      createdTopics.push(body.primaryTopicId);
       data = { ...body, id: nextId++ };
     } else if (
       config.method === "post" &&
@@ -235,6 +242,25 @@ describe("start-button navigation integration", () => {
 });
 
 describe("generation save integration", () => {
+  it("saves generated drafts with a null topic in a course without topics", async () => {
+    localStorage.clear();
+    vi.mocked(courseService.getCourseTopics).mockResolvedValue([]);
+    renderComposer();
+    fireEvent.click(await screen.findByRole("button", { name: /Generate with AI/ }));
+    await screen.findByText(/No topics yet/);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("What should the questions cover?"), {
+      target: { value: "General programming" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "More questions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await screen.findByText("Second?");
+    expect(generate.mock.calls[0]?.[0]).toMatchObject({ topicIds: [] });
+    fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(createdTopics).toEqual([null, null]);
+  });
+
   it("removes a discarded question and never sends it to the save API", async () => {
     await start();
     fireEvent.click(screen.getByRole("button", { name: "Discard draft 1" }));

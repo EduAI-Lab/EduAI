@@ -110,6 +110,7 @@ interface FormState {
 
 /** One AI-generated draft on the wizard's review step. Only kept drafts are saved. */
 interface WizardDraft {
+  id: number;
   form: FormState;
   keep: boolean;
 }
@@ -154,11 +155,9 @@ const padChoices = (choices: MCQChoice[] | null | undefined): MCQChoice[] => {
   return next;
 };
 
-function validateForm(form: FormState, mode: ComposerMode): ComposerValidationErrors {
+function validateForm(form: FormState): ComposerValidationErrors {
   const errors: ComposerValidationErrors = {};
   if (!form.questionText.trim()) errors.questionText = "Question text is required.";
-  if (mode !== "variant" && !form.primaryTopicId.trim())
-    errors.primaryTopic = "Select a primary topic.";
   if (form.questionType === "MCQ") {
     const validChoices = form.choices.filter((c) => c.text.trim().length > 0);
     if (validChoices.length < 2) {
@@ -269,9 +268,12 @@ export function QuestionComposerPage() {
     setQuestionCount((count) => Math.min(count, maxWizardQuestions(form.questionType)));
   }, [form.questionType]);
   const [drafts, setDrafts] = useState<WizardDraft[]>([]);
+  const nextDraftId = useRef(0);
+  const pendingTopicPreferences = useRef(false);
   /** Draft open in the manual editor ("Edit" on a draft card); null shows the draft list. */
   const [editingDraftIndex, setEditingDraftIndex] = useState<number | null>(null);
-  const [regeneratingIndex, setRegeneratingIndex] = useState<number | null>(null);
+  const [regeneratingDraftId, setRegeneratingDraftId] = useState<number | null>(null);
+  const regeneratingIndex = drafts.findIndex((draft) => draft.id === regeneratingDraftId);
   const [draftErrors, setDraftErrors] = useState<(string | undefined)[]>([]);
   const hasUnsavedDrafts = isWizard && drafts.length > 0;
   const keptCount = drafts.filter((d) => d.keep).length;
@@ -302,8 +304,17 @@ export function QuestionComposerPage() {
   const saveRef = useRef<() => void>(() => {});
   // Generation is awaited for up to a minute; drafts must be built from the form and
   // topics as they are when it returns (topics may load and default the primary topic).
-  const latestRef = useRef({ form, topics });
-  latestRef.current = { form, topics };
+  const latestRef = useRef({ form, topics, drafts });
+  latestRef.current = { form, topics, drafts };
+
+  useEffect(() => {
+    if (!pendingTopicPreferences.current || mode !== "create" || !validCourseId) return;
+    pendingTopicPreferences.current = false;
+    saveQuestionTopicPreferences(currentUser?.id, validCourseId, {
+      primaryTopicId: form.primaryTopicId,
+      secondaryTopicIds: form.secondaryTopicIds,
+    });
+  }, [form, currentUser?.id, mode, validCourseId]);
 
   // ── Load course (for code + contextual title) ────────────────────────────
   useEffect(() => {
@@ -749,13 +760,16 @@ export function QuestionComposerPage() {
       setAttemptedSave(false);
       setGenerationProgress({ received: 0, total: requestedCount });
     }
+    let streamedCount = 0;
     const generatedList = await runGeneration(
       requestedCount,
       progressive
         ? {
             onQuestion: (question) => {
+              streamedCount += 1;
               const [draftForm] = buildDraftForms([question]);
-              setDrafts((drafts) => [...drafts, { form: draftForm, keep: true }]);
+              const id = nextDraftId.current++;
+              setDrafts((drafts) => [...drafts, { id, form: draftForm, keep: true }]);
             },
           }
         : {},
@@ -766,22 +780,36 @@ export function QuestionComposerPage() {
       setForm((prev) => applyGeneratedQuestion(prev, generatedList[0], topicIds, "create"));
       return;
     }
-    setDrafts(buildDraftForms(generatedList).map((draftForm) => ({ form: draftForm, keep: true })));
+    const finalDrafts = buildDraftForms(generatedList.slice(streamedCount)).map((draftForm) => ({
+      id: nextDraftId.current++,
+      form: draftForm,
+      keep: true,
+    }));
+    if (streamedCount) {
+      if (finalDrafts.length) setDrafts((current) => [...current, ...finalDrafts]);
+      return;
+    }
+    setDrafts(finalDrafts);
     setEditingDraftIndex(null);
     setDraftErrors([]);
     setAttemptedSave(false);
   };
 
   const handleRegenerateDraft = async (index: number) => {
-    setRegeneratingIndex(index);
+    const draft = drafts[index];
+    if (!draft || generationAbortRef.current) return;
+    setRegeneratingDraftId(draft.id);
     try {
       const generatedList = await runGeneration(1, { regenerate: true });
       if (!generatedList) return;
       const [draftForm] = buildDraftForms(generatedList);
-      setDrafts((prev) => prev.map((d, i) => (i === index ? { form: draftForm, keep: true } : d)));
-      setDraftErrors((prev) => prev.map((e, i) => (i === index ? undefined : e)));
+      setDrafts((prev) =>
+        prev.map((d) => (d.id === draft.id ? { ...d, form: draftForm, keep: true } : d)),
+      );
+      const currentIndex = latestRef.current.drafts.findIndex((item) => item.id === draft.id);
+      setDraftErrors((prev) => prev.map((e, i) => (i === currentIndex ? undefined : e)));
     } finally {
-      if (mountedRef.current) setRegeneratingIndex(null);
+      if (mountedRef.current) setRegeneratingDraftId(null);
     }
   };
 
@@ -863,7 +891,7 @@ export function QuestionComposerPage() {
     const createdQuestion = await questionService.createQuestion({
       description: description || undefined,
       courseId: validCourseId,
-      primaryTopicId: f.primaryTopicId.trim(),
+      primaryTopicId: f.primaryTopicId.trim() || null,
       type: f.questionType,
     });
     await questionService.createVariant(createdQuestion.id, variantFields);
@@ -895,33 +923,26 @@ export function QuestionComposerPage() {
     }
 
     if (method === "ai") {
-      // A draft without a resolvable topic falls back to the topic picked in step 2.
       const kept = drafts
         .map((d, index) => ({
           index,
           keep: d.keep,
-          form:
-            mode === "create"
-              ? { ...d.form, primaryTopicId: d.form.primaryTopicId || form.primaryTopicId }
-              : d.form,
+          form: d.form,
         }))
         .filter((d) => d.keep);
       if (kept.length === 0) return;
 
       const errors: (string | undefined)[] = drafts.map(() => undefined);
       let firstInvalid = -1;
-      let topicMissing = false;
       for (const d of kept) {
-        const e = validateForm(d.form, mode);
+        const e = validateForm(d.form);
         if (isValid(e)) continue;
         errors[d.index] = e.questionText ?? e.choices ?? e.answer ?? e.primaryTopic;
-        if (e.primaryTopic) topicMissing = true;
         if (firstInvalid === -1) firstInvalid = d.index;
       }
       setDraftErrors(errors);
       if (firstInvalid !== -1) {
-        if (topicMissing) setStep(2);
-        else setEditingDraftIndex(firstInvalid);
+        setEditingDraftIndex(firstInvalid);
         return;
       }
 
@@ -929,9 +950,9 @@ export function QuestionComposerPage() {
       try {
         setIsSubmitting(true);
         setError(null);
-        for (const d of kept) {
-          await persistNew(d.form, true);
-          savedIndexes.add(d.index);
+        for (const draft of kept) {
+          await persistNew(draft.form, true);
+          savedIndexes.add(draft.index);
         }
         toast(savedMessage(kept.length));
         if (exitAfterSave) navigateBackToQuestions();
@@ -955,7 +976,7 @@ export function QuestionComposerPage() {
       return;
     }
 
-    const errors = validateForm(form, mode);
+    const errors = validateForm(form);
     if (!isValid(errors)) {
       if (errors.primaryTopic) setStep(2);
       else scrollToFirstInvalidField(errors);
@@ -976,7 +997,7 @@ export function QuestionComposerPage() {
 
   const handleEditSave = async () => {
     setAttemptedSave(true);
-    const errors = validateForm(form, mode);
+    const errors = validateForm(form);
     if (!isValid(errors)) {
       // Scroll the first invalid field into view (mirrors dialog behaviour).
       scrollToFirstInvalidField(errors);
@@ -1019,7 +1040,7 @@ export function QuestionComposerPage() {
       if (primaryTopicChanged) {
         await questionService.checkQuestionTopicChange(
           sourceQuestionId,
-          form.primaryTopicId.trim(),
+          form.primaryTopicId.trim() || null,
         );
       }
       // Revert (if approved) + save the variant content …
@@ -1041,7 +1062,7 @@ export function QuestionComposerPage() {
       await questionService.updateQuestion(sourceQuestionId, {
         description:
           form.description.trim() || createDescriptionFromText(form.questionText) || null,
-        ...(primaryTopicChanged && { primaryTopicId: form.primaryTopicId.trim() }),
+        ...(primaryTopicChanged && { primaryTopicId: form.primaryTopicId.trim() || null }),
         ...(typeChanged && { type: form.questionType }),
       });
       if (wasApproved) {
@@ -1163,7 +1184,7 @@ export function QuestionComposerPage() {
     set: <K extends keyof FormState>(field: K, value: FormState[K]) => void,
     { mcqLayout = "letters" }: { mcqLayout?: "letters" | "radios" } = {},
   ) => {
-    const errors = attemptedSave ? validateForm(f, mode) : {};
+    const errors = attemptedSave ? validateForm(f) : {};
     return (
       <>
         <div id="composer-question-text" />
@@ -1377,30 +1398,25 @@ export function QuestionComposerPage() {
             mode={wizardMode}
             value={form}
             onChange={(patch) => {
-              const next = {
-                ...form,
-                ...patch,
-                // Changing the primary topic drops it from the secondary topics.
-                secondaryTopicIds: (patch.secondaryTopicIds ?? form.secondaryTopicIds).filter(
-                  (id) => id !== (patch.primaryTopicId ?? form.primaryTopicId),
-                ),
-              };
-              setForm(next);
               if (
                 mode === "create" &&
-                validCourseId &&
                 (patch.primaryTopicId !== undefined || patch.secondaryTopicIds !== undefined)
               ) {
-                saveQuestionTopicPreferences(currentUser?.id, validCourseId, {
-                  primaryTopicId: next.primaryTopicId,
-                  secondaryTopicIds: next.secondaryTopicIds,
-                });
+                pendingTopicPreferences.current = true;
               }
+              setForm((previous) => ({
+                ...previous,
+                ...patch,
+                secondaryTopicIds: (patch.secondaryTopicIds ?? previous.secondaryTopicIds).filter(
+                  (id) => id !== (patch.primaryTopicId ?? previous.primaryTopicId),
+                ),
+              }));
             }}
             topics={topics}
             topicsLoading={topicsLoading}
             disabled={isSubmitting}
-            topicError={attemptedSave ? validateForm(form, mode).primaryTopic : undefined}
+            topicError={attemptedSave ? validateForm(form).primaryTopic : undefined}
+            onCreateTopic={handleCreateTopic}
             original={
               mode === "variant"
                 ? {
@@ -1493,7 +1509,7 @@ export function QuestionComposerPage() {
                 )}
                 {drafts.length > 0 && (
                   <WizardDraftList
-                    drafts={drafts.map((d) => ({ ...d.form, keep: d.keep }))}
+                    drafts={drafts.map((d) => ({ ...d.form, id: d.id, keep: d.keep }))}
                     onKeepChange={(index, keep) =>
                       setDrafts((prev) => prev.map((d, i) => (i === index ? { ...d, keep } : d)))
                     }
@@ -1580,7 +1596,7 @@ export function QuestionComposerPage() {
                 topicsLoading={topicsLoading}
                 disabled={isSubmitting}
                 errors={{
-                  primaryTopic: attemptedSave ? validateForm(form, mode).primaryTopic : undefined,
+                  primaryTopic: attemptedSave ? validateForm(form).primaryTopic : undefined,
                 }}
                 onDifficultyChange={(v) => setField("difficulty", v)}
                 onReasoningChange={(v) => setField("reasoningLevel", v)}

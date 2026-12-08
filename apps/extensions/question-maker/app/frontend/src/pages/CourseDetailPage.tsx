@@ -523,7 +523,9 @@ export const CourseDetailPage = () => {
           questionDescription: question.description,
           questionType: question.type,
           primaryTopicId: question.primaryTopicId,
-          primaryTopicName: topicNameMap.get(question.primaryTopicId),
+          primaryTopicName: question.primaryTopicId
+            ? topicNameMap.get(question.primaryTopicId)
+            : undefined,
           courseId: question.courseId,
           courseName: question.course?.name,
           courseCode: question.course?.code,
@@ -694,7 +696,7 @@ export const CourseDetailPage = () => {
       questionId: number,
       updates: {
         description?: string | null;
-        primaryTopicId?: string;
+        primaryTopicId?: string | null;
         type?: import("../types/question").QuestionType;
         primaryTopicName?: string;
       },
@@ -749,7 +751,9 @@ export const CourseDetailPage = () => {
             questionDescription: fetched.description ?? null,
             questionType: fetched.type,
             primaryTopicId: fetched.primaryTopicId,
-            primaryTopicName: topicNameMap.get(fetched.primaryTopicId),
+            primaryTopicName: fetched.primaryTopicId
+              ? topicNameMap.get(fetched.primaryTopicId)
+              : undefined,
             courseId: fetched.courseId,
             courseName: fetched.course?.name,
             courseCode: fetched.course?.code,

@@ -33,7 +33,7 @@ export interface QuestionMetadata {
   description: string | null;
   type: QuestionType;
   courseId: number;
-  primaryTopicId: string;
+  primaryTopicId: string | null;
   questionOrder: Record<number, number> | null; // Maps assessment IDs to order numbers
   createdAt: string;
   updatedAt: string;
@@ -142,7 +142,7 @@ export interface Question extends QuestionMetadata {}
 export interface QuestionCreate {
   description?: string | null;
   courseId: number;
-  primaryTopicId: string;
+  primaryTopicId: string | null;
   type: QuestionType;
   questionOrder?: Record<number, number> | null;
 }
@@ -196,7 +196,7 @@ export interface QuestionVariantEntry {
   questionId: number;
   questionDescription: string | null;
   questionType: QuestionType;
-  primaryTopicId: string;
+  primaryTopicId: string | null;
   primaryTopicName?: string;
   courseId: number;
   courseName?: string;

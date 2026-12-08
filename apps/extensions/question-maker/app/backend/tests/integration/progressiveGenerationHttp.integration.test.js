@@ -114,6 +114,27 @@ describe("progressive generation HTTP", () => {
     expect(response.body.data.incomplete).toBe(false);
   });
 
+  it.each([false, true])("allows explicit null topics (streaming: %s)", async (streaming) => {
+    generate.mockResolvedValue([question(1)]);
+    const request = supertest(app).post("/api/eduai/generate-questions").send({
+      courseId: 7,
+      prompt: "loops",
+      questionType: "MCQ",
+      numQuestions: 1,
+      topicIds: null,
+      streaming,
+    });
+    const response = await (streaming ? request.buffer(true).parse(parse) : request);
+    expect(response.status).toBe(200);
+    const responseBody = streaming
+      ? response.body.trim().split("\n").map(JSON.parse).at(-1)
+      : response.body;
+    expect(responseBody).toMatchObject({ success: true, data: { count: 1 } });
+    expect(generate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ materialSources: [] }),
+    );
+  });
+
   it("rejects an inaccessible course before opening a question stream", async () => {
     access.mockResolvedValue({ course: null, access: null });
     const response = await supertest(app).post("/api/eduai/generate-questions").send({
@@ -228,6 +249,50 @@ describe("progressive generation HTTP", () => {
       expect(released).toBe(true);
       expect(text).toContain('"type":"complete"');
     } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+  it("aborts pending provider work when a streaming client disconnects", async () => {
+    const started = Promise.withResolvers();
+    const cancelled = Promise.withResolvers();
+    generate.mockImplementation(
+      ({ signal }) =>
+        new Promise((_, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              cancelled.resolve();
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+          started.resolve();
+        }),
+    );
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const body = JSON.stringify({
+      courseId: 7,
+      prompt: "loops",
+      questionType: "MCQ",
+      numQuestions: 1,
+      streaming: true,
+    });
+    const request = http.request({
+      host: "127.0.0.1",
+      port: server.address().port,
+      path: "/api/eduai/generate-questions",
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
+    });
+    request.on("error", () => {});
+    try {
+      request.end(body);
+      await started.promise;
+      request.destroy();
+      await cancelled.promise;
+    } finally {
+      request.destroy();
       await new Promise((resolve) => server.close(resolve));
     }
   });

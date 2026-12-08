@@ -57,6 +57,7 @@ const {
     courseService: {
       getCourse: vi.fn(),
       getCourseTopics: vi.fn(),
+      createTopic: vi.fn(),
     },
     eduaiService: {
       listModels: vi.fn(),
@@ -185,10 +186,26 @@ vi.mock("@/components/composer/wizard/WizardDetailsStep", () => ({
       <button onClick={() => props.onChange({ secondaryTopicIds: ["t3"] })}>
         choose-secondary-3
       </button>
+      <button
+        onClick={() => {
+          props.onChange({ primaryTopicId: "t2" });
+          props.onChange({ secondaryTopicIds: ["t3"] });
+        }}
+      >
+        patch-both-topics
+      </button>
       <span data-testid="original-difficulty">{props.original?.difficulty ?? ""}</span>
       <span data-testid="primary-topic-error">{props.topicError ?? ""}</span>
       <button onClick={() => props.onChange({ questionType: "SA" })}>set-type-sa</button>
       <button onClick={() => props.onChange({ primaryTopicId: "t1" })}>set-primary-topic</button>
+      <button
+        onClick={async () => {
+          const topic = await props.onCreateTopic("First course topic");
+          props.onChange({ primaryTopicId: topic.id });
+        }}
+      >
+        create-first-topic
+      </button>
       <button onClick={() => props.onChange({ difficulty: "hard" })}>set-difficulty-hard</button>
       <button onClick={() => props.onChange({ description: "a description" })}>
         set-description
@@ -225,7 +242,12 @@ vi.mock("@/components/composer/wizard/WizardDraftList", () => ({
   WizardDraftList: (props: any) => (
     <ol aria-label="Generated drafts">
       {props.drafts.map((d: any, i: number) => (
-        <li key={i} data-testid={`draft-${i + 1}`} data-keep={String(d.keep)}>
+        <li
+          key={d.id}
+          data-testid={`draft-${i + 1}`}
+          data-keep={String(d.keep)}
+          data-regenerating={String(props.regeneratingIndex === i)}
+        >
           <span>{d.questionText}</span>
           <button onClick={() => props.onKeepChange(i, !d.keep)}>toggle-keep-{i + 1}</button>
           <button onClick={() => props.onEdit(i)}>edit-{i + 1}</button>
@@ -265,6 +287,7 @@ beforeEach(() => {
   eduaiStatusMock.status = "ok";
   eduaiStatusMock.questionGenerationPhase = null;
   setDefaultMocks();
+  saveQuestionTopicPreferences("author-1", 5, { primaryTopicId: "t1", secondaryTopicIds: [] });
 });
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -338,6 +361,15 @@ describe("QuestionComposerPage gate states", () => {
 });
 
 describe("QuestionComposerPage wizard navigation", () => {
+  it("keeps both topic updates when details emits two patches in one event", async () => {
+    render(<QuestionComposerPage />);
+    await screen.findByText("New question");
+    fireEvent.click(screen.getByText("choose-manual"));
+    fireEvent.click(await screen.findByText("patch-both-topics"));
+    expect(screen.getByTestId("details-primary")).toHaveTextContent("t2");
+    expect(screen.getByTestId("details-secondary")).toHaveTextContent("t3");
+  });
+
   it("remembers selected primary and secondary topics when starting another question", async () => {
     courseService.getCourseTopics.mockResolvedValue([
       { id: "t1", name: "First" },
@@ -466,15 +498,19 @@ describe("QuestionComposerPage create mode (manual path)", () => {
     expect(await screen.findByText("Add at least 2 choices with text.")).toBeInTheDocument();
   });
 
-  it("returns to Details with the topic error when no primary topic is set", async () => {
+  it("saves a manual question without a primary topic", async () => {
+    questionService.createQuestion.mockResolvedValue({ id: 99 });
+    questionService.createVariant.mockResolvedValue({ id: 1 });
     courseService.getCourseTopics.mockResolvedValue([]);
     render(<QuestionComposerPage />);
     await goToStep3("manual");
     fillValidMcq();
     click(/save question/i);
-    expect(await screen.findByTestId("details-step")).toBeInTheDocument();
-    expect(screen.getByTestId("primary-topic-error")).toHaveTextContent("Select a primary topic.");
-    expect(questionService.createQuestion).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(questionService.createQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({ primaryTopicId: null }),
+      ),
+    );
   });
 
   it("creates a question + variant as a draft on valid save", async () => {
@@ -881,6 +917,35 @@ const mcq = (content: string) => ({
 });
 
 describe("QuestionComposerPage AI generation", () => {
+  it("generates general questions when a course has no topics", async () => {
+    localStorage.clear();
+    courseService.getCourseTopics.mockResolvedValue([]);
+    eduaiService.generateQuestions.mockResolvedValue({
+      data: { questions: [{ ...mcq("General draft?"), primary_topic_id: null }] },
+    });
+    render(<QuestionComposerPage />);
+    await goToStep3("ai");
+    fireEvent.click(screen.getByText("set-prompt"));
+    click("Generate");
+    expect(await screen.findByText("General draft?")).toBeInTheDocument();
+    expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
+      expect.objectContaining({ topicIds: [] }),
+      expect.anything(),
+    );
+  });
+  it("wires topic creation in the wizard for a course without topics", async () => {
+    localStorage.clear();
+    courseService.getCourseTopics.mockResolvedValue([]);
+    courseService.createTopic.mockResolvedValue({ id: "first-topic", name: "First course topic" });
+    render(<QuestionComposerPage />);
+    await screen.findByText("New question");
+    fireEvent.click(screen.getByText("choose-ai"));
+    fireEvent.click(await screen.findByText("create-first-topic"));
+    await waitFor(() =>
+      expect(screen.getByTestId("details-primary")).toHaveTextContent("first-topic"),
+    );
+    expect(courseService.createTopic).toHaveBeenCalledWith(5, "First course topic");
+  });
   it("requires a topic prompt before generating", async () => {
     render(<QuestionComposerPage />);
     await goToStep3("ai");
@@ -1088,8 +1153,19 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
 
   it("regenerates a single draft in place", async () => {
     await generateBatch(["Q1?", "Q2?", "Q3?"]);
-    eduaiService.generateQuestions.mockResolvedValue({ data: { questions: [mcq("New Q2?")] } });
+    let finish: (result: { data: { questions: ReturnType<typeof mcq>[] } }) => void = () => {};
+    eduaiService.generateQuestions.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
     fireEvent.click(screen.getByText("regenerate-2"));
+    await waitFor(() =>
+      expect(screen.getByTestId("draft-2")).toHaveAttribute("data-regenerating", "true"),
+    );
+    expect(screen.getByTestId("draft-1")).toHaveAttribute("data-regenerating", "false");
+    expect(screen.getByText("discard-1")).toBeDisabled();
+    finish({ data: { questions: [mcq("New Q2?")] } });
     expect(await screen.findByText("New Q2?")).toBeInTheDocument();
     expect(eduaiService.generateQuestions).toHaveBeenLastCalledWith(
       expect.objectContaining({ numQuestions: 1 }),

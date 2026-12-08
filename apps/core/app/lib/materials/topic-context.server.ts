@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
 import { MATERIAL_TOPIC_WHERE } from "~/lib/topics/material-topics.server";
 
@@ -52,34 +53,41 @@ export async function getTopicMaterialContext(courseId: string, topicIds: string
   const words =
     [...topics.map((topic) => topic.name), query].join(" ").match(/[\p{L}\p{N}]+/gu) ?? [];
   const queryText = [...new Set(words)].slice(0, 150).join(" OR ");
-  const perFileChars = Math.floor(MAX_CONTEXT_CHARS / Math.max(1, materials.length));
+  if (!materials.length) throw new TopicContextError("SELECTED_TOPICS_HAVE_NO_USABLE_FILES", 422);
+  const perFileChars = Math.floor(MAX_CONTEXT_CHARS / materials.length);
+  const rows = await prisma.$queryRaw<
+    { materialId: string; chunks: string[] | null; fallbackText: string | null }[]
+  >`
+    SELECT m.id AS "materialId", passages.chunks,
+      left(m."rawText", ${perFileChars}::integer) AS "fallbackText"
+    FROM course_materials m
+    CROSS JOIN LATERAL (
+      SELECT array_agg(ranked.content ORDER BY ranked.relevance DESC, ranked."index" ASC) AS chunks
+      FROM (
+        SELECT c.content, c."index",
+          ts_rank_cd(c.content_tsv, websearch_to_tsquery('english', ${queryText})) AS relevance
+        FROM material_chunks c
+        WHERE c."materialId" = m.id AND length(trim(c.content)) > 0
+        ORDER BY relevance DESC, c."index" ASC
+        LIMIT 4
+      ) ranked
+    ) passages
+    WHERE m.id IN (${Prisma.join(materials.map((material) => material.id))})
+      AND m."courseId" = ${courseId}
+      AND m."deletedAt" IS NULL AND m.status = 'READY' AND m."duplicateOfId" IS NULL
+  `;
+  const rowsByFile = new Map(rows.map((row) => [row.materialId, row]));
   const sources: MaterialContextSource[] = [];
   for (const material of materials) {
-    const rows = await prisma.$queryRaw<{ content: string }[]>`
-      SELECT c.content FROM material_chunks c
-      JOIN course_materials m ON m.id = c."materialId"
-      WHERE c."materialId" = ${material.id} AND m."courseId" = ${courseId}
-        AND m."deletedAt" IS NULL AND m.status = 'READY'
-        AND length(trim(c.content)) > 0
-      ORDER BY ts_rank_cd(c.content_tsv, websearch_to_tsquery('english', ${queryText})) DESC,
-        c."index" ASC
-      LIMIT 4
-    `;
-    const passageChars = Math.floor(perFileChars / Math.max(1, rows.length));
-    let text = rows
-      .map((row) => row.content.slice(0, passageChars))
-      .join("\n\n")
-      .slice(0, perFileChars)
-      .trim();
-    if (!text) {
-      // READY materials can predate chunking. Never use an unrelated file as a fallback.
-      const fallback = await prisma.$queryRaw<{ content: string | null }[]>`
-        SELECT left("rawText", ${perFileChars}::integer) AS content FROM course_materials
-        WHERE id = ${material.id} AND "courseId" = ${courseId}
-          AND "deletedAt" IS NULL AND status = 'READY'
-      `;
-      text = fallback[0]?.content?.trim() ?? "";
-    }
+    const row = rowsByFile.get(material.id);
+    const chunks = row?.chunks ?? [];
+    const passageChars = Math.floor(perFileChars / Math.max(1, chunks.length));
+    const text =
+      chunks
+        .map((content) => content.slice(0, passageChars))
+        .join("\n\n")
+        .slice(0, perFileChars)
+        .trim() || row?.fallbackText?.trim();
     if (text)
       sources.push({
         id: material.id,

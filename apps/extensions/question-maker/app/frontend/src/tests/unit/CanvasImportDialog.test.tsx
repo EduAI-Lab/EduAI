@@ -87,15 +87,11 @@ function mockLinkedCourse(quizzes: any[] = [{ id: 55, title: "Week 1 Quiz", publ
 
 /**
  * Fills in the quiz and name the submit button gates on. The primary topic
- * defaults to the course's first topic, so it needs no selection here.
+ * is optional; select one in this helper for the tagged import cases.
  */
 async function completeForm(quizLabel = "Week 1 Quiz (Published)") {
   await selectByLabel("Quiz", quizLabel);
-  await waitFor(() =>
-    expect(screen.getByRole("combobox", { name: "Primary Topic (Required)" })).toHaveTextContent(
-      "Mechanics",
-    ),
-  );
+  await selectByLabel("Primary Topic (Optional)", "Mechanics");
   const nameInput = await screen.findByLabelText("Assessment Name");
   fireEvent.change(nameInput, { target: { value: "Imported Quiz" } });
   return nameInput;
@@ -326,7 +322,7 @@ describe("CanvasImportDialog", () => {
     renderDialog();
 
     expect(await screen.findByText(/No quizzes found in this course/i)).toBeInTheDocument();
-    expect(screen.getByText(/No topics found/i)).toBeInTheDocument();
+    expect(screen.getByText(/No topics are available/i)).toBeInTheDocument();
     expect(screen.getByTestId("canvas-import-submit")).toBeDisabled();
   });
 
@@ -366,7 +362,7 @@ describe("CanvasImportDialog", () => {
     await waitFor(() =>
       expect(errorSpy).toHaveBeenCalledWith("Failed to load topics:", expect.any(Error)),
     );
-    expect(await screen.findByText(/No topics found/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No topics are available/i)).toBeInTheDocument();
     errorSpy.mockRestore();
   });
 

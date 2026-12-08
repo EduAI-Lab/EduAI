@@ -15,6 +15,17 @@ const params = {
 const question = (content) => ({ content, difficulty: "medium" });
 
 describe("2B question batch recovery", () => {
+  it.each(["MCQ", "SA"])("keeps valid %s drafts after declined refills", async (questionType) => {
+    const decline = Object.assign(new Error("Model declined"), {
+      reasonCode: "PROVIDER_GENERATION_DECLINED",
+    });
+    const first = question("First");
+    const generate = vi.fn().mockResolvedValueOnce([first]).mockRejectedValue(decline);
+
+    expect(await generateQuestionBatch(generate, { ...params, questionType })).toEqual([first]);
+    expect(generate).toHaveBeenCalledTimes(1 + questionBatchRefillLimit(params.model, 5));
+  });
+
   it("fills five long-answer slots despite a duplicate and a declined angle", async () => {
     const generate = vi
       .fn()
