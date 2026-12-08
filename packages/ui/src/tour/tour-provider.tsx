@@ -221,9 +221,7 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
     !!visible &&
     !run.tour.steps.some(
       (s, i) =>
-        i > shown.index &&
-        !shown.missingAhead.has(i) &&
-        resolveStepRoute(s, shown.routes) !== null,
+        i > shown.index && !shown.missingAhead.has(i) && resolveStepRoute(s, shown.routes) !== null,
     );
 
   const handleNext = React.useCallback(() => {
