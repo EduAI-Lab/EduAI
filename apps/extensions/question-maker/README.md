@@ -73,7 +73,7 @@ The original `POST /api/eduai/generate-questions` endpoint also accepts `streami
 
 Main question generation defaults to a 120-second provider-call timeout and a 240-second overall deadline, including a possible JSON-repair call. Configure these independently with `QM_GENERATE_PROVIDER_TIMEOUT_MS` and `QM_GENERATE_DEADLINE_MS`; keep the overall deadline below the web proxy's 300-second timeout. Other AI operations retain their existing budgets.
 
-See the [test inventory](../../../TESTS.md#question-maker-selected-topic-file-grounding) for focused unit/integration coverage and the dedicated browser fixture stack.
+See the test inventory for [selected-topic file grounding](../../../TESTS.md#question-maker-selected-topic-file-grounding) and [progressive generation](../../../TESTS.md#question-maker-progressive-generation), including the focused streaming test command and browser scenarios.
 
 ## Environment variables
 

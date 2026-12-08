@@ -2361,6 +2361,7 @@ The fixture server refuses to start outside `NODE_ENV=test` or against a databas
 - Backend unit tests in `progressiveGeneration.test.js` and `progressiveChoiceContract.test.js` cover type limits, batch size, concurrency, deadlines, retries, duplicate rejection, choice normalization, and cancellation.
 - HTTP tests in `progressiveGenerationHttp.integration.test.js` use the existing generation endpoint. They verify that drafts arrive before completion, JSON callers remain compatible, course access is enforced, ten MCQs or five written answers can be streamed, and partial results survive provider rate limits.
 - Frontend tests in `questionGenerationStream.test.ts`, `QuestionComposerPage.test.tsx`, and `QuestionWizardSteps.test.tsx` cover JSON fallback, fragmented streams, draft retention, cancellation, and provider key rejection after partial success.
+- The [stream transport unit tests](apps/extensions/question-maker/app/frontend/src/tests/unit/questionGenerationStream.test.ts) also verify that all ten drafts arrive in order before the HTTP request completes, that the final response does not replay drafts, and that a skipped sequence number reports an error while retaining the draft already delivered. Run `npm run test:unit -- questionGenerationStream.test.ts` from `apps/extensions/question-maker/app/frontend`.
 
 These suites use simulated provider responses. Live model checks separately verify that the configured providers can complete the requested batches.
 

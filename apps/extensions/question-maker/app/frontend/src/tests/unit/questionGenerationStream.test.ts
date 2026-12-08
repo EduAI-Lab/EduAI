@@ -70,6 +70,47 @@ describe("progressive generation transport", () => {
     expect((await pending).data.questions).toHaveLength(1);
     expect(onQuestion).toHaveBeenCalledTimes(1);
   });
+  it("delivers all ten drafts in order without replaying the final response", async () => {
+    const questions = Array.from({ length: request.numQuestions }, (_, index) => ({
+      ...question,
+      content: `Question ${index + 1}`,
+    }));
+    const onQuestion = vi.fn();
+    post.mockImplementation(async (_url, _body, options) => {
+      let snapshot = "";
+      for (const [index, draft] of questions.entries()) {
+        snapshot += line({ type: "question", question: draft, count: index + 1 });
+        options.onDownloadProgress({ event: { target: { responseText: snapshot } } });
+        expect(onQuestion).toHaveBeenCalledTimes(index + 1);
+        expect(onQuestion).toHaveBeenLastCalledWith(draft, index + 1);
+      }
+      return { data: snapshot + JSON.stringify(complete(questions)) };
+    });
+
+    const result = await streamQuestionGeneration(request, { onQuestion });
+    expect(result.data).toMatchObject({ questions, count: 10 });
+    expect(onQuestion).toHaveBeenCalledTimes(10);
+  });
+
+  it("rejects a skipped sequence number while retaining the draft already delivered", async () => {
+    const onQuestion = vi.fn();
+    const first = line({ type: "question", question, count: 1 });
+    const skipped = line({
+      type: "question",
+      question: { ...question, content: "Third" },
+      count: 3,
+    });
+    post.mockImplementation(async (_url, _body, options) => {
+      options.onDownloadProgress({ event: { target: { responseText: first + skipped } } });
+      return { data: first + skipped + line(complete([question])) };
+    });
+
+    await expect(streamQuestionGeneration(request, { onQuestion })).rejects.toThrow(
+      "Invalid question generation stream",
+    );
+    expect(onQuestion).toHaveBeenCalledExactlyOnceWith(question, 1);
+  });
+
   it("buffers fragmented JSON and ignores repeated progress snapshots and heartbeats", async () => {
     const onQuestion = vi.fn();
     const payload =
