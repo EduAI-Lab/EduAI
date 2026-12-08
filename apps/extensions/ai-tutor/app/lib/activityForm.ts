@@ -15,8 +15,9 @@
  * Related: `app/lib/api.ts` (`updateActivity`), `app/lib/types.ts` (`Activity`).
  */
 
+import { FIGURE_IMAGE_MIME_TYPES, MAX_FIGURE_IMAGE_BYTES } from "@eduai/types";
 import { readActivityAnswer } from "./api-schemas";
-import type { Activity } from "./types";
+import type { Activity, ActivityFigure, ActivityFigureDraft, ActivityFigureInput } from "./types";
 
 /**
  * Refusal shown when the last enabled AI mode would be turned off. Every
@@ -48,6 +49,8 @@ export type ActivityFormValues = {
   correctIndex: number;
   textAnswer: string;
   hintsText: string;
+  /** Absent leaves the stored figure alone; null removes it. */
+  figure?: ActivityFigureDraft | null;
 };
 
 export type ActivityUpdatePayload = {
@@ -58,7 +61,32 @@ export type ActivityUpdatePayload = {
   options: string[] | null;
   answer: any;
   hints: string[];
+  figure?: ActivityFigureInput | null;
 };
+
+export const FIGURE_ALT_REQUIRED = "Add alt text describing the figure.";
+
+/** Why an image file can't be attached as a figure, or null when it can. */
+export function figureFileError(file: { type: string; size: number }): string | null {
+  if (!FIGURE_IMAGE_MIME_TYPES.some((type) => type === file.type)) {
+    return "Use a PNG, JPEG, GIF, or WebP image.";
+  }
+  if (file.size > MAX_FIGURE_IMAGE_BYTES) return "Images must be 2 MB or smaller.";
+  return null;
+}
+
+/** True when saving `input` would leave the stored figure as it is. */
+export function sameFigure(
+  input: ActivityFigureInput | null | undefined,
+  stored: ActivityFigure | null | undefined,
+) {
+  if (!input || !stored) return !input && !stored;
+  return !input.dataUrl && input.alt === stored.alt;
+}
+
+function figureInput(dataUrl: string | undefined, alt: string): ActivityFigureInput {
+  return dataUrl ? { dataUrl, alt } : { alt };
+}
 
 export function ensureChoiceSlots(choices: string[], minimum = 4) {
   const next = [...choices];
@@ -99,6 +127,7 @@ export function activityToFormValues(activity: Activity): ActivityFormValues {
     textAnswer:
       activity.type === "SHORT_TEXT" && storedAnswer.text !== undefined ? storedAnswer.text : "",
     hintsText: hintsToTextarea(activity.hints ?? []),
+    figure: activity.figure ?? null,
   };
 }
 
@@ -182,6 +211,14 @@ export function buildUpdatePayload(values: ActivityFormValues): ActivityUpdateRe
   }
 
   const hints = parseHintsInput(values.hintsText);
+  const figureAlt = values.figure?.alt.trim() ?? "";
+  if (values.figure && !figureAlt) {
+    return { error: FIGURE_ALT_REQUIRED };
+  }
+  const figure =
+    values.figure === undefined
+      ? {}
+      : { figure: values.figure ? figureInput(values.figure.dataUrl, figureAlt) : null };
 
   if (values.type === "MCQ") {
     const { options, correctIndex, error } = buildMcqSubmission(
@@ -201,6 +238,7 @@ export function buildUpdatePayload(values: ActivityFormValues): ActivityUpdateRe
         options,
         answer: { correctIndex },
         hints,
+        ...figure,
       },
     };
   }
@@ -219,6 +257,7 @@ export function buildUpdatePayload(values: ActivityFormValues): ActivityUpdateRe
       options: null,
       answer: { text: textAnswer },
       hints,
+      ...figure,
     },
   };
 }

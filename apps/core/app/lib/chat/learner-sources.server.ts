@@ -1,6 +1,7 @@
 import prisma from "~/lib/prisma.server";
 import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
 import { canViewMaterial } from "~/lib/rbac/permissions";
+import { materialGateFor } from "~/lib/materials/viewable-material.server";
 import type { HybridRagHit, RagExcerptHeader } from "~/lib/chat-rag";
 import { LEARNER_TOPIC_WHERE } from "~/lib/topics/learner-view.server";
 
@@ -19,8 +20,8 @@ export type LearnerRagHit = { content: string; similarity: number; topics: strin
 /** Accepted topic names per material, for the materials one turn retrieved. */
 export type LearnerTopicsByMaterial = ReadonlyMap<string, readonly string[]>;
 
-/** Excerpt header for a material with no accepted topic: says what it is without naming it. */
-export const LEARNER_EXCERPT_FALLBACK_HEADER = "**Source**: Course material\n";
+/** Excerpt label for a material with no accepted topic: says what it is without naming it. */
+export const LEARNER_EXCERPT_FALLBACK_LABEL = "Course material";
 
 const NO_TOPICS: readonly string[] = [];
 
@@ -76,13 +77,27 @@ export function learnerTopicLabels(
   return labels;
 }
 
-/** Excerpt headers for a student's prompt: topics, or a neutral label — so the model has no file name to repeat. */
+/**
+ * Excerpt headers for a student's prompt: a per-file source number and its
+ * topics (or a neutral label), so the model can tell decks apart (#2240) but has
+ * no file name to repeat. Every excerpt of one material gets the same number.
+ */
 export function learnerExcerptHeader(topicsByMaterial: LearnerTopicsByMaterial): RagExcerptHeader {
+  const sourceNumbers = new Map<string, number>();
+  // A capped copy carries its full text, so it keeps the number of the hit it came from.
+  const keyFor = (hit: HybridRagHit) =>
+    hit.materialId ?? `content:${hit.fullContent ?? hit.content}`;
   return (hit) => {
+    const key = keyFor(hit);
+    const number = sourceNumbers.get(key) ?? sourceNumbers.size + 1;
+    sourceNumbers.set(key, number);
     const topics = topicsFor(hit, topicsByMaterial);
-    return topics.length > 0
-      ? `**Topics**: ${topics.join(", ")}\n`
-      : LEARNER_EXCERPT_FALLBACK_HEADER;
+    const label =
+      topics.length > 0 ? `**Topics**: ${topics.join(", ")}` : LEARNER_EXCERPT_FALLBACK_LABEL;
+    const named =
+      (hit.namedInQuestion ? " · named in the question" : "") +
+      (hit.lastOfMaterial ? " · last slides" : "");
+    return `**Source ${number}**${named} · ${label}\n`;
   };
 }
 
@@ -138,4 +153,20 @@ export async function loadVisibleLearnerTopicNames(
     select: { name: true },
   });
   return new Set(topics.map((topic) => topic.name));
+}
+
+/**
+ * The titles of the files a student may see in this course right now (#2304), so
+ * a stored "Based on" label for a file hidden since the turn drops out of history.
+ */
+export async function loadVisibleLearnerMaterialTitles(
+  courseId: string | null,
+): Promise<ReadonlySet<string>> {
+  if (!courseId) return new Set();
+  const gate = await materialGateFor(courseId, { level: "student", rank: 0 });
+  const materials = await prisma.courseMaterial.findMany({
+    where: { courseId, deletedAt: null, ...gate },
+    select: { title: true },
+  });
+  return new Set(materials.map((material) => material.title.trim()));
 }

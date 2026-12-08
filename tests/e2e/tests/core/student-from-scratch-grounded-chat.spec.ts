@@ -82,14 +82,14 @@ function coursePayload(instrId: string, code: string) {
 
 /**
  * AI SDK data-stream body (same shape as `formatDataStreamPart` from `ai`): text
- * part, then a `ragSources` message annotation (#1936), then finish. The
- * annotation is mocked like the reply; chat-always-on-rag.route.test.ts checks
- * that the server streams it.
+ * part, then the sources annotation (#1936, #2304), then finish. The annotation
+ * is mocked like the reply; chat-always-on-rag.route.test.ts checks that the
+ * server streams it.
  */
-function buildMockStreamBody(text: string, ragTopics: string[]): string {
+function buildMockStreamBody(text: string, ragSources: string[], ragTopics: string[]): string {
   return [
     `0:${JSON.stringify(text)}`,
-    `8:${JSON.stringify([{ ragTopics }])}`,
+    `8:${JSON.stringify([{ ragSources, ragTopics }])}`,
     `d:${JSON.stringify({ finishReason: "stop" })}`,
     "",
   ].join("\n");
@@ -254,7 +254,7 @@ test.describe("Student from scratch → grounded course chat (#1786)", () => {
             "Content-Type": "text/plain; charset=utf-8",
             "X-Web-Tools-Enabled": "0",
           },
-          body: buildMockStreamBody(mockedReply, [MATERIAL_TOPIC]),
+          body: buildMockStreamBody(mockedReply, [MATERIAL_TITLE], [MATERIAL_TOPIC]),
         });
       });
 
@@ -265,15 +265,15 @@ test.describe("Student from scratch → grounded course chat (#1786)", () => {
       await input.fill(STUDENT_QUESTION);
       await page.getByRole("button", { name: "Send message" }).click();
 
-      // #1963: a student's turn names the topic its material belongs to, never the
-      // file, and the UI hides the model's own "**Source**:" line (#1936). The
-      // annotation is mocked here (no chat LLM on this stack); the route test pins
-      // the server sending `ragTopics` and no `ragSources` to a student.
-      await expect(page.getByText(`Topics: ${MATERIAL_TOPIC}`, { exact: true })).toBeVisible({
+      // The reply names the material it is based on (#2304) and its topic (#1963);
+      // the model's own "**Source**:" line stays hidden (#1936). The annotation is
+      // mocked here (no chat LLM on this stack); the route test pins what the server sends.
+      await expect(page.getByText(`Based on: ${MATERIAL_TITLE}`, { exact: true })).toBeVisible({
         timeout: 20_000,
       });
+      await expect(page.getByText(`Topics: ${MATERIAL_TOPIC}`, { exact: true })).toBeVisible();
       await expect(page.getByText(PLANTED_PHRASE)).toBeVisible();
-      await expect(page.getByText(MATERIAL_TITLE)).toHaveCount(0);
+      await expect(page.getByText(`Source: ${MATERIAL_TITLE}`)).toHaveCount(0);
 
       // The mock proves nothing about scoping unless the request really carried this course.
       expect(chatBodies.length).toBeGreaterThan(0);

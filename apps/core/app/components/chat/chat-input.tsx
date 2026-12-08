@@ -262,7 +262,11 @@ export function ChatInput({
               <PromptInputTextarea
                 id={CHAT_MESSAGE_INPUT_ID}
                 placeholder={
-                  selectedCourseLabel ? `Ask about ${selectedCourseLabel}…` : "Ask anything…"
+                  disabledReason === "switching-course"
+                    ? "Switching courses…"
+                    : selectedCourseLabel
+                      ? `Ask about ${selectedCourseLabel}…`
+                      : "Ask anything…"
                 }
                 disabled={isLoading || assistBusy || !!disabledReason}
                 onPaste={(e) => {
@@ -287,14 +291,20 @@ export function ChatInput({
                         disabled={controlsDisabled}
                         className={cn(
                           TOOLBAR_CHIP,
+                          "max-w-full",
                           chipPress,
                           selectedCourseId && TOOLBAR_CHIP_ACTIVE,
                         )}
                       >
-                        <IconBooks size={15} stroke={2} />
-                        <span className="max-w-[110px] truncate">
-                          {selectedCourseLabel ?? "Course"}
+                        <IconBooks size={15} stroke={2} className="hidden sm:block" />
+                        <span className="shrink-0">
+                          {selectedCourseLabel ? "Switch course" : "Choose course"}
                         </span>
+                        {selectedCourseLabel && (
+                          <span className="max-w-[110px] truncate border-l border-border pl-1">
+                            {selectedCourseLabel}
+                          </span>
+                        )}
                         <IconChevronDown size={12} stroke={2.5} />
                       </button>
                     </DropdownMenuTrigger>

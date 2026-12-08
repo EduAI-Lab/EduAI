@@ -108,14 +108,7 @@ describe("GlobalNavRail — entries", () => {
     // #2105: Course Chat sits in the learner's rail, extensions after it.
     // Extension entries depend on which VITE_*_URL vars the env sets.
     const labels = railLabels(rail).filter((l) => l !== "AI Tutor");
-    expect(labels).toEqual([
-      "Account",
-      "Dashboard",
-      "Courses",
-      "Course Chat",
-      "Help",
-      "Report a bug",
-    ]);
+    expect(labels).toEqual(["Account", "Dashboard", "Courses", "Ask AI", "Help", "Report a bug"]);
   });
 
   it("adds Admin and Admin Chatbot for ADMIN, in order", () => {
@@ -143,7 +136,9 @@ describe("GlobalNavRail — entries", () => {
 
   it("puts Course Chat and Course Assistant in an instructor's rail (#2105)", () => {
     renderRail("INSTRUCTOR", { rootData: { canUseCourseAssistant: true } });
-    expect(screen.getByRole("link", { name: "Course Chat" })).toHaveAttribute("href", "/chat");
+    expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("href", "/chat");
+    // #2305: the dashboard tour points at it.
+    expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("data-tour", "ask-ai");
     expect(screen.getByRole("link", { name: "Course Assistant" })).toHaveAttribute(
       "href",
       "/instructor/chat",
@@ -152,7 +147,7 @@ describe("GlobalNavRail — entries", () => {
 
   it.each(["ADMIN", "UNIT_ADMIN"])("leaves Course Chat to the Course Chat app for %s", (role) => {
     renderRail(role);
-    expect(screen.queryByRole("link", { name: "Course Chat" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Ask AI" })).toBeNull();
   });
 
   it("shows the UNIT_ADMIN Invitations entry as a link when unitAdmins.canInvite is on", () => {

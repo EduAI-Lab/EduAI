@@ -28,8 +28,8 @@ describe("resolveCoreHeaderTitle", () => {
     expect(resolveCoreHeaderTitle("/dashboard")).toBe("Dashboard");
   });
 
-  it('derives "Course Chat" from the /chat route when no title prop is passed', () => {
-    expect(resolveCoreHeaderTitle("/chat")).toBe("Course Chat");
+  it('derives "Ask AI" from the /chat route when no title prop is passed', () => {
+    expect(resolveCoreHeaderTitle("/chat")).toBe("Ask AI");
   });
 
   it("falls back to Settings for the bare /settings route (no breadcrumbs, no explicit title)", () => {

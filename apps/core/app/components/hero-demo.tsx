@@ -297,7 +297,7 @@ const scenes: Scene[] = [
   {
     id: "core",
     app: "EduAI",
-    context: "Course chat · CHEM 121",
+    context: "Ask AI · CHEM 121",
     icon: IconMessages,
     hold: 2200,
     beats: [

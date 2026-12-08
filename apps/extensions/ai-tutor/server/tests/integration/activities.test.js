@@ -179,6 +179,56 @@ describe("Activities routes", () => {
     });
   });
 
+  describe("GET /api/activities/:activityId/figure (#2295)", () => {
+    const figureConfig = (figure) => ({
+      config: { question: "What does this print?", questionType: "SHORT_TEXT", figure },
+    });
+
+    it("lists a figure URL, not the image, and serves the bytes from it", async () => {
+      await createActivityInDb(
+        figureConfig({ dataUrl: "data:image/png;base64,iVBORw0KGgo=", alt: "Chart" }),
+      );
+      const list = await request(profApp).get(`/api/lessons/${seed.lesson.id}/activities`);
+      const { figure } = list.body.data[0];
+      expect(figure).toEqual({ url: expect.stringMatching(/\?v=\d+$/), alt: "Chart" });
+      expect(JSON.stringify(list.body)).not.toContain("base64");
+
+      const student = await enrollStudent();
+      const res = await request(await createApp({ mockUser: student }))
+        .get(figure.url)
+        .buffer(true)
+        .parse((r, cb) => {
+          const chunks = [];
+          r.on("data", (c) => chunks.push(c));
+          r.on("end", () => cb(null, Buffer.concat(chunks)));
+        });
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toBe("image/png");
+      expect(res.headers["cache-control"]).toContain("immutable");
+      expect(res.body).toEqual(Buffer.from("iVBORw0KGgo=", "base64"));
+    });
+
+    it("hides the figure from outsiders and from students before publishing", async () => {
+      const activity = await createActivityInDb(
+        figureConfig({ dataUrl: "data:image/png;base64,iVBORw0KGgo=", alt: "Chart" }),
+      );
+      const url = `/api/activities/${activity.id}/figure`;
+      const outsiderApp = await createApp({ mockUser: makeProfessor() });
+      expect((await request(outsiderApp).get(url)).status).toBe(403);
+
+      await prisma.lesson.update({ where: { id: seed.lesson.id }, data: { isPublished: false } });
+      const studentApp = await createApp({ mockUser: await enrollStudent() });
+      expect((await request(studentApp).get(url)).status).toBe(403);
+      expect((await request(profApp).get(url)).status).toBe(200);
+    });
+
+    it("404s when the activity has no figure", async () => {
+      const activity = await createActivityInDb();
+      const res = await request(profApp).get(`/api/activities/${activity.id}/figure`);
+      expect(res.status).toBe(404);
+    });
+  });
+
   // ── POST /api/lessons/:lessonId/activities ────────────────────────
 
   describe("POST /api/lessons/:lessonId/activities", () => {

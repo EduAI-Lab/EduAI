@@ -6,7 +6,7 @@
  * with AI Tutor so the two apps cannot drift on how Core is addressed. The AI
  * Tutor links below are Question Maker's own.
  */
-import { coreDashboardUrl, coreLoginUrl, coreStatusUrl } from "@eduai/ui/core-url";
+import { coreCoursesUrl, coreDashboardUrl, coreLoginUrl, coreStatusUrl } from "@eduai/ui/core-url";
 
 /** EduAI Core base URL for cross-app navigation (login, dashboard). */
 export function getCoreUrl(): string {
@@ -22,6 +22,10 @@ export function getCoreDashboardUrl(): string {
   return coreDashboardUrl(getCoreUrl());
 }
 
+export function getCoreCoursesUrl(): string {
+  return coreCoursesUrl(getCoreUrl());
+}
+
 /** Core's AI service status page — the extensions have no such route of their own. */
 export function getCoreStatusUrl(): string {
   return coreStatusUrl(getCoreUrl());
@@ -35,10 +39,18 @@ export function getAiTutorUrl(): string {
 /**
  * Instructor dashboard URL for AI Tutor preview from Question Maker.
  * When `coreCourseId` is set, AI Tutor opens the imported course matching that Core id.
+ * When `bankQuestionId` (the Core question id) is set too, that course page asks
+ * which lesson the question goes into ("Send to AI Tutor").
  */
-export function getAiTutorInstructorUrl(options?: { coreCourseId?: string | null }): string {
+export function getAiTutorInstructorUrl(options?: {
+  coreCourseId?: string | null;
+  bankQuestionId?: string | null;
+}): string {
   const base = `${getAiTutorUrl()}/instructor`;
+  const params: string[] = [];
   const coreCourseId = options?.coreCourseId?.trim();
-  if (!coreCourseId) return base;
-  return `${base}?coreCourseId=${encodeURIComponent(coreCourseId)}`;
+  if (coreCourseId) params.push(`coreCourseId=${encodeURIComponent(coreCourseId)}`);
+  const bankQuestionId = options?.bankQuestionId?.trim();
+  if (bankQuestionId) params.push(`bankQuestionId=${encodeURIComponent(bankQuestionId)}`);
+  return params.length ? `${base}?${params.join("&")}` : base;
 }

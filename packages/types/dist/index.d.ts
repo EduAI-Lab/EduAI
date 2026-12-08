@@ -1,4 +1,5 @@
 export * from "./errors.js";
+export * from "./figureReference.js";
 export type UserRole = "ADMIN" | "UNIT_ADMIN" | "INSTRUCTOR" | "STUDENT";
 export type EnrollmentRole = "INSTRUCTOR" | "TA" | "STUDENT";
 export declare const USER_ROLE_VALUES: readonly ["ADMIN", "UNIT_ADMIN", "INSTRUCTOR", "STUDENT"];

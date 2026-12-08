@@ -5,7 +5,7 @@ const CORE_NAV: NavItem[] = [
   { key: "courses", title: "Courses", url: "/courses" },
 ];
 
-const CHATBOT_NAV_ITEM: NavItem = { key: "chat", title: "Course Chat", url: "/chat" };
+const CHATBOT_NAV_ITEM: NavItem = { key: "chat", title: "Ask AI", url: "/chat" };
 
 const ADMIN_NAV: NavItem[] = [
   { key: "admin-users", title: "User Management", url: "/admin/users" },

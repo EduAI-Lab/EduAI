@@ -42,7 +42,7 @@ export type { CourseNavConfig } from "@eduai/ui";
 const ROUTE_TITLES = new Map<string, string>([
   ["/dashboard", "Dashboard"],
   ["/courses", "Courses"],
-  ["/chat", "Course Chat"],
+  ["/chat", "Ask AI"],
   ["/settings", "Settings"],
   ["/admin/users", "Users"],
   ["/admin/ai-models", "AI Models"],

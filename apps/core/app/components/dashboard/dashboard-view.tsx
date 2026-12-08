@@ -383,7 +383,7 @@ export function RecentChatsPanel({
                   </span>
                 </div>
                 <p className="text-[13px] text-foreground leading-snug line-clamp-2">
-                  {chat.preview ?? chat.title ?? "New conversation"}
+                  {chat.title || chat.preview || "New conversation"}
                 </p>
               </button>
             ))}

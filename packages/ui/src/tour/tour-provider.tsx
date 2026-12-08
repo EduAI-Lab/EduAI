@@ -1,6 +1,12 @@
 import * as React from "react";
 
-import { hasSeenTour, markTourSeen, readTourRoute, waitForTourTarget } from "./tour-dom";
+import {
+  findTourTarget,
+  hasSeenTour,
+  markTourSeen,
+  readTourRoute,
+  waitForTourTarget,
+} from "./tour-dom";
 import {
   findAvailableStep,
   isOnRoute,
@@ -9,6 +15,7 @@ import {
   type TourDefinition,
   type TourLocation,
   type TourRoutes,
+  type TourStep,
 } from "./tour-engine";
 import { TourOverlay } from "./tour-overlay";
 
@@ -36,6 +43,8 @@ interface ShownStep {
   index: number;
   element: HTMLElement | null;
   routes: TourRoutes;
+  /** Later steps on this page whose target isn't rendered, left out of the total up front (#2325). */
+  missingAhead: ReadonlySet<number>;
 }
 
 export interface TourContextValue {
@@ -168,7 +177,13 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
       const routes = step.captureRoute
         ? { ...run.routes, [step.captureRoute]: readTourRoute(element) }
         : run.routes;
-      setShown({ token: run.token, index: run.index, element, routes });
+      setShown({
+        token: run.token,
+        index: run.index,
+        element,
+        routes,
+        missingAhead: findMissingAhead(run.tour.steps, routes, run.index, { pathname, search }),
+      });
     };
 
     if (!step.target) {
@@ -194,15 +209,28 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
   // target is still loading, `run.index` is already ahead of `shown.index`.
   const shownIndex = visible ? shown.index : (run?.index ?? null);
   // A step skipped earlier can reappear later, so the current index never counts as skipped.
+  // Keyed off `shown.index`, not `run.index` — the step actually on screen,
+  // which the Back/Next/Done state (and the counter) must match while the
+  // next target is still loading and `run.index` is already ahead.
   const otherSkipped =
     run && shownIndex !== null ? [...run.skipped].filter((i) => i !== shownIndex) : [];
+  const uncounted = new Set([...otherSkipped, ...(visible ? shown.missingAhead : [])]);
+
+  // Same-page steps missing when this one was shown don't count, so Done can appear early.
+  const isLast =
+    !!visible &&
+    !run.tour.steps.some(
+      (s, i) =>
+        i > shown.index && !shown.missingAhead.has(i) && resolveStepRoute(s, shown.routes) !== null,
+    );
 
   const handleNext = React.useCallback(() => {
     if (!run || !shown) return;
-    // Advance from the step on screen. `run.index` may already be ahead while
-    // the next target is still loading, and using it would skip a step.
-    goTo(run, shown.routes, shown.index + 1, 1);
-  }, [run, shown, goTo]);
+    // Honour the Done the card offered, even if a missing target has rendered
+    // since. Advance from the step on screen (shown.index), not run.index.
+    if (isLast) finish(run.tour);
+    else goTo(run, shown.routes, shown.index + 1, 1);
+  }, [run, shown, isLast, finish, goTo]);
 
   const handleBack = React.useCallback(() => {
     if (!run || !shown) return;
@@ -231,9 +259,9 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
           step={step}
           target={shown.element}
           stepNumber={shown.index + 1 - otherSkipped.filter((i) => i < shown.index).length}
-          totalSteps={run.tour.steps.length - otherSkipped.length}
+          totalSteps={run.tour.steps.length - uncounted.size}
           canGoBack={findAvailableStep(run.tour.steps, run.routes, shown.index - 1, -1) !== null}
-          isLast={findAvailableStep(run.tour.steps, shown.routes, shown.index + 1, 1) === null}
+          isLast={isLast}
           onNext={handleNext}
           onBack={handleBack}
           onClose={stopTour}
@@ -241,6 +269,27 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
       ) : null}
     </TourContext.Provider>
   );
+}
+
+/**
+ * Steps after `index` that stay on the current page but whose target isn't
+ * rendered, so the counter doesn't drop them mid-tour ("2 of 7", then "3 of 6").
+ * Steps on other pages can't be checked yet and still drop out when reached.
+ */
+function findMissingAhead(
+  steps: readonly TourStep[],
+  routes: TourRoutes,
+  index: number,
+  location: TourLocation,
+): Set<number> {
+  const missing = new Set<number>();
+  for (let i = index + 1; i < steps.length; i++) {
+    const step = steps[i];
+    const route = resolveStepRoute(step, routes);
+    if (route === null || (route !== undefined && !isOnRoute(route, location))) continue;
+    if (step.target && !findTourTarget(step.target)) missing.add(i);
+  }
+  return missing;
 }
 
 export function useTour(): TourContextValue {

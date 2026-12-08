@@ -14,6 +14,8 @@ import { Switch } from "../ui/switch";
 
 export type UiDensity = "comfortable" | "compact";
 export type UiTheme = "system" | "light" | "dark";
+import { UI_ACCENT_VALUES, type UiAccent } from "./accent";
+export { UI_ACCENT_VALUES, type UiAccent };
 
 export interface AccessibilitySettingsProps {
   // Current values
@@ -22,6 +24,8 @@ export interface AccessibilitySettingsProps {
   motionReduced: boolean;
   /** Assistive mode is an optional feature — omit to hide the toggle. */
   assistive?: boolean;
+  /** Accent colour (#2303) — omit to hide the picker. */
+  accent?: UiAccent;
 
   // Callbacks
   onThemeChange: (value: UiTheme) => void;
@@ -29,6 +33,8 @@ export interface AccessibilitySettingsProps {
   onMotionReducedChange: (value: boolean) => void;
   /** Required when `assistive` prop is provided. */
   onAssistiveChange?: (value: boolean) => void;
+  /** Required when `accent` prop is provided. */
+  onAccentChange?: (value: UiAccent) => void;
 
   /** Override the card description text. */
   description?: string;
@@ -77,10 +83,12 @@ function AccessibilityFields({
   density,
   motionReduced,
   assistive,
+  accent,
   onThemeChange,
   onDensityChange,
   onMotionReducedChange,
   onAssistiveChange,
+  onAccentChange,
 }: AccessibilitySettingsProps & { variant: FieldVariant }) {
   const chrome = fieldChrome[variant];
   const radioSection = variant === "plain" ? chrome.switchRow : "space-y-3";
@@ -181,6 +189,38 @@ function AccessibilityFields({
           </Label>
         </RadioGroup>
       </div>
+
+      {/* Accent colour (#2303) — swatches pick up the base.css [data-accent] tokens */}
+      {accent !== undefined && onAccentChange && (
+        <div className={radioSection}>
+          <div className={chrome.copy}>
+            <Label className={chrome.title || undefined}>Accent colour</Label>
+            <p className="text-sm text-muted-foreground">
+              Choose the colour used for buttons and highlights.
+            </p>
+          </div>
+          <RadioGroup
+            value={accent}
+            onValueChange={(value) =>
+              onAccentChange(UI_ACCENT_VALUES.find((v) => v === value) ?? "default")
+            }
+            aria-label="Accent colour"
+            className={chrome.themeGroup}
+          >
+            {UI_ACCENT_VALUES.map((value) => (
+              <Label key={value} htmlFor={`accent-${value}`} className={chrome.choice}>
+                <RadioGroupItem value={value} id={`accent-${value}`} />
+                <span
+                  aria-hidden
+                  data-accent={value}
+                  className="size-4 shrink-0 rounded-full bg-primary ring-1 ring-border"
+                />
+                <span className="font-normal capitalize">{value}</span>
+              </Label>
+            ))}
+          </RadioGroup>
+        </div>
+      )}
     </>
   );
 
@@ -195,10 +235,12 @@ export function AccessibilitySettings({
   density,
   motionReduced,
   assistive,
+  accent,
   onThemeChange,
   onDensityChange,
   onMotionReducedChange,
   onAssistiveChange,
+  onAccentChange,
   description = "Personalize how EduAI looks and feels. These settings are optional for everyone.",
   plain = false,
 }: AccessibilitySettingsProps) {
@@ -209,10 +251,12 @@ export function AccessibilitySettings({
       density={density}
       motionReduced={motionReduced}
       assistive={assistive}
+      accent={accent}
       onThemeChange={onThemeChange}
       onDensityChange={onDensityChange}
       onMotionReducedChange={onMotionReducedChange}
       onAssistiveChange={onAssistiveChange}
+      onAccentChange={onAccentChange}
     />
   );
 

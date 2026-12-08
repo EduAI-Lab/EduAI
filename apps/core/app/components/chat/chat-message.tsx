@@ -46,11 +46,11 @@ export interface ChatMessageProps {
   showMoreDetail?: boolean;
   onMoreDetail?: () => void;
   /**
-   * Course materials retrieved for this turn, from server metadata (#1936).
-   * Listed under the reply; undefined when the turn ran no course retrieval.
+   * Course materials retrieved for this turn, from server metadata (#1936), shown
+   * as "Based on" under the reply (#2304); undefined when no retrieval ran.
    */
   materialSources?: string[];
-  /** Topics this student turn shows in place of file titles (#1963); undefined on staff turns. */
+  /** Accepted topics a student turn also shows (#1963); undefined on staff turns. */
   materialTopics?: string[];
   /** The user is a student in this chat's course: course-material searches show as a status chip (#1963). */
   learnerView?: boolean;
@@ -374,7 +374,7 @@ function ChatMessageBody({
 
             {materialSources && materialSources.length > 0 ? (
               <p className="text-xs text-muted-foreground px-1">
-                Sources: {materialSources.join(", ")}
+                Based on: {materialSources.join("; ")}
               </p>
             ) : null}
 

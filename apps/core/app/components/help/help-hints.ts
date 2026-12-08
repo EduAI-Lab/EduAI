@@ -9,7 +9,7 @@ export const CORE_HELP = {
     title: "Material status",
     summary: "Whether a file is still being prepared, live for chat, or needs attention.",
     details:
-      "Processing: the file is being read and indexed. Embedded: it's ready and the course chatbot can search and cite it. Failed: it couldn't be indexed; the row explains why and offers a retry when one can work.",
+      "Processing: the file is being read and indexed. Embedded: it's ready and Ask AI can search and cite it. Failed: it couldn't be indexed; the row explains why and offers a retry when one can work.",
     href: "/help#material-status",
   },
   coursePublishing: {
@@ -28,10 +28,10 @@ export const CORE_HELP = {
     href: "/help#publishing",
   },
   chatScope: {
-    title: "Course chat vs. general chat",
-    summary: "Course chat answers only from one course's materials.",
+    title: "Ask AI vs. general chat",
+    summary: "Ask AI answers only from one course's materials.",
     details:
-      "Course Chat searches the selected course's uploaded materials and cites them, so switching course starts a separately scoped conversation. The admin chatbot and the instructors' course assistant are operational helpers: they work with platform or roster data, not course content.",
+      "Ask AI searches the selected course's uploaded materials and cites them, so switching course starts a separately scoped conversation. The admin chatbot and the instructors' course assistant are operational helpers: they work with platform or roster data, not course content.",
     href: "/help#chat-scope",
   },
   aiModels: {

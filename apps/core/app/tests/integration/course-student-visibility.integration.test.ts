@@ -17,6 +17,7 @@ import { loader as readFiles, action as changeFile } from "~/routes/api/courses.
 import { getCourseTopicNamesCached, getCourseTopicsWithSources } from "~/lib/courses/server";
 import {
   loadLearnerTopicsByMaterial,
+  loadVisibleLearnerMaterialTitles,
   loadVisibleLearnerTopicNames,
 } from "~/lib/chat/learner-sources.server";
 import { toLearnerTranscript } from "~/lib/chat/revive-message.server";
@@ -234,12 +235,25 @@ describe("course student visibility (#2002)", () => {
           id: "m1",
           role: "assistant",
           content: "Answer",
-          metadata: { ragTopics: ["Shown topic", "Hidden topic"] },
+          metadata: {
+            ragTopics: ["Shown topic", "Hidden topic"],
+            ragSources: [
+              "Plain (pages 1–2)",
+              "Shown",
+              "Hidden",
+              "Scheduled",
+              "Canvas unpublished",
+              "Canvas excluded",
+            ],
+          },
         },
       ],
       await loadVisibleLearnerTopicNames(courseId),
+      await loadVisibleLearnerMaterialTitles(courseId),
     );
     expect(turn.metadata?.ragTopics).toEqual(["Shown topic"]);
+    // #2304: "Shown" is filed under the hidden topic, so it goes too.
+    expect(turn.metadata?.ragSources).toEqual(["Plain (pages 1–2)"]);
   });
 
   it("closes the files and shows the topic again when an admin turns both back", async () => {

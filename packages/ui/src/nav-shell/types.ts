@@ -20,6 +20,10 @@ export type NavShellLink = {
   icon?: Icon;
   /** Tints the icon, e.g. a study tool's colour so Course Chat looks the same everywhere (#2206). */
   color?: string;
+  /** One-line subtitle shown in the rail tooltip, e.g. what Ask AI is for (#2305). */
+  description?: string;
+  /** Product-tour anchor (`data-tour`) on the rail tile. */
+  tourId?: string;
   /** Leaves the app (another EduAI app, an external doc): a plain anchor, never the router link. */
   external?: boolean;
   /** Greyed-out and non-navigating (an admin policy turned it off, #807). */

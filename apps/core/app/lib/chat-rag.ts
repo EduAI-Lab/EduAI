@@ -21,6 +21,12 @@ export type HybridRagHit = {
    * to no topic, so it can never surface a file name in a student's chat.
    */
   materialId?: string;
+  /** Pulled in because the question named its file or deck (#2240), not by similarity. */
+  namedInQuestion?: boolean;
+  /** The material's final chunk, so the model can say how a deck ends (#2240). */
+  lastOfMaterial?: boolean;
+  /** Set on a copy the size cap cut short: the full text, so the copy keeps its source number. */
+  fullContent?: string;
 };
 
 /** The header line written above one excerpt in the prompt. */
@@ -32,7 +38,7 @@ export const RAG_COURSE_GROUNDING_INSTRUCTION =
 
 /** Keeps multi-turn chats from turning into cumulative Q&A marathons. */
 export const LATEST_TURN_FOCUS_INSTRUCTION =
-  "Answer only the user's most recent message. Do not recap or re-answer earlier questions in this chat unless the latest message explicitly asks you to.";
+  'Answer only the user\'s most recent message. Do not recap or re-answer earlier questions in this chat unless the latest message explicitly asks you to. A short follow-up such as "can I get a practice problem", "another example" or "quiz me" is about the topic of the previous turns: do exactly what it asks, on that topic. For example, after explaining what && does, a request for a practice problem gets a new practice problem about &&, not another explanation of it.';
 
 /** Misspelled or phonetically spelled turns otherwise get "I don't understand" replies (#2243). */
 export const MISSPELLING_TOLERANCE_INSTRUCTION =
@@ -45,6 +51,15 @@ export const FINAL_ANSWER_ONLY_INSTRUCTION =
 /** Beta testers found default answers a "mountain of text" that streamed by too fast to follow (#2244). */
 export const SHORT_FIRST_ANSWER_INSTRUCTION =
   'Keep your first answer short. For a simple or direct question, answer in two to four sentences or up to five short bullet points, covering only what was asked. Give a longer answer only when the question genuinely needs one, such as a worked example, a multi-step derivation or a comparison, and never cut a worked example off partway to stay short. When the student asks for more detail, give the complete explanation. Start with the answer itself, with no filler such as "Great question!" or "Certainly!". Do not end by offering more detail; the app shows a More detail button under your answer. Course instructions on response style take priority over this.';
+
+/**
+ * A tester asked "what is the point of coding" and got a detailed,
+ * course-specific answer instead of the big picture — it only helped once she
+ * said she had no CS background. Broad was being treated as if it meant
+ * ambiguous (#2297).
+ */
+export const BROAD_QUESTION_INSTRUCTION =
+  'A broad or open-ended question ("what is the point of coding", "give me the big picture of this course") is not the same as an ambiguous one. For a broad question, answer it directly with a short overview first, same as any simple question under the instruction above — do not ask the student to narrow it down or say what background they have just because the question is broad. Only ask a clarifying question back when the request is genuinely ambiguous: it names no clear subject at all, or reads equally well as two substantially different questions.';
 
 /**
  * Generated course code used features the lectures never taught and printed extra
@@ -62,9 +77,21 @@ export const COURSE_CODE_INSTRUCTION =
  */
 export const EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for this question. For a question about this course's own content, tell the user clearly that the uploaded materials for this course do not contain an answer. Do not substitute general world knowledge for that course-specific content. A general programming, computer science, or software engineering question that does not ask what this course's own lectures, assignments, labs, or materials say is not missing course content — answer it from general knowledge even when the course search found nothing.`;
 
-export function buildEmptyCourseRagBlock(): string {
-  return EMPTY_COURSE_RAG_INSTRUCTION;
+/** Empty-search block for turns that also carry the course tutoring rules (#1918). */
+const TUTOR_EMPTY_COURSE_RAG_INSTRUCTION = `The course materials search did not return relevant excerpts for the latest message, so the course materials do not cover it (unless it was already discussed in this chat). Before you reply, check which tutoring rule applies:
+- Graded work: rules 1 and 2. Guide only; never write the solution code or the final answer.
+- Any other course question, and the student has not yet said yes to general information: reply only that it is not in the course materials and ask whether they want general information or a search. Do not explain the topic yet. A general programming or computer science question that does not ask what this course's own materials say is not one of these: answer it from general knowledge.
+- Greetings, thanks, or follow-ups about this chat: rule 7.
+Do not invent course facts.`;
+
+export function buildEmptyCourseRagBlock(options: { tutorPolicy?: boolean } = {}): string {
+  return options.tutorPolicy ? TUTOR_EMPTY_COURSE_RAG_INSTRUCTION : EMPTY_COURSE_RAG_INSTRUCTION;
 }
+
+/** Rules 5-7, the same with or without the course tutoring rules. */
+const SHARED_RAG_ANSWER_RULES = `5. If excerpts conflict, say they conflict; do not pick one version silently.
+6. Prefer the excerpts below over earlier assistant messages in the chat if they disagree.
+7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.`;
 
 /** General answer policy appended after excerpts (Layer 1 grounding). */
 export const RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
@@ -72,9 +99,16 @@ export const RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
 2. Do not use general world knowledge for a claim about this course's own content, unless the same fact appears in the excerpts.
 3. If the question assumes something not stated in the excerpts, say the materials do not support that premise — do not invent an answer.
 4. If the excerpts are insufficient for a claim about this course's own content, say what they cover and what is missing; do not guess.
-5. If excerpts conflict, say they conflict; do not pick one version silently.
-6. Prefer the excerpts below over earlier assistant messages in the chat if they disagree.
-7. Do not write source names, file names, or a Sources line; the app lists the materials used under your answer.`;
+${SHARED_RAG_ANSWER_RULES}`;
+
+/** Rules 1-4 reworded to fit the course tutoring rules; 5-7 are shared; 8 is for student source numbers. */
+const TUTOR_RAG_ANSWER_RULES = `Course grounding rules (follow strictly):
+1. Take factual claims about this course only from the excerpts below or course material already discussed in this chat.
+2. Do not use general world knowledge for course content unless the student said yes to general information.
+3. Numbers and scenarios in a student's pasted question are not course facts; use them even if the excerpts do not mention them. If a question assumes a course fact (a date, a lab, a policy) that is not stated, say the materials do not support that premise.
+4. If the excerpts are insufficient, do not guess; follow the course tutoring rules above.
+${SHARED_RAG_ANSWER_RULES}
+8. Each excerpt is headed by its source number; excerpts with different numbers come from different files, and "named in the question" marks the slides or file the student asked about ("last slides" marks where that file ends). When the student asks about one set of slides or one file, use only those excerpts, never present another source's content as part of it, and if the student asks for a part (such as a practice section) that those excerpts do not show, say what the slides do show there (for "last slides", how they end) and that you do not see that part; do not ask them to paste it. Never say you have no access to the course files.`;
 
 /**
  * Separate from RAG_ANSWER_RULES so callers that ground service-key
@@ -87,6 +121,8 @@ export const RAG_GENERAL_CS_CARVE_OUT = `8. A general programming, computer scie
 export type BuildRagAnswerInstructionsOptions = {
   /** Tool-calling path may fall back to getInformation when excerpts are thin. */
   toolPath?: boolean;
+  /** The prompt also carries the course tutoring rules, so don't contradict them (#1918). */
+  tutorPolicy?: boolean;
   /** Service-key callers (AI Tutor, Question Maker) ground their own generation and should not get this (#2239). */
   allowGeneralCsCarveOut?: boolean;
 };
@@ -98,10 +134,18 @@ export function buildRagAnswerInstructions(
   const closing = options.toolPath
     ? "Based on this information, provide a comprehensive answer. Use getInformation only if these excerpts are insufficient."
     : "Based on this information, provide a comprehensive answer to the user's question.";
-  const rules =
-    (options.allowGeneralCsCarveOut ?? true)
-      ? `${RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}`
-      : RAG_ANSWER_RULES;
+  const carveOut = options.allowGeneralCsCarveOut ?? true;
+  if (options.tutorPolicy) {
+    const search = options.toolPath
+      ? " Use getInformation only if these excerpts are insufficient."
+      : "";
+    const tutorRules = carveOut
+      ? // The tutor rules already end at 8 (student source numbers), so this one is 9.
+        `${TUTOR_RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT.replace(/^8\./, "9.")}`
+      : TUTOR_RAG_ANSWER_RULES;
+    return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${tutorRules}\n\nReply to the user's most recent message using these excerpts and following the course tutoring rules above.${search}`;
+  }
+  const rules = carveOut ? `${RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}` : RAG_ANSWER_RULES;
   return `${RAG_COURSE_GROUNDING_INSTRUCTION}\n\n${rules}\n\n${closing}`;
 }
 
@@ -308,6 +352,19 @@ export function estimateMessageCharsForModel(message?: ChatSessionMessage): numb
  * by the chat route for lightweight keyword checks (so the two paths share one
  * extractor instead of drifting).
  */
+/**
+ * Only the readable text of a message (string content or text parts), or "" when it
+ * has none. Unlike extractMessageText it never falls back to JSON, so an image-only
+ * message can't become a chat title (#2302).
+ */
+export function messageDisplayText(message?: ChatSessionMessage): string {
+  for (const content of [message?.content, message?.parts]) {
+    const text = messageTextSchema.safeParse(content);
+    if (text.success && text.data.trim()) return text.data;
+  }
+  return "";
+}
+
 export function extractMessageText(message?: ChatSessionMessage): string {
   const content = message?.content;
   const text = messageTextSchema.safeParse(content);
@@ -586,11 +643,42 @@ function shrinkStructuredContentToBudget<T extends ChatSessionMessage>(
   return withContent(message, hardTruncate(safeStringify(content), maxChars));
 }
 
+/** Verbatim turns never dropped: the previous exchange plus the latest message (#2294). */
+const MIN_VERBATIM_TURNS = 3;
+
+/** Below this per-turn share an earlier turn is dropped, not truncated to a stub. */
+const MIN_EARLIER_TURN_CHARS = 50;
+
+/**
+ * Splits `charBudget` so messages under an even share keep their full size and
+ * the rest share what remains. A short follow-up then survives whole while the
+ * long reply before it is the one truncated.
+ */
+function waterFillShares(sizes: number[], charBudget: number): number[] {
+  const shares = sizes.map(() => 0);
+  let remaining = charBudget;
+  let open = sizes.map((_, index) => index);
+  while (open.length > 0) {
+    const share = Math.max(1, Math.floor(remaining / open.length));
+    const fits = open.filter((index) => sizes[index] <= share);
+    if (fits.length === 0) {
+      for (const index of open) shares[index] = share;
+      break;
+    }
+    for (const index of fits) {
+      shares[index] = sizes[index];
+      remaining -= sizes[index];
+    }
+    open = open.filter((index) => sizes[index] > share);
+  }
+  return shares;
+}
+
 /**
  * Final guard after digest + recent tail are assembled: drop the oldest verbatim
  * turns (preserving a leading digest) until the total fits `charBudget`; if the
- * minimum set still exceeds it, truncate the survivors to an even share so the
- * model never receives more than `charBudget` characters.
+ * minimum set still exceeds it, truncate the survivors so the model never
+ * receives more than `charBudget` characters.
  */
 function enforceSessionCharBudget<T extends ChatSessionMessage>(
   messages: T[],
@@ -599,9 +687,8 @@ function enforceSessionCharBudget<T extends ChatSessionMessage>(
   hasDigestHead: boolean,
 ): T[] {
   const result = [...messages];
-  // Keep at least the digest (when present) plus one verbatim turn, else one turn.
-  const minKeep = hasDigestHead ? 2 : 1;
   const verbatimStart = hasDigestHead ? 1 : 0;
+  const minKeep = verbatimStart + MIN_VERBATIM_TURNS;
 
   while (result.length > minKeep && totalMessageChars(result, estimate) > charBudget) {
     result.splice(verbatimStart, 1);
@@ -611,10 +698,25 @@ function enforceSessionCharBudget<T extends ChatSessionMessage>(
     return result;
   }
 
-  // Still over with the minimum set: even split (floored, >= 1) so the
-  // post-truncation total never exceeds `charBudget`.
-  const share = Math.max(1, Math.floor(charBudget / result.length));
-  return result.map((message) => enforceMessageBudget(message, share));
+  // The latest message carries this turn's actual question — often a long
+  // paste with the question at the end, which `hardTruncate` would cut off.
+  // Reserve its full size (capped at the whole budget) before water-filling
+  // the rest, so a long current message is never the one truncated just
+  // because an older turn happened to be even longer (#2294 review).
+  const lastIndex = result.length - 1;
+  const latestShare = Math.min(estimate(result[lastIndex]), charBudget);
+  const earlierBudget = charBudget - latestShare;
+  // No room left: drop earlier turns rather than send near-empty stubs.
+  if (earlierBudget < MIN_EARLIER_TURN_CHARS * lastIndex) {
+    return [enforceMessageBudget(result[lastIndex], latestShare)];
+  }
+  const earlier = result.slice(0, lastIndex);
+  const earlierShares = waterFillShares(
+    earlier.map((message) => estimate(message)),
+    earlierBudget,
+  );
+  const shares = [...earlierShares, latestShare];
+  return result.map((message, index) => enforceMessageBudget(message, shares[index]));
 }
 
 /**
@@ -879,7 +981,11 @@ export function selectCappedRagExcerpts(
 
     const room = maxChars - total - overhead - header.length;
     if (room > HYBRID_RAG_MIN_TRUNCATE_CHARS) {
-      excerpts.push({ ...item, content: `${item.content.slice(0, room)}…` });
+      excerpts.push({
+        ...item,
+        content: `${item.content.slice(0, room)}…`,
+        fullContent: item.fullContent ?? item.content,
+      });
     }
     break;
   }

@@ -108,7 +108,7 @@ import {
   importExternalCourseForUser,
 } from "../services/importTaughtCoursesService.js";
 import { listAdminBugReports } from "../services/bugReports.js";
-import { listBankQuestions } from "../services/bankQuestions.js";
+import { getBankQuestion, listBankQuestions } from "../services/bankQuestions.js";
 import { logSafeError, sendSafeError } from "../utils/safeErrors.js";
 import { gateCourseById } from "../middleware/liveCoursePrincipal.js";
 import {
@@ -726,6 +726,52 @@ router.get(
     } catch (error) {
       logSafeError("[eduai] Failed to list bank questions", error);
       return respondEduAiUpstreamError(res, error, "Unable to load the question bank");
+    }
+  },
+);
+
+/**
+ * `GET /courses/:courseId/bank-questions/:questionId` — one shared question,
+ * used to prefill an activity when QM sends a question to AI Tutor.
+ *
+ * Auth and course checks match the list route above.
+ * Returns `{ question }` in the list item shape; 404 when Core has no such
+ * question, it belongs to another course, or it is not shared; 422 with a
+ * plain-English reason for long-answer or select-all-that-apply questions.
+ */
+router.get(
+  "/courses/:courseId/bank-questions/:questionId",
+  requireRole(["INSTRUCTOR", "UNIT_ADMIN", "ADMIN"]),
+  async (req, res) => {
+    const authUser = req.user;
+    const courseId = Number(req.params.courseId);
+    if (!Number.isFinite(courseId)) {
+      return res.status(400).json({ error: "Invalid course id" });
+    }
+
+    try {
+      const course = await prisma.courseOffering.findUnique({
+        where: { id: courseId },
+        include: { instructors: { select: { userId: true } } },
+      });
+      if (!course) return res.status(404).json({ error: "Course not found" });
+      if (!(await isCourseAdmin(authUser, course))) {
+        return res.status(403).json({ error: "Not authorized for this course" });
+      }
+      if (!course.coreOfferingId) {
+        return res.status(400).json({ error: "Course was not imported from EduAI" });
+      }
+
+      // Core ids are cuid-like; anything else (e.g. "..") must never reach the Core URL.
+      if (!/^[A-Za-z0-9_-]+$/.test(req.params.questionId)) {
+        return res.status(404).json({ error: "Question not found" });
+      }
+      const result = await getBankQuestion(course.coreOfferingId, req.params.questionId);
+      if (result.error) return res.status(result.status).json({ error: result.error });
+      res.json({ question: result.question });
+    } catch (error) {
+      logSafeError("[eduai] Failed to load bank question", error);
+      return respondEduAiUpstreamError(res, error, "Unable to load the question");
     }
   },
 );
