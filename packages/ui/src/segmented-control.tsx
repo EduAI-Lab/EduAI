@@ -10,6 +10,8 @@ export interface SegmentedControlOption<T extends string = string> {
   label: React.ReactNode;
   /** Accessible name when label is not plain text */
   ariaLabel?: string;
+  /** Hover tooltip explaining the option */
+  title?: string;
 }
 
 export interface SegmentedControlProps<T extends string = string> {
@@ -54,6 +56,7 @@ export function SegmentedControl<T extends string = string>({
             role="radio"
             aria-checked={selected}
             aria-label={option.ariaLabel ?? labelText}
+            title={option.title}
             onClick={() => onValueChange(option.value)}
             className={cn(
               "relative rounded-lg font-medium transition-all duration-200 ease-out",

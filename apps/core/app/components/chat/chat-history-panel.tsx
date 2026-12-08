@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { IconHistory, IconMessagePlus } from "@tabler/icons-react";
+import { IconHistory, IconMessagePlus, IconSearch, IconX } from "@tabler/icons-react";
 import {
   Button,
+  Input,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -14,9 +15,76 @@ import {
 } from "@eduai/ui";
 
 import { ChatHistoryList, type ChatHistoryListProps } from "~/components/chat/chat-history-list";
+import { filterChatHistory } from "~/components/chat/chat-history-utils";
 import { cn } from "~/lib/utils";
 
 export type ChatHistoryPanelProps = Omit<ChatHistoryListProps, "className">;
+
+function ChatHistorySearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="relative">
+      <IconSearch
+        aria-hidden="true"
+        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && value) {
+            e.stopPropagation();
+            onChange("");
+          }
+        }}
+        placeholder="Search chats"
+        aria-label="Search chats"
+        className="h-8 pl-8 pr-8 text-[13px] [&::-webkit-search-cancel-button]:hidden"
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => onChange("")}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <IconX className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Search box over the loaded history, with the (filtered) list scrolling beneath it. */
+function SearchableChatHistory({
+  listClassName,
+  searchClassName,
+  ...props
+}: ChatHistoryPanelProps & { listClassName: string; searchClassName: string }) {
+  const [query, setQuery] = useState("");
+  const filtered = filterChatHistory(props.chats, query);
+  const showSearch = props.chats.length > 0 || query !== "";
+  const noMatches = query.trim() !== "" && filtered.length === 0;
+
+  return (
+    <>
+      {showSearch && (
+        <div className={searchClassName}>
+          <ChatHistorySearch value={query} onChange={setQuery} />
+        </div>
+      )}
+      <div className={listClassName}>
+        {noMatches ? (
+          <p role="status" className="px-4 py-8 text-center text-[12px] text-muted-foreground">
+            No chats match “{query.trim()}”.
+          </p>
+        ) : (
+          <ChatHistoryList {...props} chats={filtered} />
+        )}
+      </div>
+    </>
+  );
+}
 
 function NewChatButton({ onClick }: { onClick: () => void }) {
   return (
@@ -43,9 +111,11 @@ export function ChatHistoryColumn({
       <div className="shrink-0 border-b border-border/50 p-3">
         <NewChatButton onClick={props.onNewChat} />
       </div>
-      <div className="scrollbar-hover min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
-        <ChatHistoryList {...props} />
-      </div>
+      <SearchableChatHistory
+        {...props}
+        searchClassName="shrink-0 px-3 pt-3 pb-1"
+        listClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      />
     </aside>
   );
 }
@@ -110,16 +180,16 @@ export function ChatHistoryHeaderActions({
           <div className="border-b border-border px-4 py-3">
             <NewChatButton onClick={startNewChat} />
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto py-1">
-            <ChatHistoryList
-              {...props}
-              onSelect={(chatId) => {
-                setOpen(false);
-                props.onSelect(chatId);
-              }}
-              onNewChat={startNewChat}
-            />
-          </div>
+          <SearchableChatHistory
+            {...props}
+            searchClassName="shrink-0 px-4 pt-3 pb-1"
+            listClassName="min-h-0 flex-1 overflow-y-auto py-1"
+            onSelect={(chatId) => {
+              setOpen(false);
+              props.onSelect(chatId);
+            }}
+            onNewChat={startNewChat}
+          />
         </SheetContent>
       </Sheet>
     </TooltipProvider>

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { IconChevronsLeft, IconChevronsRight } from "@tabler/icons-react";
+import { IconBug, IconChevronsLeft, IconChevronsRight } from "@tabler/icons-react";
 
 import { Avatar } from "../avatar";
 import { TooltipProvider } from "../ui/tooltip";
@@ -170,7 +170,7 @@ export function GlobalNavRail({
           </NavTray>
         </div>
 
-        <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden py-1">
+        <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <li>
             <NavTray
               {...trayProps("account", TRAY_TITLES.account)}
@@ -241,20 +241,32 @@ export function GlobalNavRail({
               );
             }
             return (
-              <li key={entry.tray}>
-                <NavTray
-                  {...trayProps(entry.tray, TRAY_TITLES[entry.tray])}
-                  trigger={trayTrigger(entry.tray, entry.label, icon)}
-                >
-                  {entry.tray === "courses" ? (
-                    <CoursesTrayPanel model={model} open={openTray === "courses"} />
-                  ) : entry.tray === "admin" ? (
-                    <AdminTrayPanel model={model} />
-                  ) : (
-                    <HelpTrayPanel model={model} onReportBug={onReportBug} />
-                  )}
-                </NavTray>
-              </li>
+              <React.Fragment key={entry.tray}>
+                <li>
+                  <NavTray
+                    {...trayProps(entry.tray, TRAY_TITLES[entry.tray])}
+                    trigger={trayTrigger(entry.tray, entry.label, icon)}
+                  >
+                    {entry.tray === "courses" ? (
+                      <CoursesTrayPanel model={model} open={openTray === "courses"} />
+                    ) : entry.tray === "admin" ? (
+                      <AdminTrayPanel model={model} />
+                    ) : (
+                      <HelpTrayPanel model={model} onReportBug={onReportBug} />
+                    )}
+                  </NavTray>
+                </li>
+                {entry.tray === "help" && onReportBug && (
+                  <li>
+                    <RailTooltip label="Report a bug" enabled={iconOnly}>
+                      <button type="button" onClick={onReportBug} className={cn(TILE, TILE_REST)}>
+                        <IconBug size={21} strokeWidth={1.6} aria-hidden="true" />
+                        <span className={LABEL}>Report a bug</span>
+                      </button>
+                    </RailTooltip>
+                  </li>
+                )}
+              </React.Fragment>
             );
           })}
         </ul>

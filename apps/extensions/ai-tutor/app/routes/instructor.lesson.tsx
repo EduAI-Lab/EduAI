@@ -1383,18 +1383,23 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
                                         {
                                           key: "teach",
                                           label: "Teach me",
+                                          description:
+                                            "Explains the topic and answers questions directly.",
                                           icon: IconSchool,
                                           enabled: activity.enableTeachMode,
                                         },
                                         {
                                           key: "guide",
                                           label: "Guide me",
+                                          description:
+                                            "Withholds the answer and coaches with hints and questions instead.",
                                           icon: IconRoute,
                                           enabled: activity.enableGuideMode,
                                         },
                                         {
                                           key: "custom",
                                           label: "Custom prompt",
+                                          description: "Follows your own prompt and tab title.",
                                           icon: IconWand,
                                           enabled: activity.enableCustomMode,
                                         },
@@ -1407,6 +1412,7 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
                                           type="button"
                                           disabled={isUpdatingModes}
                                           aria-pressed={mode.enabled}
+                                          title={mode.description}
                                           onClick={() =>
                                             handleActivityModeChange(
                                               activity.id,
@@ -1428,6 +1434,17 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
                                       );
                                     })}
                                   </div>
+                                  <ul className="space-y-0.5 text-xs text-muted-foreground">
+                                    <li>
+                                      <span className="font-medium text-foreground">Teach me</span>{" "}
+                                      explains the topic and answers questions directly.
+                                    </li>
+                                    <li>
+                                      <span className="font-medium text-foreground">Guide me</span>{" "}
+                                      withholds the answer and coaches with hints and questions
+                                      instead.
+                                    </li>
+                                  </ul>
                                   {modeError && (
                                     <p role="alert" className="text-[0.75rem] text-destructive">
                                       {modeError}

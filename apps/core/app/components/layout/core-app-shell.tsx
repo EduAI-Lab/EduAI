@@ -2,7 +2,6 @@ import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import {
-  BugReportTriggerButton,
   GettingStartedButton,
   isNavHrefActive,
   NavShell,
@@ -19,7 +18,6 @@ import {
 import { AIServiceIndicators } from "~/components/ai/ai-service-indicators";
 import { BugReportSubmitDialog } from "~/components/shared/bug-report-submit-dialog";
 import { CommandPalette, CORE_COMMAND_EVENT } from "~/components/command/command-palette";
-import { CorePageHelp } from "~/components/help/core-page-help";
 import { AssistantHeaderButton, HelpAssistant } from "~/components/assistant/help-assistant";
 import { ADMIN_ROLES, useCoreNavModel } from "~/components/layout/core-nav-model";
 import {
@@ -232,8 +230,6 @@ export function CoreAppShell({
                   role={user.role}
                   dashboardTour="dashboard"
                 />
-                <BugReportTriggerButton onClick={openBugReport} />
-                <CorePageHelp role={user.role} />
               </>
             }
           />
