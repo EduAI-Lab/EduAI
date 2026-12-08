@@ -21,6 +21,17 @@ export function chatHistoryRowLabel(chat: ChatHistoryItem): string {
   return chat.title || chat.preview || "New conversation";
 }
 
+/** Client-side filter over the already-loaded history rows (label and course code). */
+export function filterChatHistory(chats: ChatHistoryItem[], query: string): ChatHistoryItem[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return chats;
+  return chats.filter((chat) =>
+    [chatHistoryRowLabel(chat), chat.title, chat.courseCode].some((field) =>
+      field?.toLowerCase().includes(needle),
+    ),
+  );
+}
+
 /**
  * The open chat's count from the live transcript: the list is fetched before
  * the latest turn is saved, so its server count trails the screen (#1943).

@@ -68,6 +68,7 @@ export function AccessibilitySettingsTab() {
 
   return (
     <AccessibilitySettings
+      plain
       theme={theme}
       density={density}
       motionReduced={motionReduced}

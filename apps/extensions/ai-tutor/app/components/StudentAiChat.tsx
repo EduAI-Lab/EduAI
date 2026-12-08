@@ -396,14 +396,15 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
       tabs.push({
         value: "teach" as ChatTab,
         label: "Teach me",
-        tooltip: "Learn concepts and get explanations about the topic",
+        tooltip: "Teach me explains the topic and answers your questions directly.",
       });
     }
     if (activity.enableGuideMode) {
       tabs.push({
         value: "guide" as ChatTab,
         label: "Guide me",
-        tooltip: "Get hints and guidance to solve the problem yourself",
+        tooltip:
+          "Guide me won't give the answer. It gives hints and questions so you solve it yourself.",
       });
     }
     if (activity.enableCustomMode && activity.customPrompt) {
@@ -892,10 +893,14 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
                   value={activeTab}
                   onValueChange={(value) => setActiveTab(value as ChatTab)}
                   size="sm"
-                  options={availableTabs.map((tab) => ({ value: tab.value, label: tab.label }))}
+                  options={availableTabs.map((tab) => ({
+                    value: tab.value,
+                    label: tab.label,
+                    title: tab.tooltip,
+                  }))}
                 />
               ) : availableTabs.length === 1 ? (
-                <Badge variant="outline" size="lg">
+                <Badge variant="outline" size="lg" title={availableTabs[0].tooltip}>
                   {availableTabs[0].label}
                 </Badge>
               ) : null}

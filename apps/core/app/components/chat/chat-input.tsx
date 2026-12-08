@@ -202,7 +202,7 @@ export function ChatInput({
   return (
     <>
       <div className="shrink-0 border-t border-border/40 bg-background/95 backdrop-blur-sm">
-        <div className="mx-auto max-w-3xl px-4 pb-4 pt-3 md:px-6">
+        <div className="mx-auto max-w-5xl px-2 pb-3 pt-2 md:px-3">
           {disabledReason === "no-courses" && (
             <div className="mb-2.5 flex items-start gap-2 rounded-xl bg-muted/60 p-3">
               <IconBooksOff size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
@@ -274,7 +274,7 @@ export function ChatInput({
                   if (!attachmentsEnabled || controlsDisabled || isLoading) return;
                   if (attachments.paste(e.clipboardData)) e.preventDefault();
                 }}
-                className="max-h-[144px] min-h-[56px] resize-none border-none bg-transparent px-4 py-3.5 text-[17px] text-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:opacity-60"
+                className="max-h-[144px] min-h-[56px] resize-none border-none bg-transparent px-4 py-3.5 text-[17px] text-foreground placeholder:text-muted-foreground/50 dark:placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 disabled:opacity-60"
               />
             </PromptInput>
 

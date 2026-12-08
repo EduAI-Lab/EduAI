@@ -133,21 +133,21 @@ export function ChatConversationLayout({
         {/* #1320: overflow-x-hidden is required alongside overflow-y-auto --
             per spec, an axis left unset next to a non-"visible" sibling axis
             computes to "auto" (not "visible"), so wide message content (an
-            eduai-diagram widget wider than its intended max-w-3xl column)
+            eduai-diagram widget wider than its intended max-w-5xl column)
             silently opened a horizontal scroll region here instead of
             wrapping/shrinking, effectively rendering it off-screen. */}
         <div ref={paneRef} className={CHAT_SCROLL_PANE_CLASS}>
           <div
             ref={contentRef}
             className={cn(
-              "px-4 md:px-6",
-              messages.length === 0 ? "flex min-h-full flex-col" : "py-4 md:py-6",
+              "px-2 md:px-3",
+              messages.length === 0 ? "flex min-h-full flex-col" : "py-3 md:py-4",
             )}
           >
             {isStudentWithCourseChat && (
               <div
                 className={cn(
-                  "mx-auto w-full max-w-3xl",
+                  "mx-auto w-full max-w-5xl",
                   messages.length === 0 ? "pt-4 pb-2" : "mb-4",
                 )}
               >
@@ -158,12 +158,12 @@ export function ChatConversationLayout({
                 </p>
               </div>
             )}
-            <div className="mx-auto w-full max-w-3xl mb-4">
+            <div className="mx-auto w-full max-w-5xl mb-3">
               <ChatDisclaimer />
             </div>
             <div
               className={cn(
-                "mx-auto w-full max-w-3xl",
+                "mx-auto w-full max-w-5xl",
                 messages.length === 0 ? "flex flex-1 flex-col pb-6" : "space-y-1",
               )}
             >

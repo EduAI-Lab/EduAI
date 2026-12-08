@@ -1,12 +1,17 @@
 import type { JsonObject, JsonValue } from "~/lib/json-value";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createMemoryRouter, RouterProvider, type LoaderFunction } from "react-router";
 
 import { ChatScreen } from "~/components/chat/chat-screen";
 import { ChatInput } from "~/components/chat/chat-input";
 import type { ChatViewSharedProps } from "~/components/chat/chat-view-types";
+import {
+  ChatChromeContext,
+  type ChatChromeBridge,
+  type ChatPageController,
+} from "~/components/chat/chat-chrome";
 import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import { PolicyProvider } from "~/components/policy/policy-gate";
 import { SidebarProvider } from "@eduai/ui";
@@ -2021,5 +2026,58 @@ describe("ChatScreen — inside the Course Chat app (#1996)", () => {
     // aria-hidden while it is open. #2105: a non-admin keeps Core's rail on chat.
     const rail = screen.getByRole("navigation", { name: "Global", hidden: true });
     expect(within(rail).getByRole("link", { name: "Ask AI", hidden: true })).toBeInTheDocument();
+  });
+});
+
+describe("ChatScreen — course breadcrumb clears with the open chat", () => {
+  const previousCourse: ChatChromeBridge = {
+    courseCode: "OLD 101",
+    focusMode: false,
+    activeChatId: "old-chat",
+    liveMessageCount: 2,
+  };
+
+  function renderBridgedChat(data: ChatBaseData = baseData) {
+    let latest = previousCourse;
+    function Harness() {
+      const [bridge, setBridge] = useState<ChatChromeBridge | null>(previousCourse);
+      const controllerRef = useRef<ChatPageController | null>(null);
+      latest = bridge ?? previousCourse;
+      const api = useMemo(() => ({ setBridge, controllerRef }), []);
+      return (
+        <ChatChromeContext.Provider value={api}>
+          <PolicyProvider policies={{}}>
+            <SidebarProvider>
+              <ChatScreen data={data} initialTranscript={null} />
+            </SidebarProvider>
+          </PolicyProvider>
+        </ChatChromeContext.Provider>
+      );
+    }
+    const router = createMemoryRouter([{ path: "/chat", element: <Harness /> }], {
+      initialEntries: ["/chat"],
+    });
+    render(<RouterProvider router={router} />);
+    return { courseCode: () => latest.courseCode };
+  }
+
+  it("drops the previous course once a chat with no course has settled", async () => {
+    coursesState.courses = [];
+    coursesState.loading = false;
+    const bridge = renderBridgedChat({ ...baseData, lastCourseCode: null });
+    await waitFor(() => expect(bridge.courseCode()).toBeNull());
+  });
+
+  it("keeps the previous course only while the next one is still loading", async () => {
+    coursesState.courses = [];
+    coursesState.loading = true;
+    const bridge = renderBridgedChat({ ...baseData, lastCourseCode: null });
+    await act(async () => {});
+    expect(bridge.courseCode()).toBe("OLD 101");
+  });
+
+  it("replaces the previous course when the new chat has its own", async () => {
+    const bridge = renderBridgedChat();
+    await waitFor(() => expect(bridge.courseCode()).toBe("COSC 101"));
   });
 });

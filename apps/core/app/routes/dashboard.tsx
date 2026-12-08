@@ -114,8 +114,10 @@ function DashboardHero({ user, effectiveRole }: { user: User; effectiveRole: Eff
   });
 
   return (
-    <div className="px-4 lg:px-6 pt-4 pb-3" data-tour="dashboard-hero">
-      <PageHeading heading={heading} subheading={`${dateStr} · ${subheading}`} />
+    <div className="px-4 lg:px-6 pt-4 pb-3">
+      <div data-tour="dashboard-hero">
+        <PageHeading banded={false} heading={heading} subheading={`${dateStr} · ${subheading}`} />
+      </div>
     </div>
   );
 }

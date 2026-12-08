@@ -52,6 +52,8 @@ export interface SettingsPageScaffoldProps {
   renderTabBody?: (content: React.ReactNode, tab: SettingsTab) => React.ReactNode;
   /** Called with the new tab's value whenever the user switches tab. */
   onTabChange?: (value: string) => void;
+  /** Tinted panel behind the heading. Core turns this off. */
+  banded?: boolean;
 }
 
 /**
@@ -74,12 +76,13 @@ export function SettingsPageScaffold({
   beforeTabs,
   renderTabBody,
   onTabChange,
+  banded = true,
 }: SettingsPageScaffoldProps) {
   const [activeTab, setActiveTab] = React.useState(defaultTab ?? tabs[0]?.value ?? "");
 
   return (
     <div className={PADDING_CLASSES[padding]}>
-      <PageHeading heading={heading} subheading={subheading} />
+      <PageHeading heading={heading} subheading={subheading} banded={banded} />
 
       {beforeTabs}
 
