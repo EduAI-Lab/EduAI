@@ -94,7 +94,7 @@ const UNIT_ADMIN_QUICK_ACTIONS: DashboardQuickAction[] = [
     icon: <IconBook2 size={16} stroke={1.75} />,
   },
   {
-    label: "Course chat",
+    label: "Ask AI",
     description: "Chat within a course for unit-wide support and questions.",
     href: "/chat",
     icon: <IconMessageCircle size={16} stroke={1.75} />,
@@ -171,8 +171,9 @@ export const DASHBOARD_CONFIG = {
     emptyCoursesMessage: undefined,
   },
   STUDENT: {
-    statBuilder: ({ courseTotal, coursesLoading, stats, statsLoading }) => [
-      { label: "Courses enrolled", value: coursesLoading ? "—" : String(courseTotal) },
+    // #2248: the course grid already shows the courses, so a student's side
+    // panel keeps only the two numbers they act on.
+    statBuilder: ({ stats, statsLoading }) => [
       {
         label: "AI sessions / week",
         value: statsLoading ? "—" : String(stats?.chatCountWeek ?? 0),
@@ -182,7 +183,6 @@ export const DASHBOARD_CONFIG = {
         label: "Topics to explore",
         value: statsLoading ? "—" : String(stats?.topicCount ?? 0),
       },
-      { label: "Total sessions", value: statsLoading ? "—" : String(stats?.chatCount ?? 0) },
     ],
     leftPanel: "courses",
     leftPanelTitle: "Your courses",

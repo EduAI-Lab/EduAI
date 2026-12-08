@@ -133,7 +133,7 @@ export function UserChatHistoryDialog({
                   >
                     <div className="flex-1 min-w-0">
                       <div className="font-medium truncate">
-                        {chat.preview || chat.title || "New conversation"}
+                        {chat.title || chat.preview || "New conversation"}
                       </div>
                       <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
                         {chat.courseCode && (

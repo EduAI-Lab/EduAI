@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 import { AccessibilitySettingsTab } from "~/components/settings/accessibility-settings-tab";
 
@@ -62,5 +62,44 @@ describe("AccessibilitySettingsTab", () => {
     render(<AccessibilitySettingsTab />);
     fireEvent.click(screen.getByLabelText("Reduce motion"));
     expect(setMotionReduced).toHaveBeenCalledWith(true);
+  });
+
+  it("applies and persists the chosen accent colour (#2303)", async () => {
+    localStorage.setItem("accent", "purple");
+    render(<AccessibilitySettingsTab />);
+    await waitFor(() => expect(screen.getByLabelText("purple")).toBeChecked());
+
+    fireEvent.click(screen.getByLabelText("green"));
+    expect(document.documentElement).toHaveAttribute("data-accent", "green");
+    expect(localStorage.getItem("accent")).toBe("green");
+
+    fireEvent.click(screen.getByLabelText("default"));
+    expect(document.documentElement).not.toHaveAttribute("data-accent");
+    expect(localStorage.getItem("accent")).toBe("default");
+  });
+
+  it("shows the saved accent on the first render, with no flash of Default", () => {
+    localStorage.setItem("accent", "orange");
+    render(<AccessibilitySettingsTab />);
+    expect(screen.getByLabelText("orange")).toBeChecked();
+  });
+
+  it("still works when site storage is blocked", () => {
+    const blocked = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    localStorage.setItem("accent", "orange");
+    const get = vi.spyOn(localStorage, "getItem").mockImplementation(blocked);
+    const set = vi.spyOn(localStorage, "setItem").mockImplementation(blocked);
+    try {
+      render(<AccessibilitySettingsTab />);
+      expect(screen.getByLabelText("default")).toBeChecked();
+      fireEvent.click(screen.getByLabelText("blue"));
+      expect(document.documentElement).toHaveAttribute("data-accent", "blue");
+    } finally {
+      get.mockRestore();
+      set.mockRestore();
+      document.documentElement.removeAttribute("data-accent");
+    }
   });
 });

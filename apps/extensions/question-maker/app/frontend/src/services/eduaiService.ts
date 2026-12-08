@@ -10,6 +10,7 @@ import {
   type CampusProvider,
   type ProviderApiKeys,
 } from "./apiKeyStorage";
+import { FALLBACK_GENERATION_MODEL } from "../utils/aiModels";
 
 /** Body of `POST /api/eduai/test-api-key`: the keys to probe, and which provider to force. */
 type TestApiKeyBody = { apiKeys: ProviderApiKeys; provider?: CampusProvider };
@@ -409,7 +410,7 @@ class EduAIService {
     return {
       prompt,
       courseCode,
-      model: "google:gemini-2.5-flash",
+      model: FALLBACK_GENERATION_MODEL,
       numQuestions: 5,
       difficultyDistribution: { easy: 1, medium: 2, hard: 2 },
       reasoningDistribution: { factual: 40, analytical: 30, application: 30 },
@@ -428,7 +429,7 @@ class EduAIService {
     return {
       messages,
       courseCode,
-      model: "google:gemini-2.5-flash",
+      model: FALLBACK_GENERATION_MODEL,
       streaming: false,
       ...options,
     };

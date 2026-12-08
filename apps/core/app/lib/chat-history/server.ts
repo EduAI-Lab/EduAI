@@ -197,7 +197,7 @@ export async function resolveChatReadAccess(
 /**
  * List chats visible to `viewer`, optionally narrowed by course/owner. Results
  * are newest-first and carry a lightweight first-user-message preview so the UI
- * has something to show (chat titles are not auto-generated).
+ * has something to show: chats created before #2302 have no title.
  *
  * Restricted to LEARNING-mode chats (#1666 review): this feeds the generic
  * chat sidebar/history and the dashboard's "Continue in chat" panel, both of

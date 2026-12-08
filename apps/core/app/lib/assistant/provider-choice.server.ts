@@ -6,8 +6,10 @@
  * and the user's rows, so every step is unit-testable without a database.
  */
 import prisma from "~/lib/prisma.server";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 import {
   PROVIDER_CONFIGS,
+  isCloudProvider,
   parseModelIdentifier,
   type SupportedProvider,
 } from "~/lib/ai/provider-types";
@@ -36,22 +38,26 @@ function isAssistantProvider(name: string): name is SupportedProvider {
  * name, then model id — the same order `GET /api/models` serves).
  */
 export async function loadAssistantCatalogue(): Promise<CatalogueProvider[]> {
-  const providers = await prisma.aIProvider.findMany({
-    where: { isActive: true },
-    select: {
-      name: true,
-      displayName: true,
-      models: {
-        where: { isActive: true, type: "CHAT" },
-        select: { modelId: true },
-        orderBy: { modelId: "asc" },
+  const [providers, cloudAllowed] = await Promise.all([
+    prisma.aIProvider.findMany({
+      where: { isActive: true },
+      select: {
+        name: true,
+        displayName: true,
+        models: {
+          where: { isActive: true, type: "CHAT" },
+          select: { modelId: true },
+          orderBy: { modelId: "asc" },
+        },
       },
-    },
-    orderBy: { name: "asc" },
-  });
+      orderBy: { name: "asc" },
+    }),
+    areCloudProvidersEnabled(),
+  ]);
   return providers.flatMap((provider) => {
     const name = provider.name;
     if (!isAssistantProvider(name)) return [];
+    if (!cloudAllowed && isCloudProvider(name)) return [];
     return [
       { name, displayName: provider.displayName, models: provider.models.map((m) => m.modelId) },
     ];

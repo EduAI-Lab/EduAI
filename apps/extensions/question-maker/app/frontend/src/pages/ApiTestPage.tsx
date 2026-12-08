@@ -762,15 +762,10 @@ export const ApiTestPage = () => {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="vllm:qwen3.5-9b-instruct">
-                      Qwen2.5 32B Instruct (UBC, no API key)
+                      Qwen 3.5 9B (UBC hosted)
                     </SelectItem>
                     <SelectItem value="vllm:qwen3.5-2b-instruct">
-                      Qwen2.5 7B Instruct (UBC, no API key)
-                    </SelectItem>
-                    <SelectItem value="google:gemini-2.5-flash">Google Gemini 2.5 Flash</SelectItem>
-                    <SelectItem value="openai:gpt-4">OpenAI GPT-4</SelectItem>
-                    <SelectItem value="opencode:deepseek-v4-flash">
-                      DeepSeek V4 Flash (OpenCode Go)
+                      Qwen 3.5 2B (UBC hosted)
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -847,15 +842,10 @@ export const ApiTestPage = () => {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="vllm:qwen3.5-9b-instruct">
-                      Qwen2.5 32B Instruct (UBC, no API key)
+                      Qwen 3.5 9B (UBC hosted)
                     </SelectItem>
                     <SelectItem value="vllm:qwen3.5-2b-instruct">
-                      Qwen2.5 7B Instruct (UBC, no API key)
-                    </SelectItem>
-                    <SelectItem value="google:gemini-2.5-flash">Google Gemini 2.5 Flash</SelectItem>
-                    <SelectItem value="openai:gpt-4">OpenAI GPT-4</SelectItem>
-                    <SelectItem value="opencode:deepseek-v4-flash">
-                      DeepSeek V4 Flash (OpenCode Go)
+                      Qwen 3.5 2B (UBC hosted)
                     </SelectItem>
                   </SelectContent>
                 </Select>

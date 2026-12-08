@@ -9,6 +9,9 @@ import prisma from "~/lib/prisma.server";
 
 const FIXED_EMBEDDING = vi.hoisted(() => Array.from({ length: 1024 }, (_, i) => (i + 1) * 0.0001));
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("ai", () => ({
   embed: vi.fn().mockResolvedValue({ embedding: FIXED_EMBEDDING }),
   embedMany: vi.fn(),

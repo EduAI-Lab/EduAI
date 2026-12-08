@@ -220,6 +220,24 @@ describe("ChatInput — focus mode chip", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Assistive Mode discoverability (#2246)
+// ---------------------------------------------------------------------------
+
+describe("ChatInput — Assistive Mode discoverability (#2246)", () => {
+  it("says what Assistive Mode does, not just its name", () => {
+    render(<ChatInput {...makeProps({ adhdAssist: false, onAdhdAssistChange: vi.fn() })} />);
+    const chip = screen.getByRole("button", { name: "Assistive Mode" });
+    expect(chip).toHaveAccessibleDescription(/summary.*short steps/i);
+  });
+
+  it("keeps the Assistive Mode label visible on small screens", () => {
+    render(<ChatInput {...makeProps({ adhdAssist: false, onAdhdAssistChange: vi.fn() })} />);
+    const chip = screen.getByRole("button", { name: "Assistive Mode" });
+    expect(chip.querySelector("span")).not.toHaveClass("hidden");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Assist toggle busy state (#1246)
 // ---------------------------------------------------------------------------
 

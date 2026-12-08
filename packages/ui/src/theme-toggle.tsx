@@ -37,9 +37,9 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
           )}
         >
           {isDark ? (
-            <IconSun size={18} aria-hidden="true" />
+            <IconSun size={22} aria-hidden="true" />
           ) : (
-            <IconMoon size={18} aria-hidden="true" />
+            <IconMoon size={22} aria-hidden="true" />
           )}
         </button>
       </TooltipTrigger>

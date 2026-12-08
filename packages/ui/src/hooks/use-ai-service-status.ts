@@ -45,6 +45,8 @@ export interface AiServiceStatusPair {
   checkedAt?: string | null;
   /** True when the data is too old to be trusted as current. */
   stale?: boolean;
+  /** False when a Core admin turned cloud providers off (#2275); hide the cloud chip. */
+  cloudEnabled?: boolean;
 }
 
 export interface UseAiServiceStatusOptions {
@@ -78,6 +80,7 @@ export interface UseAiServiceStatusOptions {
 export interface UseAiServiceStatusResult extends AiServiceStatusPair {
   checkedAt: string | null;
   stale: boolean;
+  cloudEnabled: boolean;
   /** Re-checks both services now. Safe to pass directly as `onRefresh`. */
   refresh: () => void;
 }
@@ -99,6 +102,7 @@ async function defaultFetcher(endpoint: string, signal: AbortSignal): Promise<Ai
     ubc: data.ubc ?? LOADING,
     checkedAt: data.checkedAt ?? null,
     stale: data.stale ?? false,
+    cloudEnabled: data.cloudEnabled ?? true,
   };
 }
 
@@ -120,6 +124,7 @@ export function useAiServiceStatus(
   const [ubc, setUbc] = React.useState<ServiceStatus>(LOADING);
   const [checkedAt, setCheckedAt] = React.useState<string | null>(null);
   const [stale, setStale] = React.useState(false);
+  const [cloudEnabled, setCloudEnabled] = React.useState(true);
 
   // Refs so `load` always reads the latest options without forcing the
   // polling effect to restart when a caller passes a fresh inline fetcher.
@@ -171,6 +176,7 @@ export function useAiServiceStatus(
           setUbc(result.ubc);
           setCheckedAt(result.checkedAt ?? null);
           setStale(result.stale ?? false);
+          setCloudEnabled(result.cloudEnabled ?? true);
         }
       } catch {
         // Transient / aborted — keep the last known status until the next poll.
@@ -204,5 +210,5 @@ export function useAiServiceStatus(
 
   const refresh = React.useCallback(() => refreshRef.current(), []);
 
-  return { cloud, ubc, checkedAt, stale, refresh };
+  return { cloud, ubc, checkedAt, stale, cloudEnabled, refresh };
 }

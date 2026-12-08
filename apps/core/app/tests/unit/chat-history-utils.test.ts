@@ -8,12 +8,13 @@ import {
 import type { ChatHistoryItem } from "~/hooks/api/use-chat-history";
 
 describe("chat-history-utils", () => {
-  it("prefers preview over title for row label", () => {
+  it("prefers title over preview for row label (#2302)", () => {
     const chat = {
       preview: "How does backprop work?",
       title: "CS101 chat",
     } as ChatHistoryItem;
-    expect(chatHistoryRowLabel(chat)).toBe("How does backprop work?");
+    expect(chatHistoryRowLabel(chat)).toBe("CS101 chat");
+    expect(chatHistoryRowLabel({ ...chat, title: null })).toBe("How does backprop work?");
   });
 
   it("formats recent timestamps", () => {

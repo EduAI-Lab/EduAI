@@ -340,15 +340,26 @@ describe("DashboardView", () => {
     expect(screen.queryByText("Analytics content")).not.toBeInTheDocument();
   });
 
-  it("renders the analytics slot when provided", () => {
+  it("renders the analytics slot when provided, collapsed until expanded (#2248)", () => {
     renderDashboard({ analytics: <div>Analytics content</div> });
+    expect(screen.queryByText("Analytics content")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
     expect(screen.getByText("Analytics content")).toBeInTheDocument();
+  });
+
+  it("keeps the tour's analytics anchor on the page while the charts are collapsed (#2248)", () => {
+    localStorage.removeItem("eduai.dashboard.analyticsCollapsed"); // a new user: nothing saved yet
+    const { container } = renderDashboard({ analytics: <div>Analytics content</div> });
+    // The tour skips a step whose target is missing, so a new user (collapsed by default) would never see it.
+    const anchor = container.querySelector('[data-tour="dashboard-analytics"]');
+    expect(anchor).not.toBeNull();
+    expect(anchor).toContainElement(screen.getByRole("button", { name: "Expand" }));
   });
 
   it("shows a loading skeleton for recent chats and hides chat rows", () => {
     renderDashboard({ recentChatsLoading: true });
 
-    expect(screen.queryByText("Hello there")).not.toBeInTheDocument();
+    expect(screen.queryByText("Chat title")).not.toBeInTheDocument();
   });
 
   it("shows an empty-state message when there are no recent chats", () => {
@@ -380,7 +391,7 @@ describe("DashboardView", () => {
   it("opens the transcript dialog on click, shows a spinner while loading, then the transcript", async () => {
     renderDashboard();
 
-    fireEvent.click(screen.getByText("Hello there"));
+    fireEvent.click(screen.getByText("Chat title"));
 
     expect(mockFetchChatTranscript).toHaveBeenCalledWith("chat-1");
     await waitFor(() => expect(screen.getByText(/Jane Doe's conversation/)).toBeInTheDocument());
@@ -413,7 +424,7 @@ describe("DashboardView", () => {
     });
 
     renderDashboard();
-    fireEvent.click(screen.getByText("Hello there"));
+    fireEvent.click(screen.getByText("Chat title"));
 
     await waitFor(() => expect(screen.getByTestId("transcript-viewer")).toBeInTheDocument());
     const viewerProps = JSON.parse(screen.getByTestId("transcript-viewer").textContent ?? "{}");
@@ -434,7 +445,7 @@ describe("DashboardView", () => {
   it("resets selected chat and transcript when the dialog is closed", async () => {
     renderDashboard();
 
-    fireEvent.click(screen.getByText("Hello there"));
+    fireEvent.click(screen.getByText("Chat title"));
     await waitFor(() => expect(screen.getByTestId("transcript-viewer")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: /close/i }));

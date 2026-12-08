@@ -10,6 +10,9 @@ const prismaMock = vi.hoisted(() => ({
   $transaction: vi.fn(),
 }));
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
 vi.mock("~/lib/prisma.server", () => ({ default: prismaMock }));
 
 vi.mock("~/lib/agent-tools/admin-context.server", () => ({

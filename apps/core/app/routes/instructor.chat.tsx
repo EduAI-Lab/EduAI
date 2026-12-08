@@ -22,6 +22,7 @@ import {
 } from "@eduai/ui";
 import { fetchChatSession } from "~/hooks/api/use-chat-sessions";
 import prisma from "~/lib/prisma.server";
+import { filterCloudModels } from "~/lib/ai/cloud-providers.server";
 import { useAssistiveUi } from "~/components/assistive/assistive-ui-provider";
 import { logChatApiResponse, logChatUseChatError } from "~/lib/chat-client-log";
 import { getRequestSession } from "~/lib/auth/request-session.server";
@@ -109,11 +110,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
     throw notFound(session.user);
   }
 
-  const dbModels = await prisma.aIModel.findMany({
-    where: { isActive: true, supportsTools: true },
-    include: { provider: true },
-    orderBy: [{ provider: { name: "asc" } }, { name: "asc" }],
-  });
+  const dbModels = await filterCloudModels(
+    await prisma.aIModel.findMany({
+      where: { isActive: true, supportsTools: true },
+      include: { provider: true },
+      orderBy: [{ provider: { name: "asc" } }, { name: "asc" }],
+    }),
+    (model) => model.provider.name,
+  );
 
   const chatModels: ChatModelOption[] = dbModels.map((model) => ({
     id: `${model.provider.name}:${model.modelId}`,
@@ -395,7 +399,7 @@ export default function InstructorChatPage() {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to="/chat">Course Chat</Link>
+                <Link to="/chat">Ask AI</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />

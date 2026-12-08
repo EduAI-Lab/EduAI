@@ -3,17 +3,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   matchPhase1Rules: vi.fn(),
   pickModelForSpec: vi.fn(),
+  isActiveChatModel: vi.fn(),
   predictTierKnn: vi.fn(),
   classifyPromptForTier: vi.fn(),
   tierFromLlmClassification: vi.fn(),
 }));
 
-vi.mock("~/lib/ai/routing/rules", () => ({
+vi.mock("~/lib/ai/routing/rules", async (importOriginal) => ({
+  isWebLookupPrompt: (await importOriginal<typeof import("~/lib/ai/routing/rules")>())
+    .isWebLookupPrompt,
   matchPhase1Rules: mocks.matchPhase1Rules,
 }));
 
 vi.mock("~/lib/ai/routing/tiers", () => ({
   pickModelForSpec: mocks.pickModelForSpec,
+  isActiveChatModel: mocks.isActiveChatModel,
 }));
 
 vi.mock("~/lib/ai/routing/knn", () => ({
@@ -246,6 +250,91 @@ describe("Assist Auto routing", () => {
 
     expect(decision.features).not.toMatchObject({ assistAutoPinned: true });
     expect(mocks.matchPhase1Rules).toHaveBeenCalled();
+  });
+});
+
+describe("Coding questions in course chat (#2238)", () => {
+  const coding = "Write a Java program that prints the numbers 1 to 10";
+  const courseContext = { courseId: "course-1", imagesPresent: false };
+
+  beforeEach(() => {
+    vi.stubEnv("CODING_AUTO_MODEL", "vllm:qwen3.8-27b-instruct");
+    mocks.isActiveChatModel.mockResolvedValue(true);
+    return () => vi.unstubAllEnvs();
+  });
+
+  it("pins a coding question to CODING_AUTO_MODEL", async () => {
+    const decision = await resolveRoutedModel(coding, courseContext);
+
+    expect(decision.modelId).toBe("vllm:qwen3.8-27b-instruct");
+    expect(decision.features).toMatchObject({
+      routerVersion: "v1-coding-pinned",
+      rule: "coding_auto_pinned",
+      codingAutoPinned: true,
+    });
+    expect(mocks.isActiveChatModel).toHaveBeenCalledWith("vllm:qwen3.8-27b-instruct");
+    expect(mocks.pickModelForSpec).not.toHaveBeenCalled();
+  });
+
+  it("routes normally when CODING_AUTO_MODEL is unset", async () => {
+    vi.stubEnv("CODING_AUTO_MODEL", "");
+    const decision = await resolveRoutedModel(coding, courseContext);
+
+    expect(decision.features).not.toMatchObject({ codingAutoPinned: true });
+    expect(mocks.matchPhase1Rules).toHaveBeenCalled();
+    expect(mocks.isActiveChatModel).not.toHaveBeenCalled();
+  });
+
+  it("falls back to normal routing when the coding model is inactive", async () => {
+    mocks.isActiveChatModel.mockResolvedValue(false);
+    const decision = await resolveRoutedModel(coding, courseContext);
+
+    expect(decision.features).not.toMatchObject({ codingAutoPinned: true });
+    expect(mocks.matchPhase1Rules).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a non-coding question", "What is polymorphism in Java?", courseContext],
+    ["a chat outside a course", coding, { courseId: null, imagesPresent: false }],
+    ["a message with images", coding, { courseId: "course-1", imagesPresent: true }],
+  ])("does not pin %s", async (_label, prompt, context) => {
+    const decision = await resolveRoutedModel(prompt, context);
+
+    expect(decision.features).not.toMatchObject({ codingAutoPinned: true });
+  });
+
+  it("leaves a web-search request with code to the tool-capable rules", async () => {
+    const webCoding =
+      "search the web for why my code throws NullPointerException: ```java\nint[] a = new int[5];\na[5] = 1;\n```";
+    const decision = await resolveRoutedModel(webCoding, courseContext);
+
+    expect(decision.features).not.toMatchObject({ codingAutoPinned: true });
+    expect(mocks.matchPhase1Rules).toHaveBeenCalled();
+  });
+
+  it("still pins a web-search coding request when tools can't run", async () => {
+    const webCoding = "search the web for why this throws: ```java\nint[] a = new int[5];\n```";
+    const decision = await resolveRoutedModel(webCoding, {
+      ...courseContext,
+      toolsEffectivelyAvailable: false,
+    });
+
+    expect(decision.features).toMatchObject({ codingAutoPinned: true });
+  });
+
+  it("falls back to normal routing when the coding-model lookup fails", async () => {
+    mocks.isActiveChatModel.mockRejectedValue(new Error("db down"));
+    const decision = await resolveRoutedModel(coding, courseContext);
+
+    expect(decision.features).not.toMatchObject({ codingAutoPinned: true });
+    expect(mocks.matchPhase1Rules).toHaveBeenCalled();
+  });
+
+  it("leaves Assist Auto on its own pinned model", async () => {
+    const decision = await resolveRoutedModel(coding, { ...courseContext, adhdAssist: true });
+
+    expect(decision.features).toMatchObject({ rule: "assist_auto_retained_model" });
+    expect(mocks.isActiveChatModel).not.toHaveBeenCalled();
   });
 });
 

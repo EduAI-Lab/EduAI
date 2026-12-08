@@ -15,7 +15,6 @@ const navigate = vi.fn();
 const startTour = vi.fn();
 const logout = vi.fn();
 const refresh = vi.fn();
-const revalidateCloud = vi.fn().mockResolvedValue(undefined);
 const openBugReport = vi.fn();
 let bugReportValue: { openBugReport: () => void } | null = { openBugReport };
 let coursesValue: any[] = [];
@@ -135,7 +134,6 @@ vi.mock("@/hooks/useCourses", () => ({
 
 vi.mock("@/hooks/useAiServicesStatus", () => ({
   useAiServicesStatus: () => ({ cloud: { state: "online" }, ubc: { state: "online" }, refresh }),
-  revalidateCloud: (...args: unknown[]) => revalidateCloud(...args),
 }));
 
 vi.mock("@/contexts/BugReportContext", () => ({
@@ -164,7 +162,7 @@ vi.mock("@/lib/apps", () => ({
   CURRENT_APP_ID: "question-maker",
   getLauncherApps: () => [
     { id: "core", name: "EduAI", url: "https://core.test/" },
-    { id: "course-chat", name: "Course Chat", url: "https://core.test/chat" },
+    { id: "course-chat", name: "Ask AI", url: "https://core.test/chat" },
     { id: "question-maker", name: "Question Maker", url: "/", roles: ["TA", "INSTRUCTOR"] },
     { id: "admin-only", name: "Admin only", url: "/", roles: ["ADMIN"] },
   ],
@@ -371,9 +369,6 @@ describe("QmAppLayout", () => {
     ]);
   });
 
-  // Task 15: clicking the cloud chip now re-validates the key on demand
-  // first (revalidateCloud), then refreshes so the chip picks up the fresh
-  // cached verdict — it no longer just calls refresh() directly.
   it("links back to EduAI from the rail, but leaves an admin's rail to the app switcher", () => {
     render(<QmAppLayout />);
     expect(
@@ -388,10 +383,10 @@ describe("QmAppLayout", () => {
     ).toBe(false);
   });
 
-  it("clicking the cloud chip revalidates the key, then refreshes", async () => {
+  // #2275: a chip click only refreshes; QM no longer re-validates cloud keys.
+  it("clicking the status chip refreshes without a cloud-key check", async () => {
     render(<QmAppLayout />);
     fireEvent.click(screen.getByTestId("ai-indicators"));
-    expect(revalidateCloud).toHaveBeenCalled();
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 

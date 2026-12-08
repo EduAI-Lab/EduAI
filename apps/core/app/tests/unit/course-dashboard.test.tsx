@@ -146,7 +146,7 @@ describe("CourseDashboard", () => {
       "href",
       "/courses/c1",
     );
-    expect(screen.getByRole("link", { name: "Course Chat" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute(
       "href",
       "/chat?courseId=c1",
     );
@@ -227,7 +227,22 @@ describe("CourseDashboard", () => {
   it("sums up activity, flagging processing and failed materials", () => {
     renderDashboard({ data: data([course()]) });
     const glance = within(screen.getByRole("complementary", { name: "Activity" }));
+    fireEvent.click(glance.getByRole("button", { name: "Expand" }));
     expect(glance.getByText("Chats")).toBeInTheDocument();
+    expect(glance.getByText("2 processing")).toBeInTheDocument();
+    expect(glance.getByText("1 failed")).toBeInTheDocument();
+  });
+
+  // #2248: the stats start folded away so the course grid has the page to itself,
+  // but a failed or processing material is still flagged without expanding.
+  it("starts At a glance collapsed and still flags materials that need attention", () => {
+    renderDashboard({ data: data([course()]) });
+    const glance = within(screen.getByRole("complementary", { name: "Activity" }));
+    expect(glance.getByRole("button", { name: "Expand" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(glance.queryByText("Chats")).toBeNull();
     expect(glance.getByText("2 processing")).toBeInTheDocument();
     expect(glance.getByText("1 failed")).toBeInTheDocument();
   });

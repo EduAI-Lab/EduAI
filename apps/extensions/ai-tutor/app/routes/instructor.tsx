@@ -13,10 +13,12 @@
  *     is no in-app import — they appear here automatically.
  * Related: routes/instructor.course.tsx (drilldown)
  */
-import { redirect, useNavigation } from "react-router";
+import { redirect, useNavigation, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
 import { IconSchool, IconSearch } from "@tabler/icons-react";
 import {
+  Alert,
+  AlertDescription,
   Card,
   CardContent,
   CourseListView,
@@ -137,6 +139,10 @@ export default function InstructorHome({ loaderData }: Route.ComponentProps) {
   const courses = loaderData.courses ?? [];
   const { total, page, pageSize, selection, facets } = loaderData;
   const navigation = useNavigation();
+  // Question Maker's "Send to AI Tutor" lands here only when the loader found
+  // no AI Tutor course for its Core course (see redirectToContextualCourse).
+  const [searchParams] = useSearchParams();
+  const sentFromQuestionMaker = searchParams.has("bankQuestionId");
   const { searchDraft, setSearchDraft, setFilter, clearAll, goToPage } =
     useCourseListFilters(selection);
 
@@ -148,6 +154,16 @@ export default function InstructorHome({ loaderData }: Route.ComponentProps) {
   return (
     <div className="flex flex-col gap-6 px-4 pt-6 pb-8 lg:px-6">
       <PageHeading heading="Courses" subheading="Browse your courses and manage their content." />
+
+      {sentFromQuestionMaker && (
+        <Alert>
+          <AlertDescription>
+            We couldn't find this course among your AI Tutor courses, so the question can't be added
+            yet. Either AI Tutor isn't turned on for the course in EduAI Core, or you aren't one of
+            its instructors here. Once the course shows up in this list, send the question again.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* `data-tour` anchor for the staff tours (see lib/tours/tour-definitions) —
           the list, its search box and its filters in one highlightable region. */}

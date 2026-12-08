@@ -7,6 +7,7 @@ import { createMemoryRouter, RouterProvider, type LoaderFunction } from "react-r
 import { ChatScreen } from "~/components/chat/chat-screen";
 import { ChatInput } from "~/components/chat/chat-input";
 import type { ChatViewSharedProps } from "~/components/chat/chat-view-types";
+import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import { PolicyProvider } from "~/components/policy/policy-gate";
 import { SidebarProvider } from "@eduai/ui";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
@@ -368,9 +369,9 @@ describe("ChatScreen — header", () => {
     expect(captureApiKeysOwner).toHaveBeenCalledWith(baseData.user.id);
   });
 
-  it('renders the live page header as "Course Chat"', () => {
+  it('renders the live page header as "Ask AI"', () => {
     renderChatScreen();
-    expect(screen.getByRole("heading", { level: 1, name: "Course Chat" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ask AI" })).toBeInTheDocument();
   });
   it("uses the configured Assist model only when Auto is selected", () => {
     const assistAutoData: ChatBaseData = {
@@ -832,6 +833,50 @@ describe("ChatScreen — header", () => {
       content:
         "Continue the previous response from where it stopped. Do not repeat content already provided.",
     });
+  });
+
+  it("asks for more detail on the last answer (#2244)", async () => {
+    renderChatScreen(makePersistedTranscript());
+
+    const latestProps = captureCourseViewProps.mock.calls.at(-1)?.[0];
+    expect(latestProps?.onMoreDetail).toBeDefined();
+
+    await act(async () => {
+      await latestProps.onMoreDetail();
+    });
+
+    expect(appendMock).toHaveBeenCalledWith({
+      role: "user",
+      content: MORE_DETAIL_REQUEST,
+    });
+  });
+
+  it("sends one more-detail request for a double click (#2244 review)", async () => {
+    let finishAppend: () => void = () => {};
+    appendMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishAppend = resolve;
+        }),
+    );
+    renderChatScreen(makePersistedTranscript());
+
+    const latestProps = captureCourseViewProps.mock.calls.at(-1)?.[0];
+    let first: Promise<void> | undefined;
+    await act(async () => {
+      first = latestProps.onMoreDetail();
+      await latestProps.onMoreDetail();
+    });
+    expect(appendMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishAppend();
+      await first;
+    });
+    await act(async () => {
+      await latestProps.onMoreDetail();
+    });
+    expect(appendMock).toHaveBeenCalledTimes(2);
   });
 
   it("carries an explicit model selection into the created chat route", async () => {
@@ -1975,8 +2020,6 @@ describe("ChatScreen — inside the Course Chat app (#1996)", () => {
     // The read-only transcript is a modal sheet, so the shell behind it is
     // aria-hidden while it is open. #2105: a non-admin keeps Core's rail on chat.
     const rail = screen.getByRole("navigation", { name: "Global", hidden: true });
-    expect(
-      within(rail).getByRole("link", { name: "Course Chat", hidden: true }),
-    ).toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: "Ask AI", hidden: true })).toBeInTheDocument();
   });
 });

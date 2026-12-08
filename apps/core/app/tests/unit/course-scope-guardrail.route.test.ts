@@ -419,7 +419,7 @@ describe("POST /api/chat — course-scope guardrail", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
       error: "IMAGE_MESSAGE_UNSUPPORTED",
-      message: "Course Chat does not support image messages.",
+      message: "Ask AI does not support image messages.",
     });
     expect(resolveCourseScopeVerdict).not.toHaveBeenCalled();
     expect(streamText).not.toHaveBeenCalled();
@@ -701,7 +701,7 @@ describe("POST /api/chat — file attachments (#1902)", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
       error: "IMAGE_MESSAGE_UNSUPPORTED",
-      message: "Course Chat does not support image messages.",
+      message: "Ask AI does not support image messages.",
     });
     expect(streamText).not.toHaveBeenCalled();
     expect(prisma.chatMessage.createMany).not.toHaveBeenCalled();

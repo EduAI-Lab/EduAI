@@ -6,6 +6,7 @@ import axios from "axios";
 import { config } from "../config/settings.js";
 import { prisma } from "../config/database.js";
 import eduaiService from "./eduaiService.js";
+import { FALLBACK_GENERATION_MODEL } from "./modelCatalog.js";
 import { enrichCourseDetail } from "./courseListService.js";
 import {
   assertQmAiDeadline,
@@ -322,7 +323,7 @@ const sanitizeEduAIQuestion = (question) => {
 const extractQuestionsWithEduAI = async (
   text,
   course,
-  model = "google:gemini-2.5-flash",
+  model = FALLBACK_GENERATION_MODEL,
   apiKeys = {},
   { cookie, signal, deadlineAt } = {},
 ) => {
