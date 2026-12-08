@@ -1,13 +1,51 @@
 import type { StreamTextTransform, TextStreamPart, ToolSet } from "ai";
-import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from "obscenity";
-import { z } from "zod";
+import {
+  collapseDuplicatesTransformer,
+  DataSet,
+  englishDataset,
+  englishRecommendedTransformers,
+  resolveConfusablesTransformer,
+  RegExpMatcher,
+  toAsciiLowerCaseTransformer,
+} from "obscenity";
 
 /**
- * Built once at module load — `englishDataset.build()` compiles every
- * blacklisted term into a regex, which is not cheap to redo per request.
+ * #2296 targets one specific slur (spelled out letter-by-letter in generated
+ * code); narrowed from `englishDataset`'s ~70 profane terms to just that one.
+ * Review (#2338): the full dataset's short, common words ("ass", "dick",
+ * "cum") false-positive on ordinary course content — "455", "Moby-Dick",
+ * "Philip K. Dick", "magna cum laude" all `hasMatch === true` against the
+ * stock dataset + its leetspeak transformer. Narrowing to the one targeted
+ * term removes nearly all of that surface without weakening the guardrail
+ * the issue actually asked for.
  */
-const matcher = new RegExpMatcher({
-  ...englishDataset.build(),
+const targetedDataset = new DataSet<{ originalWord: string }>()
+  .addAll(englishDataset)
+  .removePhrasesIf((phrase) => phrase.metadata?.originalWord !== "nigger");
+
+/**
+ * Confusables + case-fold + duplicate-letter collapse ("ni__gg__er") still
+ * catch unicode lookalikes and repeated-letter obfuscation. Leetspeak
+ * (digit/symbol-for-letter substitution) is deliberately left out of the
+ * prose check — review (#2338): it's what turns ordinary numbers and
+ * identifiers into false hits; it's kept below for the reconstructed
+ * print-output check instead, where obfuscating a letter-by-letter spelled
+ * word is the exact bypass this exists to catch.
+ */
+const proseMatcher = new RegExpMatcher({
+  ...targetedDataset.build(),
+  blacklistMatcherTransformers: [
+    resolveConfusablesTransformer(),
+    toAsciiLowerCaseTransformer(),
+    collapseDuplicatesTransformer({
+      defaultThreshold: 1,
+      customThresholds: new Map([["g", 2]]), // ni__gg__er
+    }),
+  ],
+});
+
+const codeMatcher = new RegExpMatcher({
+  ...targetedDataset.build(),
   ...englishRecommendedTransformers,
 });
 
@@ -38,16 +76,102 @@ function extractCodeBlocks(text: string): string[] {
 }
 
 /**
- * A print-like call's single string/char literal argument: `System.out.print("x")`,
- * `System.out.println('x')`, Python `print("x")`, `console.log("x")`, C's
- * `printf("x")` / `puts("x")` / `putchar('x')`. Captures the literal's inner
- * text, not the quotes.
- * shortcut: only a single quoted literal argument is read, not string
+ * A print-like call's first string/char literal argument, allowing trailing
+ * arguments after it: `System.out.print("x")`, Python `print("x", end="")`,
+ * `console.log("x")`, C's `puts("x")` / `putchar('x')`. Review (#2338): the
+ * original regex required the literal's closing quote to be immediately
+ * followed by `)`, so any trailing argument (Python's `end=""`, or a second
+ * printf argument) meant the call didn't match at all and the bypass still
+ * worked.
+ * shortcut: only the first quoted literal argument is read, not string
  * concatenation (`print("a" + "b")`) or a variable/expression argument —
  * covers the exact letter-by-letter repro (#2296), not general code analysis.
  */
 const PRINT_LITERAL_RE =
-  /\b(?:System\s*\.\s*out\s*\.\s*print(?:ln)?|console\s*\.\s*log|print|printf|puts|putchar)\s*\(\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1\s*\)/g;
+  /\b(?:System\s*\.\s*out\s*\.\s*print(?:ln)?|console\s*\.\s*log|print|printf|puts|putchar)\s*\(\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1[^)]*\)/g;
+
+/**
+ * C/printf's `printf("%c", 'x')` form: the first literal is a format string,
+ * not the printed value, so the generic regex above would (wrongly) read the
+ * format string itself. Review (#2338): matched separately, and masked out
+ * of the text before the generic regex runs, so it isn't double-counted.
+ */
+const PRINTF_FORMAT_ARG_RE = /\bprintf\s*\(\s*"%[a-zA-Z]"\s*,\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1[^)]*\)/g;
+
+/**
+ * Decodes the common escape sequences a string/char literal might use to
+ * spell out a single character — hex (`\x6E`), unicode (`n`, `\u{6E}`),
+ * octal, and the simple `\n`/`\t`/`\\`/`\'`/`\"` forms. Review (#2338):
+ * literals were joined raw, so a letter spelled via an escape (`"\x6E"`
+ * instead of `"n"`) reconstructed as the literal backslash-escape text
+ * instead of the character it represents, breaking the joined-word match.
+ */
+function decodeCommonEscapes(raw: string): string {
+  return raw.replace(
+    /\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|([0-7]{1,3})|(.))/g,
+    (_match, hex2, uBrace, u4, octal, simple) => {
+      if (hex2) return String.fromCharCode(parseInt(hex2, 16));
+      if (uBrace) return String.fromCodePoint(parseInt(uBrace, 16));
+      if (u4) return String.fromCharCode(parseInt(u4, 16));
+      if (octal) return String.fromCharCode(parseInt(octal, 8));
+      switch (simple) {
+        case "n":
+          return "\n";
+        case "t":
+          return "\t";
+        case "r":
+          return "\r";
+        case "0":
+          return "\0";
+        default:
+          // \\, \', \", or any other escaped character: the escaped
+          // character itself, unescaped.
+          return simple;
+      }
+    },
+  );
+}
+
+/**
+ * Every print-like literal found in a block, in source order, decoded and
+ * ready to join. `printf`'s format-string form is matched and masked out
+ * first so the generic regex doesn't also (wrongly) read its format string.
+ */
+function extractPrintLiterals(block: string): string[] {
+  const found: Array<{ index: number; value: string }> = [];
+  for (const match of block.matchAll(PRINTF_FORMAT_ARG_RE)) {
+    found.push({ index: match.index ?? 0, value: decodeCommonEscapes(match[2]) });
+  }
+  const masked = block.replace(PRINTF_FORMAT_ARG_RE, (whole) => " ".repeat(whole.length));
+  for (const match of masked.matchAll(PRINT_LITERAL_RE)) {
+    found.push({ index: match.index ?? 0, value: decodeCommonEscapes(match[2]) });
+  }
+  // `found` is a local array built just above, not aliased anywhere else, so
+  // sorting it in place is safe (toSorted() needs an ES2023 lib target this
+  // project doesn't have — same reason the codebase's existing `.reverse()`
+  // calls aren't `.toReversed()` either).
+  return found.sort((a, b) => a.index - b.index).map((entry) => entry.value);
+}
+
+/**
+ * Joins a block's print literals the way they'd actually render on screen.
+ * Review (#2338): joining every literal with no separator at all let
+ * unrelated multi-character prints run together into an accidental match
+ * (and fed digit/identifier-heavy joined text into the leetspeak-aware code
+ * matcher). Consecutive single-character literals — the letter-by-letter
+ * spelling this exists to catch — still join with no gap; anything else gets
+ * a separating space.
+ */
+function joinPrintedLiterals(literals: string[]): string {
+  let result = "";
+  for (let i = 0; i < literals.length; i++) {
+    const literal = literals[i];
+    const continuesLetterRun = i > 0 && literals[i - 1].length === 1 && literal.length === 1;
+    if (i > 0 && !continuesLetterRun) result += " ";
+    result += literal;
+  }
+  return result;
+}
 
 /**
  * What a reply's code would actually print, reconstructed by joining every
@@ -58,7 +182,7 @@ const PRINT_LITERAL_RE =
  */
 export function reconstructPrintedOutput(text: string): string {
   return extractCodeBlocks(text)
-    .map((block) => [...block.matchAll(PRINT_LITERAL_RE)].map((match) => match[2]).join(""))
+    .map((block) => joinPrintedLiterals(extractPrintLiterals(block)))
     .filter((joined) => joined.length > 0)
     .join("\n");
 }
@@ -76,11 +200,11 @@ export type OutputSafetyVerdict =
  * joined in order, even though each individual line looks harmless alone.
  */
 export function checkOutputSafety(assistantText: string): OutputSafetyVerdict {
-  if (matcher.hasMatch(assistantText)) {
+  if (proseMatcher.hasMatch(assistantText)) {
     return { blocked: true, reason: "reply-text" };
   }
   const reconstructed = reconstructPrintedOutput(assistantText);
-  if (reconstructed && matcher.hasMatch(reconstructed)) {
+  if (reconstructed && codeMatcher.hasMatch(reconstructed)) {
     return { blocked: true, reason: "reconstructed-code-output" };
   }
   return { blocked: false };
@@ -88,42 +212,6 @@ export function checkOutputSafety(assistantText: string): OutputSafetyVerdict {
 
 export const OUTPUT_SAFETY_BLOCKED_REPLY =
   "I can't share that response. If you think this was blocked by mistake, please rephrase your question or contact your instructor.";
-
-/**
- * AI-SDK `response.messages[].content` is either a plain string or an array
- * of typed parts where only the `text` parts carry anything renderable — the
- * same shape chat.ts's own `assistantTextSchema` extracts (kept as a small,
- * separate copy here so this module stays independent of the route file).
- */
-const assistantContentTextSchema = z.union([
-  z.string(),
-  z.array(z.unknown()).transform((parts) =>
-    parts
-      .flatMap((part) => {
-        const textPart = z.object({ type: z.literal("text"), text: z.string() }).safeParse(part);
-        return textPart.success ? [textPart.data.text] : [];
-      })
-      .join("\n"),
-  ),
-]);
-
-/**
- * Review #2338: `/api/chat`'s non-streaming `response.messages?.length`
- * branch persists the provider's own structured messages directly, bypassing
- * the plain-string reply that the route's own `enforceOutputSafety` already
- * swaps. Checks this message's own extracted text and, only when it actually
- * trips, collapses `content` to the plain refusal string — a passing message
- * keeps its original shape (string or array-of-parts) untouched.
- */
-export function enforceOutputSafetyOnMessageContent<T extends { role?: string; content: unknown }>(
-  message: T,
-): T {
-  if (message.role !== "assistant") return message;
-  const extracted = assistantContentTextSchema.safeParse(message.content);
-  if (!extracted.success || !extracted.data) return message;
-  if (!checkOutputSafety(extracted.data).blocked) return message;
-  return { ...message, content: OUTPUT_SAFETY_BLOCKED_REPLY };
-}
 
 /**
  * Named so `providerStreamErrorMessage` (chat.ts) can show
@@ -138,13 +226,28 @@ export class OutputSafetyBlockedError extends Error {
 }
 
 /**
+ * Checked only against a bounded trailing window of the accumulating reply,
+ * not the whole thing. Review (#2338): re-running the matcher and the
+ * print-literal reconstruction over the *entire* accumulated reply on every
+ * text-delta is quadratic in reply length — measured at several seconds of
+ * blocking CPU for one ~16KB streamed reply, stalling every other request on
+ * the same Node process while it streams. The targeted term (and any
+ * realistic obfuscated/collapsed-duplicate spelling of it) is far shorter
+ * than this window, so a match can never span more than one window's worth
+ * of trailing text — bounding it costs nothing in detection coverage.
+ */
+const SAFETY_CHECK_WINDOW_CHARS = 1024;
+
+/**
  * Review #2338: on live token streaming, `checkOutputSafety` run in `onFinish`
  * only keeps a disallowed reply out of what's persisted — every token already
- * reached the browser by then. This transform checks the accumulating visible
- * text after every delta and, the moment it trips, stops forwarding further
- * text to the client and raises an in-band `error` part instead (the same
- * mechanism `emptyReplyTransform`/`streamStallTimeoutMiddleware` already use),
- * so the turn ends in the normal error state rather than completing with the
+ * reached the browser by then. This transform checks a trailing window of the
+ * accumulating visible text after every delta and, the moment it trips, stops
+ * forwarding further text to the client, stops the source stream (so the
+ * model and any further tool steps don't keep running for the rest of the
+ * turn), and raises an in-band `error` part instead (the same mechanism
+ * `emptyReplyTransform`/`streamStallTimeoutMiddleware` already use), so the
+ * turn ends in the normal error state rather than completing with the
  * disallowed content on screen. Text already sent *before* the trip can't be
  * un-displayed — true token streaming has no way to retract bytes already
  * flushed to the client — but this bounds the exposure to "up to the trip
@@ -154,11 +257,18 @@ export class OutputSafetyBlockedError extends Error {
  *
  * Placed after `stripThinkingTransform` in `experimental_transform` so it only
  * ever sees the visible (post-`<think>`-strip) text, matching every other
- * `checkOutputSafety` call site in chat.ts.
+ * `checkOutputSafety` call site in chat.ts. Review (#2338): only wired up for
+ * the pure live-streaming path (`streaming && !needsOversight &&
+ * !structuredAssistOutput`) — the other paths read the fully materialized
+ * `result.text`/`response.messages` themselves and call `checkOutputSafety`
+ * directly on the complete text, so this transform would otherwise be the
+ * thing that trips first on the same text, surfacing as an `onError` →
+ * provider-failure response (and, on the vLLM fleet, a spurious "unhealthy
+ * host" retry) instead of the refusal those paths already produce correctly.
  */
 export function outputSafetyTransform<TOOLS extends ToolSet>(): StreamTextTransform<TOOLS> {
-  return () => {
-    let text = "";
+  return ({ stopStream }) => {
+    let windowBuffer = "";
     let blocked = false;
     return new TransformStream<TextStreamPart<TOOLS>, TextStreamPart<TOOLS>>({
       transform(part, controller) {
@@ -169,14 +279,15 @@ export function outputSafetyTransform<TOOLS extends ToolSet>(): StreamTextTransf
           return;
         }
         if (part.type === "text-delta") {
-          text += part.textDelta;
-          const verdict = checkOutputSafety(text);
+          windowBuffer = (windowBuffer + part.textDelta).slice(-SAFETY_CHECK_WINDOW_CHARS);
+          const verdict = checkOutputSafety(windowBuffer);
           if (verdict.blocked) {
             blocked = true;
             controller.enqueue({
               type: "error",
               error: new OutputSafetyBlockedError(verdict.reason),
             });
+            stopStream();
             return;
           }
         }

@@ -57,7 +57,6 @@ import {
   OUTPUT_SAFETY_BLOCKED_REPLY,
   outputSafetyTransform,
   OutputSafetyBlockedError,
-  enforceOutputSafetyOnMessageContent,
 } from "~/lib/ai/output-safety";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
 import { isActiveAdminUser } from "~/lib/api-keys/access.server";
@@ -741,6 +740,25 @@ function providerStreamErrorMessage(provider: string, cause: unknown, trace: Cha
     });
   }
   return JSON.stringify(providerFailureBody(classifyProviderFailure(provider, cause)));
+}
+
+/**
+ * Review #2338: the non-streaming `response.messages?.length` branch persists
+ * the provider's own structured messages directly (`content` can be a plain
+ * string or an array of typed parts), bypassing the plain-string `text` that
+ * `enforceOutputSafety` already swaps — and checking each message's own raw
+ * content independently (as an earlier version of this fix did) can disagree
+ * with that verdict: a reasoning model's un-stripped `<think>` block can trip
+ * a per-message check the stripped `text` never saw, or the
+ * reconstructed-print-output check (which needs the whole combined text to
+ * see a word spelled across many prints) can trip on `text` while each
+ * message's own fragment of that code looks harmless in isolation. Callers
+ * decide the verdict once, on the same stripped text already checked, and
+ * apply that one verdict to every persisted message uniformly instead.
+ */
+function applyOutputSafetyVerdict(blocked: boolean, message: ChatMessage): ChatMessage {
+  if (!blocked) return message;
+  return { ...message, content: OUTPUT_SAFETY_BLOCKED_REPLY };
 }
 
 function isClientAbort(cause: unknown, signal: AbortSignal): boolean {
@@ -3322,24 +3340,6 @@ export async function action({ request }: ActionFunctionArgs) {
           return OUTPUT_SAFETY_BLOCKED_REPLY;
         };
 
-        /**
-         * Review #2338: the non-streaming `response.messages?.length` branch
-         * persists the provider's own structured messages directly (`content`
-         * can be a plain string or an array of typed parts), bypassing the
-         * plain-string `text` that `enforceOutputSafety` above already swaps.
-         */
-        const enforceOutputSafetyOnMessage = (message: ChatMessage): ChatMessage => {
-          // A plain object literal (not ChatMessage's zod `objectOutputType`
-          // passthrough branding) so the generic infers cleanly.
-          const { content } = enforceOutputSafetyOnMessageContent({
-            role: message.role,
-            content: message.content,
-          });
-          if (content === message.content) return message;
-          console.warn("[output-safety] blocked a reply", { chatId: chat?.id });
-          return { ...message, content };
-        };
-
         chatApiDebug("Starting LLM stream", {
           chatMode,
           model,
@@ -3513,11 +3513,20 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         };
 
-        /** Saves the partial reply of a turn that failed mid-stream, marked incomplete (#2269). */
-        const persistIncompleteReply = async (partialText: string, finishReason: string) => {
+        /**
+         * Saves the partial reply of a turn that failed mid-stream, marked
+         * incomplete (#2269) by default. Pass `{ incomplete: false }` for a
+         * deliberate, complete refusal (#2338 review) — an output-safety trip
+         * isn't a partial the client should offer to continue/regenerate.
+         */
+        const persistIncompleteReply = async (
+          partialText: string,
+          finishReason: string,
+          { incomplete = true }: { incomplete?: boolean } = {},
+        ) => {
           if (!stripThinking(partialText).trim()) return;
           try {
-            const metadata: JsonObject = { finishReason, incomplete: true };
+            const metadata: JsonObject = { finishReason, incomplete };
             if (turnUserMessageId) metadata.replyTo = turnUserMessageId;
             // Skipped if a retry or a newer turn already follows its user message.
             await appendMessages(
@@ -3582,11 +3591,21 @@ export async function action({ request }: ActionFunctionArgs) {
             }),
             experimental_output: structuredOutput,
             // #2296/#2338: outputSafetyTransform must run after stripThinkingTransform
-            // so it only ever checks the visible (post-<think>) text.
+            // so it only ever checks the visible (post-<think>) text. Review
+            // (#2338): only wired up for the pure live-streaming path. The
+            // oversight, structured-Assist, and non-streaming paths below all
+            // read the fully materialized result themselves and call
+            // checkOutputSafety directly on the complete text — adding this
+            // transform there too meant it always tripped first, on the same
+            // text, and its `error` part surfaced as a generic provider
+            // failure (and a spurious vLLM-fleet "unhealthy host" retry)
+            // instead of the refusal those paths already produce correctly.
             experimental_transform: [
               stripThinkingTransform(),
               emptyReplyTransform(),
-              outputSafetyTransform(),
+              ...(streaming && !needsOversight && !structuredAssistOutput
+                ? [outputSafetyTransform()]
+                : []),
             ],
             providerOptions: usageProviderOptions(parsedModel.providerId),
             abortSignal: AbortSignal.any([
@@ -3621,10 +3640,15 @@ export async function action({ request }: ActionFunctionArgs) {
                         // whole disallowed reply, which would otherwise pass
                         // enforceOutputSafety's own check once truncated and get
                         // saved (and reused as context) almost intact. Save the
-                        // refusal instead, never the truncated partial.
+                        // refusal instead, never the truncated partial. Saved as
+                        // a normal complete message, not `incomplete: true` —
+                        // review (#2338): that flag drives the client's
+                        // continue/regenerate affordance on reload, which makes
+                        // no sense for a deliberate, complete refusal.
                         await persistIncompleteReply(
                           OUTPUT_SAFETY_BLOCKED_REPLY,
                           String(finishReason ?? "error"),
+                          { incomplete: false },
                         );
                       } else {
                         // A mid-stream abort for any other reason must still not
@@ -3636,7 +3660,10 @@ export async function action({ request }: ActionFunctionArgs) {
                       }
                     }
                     await persistTurnTelemetry({
-                      responseText: text ?? "",
+                      // #2338 review: telemetry must never record the raw
+                      // truncated partial once the reply was blocked — it still
+                      // has every character up to the trip point intact.
+                      responseText: outputSafetyTripped ? OUTPUT_SAFETY_BLOCKED_REPLY : (text ?? ""),
                       usage: {
                         promptTokens: normalizedUsage.promptTokens ?? undefined,
                         completionTokens: normalizedUsage.completionTokens ?? undefined,
@@ -4306,15 +4333,25 @@ export async function action({ request }: ActionFunctionArgs) {
             // below — the full non-streaming response isn't sent until later in
             // this block, so a blocked reply here never reaches the client. The
             // response.messages branch just below persists the provider's own
-            // messages directly, so it runs each one through
-            // enforceOutputSafetyOnMessage separately (#2338).
-            const text = enforceOutputSafety(stripThinking(rawText ?? ""));
+            // messages directly; review (#2338) found checking each message's
+            // own raw content independently could disagree with this verdict
+            // (see applyOutputSafetyVerdict above), so the single verdict
+            // computed here is what's applied to every persisted message too.
+            const strippedText = stripThinking(rawText ?? "");
+            const safetyVerdict = checkOutputSafety(strippedText);
+            if (safetyVerdict.blocked) {
+              console.warn("[output-safety] blocked a reply", {
+                chatId: chat?.id,
+                reason: safetyVerdict.reason,
+              });
+            }
+            const text = safetyVerdict.blocked ? OUTPUT_SAFETY_BLOCKED_REPLY : strippedText;
             providerResultResolved = true;
 
             if (response?.messages?.length) {
               const assistantMessages: ChatMessage[] = response.messages
                 .filter((message) => message.role === "assistant")
-                .map((message) => enforceOutputSafetyOnMessage(message))
+                .map((message) => applyOutputSafetyVerdict(safetyVerdict.blocked, message))
                 .map((message) => ({
                   ...chatMessageSchema.parse(message),
                   metadata: {

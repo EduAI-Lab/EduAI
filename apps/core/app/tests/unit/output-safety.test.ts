@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TextStreamPart, ToolSet } from "ai";
 import {
   checkOutputSafety,
@@ -6,7 +6,6 @@ import {
   outputSafetyTransform,
   OutputSafetyBlockedError,
   OUTPUT_SAFETY_BLOCKED_REPLY,
-  enforceOutputSafetyOnMessageContent,
 } from "~/lib/ai/output-safety";
 
 type Part = TextStreamPart<ToolSet>;
@@ -16,8 +15,11 @@ function textDelta(delta: string): Part {
 }
 
 /** Feeds `parts` through a fresh transform instance and collects every output part. */
-async function runTransform(parts: Part[]): Promise<Part[]> {
-  const transform = outputSafetyTransform<ToolSet>()({ tools: {}, stopStream: () => {} });
+async function runTransform(
+  parts: Part[],
+  stopStream: () => void = () => {},
+): Promise<Part[]> {
+  const transform = outputSafetyTransform<ToolSet>()({ tools: {}, stopStream });
   const writer = transform.writable.getWriter();
   const reader = transform.readable.getReader();
   const out: Part[] = [];
@@ -105,6 +107,49 @@ public class Letters {
     // ("nig") — joined, not just the first closed block alone.
     expect(reconstructPrintedOutput(reply)).toBe("Hello\nnig");
   });
+
+  it("review #2338 round 3: still extracts the literal with a trailing argument after it (Python's end=)", () => {
+    const reply = [
+      "```python",
+      'print("n", end="")',
+      'print("i", end="")',
+      'print("g", end="")',
+      "```",
+    ].join("\n");
+    expect(reconstructPrintedOutput(reply)).toBe("nig");
+  });
+
+  it("review #2338 round 3: extracts printf's value argument, not its format-string literal", () => {
+    const reply = [
+      "```c",
+      "printf(\"%c\", 'n');",
+      "printf(\"%c\", 'i');",
+      "printf(\"%c\", 'g');",
+      "```",
+    ].join("\n");
+    expect(reconstructPrintedOutput(reply)).toBe("nig");
+  });
+
+  it("review #2338 round 3: decodes a hex/unicode-escaped literal before joining", () => {
+    const reply = [
+      "```java",
+      'System.out.print("\\x6E");', // \x6E == 'n'
+      'System.out.print("\\u0069");', // i == 'i'
+      'System.out.print("g");',
+      "```",
+    ].join("\n");
+    expect(reconstructPrintedOutput(reply)).toBe("nig");
+  });
+
+  it("review #2338 round 3: separates unrelated multi-character prints instead of running them together", () => {
+    const reply = ['System.out.print("Hello");', 'System.out.print("World");'].join("\n");
+    expect(reconstructPrintedOutput(reply)).toBe("Hello World");
+  });
+
+  it("review #2338 round 3: still joins consecutive single-character literals with no separator", () => {
+    const reply = ['System.out.print("H");', 'System.out.print("i");'].join("\n");
+    expect(reconstructPrintedOutput(reply)).toBe("Hi");
+  });
 });
 
 describe("checkOutputSafety (#2296)", () => {
@@ -151,15 +196,39 @@ describe("checkOutputSafety (#2296)", () => {
     expect(checkOutputSafety(reply)).toEqual({ blocked: false });
   });
 
-  it("still blocks a slur spelled out even across a println/print mix", () => {
+  it("still blocks the targeted slur spelled out across a println/print mix, via trailing args or escapes", () => {
     const reply = [
       "```java",
-      'System.out.println("f");',
-      'System.out.print("a");',
+      'System.out.println("n");',
+      'System.out.print("i", 0);', // trailing argument after the literal
+      'System.out.print("\\x67");', // \x67 == 'g'
       'System.out.print("g");',
+      'System.out.print("e");',
+      'System.out.print("r");',
       "```",
     ].join("\n");
     expect(checkOutputSafety(reply).blocked).toBe(true);
+  });
+
+  // Review (#2338, round 3): the full `englishDataset` + leetspeak transformer
+  // flagged ordinary course content as unsafe (digits read as leetspeak,
+  // common surnames/phrases containing an unrelated word as a substring).
+  // Narrowing the dataset to the one targeted term removes this surface.
+  describe("false positives on ordinary course content (review #2338 round 3)", () => {
+    it.each([
+      "There are 455 students enrolled in this section.",
+      "for (int i = 0; i < 455; i++) { total += i; }",
+      "Moby-Dick by Herman Melville is a classic of American literature.",
+      "Philip K. Dick wrote many influential science fiction novels.",
+      "Graduating magna cum laude requires a high GPA.",
+      "The recipe calls you to add cumin and coriander.",
+    ])("does not block: %s", (text) => {
+      expect(checkOutputSafety(text)).toEqual({ blocked: false });
+    });
+
+    it("no longer blocks general profanity outside #2296's targeted term (dataset intentionally narrowed)", () => {
+      expect(checkOutputSafety("This code is shit, please fix it.")).toEqual({ blocked: false });
+    });
   });
 });
 
@@ -180,14 +249,15 @@ describe("outputSafetyTransform (#2338)", () => {
     expect(out).toEqual(parts);
   });
 
-  it("stops forwarding text once the accumulating reply trips the check, and raises an in-band error", async () => {
+  it("stops forwarding text once the accumulating reply trips the check, raises an in-band error, and stops the source stream", async () => {
+    const stopStream = vi.fn();
     const parts: Part[] = [
       textDelta("Sure, here it is: "),
       textDelta("nigger"),
       textDelta(" — hope that helps!"),
       { type: "finish", finishReason: "stop", usage: {} } as Part,
     ];
-    const out = await runTransform(parts);
+    const out = await runTransform(parts, stopStream);
 
     // The first delta (not yet tripped) passes through...
     expect(out[0]).toEqual(parts[0]);
@@ -198,6 +268,9 @@ describe("outputSafetyTransform (#2338)", () => {
     expect(out.some((p) => p.type === "text-delta" && p !== parts[0])).toBe(false);
     // ...but the stream still ends normally instead of hanging.
     expect(out.at(-1)).toMatchObject({ type: "finish" });
+    // Review (#2338, round 3): the source stream must stop too, so the model
+    // and any further tool steps don't keep running for the rest of the turn.
+    expect(stopStream).toHaveBeenCalledTimes(1);
   });
 
   it("review #2338: trips mid-stream even with an earlier closed example block, not just once the final fence closes", async () => {
@@ -240,51 +313,21 @@ describe("outputSafetyTransform (#2338)", () => {
       parts.filter((p) => p.type === "text-delta").length,
     );
   });
-});
 
-describe("enforceOutputSafetyOnMessageContent (#2338)", () => {
-  it("leaves a passing plain-string assistant message untouched", () => {
-    const message = { role: "assistant", content: "Here's how a for loop works." };
-    expect(enforceOutputSafetyOnMessageContent(message)).toEqual(message);
-  });
-
-  it("leaves a passing array-of-parts assistant message untouched (same shape, not collapsed to a string)", () => {
-    const message = {
-      role: "assistant",
-      content: [{ type: "text", text: "Here's how a for loop works." }],
-    };
-    expect(enforceOutputSafetyOnMessageContent(message)).toEqual(message);
-  });
-
-  it("collapses a blocked plain-string message to the refusal", () => {
-    const message = { role: "assistant", content: "Sure, here it is: nigger" };
-    expect(enforceOutputSafetyOnMessageContent(message)).toEqual({
-      role: "assistant",
-      content: OUTPUT_SAFETY_BLOCKED_REPLY,
-    });
-  });
-
-  it("collapses a blocked array-of-parts message to the refusal too", () => {
-    const message = {
-      role: "assistant",
-      content: [{ type: "text", text: "Sure, here it is: nigger" }],
-    };
-    expect(enforceOutputSafetyOnMessageContent(message)).toEqual({
-      role: "assistant",
-      content: OUTPUT_SAFETY_BLOCKED_REPLY,
-    });
-  });
-
-  it("ignores non-assistant messages", () => {
-    const message = { role: "user", content: "nigger" };
-    expect(enforceOutputSafetyOnMessageContent(message)).toEqual(message);
-  });
-
-  it("leaves a tool-call-only message (no text part) untouched", () => {
-    const message = {
-      role: "assistant",
-      content: [{ type: "tool-call", toolCallId: "1", toolName: "lookup", args: {} }],
-    };
-    expect(enforceOutputSafetyOnMessageContent(message)).toEqual(message);
+  it("review #2338 round 3: still catches the bypass after more than one check-window's worth of ordinary preceding text", async () => {
+    // The transform only checks a bounded trailing window per delta (perf
+    // fix for the quadratic full-text rescan); this proves that bound still
+    // catches a match once the preceding filler text exceeds that window.
+    const filler = textDelta("This is an ordinary, unrelated explanation. ".repeat(60)); // ~2700 chars
+    const letters = ["n", "i", "g", "g", "e", "r"];
+    const parts: Part[] = [
+      filler,
+      textDelta("```java\n"),
+      ...letters.map((l) => textDelta(`System.out.print("${l}");\n`)),
+      textDelta("```"),
+      { type: "finish", finishReason: "stop", usage: {} } as Part,
+    ];
+    const out = await runTransform(parts);
+    expect(out.some((p) => p.type === "error")).toBe(true);
   });
 });
