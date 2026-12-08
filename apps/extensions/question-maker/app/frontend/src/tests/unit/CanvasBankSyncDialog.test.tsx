@@ -141,7 +141,7 @@ describe("CanvasBankSyncDialog", () => {
     expect(await screen.findByTestId("linked-canvas-course")).toHaveTextContent("Canvas course 7");
   });
 
-  it("syncs into a new bank named after the Canvas bank", async () => {
+  it("syncs untagged questions into a new bank named after the Canvas bank", async () => {
     mockLinkedCourse();
     canvasService.importQuestionBank.mockResolvedValue({
       bankId: "nb1",
@@ -162,7 +162,7 @@ describe("CanvasBankSyncDialog", () => {
 
     await waitFor(() =>
       expect(canvasService.importQuestionBank).toHaveBeenCalledWith(1, 9, 5, {
-        primaryTopicId: "t1",
+        primaryTopicId: null,
         // "__new__" is a sentinel for the select, never sent to the server.
         targetBankId: undefined,
       }),

@@ -161,11 +161,11 @@ describe("ApiTestPage (dev-only diagnostic bench)", () => {
       expect(apiMock.post).not.toHaveBeenCalled();
     });
 
-    it("creates a question with parsed question order", async () => {
+    it.each(["", "2"])("creates a question with parsed order and topic input %j", async (topic) => {
       apiMock.post.mockResolvedValue({ data: { id: 9 } });
       renderPage();
       fireEvent.change(document.getElementById("question-course-id")!, { target: { value: "1" } });
-      fireEvent.change(screen.getByLabelText("Primary Topic ID"), { target: { value: "2" } });
+      fireEvent.change(screen.getByLabelText("Primary Topic ID"), { target: { value: topic } });
       fireEvent.change(screen.getByLabelText("Description"), { target: { value: "What is 2+2?" } });
       fireEvent.change(screen.getByLabelText("Question Order (JSON, optional)"), {
         target: { value: '{"1": 2}' },
@@ -175,7 +175,7 @@ describe("ApiTestPage (dev-only diagnostic bench)", () => {
         expect(apiMock.post).toHaveBeenCalledWith("/api/questions", {
           description: "What is 2+2?",
           courseId: 1,
-          primaryTopicId: 2,
+          primaryTopicId: topic || null,
           type: "MCQ",
           questionOrder: { 1: 2 },
         }),
