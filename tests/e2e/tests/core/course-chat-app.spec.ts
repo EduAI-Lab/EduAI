@@ -1,8 +1,8 @@
 /**
- * Course Chat as its own app (#1996): it lives in Core's `/chat` routes but is
+ * Ask AI as its own app (#1996): it lives in Core's `/chat` routes but is
  * listed in the app switcher beside the other apps. For admins it is the
  * current app on its pages, with its own rail; students, TAs and instructors
- * keep Core's rail there, which carries Course Chat itself (#2105).
+ * keep Core's rail there, which carries Ask AI itself (#2105).
  */
 import { test, expect, type Page } from "@playwright/test";
 import { CORE_URL } from "../../playwright.config";
@@ -26,23 +26,23 @@ async function openSwitcher(page: Page) {
 // Learner-side tests sign in as a fresh instructor: a fresh student is first
 // sent to the student-ID onboarding page and then shown chat's privacy notice,
 // neither of which this spec is about. The rail is the same for both roles.
-test.describe("Course Chat as its own app", () => {
-  test("an admin switches from Core into Course Chat and back", async ({ page, request }) => {
+test.describe("Ask AI as its own app", () => {
+  test("an admin switches from Core into Ask AI and back", async ({ page, request }) => {
     const user = await createAdmin(request, { prefix: "chat-app-switch" });
     await signInThroughPage(page, user, `${CORE_URL}/dashboard`);
 
-    // An admin's Core rail doesn't carry Course Chat; the switcher does.
-    await expect(rail(page).getByRole("link", { name: "Course Chat" })).toHaveCount(0);
+    // An admin's Core rail doesn't carry Ask AI; the switcher does.
+    await expect(rail(page).getByRole("link", { name: "Ask AI" })).toHaveCount(0);
     const tray = await openSwitcher(page);
     // AI Tutor and Question Maker are listed only when Core is built with
-    // their URLs, which the e2e image is not; Core and Course Chat always are.
+    // their URLs, which the e2e image is not; Core and Ask AI always are.
     await expect(tray.getByText("EduAI", { exact: true })).toBeVisible();
-    await expect(tray.getByRole("link", { name: /Course Chat/ })).toBeVisible();
+    await expect(tray.getByRole("link", { name: /Ask AI/ })).toBeVisible();
 
-    await tray.getByRole("link", { name: /Course Chat/ }).click();
+    await tray.getByRole("link", { name: /Ask AI/ }).click();
     await page.waitForURL((url) => url.pathname === "/chat");
     await expect(
-      rail(page).getByRole("button", { name: "Switch app, current app: Course Chat" }),
+      rail(page).getByRole("button", { name: "Switch app, current app: Ask AI" }),
     ).toBeVisible();
     await expect(rail(page).getByRole("link", { name: "New chat" })).toBeVisible();
     for (const name of ["Courses", "Help"]) {
@@ -62,7 +62,7 @@ test.describe("Course Chat as its own app", () => {
     ).toBeVisible();
   });
 
-  test("an instructor's Core rail carries Course Chat and keeps it on chat pages", async ({
+  test("an instructor's Core rail carries Ask AI and keeps it on chat pages", async ({
     page,
     request,
   }) => {
@@ -70,12 +70,12 @@ test.describe("Course Chat as its own app", () => {
     await signInThroughPage(page, user, `${CORE_URL}/dashboard`);
     await page.waitForLoadState("networkidle");
 
-    await rail(page).getByRole("link", { name: "Course Chat" }).click();
+    await rail(page).getByRole("link", { name: "Ask AI" }).click();
     await page.waitForURL((url) => url.pathname === "/chat");
     await expect(
       rail(page).getByRole("button", { name: "Switch app, current app: EduAI" }),
     ).toBeVisible();
-    await expect(rail(page).getByRole("link", { name: "Course Chat" })).toBeVisible();
+    await expect(rail(page).getByRole("link", { name: "Ask AI" })).toBeVisible();
     await expect(rail(page).getByRole("button", { name: "History", exact: true })).toHaveCount(0);
     await expect(rail(page).getByRole("link", { name: "New chat" })).toHaveCount(0);
 
@@ -101,15 +101,15 @@ test.describe("Course Chat as its own app", () => {
     await expect(rail(page).getByRole("link", { name: "Course Assistant" })).toHaveCount(0);
   });
 
-  test("on a phone the header switcher lists Course Chat too", async ({ page, request }) => {
+  test("on a phone the header switcher lists Ask AI too", async ({ page, request }) => {
     const user = await createAdmin(request, { prefix: "chat-app-mobile" });
     await page.setViewportSize({ width: 375, height: 760 });
     await signInThroughPage(page, user, `${CORE_URL}/chat`);
     await page.waitForLoadState("networkidle");
 
-    await page.getByRole("button", { name: "Switch app, current app: Course Chat" }).click();
+    await page.getByRole("button", { name: "Switch app, current app: Ask AI" }).click();
     const sheet = page.getByRole("dialog", { name: "Switch app" });
-    await expect(sheet.getByText("Course Chat", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("Ask AI", { exact: true })).toBeVisible();
     await expect(sheet.getByRole("link", { name: /^EduAI/ })).toBeVisible();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(375);
@@ -130,10 +130,7 @@ test.describe("Course Chat as its own app", () => {
     }
   });
 
-  test("on a phone an instructor's header switcher links to Course Chat", async ({
-    page,
-    request,
-  }) => {
+  test("on a phone an instructor's header switcher links to Ask AI", async ({ page, request }) => {
     const user = await createInstructor(request, { prefix: "chat-app-mobile-instr" });
     await page.setViewportSize({ width: 375, height: 760 });
     await signInThroughPage(page, user, `${CORE_URL}/chat`);
@@ -142,6 +139,6 @@ test.describe("Course Chat as its own app", () => {
     await page.getByRole("button", { name: "Switch app, current app: EduAI" }).click();
     const sheet = page.getByRole("dialog", { name: "Switch app" });
     await expect(sheet.getByText("EduAI", { exact: true })).toBeVisible();
-    await expect(sheet.getByRole("link", { name: /Course Chat/ })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: /Ask AI/ })).toBeVisible();
   });
 });

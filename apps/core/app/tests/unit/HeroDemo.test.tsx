@@ -19,7 +19,7 @@ describe("HeroDemo", () => {
     vi.useFakeTimers();
     render(<HeroDemo />);
 
-    expect(screen.getByText("Course chat · CHEM 121")).toBeInTheDocument();
+    expect(screen.getByText("Ask AI · CHEM 121")).toBeInTheDocument();
 
     // Long enough for every beat, the hold, and the exit transition.
     act(() => {
@@ -78,6 +78,6 @@ describe("HeroDemo", () => {
       vi.advanceTimersByTime(12_000);
     });
 
-    expect(screen.getByText("Course chat · CHEM 121")).toBeInTheDocument();
+    expect(screen.getByText("Ask AI · CHEM 121")).toBeInTheDocument();
   });
 });

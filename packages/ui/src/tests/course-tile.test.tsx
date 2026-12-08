@@ -121,12 +121,12 @@ describe("CourseTile", () => {
         ]}
       />,
     );
-    const chat = screen.getByRole("link", { name: "Course Chat" });
+    const chat = screen.getByRole("link", { name: "Ask AI" });
     expect(chat).toHaveAttribute("href", "/chat?courseId=c1");
     expect(chat).toHaveAttribute("data-router-link");
     expect(chat.style.getPropertyValue("--tool-color")).toBe(COURSE_CHAT_TOOL.color);
     // The label is on screen, not only in a screen-reader span.
-    expect(screen.getByText("Course Chat")).not.toHaveClass("sr-only");
+    expect(screen.getByText("Ask AI")).not.toHaveClass("sr-only");
     const tutor = screen.getByRole("link", { name: "AI Tutor" });
     expect(tutor).not.toHaveAttribute("data-router-link");
     expect(tutor.style.getPropertyValue("--tool-color")).toBe(AI_TUTOR_TOOL.color);

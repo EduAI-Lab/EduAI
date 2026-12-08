@@ -21,7 +21,7 @@ Staff task: Find your teaching course
 
 ## core.course: Check your course
 
-Task: Find your course chat
+Task: Find Ask AI for your course
 
 Staff task: Review the course's materials and topics
 
@@ -29,13 +29,13 @@ Staff task: Review the course's materials and topics
 2. **Prepare learning materials** — If you manage this course, upload learning materials and wait for Ready. Review topic matches and approve suggestions before students use them.
 3. **Check access** — Course staff manage enrollments and publishing according to their permissions. A course must be published before enrolled students can see it.
 
-## core.chat: Try course chat
+## core.chat: Try Ask AI
 
 Task: Ask a course-aware question
 
 Staff task: Test a question against your course materials
 
-1. **Choose the context** — Select the course before asking a question. Course Chat uses processed learning materials; Course Assistant is a separate staff tool for course administration.
+1. **Choose the context** — Select the course before asking a question. Ask AI uses processed learning materials; Course Assistant is a separate staff tool for course administration.
 2. **Ask and check** — Ask one clear question, then follow up in the same conversation. AI can be wrong; check important answers with your instructor or trusted learning resources.
 3. **Attach when useful** — You can attach supported documents, code, spreadsheets or images to a message. Wait for extraction to finish; these attachments do not add files to the course library.
 

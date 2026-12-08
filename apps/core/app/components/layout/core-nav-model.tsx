@@ -315,6 +315,10 @@ function toNavLink(item: ReturnType<typeof getNavSecondaryForUser>[number]): Nav
     icon: NAV_ICONS[item.key],
     // #2206: Course Chat keeps its own colour on the rail, as in the app switcher.
     color: item.key === "chat" ? COURSE_CHAT_TOOL.color : undefined,
+    ...(item.key === "chat" && {
+      description: COURSE_CHAT_TOOL.description,
+      tourId: COURSE_CHAT_TOOL.tourId,
+    }),
     disabled: item.disabled,
     disabledReason: item.disabledReason,
   };

@@ -91,6 +91,11 @@ interface AddActivityPanelProps {
    * `null`) callers keep the manual-only form — the toggle never renders.
    */
   courseOfferingId?: number | null;
+  /**
+   * Core question id from Question Maker's "Send to AI Tutor" link. Opens the
+   * form in bank mode, already filled in from that question.
+   */
+  initialBankQuestionId?: string | null;
 }
 
 export default function AddActivityPanel({
@@ -98,6 +103,7 @@ export default function AddActivityPanel({
   onActivityCreated,
   onCancel,
   courseOfferingId,
+  initialBankQuestionId,
 }: AddActivityPanelProps) {
   const {
     topics,
@@ -124,7 +130,9 @@ export default function AddActivityPanel({
 
   // "Start from" a shared bank question vs. writing the prompt manually.
   // Bank mode is offered only when the caller passes `courseOfferingId`.
-  const [source, setSource] = useState<"manual" | "bank">("manual");
+  const [source, setSource] = useState<"manual" | "bank">(
+    initialBankQuestionId && courseOfferingId != null ? "bank" : "manual",
+  );
   const [bankQuestions, setBankQuestions] = useState<BankQuestion[]>([]);
   const [bankState, setBankState] = useState<"idle" | "loading" | "error">("idle");
   // True when the server's page came back full (see the route docblock) —
@@ -143,6 +151,9 @@ export default function AddActivityPanel({
   // Set when the bank question's topic name has no match in this course's
   // topic list. Never creates the topic — topic sync owns that table.
   const [unresolvedTopic, setUnresolvedTopic] = useState<string | null>(null);
+  // The server's reason the linked question can't be used (not shared, wrong
+  // course, long answer...). The bank list stays below it as the way forward.
+  const [initialBankError, setInitialBankError] = useState<string | null>(null);
 
   // Topic ids are opaque cuid strings on the wire (server schema is
   // z.array(z.string())), so keep them as strings — never Number() them.
@@ -256,6 +267,35 @@ export default function AddActivityPanel({
       cancelled = true;
     };
   }, [source, courseOfferingId]);
+
+  // Prefill from the linked question once, after the first topics load so the
+  // topic match runs against the real list rather than an empty one.
+  const initialBankAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!initialBankQuestionId || courseOfferingId == null) return;
+    if (loadingTopics || initialBankAppliedRef.current) return;
+    let cancelled = false;
+    // If the instructor picks or clears a question while this loads, theirs wins.
+    const tokenAtStart = selectionTokenRef.current;
+    api
+      .getBankQuestion(courseOfferingId, initialBankQuestionId)
+      .then((bankQuestion) => {
+        if (cancelled) return;
+        initialBankAppliedRef.current = true;
+        if (selectionTokenRef.current !== tokenAtStart) return;
+        applyBankQuestion(bankQuestion);
+      })
+      .catch((error: Error) => {
+        if (cancelled) return;
+        initialBankAppliedRef.current = true;
+        setInitialBankError(error.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // applyBankQuestion is recreated each render; this runs once by design.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBankQuestionId, courseOfferingId, loadingTopics]);
 
   const applyBankQuestion = (bankQuestion: BankQuestion) => {
     const token = ++selectionTokenRef.current;
@@ -519,7 +559,8 @@ export default function AddActivityPanel({
           },
         ]}
       />
-      <form onSubmit={handleAddActivity} className="space-y-6">
+      {/* min-w-0: as a dialog grid item the form would otherwise grow to fit a long bank-question chip. */}
+      <form onSubmit={handleAddActivity} className="min-w-0 space-y-6">
         {courseOfferingId != null && (
           <div className="space-y-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -564,6 +605,12 @@ export default function AddActivityPanel({
               </button>
             </div>
           </div>
+        )}
+
+        {initialBankError && source === "bank" && !bankSource && (
+          <p role="alert" data-testid="initial-bank-error" className="text-sm text-destructive">
+            {initialBankError}
+          </p>
         )}
 
         {source === "bank" && !bankSource ? (
@@ -613,7 +660,7 @@ export default function AddActivityPanel({
             data-testid="bank-source-chip"
             className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-border bg-muted/40 px-3 py-2"
           >
-            <span className="truncate text-sm">
+            <span className="min-w-0 truncate text-sm">
               From the question bank: <span className="font-medium">{bankSource.label}</span>
             </span>
             <div className="flex shrink-0 items-center gap-1">

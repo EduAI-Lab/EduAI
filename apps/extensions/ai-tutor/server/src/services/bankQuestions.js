@@ -20,7 +20,11 @@
  *     coreTopicId), so the name is what the panel needs to match on.
  * Related: services/eduaiClient.js, services/topicSync.js
  */
-import { listCourseTestableQuestions, listEduAiCourseTopics } from "./eduaiClient.js";
+import {
+  getCoreQuestion,
+  listCourseTestableQuestions,
+  listEduAiCourseTopics,
+} from "./eduaiClient.js";
 
 /**
  * How many Core pages one call may read while filling a window. A course whose
@@ -53,6 +57,36 @@ function isUsableBankQuestion(question) {
 }
 
 /**
+ * Topic id -> name for the course. Names are decoration, so a failed read
+ * degrades to an empty map instead of failing the request. The catch also
+ * means callers may start this before awaiting other Core reads without
+ * risking an unhandled rejection (#1652 review).
+ */
+function loadTopicNames(coreOfferingId) {
+  return listEduAiCourseTopics(coreOfferingId)
+    .catch((err) => {
+      console.warn("[bankQuestions] Could not load course topics; names omitted", err);
+      return [];
+    })
+    .then(
+      (topics) => new Map((topics || []).map((topic) => [String(topic.id), topic.name ?? null])),
+    );
+}
+
+/** Core question -> the BankQuestion shape the activity picker renders. */
+function toBankQuestion(question, nameByTopicId) {
+  return {
+    id: question.id,
+    content: question.content,
+    type: question.type,
+    choices: question.choices ?? null,
+    answer: question.answer ?? null,
+    topicId: question.topicId ?? null,
+    topicName: nameByTopicId.get(String(question.topicId)) ?? null,
+  };
+}
+
+/**
  * Fills a page of *usable* questions.
  *
  * Core pages before this filter runs, so asking it for 20 rows and filtering
@@ -66,18 +100,10 @@ function isUsableBankQuestion(question) {
  * `offset + limit`: this call consumes rows the filter discarded.
  */
 export async function listBankQuestions(coreOfferingId, { topicId, limit = 20, offset = 0 } = {}) {
-  // Started before the paging loop so the two Core reads overlap, but it must
-  // carry its own catch: it is not awaited until after the loop, and the loop's
-  // own await rejects for the same reason this one does (Core unreachable). A
-  // bare promise would then be abandoned mid-flight — an unhandled rejection
-  // that takes the server down under Node's default
-  // `--unhandled-rejections=throw` rather than failing the one request (#1652
-  // review). Topic names are decoration here, so losing them degrades the
-  // response instead of failing it.
-  const topicsPromise = listEduAiCourseTopics(coreOfferingId).catch((err) => {
-    console.warn("[bankQuestions] Could not load course topics; names omitted", err);
-    return [];
-  });
+  // Started before the paging loop so the two Core reads overlap; it is not
+  // awaited until after the loop, which is why loadTopicNames carries its own
+  // catch.
+  const topicsPromise = loadTopicNames(coreOfferingId);
 
   // Every length comparison below is against what Core will honour, never the
   // raw request.
@@ -120,20 +146,44 @@ export async function listBankQuestions(coreOfferingId, { topicId, limit = 20, o
   // count — the filter runs after Core has already paged.
   const hasMore = stoppedMidPage || coreHasMorePages;
 
-  const topics = await topicsPromise;
-  const nameByTopicId = new Map(
-    (topics || []).map((topic) => [String(topic.id), topic.name ?? null]),
-  );
-
-  const mapped = rawQuestions.map((question) => ({
-    id: question.id,
-    content: question.content,
-    type: question.type,
-    choices: question.choices ?? null,
-    answer: question.answer ?? null,
-    topicId: question.topicId ?? null,
-    topicName: nameByTopicId.get(String(question.topicId)) ?? null,
-  }));
+  const nameByTopicId = await topicsPromise;
+  const mapped = rawQuestions.map((question) => toBankQuestion(question, nameByTopicId));
 
   return { questions: mapped, hasMore, nextOffset };
+}
+
+const LONG_ANSWER_REFUSAL =
+  "Long-answer questions can't become AI Tutor activities yet. Pick a multiple-choice or short-answer question.";
+const SELECT_ALL_REFUSAL =
+  "Select-all-that-apply questions can't become AI Tutor activities yet. Pick a question with one correct answer.";
+
+/**
+ * One bank question by Core id, for prefilling an activity (QM "Send to AI Tutor").
+ *
+ * Returns `{ question }`, or `{ status, error }` when the question must not be
+ * offered. Another course's question and an unshared one both read as 404 so
+ * the endpoint does not reveal that the id exists. The 422s apply the same
+ * rule as the list (`isUsableBankQuestion`), only checked after the 404s so
+ * they never leak another course's question type.
+ */
+export async function getBankQuestion(coreOfferingId, questionId) {
+  const [question, nameByTopicId] = await Promise.all([
+    getCoreQuestion(questionId),
+    loadTopicNames(coreOfferingId),
+  ]);
+
+  if (
+    !question ||
+    String(question.courseId) !== String(coreOfferingId) ||
+    question.testable !== true
+  ) {
+    return { status: 404, error: "Question not found" };
+  }
+  if (!isUsableBankQuestion(question)) {
+    return {
+      status: 422,
+      error: question.type === "LA" ? LONG_ANSWER_REFUSAL : SELECT_ALL_REFUSAL,
+    };
+  }
+  return { question: toBankQuestion(question, nameByTopicId) };
 }

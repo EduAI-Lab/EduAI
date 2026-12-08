@@ -20,7 +20,7 @@ export const ONBOARDING_PAGES = {
   },
   "core.course": {
     "title": "Check your course",
-    "task": "Find your course chat",
+    "task": "Find Ask AI for your course",
     "staffTask": "Review the course's materials and topics",
     "steps": [
       {
@@ -41,14 +41,14 @@ export const ONBOARDING_PAGES = {
     ]
   },
   "core.chat": {
-    "title": "Try course chat",
+    "title": "Try Ask AI",
     "task": "Ask a course-aware question",
     "staffTask": "Test a question against your course materials",
     "steps": [
       {
         "id": "core.chat.Choose the context",
         "title": "Choose the context",
-        "body": "Select the course before asking a question. Course Chat uses processed learning materials; Course Assistant is a separate staff tool for course administration."
+        "body": "Select the course before asking a question. Ask AI uses processed learning materials; Course Assistant is a separate staff tool for course administration."
       },
       {
         "id": "core.chat.Ask and check",

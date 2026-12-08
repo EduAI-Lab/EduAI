@@ -44,7 +44,7 @@ vi.mock("~/components/chat/chat-transcript-viewer", () => ({
 
 const chat = (overrides: Partial<ChatHistoryItem> = {}): ChatHistoryItem => ({
   id: "chat-1",
-  title: "Chat title",
+  title: null,
   preview: "Chat preview text",
   courseId: "c1",
   courseCode: "COSC 101",
