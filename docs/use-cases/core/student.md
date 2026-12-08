@@ -62,7 +62,7 @@ For a student caller, `restrictRagToStudentVisible` is always `true` (`courseAcc
 
 - **Category:** Typical Use / authorization
 - **Actor:** Enrolled student on a published course
-- **Current behavior (#1962):** The student course screen has no Materials tab, and course-material list/preview routes reject student access. Staff permissions are unchanged. Students use course chat; course file names are redacted from the student chat presentation (#1963).
+- **Current behavior (#1962):** The student course screen has no Materials tab, and course-material list/preview routes reject student access. Staff permissions are unchanged. Students use course chat; the model's own file citations are hidden (#1963), and each answer shows a **Based on** line with the materials retrieval used (#2304).
 - **Related code:** `apps/core/app/components/courses/course-detail-student-view.tsx`, `apps/core/app/routes/api/courses.materials.$.ts`, `apps/core/app/lib/materials/viewable-material.server.ts`, `apps/core/app/lib/rbac/permissions.ts`.
 
 ---

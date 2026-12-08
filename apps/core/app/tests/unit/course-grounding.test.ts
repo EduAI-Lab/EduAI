@@ -5,7 +5,7 @@ import {
   extractCourseItemRefs,
   findUncoveredCourseItemRefs,
   isGeneralProgrammingQuestion,
-  ragSourceTitles,
+  ragSourceLabels,
   extractDeckRefs,
   resolveNoCoverageReason,
   titleNamesCourseItem,
@@ -376,15 +376,37 @@ describe("resolveNoCoverageReason on graded work (#1918)", () => {
   });
 });
 
-describe("ragSourceTitles", () => {
+describe("ragSourceLabels (#2304)", () => {
   it("lists each retrieved material once, in retrieval order", () => {
     expect(
-      ragSourceTitles([hit("a", "301_1_Intro"), hit("b", "L14"), hit("c", "301_1_Intro")]),
+      ragSourceLabels([hit("a", "301_1_Intro"), hit("b", "L14"), hit("c", "301_1_Intro")]),
     ).toEqual(["301_1_Intro", "L14"]);
   });
 
   it("drops blank titles", () => {
-    expect(ragSourceTitles([hit("a", "  ")])).toEqual([]);
+    expect(ragSourceLabels([hit("a", "  ")])).toEqual([]);
+  });
+
+  it("names the slides an excerpt starts on", () => {
+    expect(ragSourceLabels([hit("--- Slide 4 ---\nif (score >= 50)", "Java Basics")])).toEqual([
+      "Java Basics (slide 4)",
+    ]);
+  });
+
+  it("counts text ahead of the first marker as the slide before it", () => {
+    expect(ragSourceLabels([hit("end of slide 2\n--- Slide 3 ---\nnext", "Java Basics")])).toEqual([
+      "Java Basics (slides 2–3)",
+    ]);
+  });
+
+  it("merges the pages of every excerpt from one material into runs", () => {
+    expect(
+      ragSourceLabels([
+        hit("--- PAGE 7 ---\nb --- PAGE 8 ---\nc", "Notes.pdf"),
+        hit("--- PAGE 2 ---\na", "Notes.pdf"),
+        hit("no marker", "Syllabus"),
+      ]),
+    ).toEqual(["Notes.pdf (pages 2, 7–8)", "Syllabus"]);
   });
 });
 

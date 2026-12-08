@@ -381,7 +381,7 @@ describe("ChatMessage — course-material sources", () => {
     expect(screen.getByText("Lab 14 is due Nov 20.")).toBeInTheDocument();
     expect(screen.queryByText(/L15-Data-Cleaning/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("Sources: ZZ-TEST-DATA301-L14-Data-Cleaning, 301_1_Intro"),
+      screen.getByText("Based on: ZZ-TEST-DATA301-L14-Data-Cleaning; 301_1_Intro"),
     ).toBeInTheDocument();
   });
 

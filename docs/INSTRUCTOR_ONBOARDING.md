@@ -127,7 +127,7 @@ On the **Settings** tab, **What students see** is the one place to choose which 
 - Select **Choose by topic** to show or hide one topic at a time. Hiding a topic hides its name and its files, on the course page and in Ask AI, including files added to the topic later. A file under a hidden topic stays hidden even when another of its topics is shown. Showing the topic again brings back its files, except ones you hid one by one, and asks first when that shows files, saying how many. Files with no approved topic are listed under **No topic**.
 - Select **Files** on a topic to show or hide one file, or **Schedule** to choose the date students can first see it. A scheduled file stays hidden until that date. A file unpublished or excluded in Canvas is marked **Hidden in Canvas**; change it in Canvas.
 - Showing hidden files in bulk (everything, a hidden topic, a topic whose box shows a dash, or **No topic**) asks first and says how many files students will get, and how many hidden topics are shown with them.
-- **Let students browse files** is off by default, so students reach the course only through Ask AI. Turn it on to let enrolled students list and preview the shown files on the course page. Ask AI never names a file to a student either way.
+- **Let students browse files** is off by default, so students reach the course only through Ask AI. Turn it on to let enrolled students list and preview the shown files on the course page. Either way, each Ask AI answer ends with a **Based on** line naming the slide deck or file it drew on, with slide or page numbers when known.
 
 New uploads are shown to students. On the **Materials** tab, a hidden file carries a **Hidden** tag and a scheduled one its date.
 

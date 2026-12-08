@@ -2,7 +2,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("~/lib/prisma.server", () => ({
-  default: { courseTopicSource: { findMany: vi.fn() } },
+  default: {
+    courseTopicSource: { findMany: vi.fn() },
+    courseMaterial: { findMany: vi.fn() },
+    canvasMaterialExclusion: { findMany: vi.fn() },
+  },
 }));
 vi.mock("~/lib/auth/course-access.server", () => ({
   resolveCourseAccessGate: vi.fn(),
@@ -15,6 +19,7 @@ import {
   learnerExcerptHeader,
   learnerTopicLabels,
   loadLearnerTopicsByMaterial,
+  loadVisibleLearnerMaterialTitles,
   readerSeesMaterialFiles,
   toLearnerRagHits,
 } from "~/lib/chat/learner-sources.server";
@@ -237,5 +242,23 @@ describe("readerSeesMaterialFiles (#1963)", () => {
     } as never);
 
     expect(await readerSeesMaterialFiles({ id: "s", role: "STUDENT" }, chatIn("c1"))).toBe(false);
+  });
+});
+
+describe("loadVisibleLearnerMaterialTitles (#2304)", () => {
+  it("reads only the course's files a student may see", async () => {
+    vi.mocked(prisma.canvasMaterialExclusion.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([{ title: "L14.pdf " }] as never);
+
+    expect(await loadVisibleLearnerMaterialTitles("c1")).toEqual(new Set(["L14.pdf"]));
+    expect(prisma.courseMaterial.findMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ courseId: "c1", deletedAt: null, visibleToStudents: true }),
+      select: { title: true },
+    });
+  });
+
+  it("shows no file for a chat with no course", async () => {
+    expect(await loadVisibleLearnerMaterialTitles(null)).toEqual(new Set());
+    expect(prisma.courseMaterial.findMany).not.toHaveBeenCalled();
   });
 });

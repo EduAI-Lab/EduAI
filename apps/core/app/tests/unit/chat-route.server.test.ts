@@ -13,6 +13,7 @@ vi.mock("~/lib/chat-history/server", () => ({
 
 vi.mock("~/lib/chat/learner-sources.server", () => ({
   loadVisibleLearnerTopicNames: vi.fn().mockResolvedValue(new Set(["Labs"])),
+  loadVisibleLearnerMaterialTitles: vi.fn().mockResolvedValue(new Set(["L14.pdf"])),
   readerSeesMaterialFiles: vi.fn().mockResolvedValue(true),
 }));
 
@@ -336,7 +337,7 @@ describe("loadChatTranscript", () => {
     vi.clearAllMocks();
   });
 
-  it("serves a student owner their transcript without file names (#1963)", async () => {
+  it("serves a student owner their transcript with its Based-on materials (#1963, #2304)", async () => {
     vi.mocked(resolveChatReadAccess).mockResolvedValue(CHAT_ACCESS);
     vi.mocked(readerSeesMaterialFiles).mockResolvedValueOnce(false);
     vi.mocked(getChatMessages).mockResolvedValue([
@@ -354,7 +355,7 @@ describe("loadChatTranscript", () => {
 
     const result = await loadChatTranscript({ id: "owner-1", role: "STUDENT" }, "chat-1");
 
-    expect(result?.messages[0].metadata).toEqual({ ragTopics: ["Labs"] });
+    expect(result?.messages[0].metadata).toEqual({ ragSources: ["L14.pdf"], ragTopics: ["Labs"] });
     expect(readerSeesMaterialFiles).toHaveBeenCalledWith(
       { id: "owner-1", role: "STUDENT" },
       CHAT_ACCESS,

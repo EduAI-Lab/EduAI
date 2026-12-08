@@ -66,7 +66,7 @@ describe("self-enroll page — a link the student can't use", () => {
 });
 
 describe("self-enroll page — a usable link (#1962)", () => {
-  it("promises course chat, not the course's files, which students never see", async () => {
+  it("promises course chat, not a list of the course's files", async () => {
     renderWithLoaderData({
       ok: true,
       token: "t",

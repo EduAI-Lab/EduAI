@@ -5,6 +5,7 @@ import { applyStoredAssistVariant } from "~/lib/chat/assist-variant.server";
 import { reviveStoredMessage, toLearnerTranscript } from "~/lib/chat/revive-message.server";
 import {
   readerSeesMaterialFiles,
+  loadVisibleLearnerMaterialTitles,
   loadVisibleLearnerTopicNames,
 } from "~/lib/chat/learner-sources.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
@@ -48,8 +49,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       }
 
       const { chat, canEdit } = access;
-      // #1963: a student reading their own course chat never receives file names,
-      // and #2002: only the topics the course shows students now.
+      // #2002/#2304: a student sees only the topics and files the course shows them now.
       const [rows, seesFiles] = await Promise.all([
         getChatMessages(chatId),
         readerSeesMaterialFiles({ id: session.user.id, role: session.user.role }, access),
@@ -57,7 +57,11 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       const revived = rows.map(reviveStoredMessage);
       const messages = seesFiles
         ? revived
-        : toLearnerTranscript(revived, await loadVisibleLearnerTopicNames(chat.courseId));
+        : toLearnerTranscript(
+            revived,
+            await loadVisibleLearnerTopicNames(chat.courseId),
+            await loadVisibleLearnerMaterialTitles(chat.courseId),
+          );
 
       return new Response(
         JSON.stringify({
