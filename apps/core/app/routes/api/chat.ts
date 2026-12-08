@@ -165,6 +165,7 @@ import {
 } from "~/lib/chat/revive-message.server";
 import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
 import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
+import { titleFromFirstMessage } from "~/lib/chat/chat-title";
 import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
 import { EmptyModelReplyError, emptyReplyTransform } from "~/lib/ai/empty-reply-guard";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
@@ -203,6 +204,7 @@ import {
   capToolResultsInMessages,
   estimateMessageCharsForModel,
   extractMessageText,
+  messageDisplayText,
   messageHasImageParts,
   LATEST_TURN_FOCUS_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
@@ -1331,6 +1333,11 @@ export async function action({ request }: ActionFunctionArgs) {
         // run the model against the incoming messages only.
         const ephemeral = isServiceKeyCaller;
 
+        // A new chat is titled from its first user message (#2302).
+        const autoTitle = titleFromFirstMessage(
+          messageDisplayText(normalizedIncomingMessages.find((m) => m.role === "user")),
+        );
+
         // Persist any system-prompt change onto the chat loaded above.
         // regenerateOnly is a read-only content preview (#1246) — must never write
         // any field onto the chat, not just adhdAssist (review on #1365).
@@ -1350,6 +1357,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 courseId: effectiveCourseId,
                 systemPrompt: trimmedSystemPrompt,
                 adhdAssist,
+                title: autoTitle,
               },
             });
           }
@@ -1411,6 +1419,7 @@ export async function action({ request }: ActionFunctionArgs) {
               courseId: effectiveCourseId,
               systemPrompt: trimmedSystemPrompt,
               adhdAssist,
+              title: autoTitle,
             },
           });
         }
@@ -1470,6 +1479,14 @@ export async function action({ request }: ActionFunctionArgs) {
                   take: maxContextMessages,
                 }),
               ]);
+
+        // A chat created before its first question (a saved system prompt) is titled
+        // when that question arrives. Only with no stored messages: the client sends
+        // just the latest message, which isn't an older chat's first question (#2302).
+        if (!ephemeral && !regenerateOnly && !chat.title && autoTitle && totalStoredCount === 0) {
+          await prisma.chat.update({ where: { id: chat.id }, data: { title: autoTitle } });
+          chat = { ...chat, title: autoTitle };
+        }
 
         const storedMessages = recentMessageRecords.reverse().map((record) =>
           reviveStoredMessage({

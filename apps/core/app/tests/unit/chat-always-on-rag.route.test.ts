@@ -360,11 +360,36 @@ describe("Smart course RAG gate (#484)", () => {
         { signal: expect.any(AbortSignal) },
       );
       expect(prisma.chat.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ courseId: COURSE_ID }),
+        // #2302: a new chat is titled from its first user message.
+        data: expect.objectContaining({ courseId: COURSE_ID, title: "What is gradient descent?" }),
       });
       expect(lastStreamConfig().system).toContain("Current course context: COSC101");
       expect(lastStreamConfig().system).not.toContain("MATH 999");
       await expect(response.json()).resolves.toMatchObject({ courseCode: "COSC101" });
+    });
+
+    it("titles an existing untitled chat with no messages yet when its question arrives (#2302)", async () => {
+      vi.mocked(prisma.chatMessage.count).mockResolvedValueOnce(0);
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody({ chatId: CHAT_ID })));
+      expect(res.status).toBe(200);
+      expect(prisma.chat.update).toHaveBeenCalledWith({
+        where: { id: CHAT_ID },
+        data: { title: "What is gradient descent?" },
+      });
+    });
+
+    it("does not title an older chat from its latest message (#2302 review)", async () => {
+      // The client sends only the newest message, which isn't the chat's first question.
+      vi.mocked(prisma.chatMessage.count).mockResolvedValueOnce(4);
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody({ chatId: CHAT_ID })));
+      expect(res.status).toBe(200);
+      expect(prisma.chat.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ data: { title: expect.any(String) } }),
+      );
     });
 
     it("injects grounding block for course-intent queries", async () => {

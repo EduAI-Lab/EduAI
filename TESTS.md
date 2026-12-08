@@ -351,6 +351,7 @@ Assert-only: [`ext-ext-isolation.test.ts`](apps/core/app/tests/unit/ext-ext-isol
 | [`ai-tutor/unit-admin-content-authoring.spec.ts`](tests/e2e/tests/ai-tutor/unit-admin-content-authoring.spec.ts) | (#2170) The Add lesson dialog names its module in the new wording ("A lesson is one topic inside …"), and the unit admin opens More options to reach the AI mode toggles and the hint. |
 | [`ai-tutor/unit-admin-course-detail.spec.ts`](tests/e2e/tests/ai-tutor/unit-admin-course-detail.spec.ts) | (#2170) The Add module dialog names the course it writes into, in the new wording ("A module is a unit of …"). |
 | [`ai-tutor/student-lesson-player.spec.ts`](tests/e2e/tests/ai-tutor/student-lesson-player.spec.ts) | (#2213) On the last question the lesson player replaces the disabled Next button with a "Back to module" link (single-lesson module), and Previous still walks back to the first question. |
+| [`core/week15-student-ta-exploration-round2.spec.ts`](tests/e2e/tests/core/week15-student-ta-exploration-round2.spec.ts) | (#2302) Chat rename: the owner's PATCH renames (trimmed), an empty or over-80-character title gets 400, and another user gets 404. Replaces the old "PATCH -> 405" check. |
 
 ---
 
@@ -1386,6 +1387,11 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`dashboard-view.test.tsx`](apps/core/app/tests/unit/dashboard-view.test.tsx) | (#2248) The analytics slot starts collapsed and shows once expanded. |
 | [`dashboard-view-config.test.tsx`](apps/core/app/tests/unit/dashboard-view-config.test.tsx) | (#2248) A student gets two stats: AI sessions this week and topics to explore. |
 | [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2242) Course chat on both the plain and tool-calling paths tells the model to write code with only the features the course teaches and to print the sample output exactly. |
+| [`chat-title.test.ts`](apps/core/app/tests/unit/chat-title.test.ts) | (#2302) A chat's auto title from its first message: markdown markers dropped, whitespace collapsed, cut on a word boundary to 60 characters with "…", null when empty. A leading "1." of a numbered question is kept. (`messageDisplayText` in `chat-rag.test.ts` keeps titles to readable text, never JSON.) |
+| [`chats-chatid-rename.route.test.ts`](apps/core/app/tests/unit/chats-chatid-rename.route.test.ts) | (#2302) PATCH /api/chats/:chatId renames a chat for its owner only (404 otherwise), trims the title, and rejects an empty or over-80-character title with 400. A rename keeps `updatedAt`, so the chat keeps its place in history. |
+| [`chat-history-list.test.tsx`](apps/core/app/tests/unit/chat-history-list.test.tsx) | (#2302) Renaming a chat from history: Enter saves the trimmed title and refreshes, a server error keeps the input open, Escape cancels without a request. An untitled chat's rename box starts empty, with the preview only as a placeholder. |
+| [`chat-history-utils.test.ts`](apps/core/app/tests/unit/chat-history-utils.test.ts) | (#2302) A history row shows the chat's title first, then its preview. |
+| [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2302) A new chat is created with a title taken from its first question. An existing untitled chat (e.g. created from a saved system prompt) is titled when its question arrives. Only a chat with no stored messages is titled that way; an older chat isn't retitled from its latest message. |
 | [`AccessibilitySettingsTab.test.tsx`](apps/core/app/tests/unit/AccessibilitySettingsTab.test.tsx) | (#2303) A saved accent colour is read on load; picking one sets `data-accent` on `<html>` and saves it; Default removes it. The saved accent is selected on the first render; blocked site storage doesn't break the picker. |
 
 ## EduAI Integration Tests

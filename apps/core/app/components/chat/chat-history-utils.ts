@@ -18,7 +18,7 @@ export function relativeChatTime(
 }
 
 export function chatHistoryRowLabel(chat: ChatHistoryItem): string {
-  return chat.preview || chat.title || "New conversation";
+  return chat.title || chat.preview || "New conversation";
 }
 
 /**
