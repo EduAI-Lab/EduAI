@@ -52,6 +52,12 @@ import {
 } from "~/lib/ai/cloud-providers.server";
 import { createStreamFailure, raceStreamFailure, untilAborted } from "~/lib/ai/until-aborted";
 import { streamErrorPartMiddleware } from "~/lib/ai/stream-error-part";
+import {
+  checkOutputSafety,
+  OUTPUT_SAFETY_BLOCKED_REPLY,
+  outputSafetyTransform,
+  OutputSafetyBlockedError,
+} from "~/lib/ai/output-safety";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
 import { isActiveAdminUser } from "~/lib/api-keys/access.server";
 import { coalesceTokenUsage } from "~/lib/ai/routing/telemetry";
@@ -720,7 +726,39 @@ function providerStreamErrorMessage(provider: string, cause: unknown, trace: Cha
       provider,
     });
   }
+  // #2338: outputSafetyTransform raises this when a live-streamed reply trips
+  // the output safety check mid-stream. Shown verbatim — not a machine code,
+  // so chat-error-copy.ts's generic fallback prints it as-is rather than the
+  // provider-down "something went wrong on our side" message, which would be
+  // misleading (the model didn't fail; the reply was disallowed).
+  if (cause instanceof OutputSafetyBlockedError) {
+    return JSON.stringify({
+      error: OUTPUT_SAFETY_BLOCKED_REPLY,
+      code: "CONTENT_BLOCKED",
+      retryable: false,
+      provider,
+    });
+  }
   return JSON.stringify(providerFailureBody(classifyProviderFailure(provider, cause)));
+}
+
+/**
+ * Review #2338: the non-streaming `response.messages?.length` branch persists
+ * the provider's own structured messages directly (`content` can be a plain
+ * string or an array of typed parts), bypassing the plain-string `text` that
+ * `enforceOutputSafety` already swaps — and checking each message's own raw
+ * content independently (as an earlier version of this fix did) can disagree
+ * with that verdict: a reasoning model's un-stripped `<think>` block can trip
+ * a per-message check the stripped `text` never saw, or the
+ * reconstructed-print-output check (which needs the whole combined text to
+ * see a word spelled across many prints) can trip on `text` while each
+ * message's own fragment of that code looks harmless in isolation. Callers
+ * decide the verdict once, on the same stripped text already checked, and
+ * apply that one verdict to every persisted message uniformly instead.
+ */
+function applyOutputSafetyVerdict(blocked: boolean, message: ChatMessage): ChatMessage {
+  if (!blocked) return message;
+  return { ...message, content: OUTPUT_SAFETY_BLOCKED_REPLY };
 }
 
 function isClientAbort(cause: unknown, signal: AbortSignal): boolean {
@@ -3282,6 +3320,26 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         };
 
+        /**
+         * Swap a finished assistant reply for a safe refusal when it (or what
+         * its generated code would actually print, joined — #2296) trips the
+         * output safety check. Call this on the final text before it is
+         * persisted or returned: for the three paths that compute the full
+         * reply before sending it, the swap happens before the student ever
+         * sees it; for live token streaming, the stream has already reached
+         * the client by the time this runs, so the swap only keeps the
+         * disallowed text out of what gets saved and reused as later context.
+         */
+        const enforceOutputSafety = (assistantText: string): string => {
+          const verdict = checkOutputSafety(assistantText);
+          if (!verdict.blocked) return assistantText;
+          console.warn("[output-safety] blocked a reply", {
+            chatId: chat?.id,
+            reason: verdict.reason,
+          });
+          return OUTPUT_SAFETY_BLOCKED_REPLY;
+        };
+
         chatApiDebug("Starting LLM stream", {
           chatMode,
           model,
@@ -3455,11 +3513,20 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         };
 
-        /** Saves the partial reply of a turn that failed mid-stream, marked incomplete (#2269). */
-        const persistIncompleteReply = async (partialText: string, finishReason: string) => {
+        /**
+         * Saves the partial reply of a turn that failed mid-stream, marked
+         * incomplete (#2269) by default. Pass `{ incomplete: false }` for a
+         * deliberate, complete refusal (#2338 review) — an output-safety trip
+         * isn't a partial the client should offer to continue/regenerate.
+         */
+        const persistIncompleteReply = async (
+          partialText: string,
+          finishReason: string,
+          { incomplete = true }: { incomplete?: boolean } = {},
+        ) => {
           if (!stripThinking(partialText).trim()) return;
           try {
-            const metadata: JsonObject = { finishReason, incomplete: true };
+            const metadata: JsonObject = { finishReason, incomplete };
             if (turnUserMessageId) metadata.replyTo = turnUserMessageId;
             // Skipped if a retry or a newer turn already follows its user message.
             await appendMessages(
@@ -3487,6 +3554,42 @@ export async function action({ request }: ActionFunctionArgs) {
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
           let streamErrored = false;
+          // Set alongside streamErrored so onFinish can special-case an
+          // OutputSafetyBlockedError (#2338 review) rather than treating it
+          // like any other mid-stream failure.
+          let outputSafetyTripped = false;
+          // Guards persistOutputSafetyRefusal below against running twice —
+          // it's called from onError (always) and, if onFinish still manages
+          // to fire too (see that function), from there as well.
+          let outputSafetyPersisted = false;
+          /**
+           * Review #2338 round 4 (evanbones): calling `stopStream()` (below,
+           * in outputSafetyTransform) terminates the AI SDK's stitchable
+           * stream immediately. For a reply that trips in its first step, the
+           * SDK's own event-processor `flush` — the thing that normally
+           * invokes `onFinish` — sees zero recorded steps and returns before
+           * ever calling it, so the `onFinish` branch that used to persist
+           * this refusal never runs: no assistant message, no telemetry row.
+           * Persisting here, from `onError` (which the SDK always calls for
+           * an in-band `error` part, independent of whether flush later
+           * decides to call `onFinish`), doesn't depend on that internal
+           * flush behavior at all. The flag makes this safe to also call from
+           * `onFinish` for the rarer case where an earlier step already
+           * completed before the trip (recordedSteps non-empty, so `onFinish`
+           * still fires) — second call is a no-op.
+           */
+          const persistOutputSafetyRefusal = async (finishReason: string) => {
+            if (outputSafetyPersisted) return;
+            outputSafetyPersisted = true;
+            await persistIncompleteReply(OUTPUT_SAFETY_BLOCKED_REPLY, finishReason, {
+              incomplete: false,
+            });
+            await persistTurnTelemetry({
+              responseText: OUTPUT_SAFETY_BLOCKED_REPLY,
+              usage: undefined,
+              finishReason,
+            });
+          };
           // A stall aborts the whole turn (tools, later steps); kept apart from
           // streamAbortController, which means the client cancelled.
           const stallAbortController = new AbortController();
@@ -3519,7 +3622,23 @@ export async function action({ request }: ActionFunctionArgs) {
               ],
             }),
             experimental_output: structuredOutput,
-            experimental_transform: [stripThinkingTransform(), emptyReplyTransform()],
+            // #2296/#2338: outputSafetyTransform must run after stripThinkingTransform
+            // so it only ever checks the visible (post-<think>) text. Review
+            // (#2338): only wired up for the pure live-streaming path. The
+            // oversight, structured-Assist, and non-streaming paths below all
+            // read the fully materialized result themselves and call
+            // checkOutputSafety directly on the complete text — adding this
+            // transform there too meant it always tripped first, on the same
+            // text, and its `error` part surfaced as a generic provider
+            // failure (and a spurious vLLM-fleet "unhealthy host" retry)
+            // instead of the refusal those paths already produce correctly.
+            experimental_transform: [
+              stripThinkingTransform(),
+              emptyReplyTransform(),
+              ...(streaming && !needsOversight && !structuredAssistOutput
+                ? [outputSafetyTransform()]
+                : []),
+            ],
             providerOptions: usageProviderOptions(parsedModel.providerId),
             abortSignal: AbortSignal.any([
               streamAbortController.signal,
@@ -3544,13 +3663,38 @@ export async function action({ request }: ActionFunctionArgs) {
                     if (!streaming) {
                       return;
                     }
-                    const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
                     if (streamErrored) {
+                      if (outputSafetyTripped) {
+                        // #2338 review round 4: onError already persisted the
+                        // refusal (and its telemetry) — see
+                        // persistOutputSafetyRefusal above for why this can't
+                        // wait for onFinish. This call is only a safety net
+                        // for the rare case onFinish still fires (an earlier
+                        // step already completed before the trip); the flag
+                        // inside makes it a no-op when onError already ran.
+                        await persistOutputSafetyRefusal(String(finishReason ?? "error"));
+                        return;
+                      }
+                      // A mid-stream abort for any other reason must still not
+                      // persist the raw partial text unchecked.
+                      const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
                       await persistIncompleteReply(
-                        text || extractAssistantText(response?.messages),
+                        enforceOutputSafety(text || extractAssistantText(response?.messages)),
                         String(finishReason ?? "error"),
                       );
+                      await persistTurnTelemetry({
+                        responseText: text ?? "",
+                        usage: {
+                          promptTokens: normalizedUsage.promptTokens ?? undefined,
+                          completionTokens: normalizedUsage.completionTokens ?? undefined,
+                          totalTokens: normalizedUsage.totalTokens ?? undefined,
+                        },
+                        finishReason: String(finishReason ?? "stop"),
+                      });
+                      // onError already closed StreamData and sent the error part; a failed turn saves no reply.
+                      return;
                     }
+                    const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
                     await persistTurnTelemetry({
                       responseText: text ?? "",
                       usage: {
@@ -3560,8 +3704,6 @@ export async function action({ request }: ActionFunctionArgs) {
                       },
                       finishReason: String(finishReason ?? "stop"),
                     });
-                    // onError already closed StreamData and sent the error part; a failed turn saves no reply.
-                    if (streamErrored) return;
                     logResponseCompliance(text, {
                       finishReason,
                       promptTokens: usage?.promptTokens,
@@ -3572,7 +3714,9 @@ export async function action({ request }: ActionFunctionArgs) {
                       ...turnSourcesAnnotation(),
                     });
                     void streamData?.close();
-                    const assistantText = text || extractAssistantText(response?.messages);
+                    const assistantText = enforceOutputSafety(
+                      text || extractAssistantText(response?.messages),
+                    );
                     if (assistantText) {
                       await appendMessages([
                         {
@@ -3592,8 +3736,14 @@ export async function action({ request }: ActionFunctionArgs) {
                       });
                     }
                   },
-            onError: ({ error }) => {
+            onError: async ({ error }) => {
               streamErrored = true;
+              if (error instanceof OutputSafetyBlockedError) {
+                outputSafetyTripped = true;
+                // Review #2338 round 4: must happen here, not only in
+                // onFinish — see persistOutputSafetyRefusal's comment above.
+                await persistOutputSafetyRefusal("content-filter");
+              }
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
               // A stalled tool turn can report more than one error; the first one closes StreamData.
@@ -3829,12 +3979,14 @@ export async function action({ request }: ActionFunctionArgs) {
               : emptyOversightAuditResult();
             oversightStage = "application";
 
-            finalText = structuredAssistOutput
-              ? ensureAdhdAssistDiagram({
-                  text: audited.text || draft,
-                  userText: lastUserText,
-                })
-              : audited.text || draft;
+            finalText = enforceOutputSafety(
+              structuredAssistOutput
+                ? ensureAdhdAssistDiagram({
+                    text: audited.text || draft,
+                    userText: lastUserText,
+                  })
+                : audited.text || draft,
+            );
             const normalizedOversightUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
             // Both helpers no-op internally for an unpersisted regenerateOnly preview (#1246).
             await persistTurnTelemetry({
@@ -4011,7 +4163,7 @@ export async function action({ request }: ActionFunctionArgs) {
             // JSON/Markdown when constrained decoding is ignored or malformed.
             // Without oversight there is no later application pass to restore the
             // canonical ladder/diagram contract, so reject the result instead.
-            const normalizedText = renderedText
+            const compliantText = renderedText
               ? forceDeterministicCompliance(renderedText, {
                   wordCap: adhdWordCap,
                   profile: adhdProfile ?? "full_tutoring",
@@ -4020,9 +4172,10 @@ export async function action({ request }: ActionFunctionArgs) {
                   userText: lastUserText,
                 })
               : null;
-            if (!normalizedText) {
+            if (!compliantText) {
               throw new Error("Provider returned invalid structured Assist output");
             }
+            const normalizedText = enforceOutputSafety(compliantText);
 
             const messagesToPersist = buildOverseenAssistantMessagesToPersist(
               response?.messages,
@@ -4212,12 +4365,29 @@ export async function action({ request }: ActionFunctionArgs) {
               streamAbortController.signal,
             );
             // An orphan `</think>` survives the stream transform; see stripThinking.
-            const text = stripThinking(rawText ?? "");
+            // #2296: swapped for a safe refusal before it's persisted or returned
+            // below — the full non-streaming response isn't sent until later in
+            // this block, so a blocked reply here never reaches the client. The
+            // response.messages branch just below persists the provider's own
+            // messages directly; review (#2338) found checking each message's
+            // own raw content independently could disagree with this verdict
+            // (see applyOutputSafetyVerdict above), so the single verdict
+            // computed here is what's applied to every persisted message too.
+            const strippedText = stripThinking(rawText ?? "");
+            const safetyVerdict = checkOutputSafety(strippedText);
+            if (safetyVerdict.blocked) {
+              console.warn("[output-safety] blocked a reply", {
+                chatId: chat?.id,
+                reason: safetyVerdict.reason,
+              });
+            }
+            const text = safetyVerdict.blocked ? OUTPUT_SAFETY_BLOCKED_REPLY : strippedText;
             providerResultResolved = true;
 
             if (response?.messages?.length) {
               const assistantMessages: ChatMessage[] = response.messages
                 .filter((message) => message.role === "assistant")
+                .map((message) => applyOutputSafetyVerdict(safetyVerdict.blocked, message))
                 .map((message) => ({
                   ...chatMessageSchema.parse(message),
                   metadata: {
