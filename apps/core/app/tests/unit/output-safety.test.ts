@@ -15,10 +15,7 @@ function textDelta(delta: string): Part {
 }
 
 /** Feeds `parts` through a fresh transform instance and collects every output part. */
-async function runTransform(
-  parts: Part[],
-  stopStream: () => void = () => {},
-): Promise<Part[]> {
+async function runTransform(parts: Part[], stopStream: () => void = () => {}): Promise<Part[]> {
   const transform = outputSafetyTransform<ToolSet>()({ tools: {}, stopStream });
   const writer = transform.writable.getWriter();
   const reader = transform.readable.getReader();

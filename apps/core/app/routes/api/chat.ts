@@ -3663,7 +3663,9 @@ export async function action({ request }: ActionFunctionArgs) {
                       // #2338 review: telemetry must never record the raw
                       // truncated partial once the reply was blocked — it still
                       // has every character up to the trip point intact.
-                      responseText: outputSafetyTripped ? OUTPUT_SAFETY_BLOCKED_REPLY : (text ?? ""),
+                      responseText: outputSafetyTripped
+                        ? OUTPUT_SAFETY_BLOCKED_REPLY
+                        : (text ?? ""),
                       usage: {
                         promptTokens: normalizedUsage.promptTokens ?? undefined,
                         completionTokens: normalizedUsage.completionTokens ?? undefined,

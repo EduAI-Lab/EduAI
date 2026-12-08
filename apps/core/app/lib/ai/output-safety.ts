@@ -96,7 +96,8 @@ const PRINT_LITERAL_RE =
  * format string itself. Review (#2338): matched separately, and masked out
  * of the text before the generic regex runs, so it isn't double-counted.
  */
-const PRINTF_FORMAT_ARG_RE = /\bprintf\s*\(\s*"%[a-zA-Z]"\s*,\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1[^)]*\)/g;
+const PRINTF_FORMAT_ARG_RE =
+  /\bprintf\s*\(\s*"%[a-zA-Z]"\s*,\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1[^)]*\)/g;
 
 /**
  * Decodes the common escape sequences a string/char literal might use to
