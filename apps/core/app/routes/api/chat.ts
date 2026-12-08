@@ -751,6 +751,12 @@ export async function action({ request }: ActionFunctionArgs) {
   // already been persisted (#1621 review) — otherwise the client can't resume the
   // same thread on retry even though nothing was lost server-side.
   let chat: Awaited<ReturnType<typeof prisma.chat.findFirst>> = null;
+  // #2324: true once this request has created a brand-new chat row with no
+  // messages yet. If the turn then fails before any message is persisted
+  // (e.g. Auto routing has no model to answer with), the student is left
+  // looking at an empty "New conversation" in their history for a send that
+  // never produced anything — delete it rather than leave that litter.
+  let chatCreatedFresh = false;
   return withErrorResponse(
     async () => {
       const requestStartMs = Date.now();
@@ -1422,6 +1428,7 @@ export async function action({ request }: ActionFunctionArgs) {
               title: autoTitle,
             },
           });
+          chatCreatedFresh = true;
         }
 
         // Stateless callers get an in-memory chat stub (id: null) so downstream code
@@ -1831,8 +1838,45 @@ export async function action({ request }: ActionFunctionArgs) {
               err: fallbackReason,
               requestedAuto: autoRouting.requestedAuto,
             });
-            decision = await resolveRoutedModelRules(lastUserMessageTextForRouting, routingContext);
-            decision.features.fallbackReason = fallbackReason;
+            try {
+              decision = await resolveRoutedModelRules(
+                lastUserMessageTextForRouting,
+                routingContext,
+              );
+              decision.features.fallbackReason = fallbackReason;
+            } catch (fallbackError) {
+              // #2324: the rules fallback above calls the same `finalizePick` /
+              // `pickModelForSpec` as every other routing mode, so it fails for
+              // the same reason the first attempt did (e.g. no active model is
+              // tagged with a router tier). Left uncaught, this crashed every
+              // single Auto turn with a bare 500 regardless of which Auto mode
+              // was selected — reusing MODEL_UNAVAILABLE here instead gives the
+              // student the existing "provider is down" copy (chat-error-copy.ts)
+              // and gives an admin a greppable, specific server log line instead
+              // of a stack trace with no request context.
+              if (chatCreatedFresh && chat?.id) {
+                // Best-effort: a chat created fresh for this turn has no
+                // messages yet, so deleting it can't lose anything. Guarded
+                // by `messages: none` in case a concurrent request on the
+                // same chat somehow raced a message in first.
+                await prisma.chat
+                  .deleteMany({ where: { id: chat.id, messages: { none: {} } } })
+                  .catch(() => {});
+              }
+              return chatApiReject(
+                503,
+                {
+                  error: "No model is available for Auto routing right now.",
+                  code: "MODEL_UNAVAILABLE",
+                },
+                {
+                  chatMode,
+                  userId: actingUser.id,
+                  requestedAuto: autoRouting.requestedAuto,
+                  routingFailure: formatStreamError(fallbackError),
+                },
+              );
+            }
           }
           model = decision.modelId;
           wasAuto = true;
