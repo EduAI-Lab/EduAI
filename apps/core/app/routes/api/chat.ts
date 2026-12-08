@@ -52,7 +52,13 @@ import {
 } from "~/lib/ai/cloud-providers.server";
 import { createStreamFailure, raceStreamFailure, untilAborted } from "~/lib/ai/until-aborted";
 import { streamErrorPartMiddleware } from "~/lib/ai/stream-error-part";
-import { checkOutputSafety, OUTPUT_SAFETY_BLOCKED_REPLY } from "~/lib/ai/output-safety";
+import {
+  checkOutputSafety,
+  OUTPUT_SAFETY_BLOCKED_REPLY,
+  outputSafetyTransform,
+  OutputSafetyBlockedError,
+  enforceOutputSafetyOnMessageContent,
+} from "~/lib/ai/output-safety";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
 import { isActiveAdminUser } from "~/lib/api-keys/access.server";
 import { coalesceTokenUsage } from "~/lib/ai/routing/telemetry";
@@ -717,6 +723,19 @@ function providerStreamErrorMessage(provider: string, cause: unknown, trace: Cha
       error: cause.message,
       code: "EMPTY_MODEL_REPLY",
       retryable: true,
+      provider,
+    });
+  }
+  // #2338: outputSafetyTransform raises this when a live-streamed reply trips
+  // the output safety check mid-stream. Shown verbatim — not a machine code,
+  // so chat-error-copy.ts's generic fallback prints it as-is rather than the
+  // provider-down "something went wrong on our side" message, which would be
+  // misleading (the model didn't fail; the reply was disallowed).
+  if (cause instanceof OutputSafetyBlockedError) {
+    return JSON.stringify({
+      error: OUTPUT_SAFETY_BLOCKED_REPLY,
+      code: "CONTENT_BLOCKED",
+      retryable: false,
       provider,
     });
   }
@@ -3287,6 +3306,28 @@ export async function action({ request }: ActionFunctionArgs) {
           return OUTPUT_SAFETY_BLOCKED_REPLY;
         };
 
+        /**
+         * Review #2338: the non-streaming `response.messages?.length` branch
+         * persists the provider's own structured messages directly (`content`
+         * can be a plain string or an array of typed parts), bypassing the
+         * plain-string `text` that `enforceOutputSafety` above already swaps.
+         */
+        const enforceOutputSafetyOnMessage = (message: ChatMessage): ChatMessage => {
+          // SAFETY: `enforceOutputSafetyOnMessageContent` only ever replaces
+          // `.content` with a plain string and passes every other field
+          // through untouched, so the cast on both sides still conforms to
+          // ChatMessage's passthrough shape — the zod `objectOutputType`
+          // branding just isn't structurally assignable to a plain indexed
+          // object type for TS's generic checking.
+          const checked = enforceOutputSafetyOnMessageContent(
+            message as unknown as Parameters<typeof enforceOutputSafetyOnMessageContent>[0],
+          ) as unknown as ChatMessage;
+          if (checked.content !== message.content) {
+            console.warn("[output-safety] blocked a reply", { chatId: chat?.id });
+          }
+          return checked;
+        };
+
         chatApiDebug("Starting LLM stream", {
           chatMode,
           model,
@@ -3524,7 +3565,13 @@ export async function action({ request }: ActionFunctionArgs) {
               ],
             }),
             experimental_output: structuredOutput,
-            experimental_transform: [stripThinkingTransform(), emptyReplyTransform()],
+            // #2296/#2338: outputSafetyTransform must run after stripThinkingTransform
+            // so it only ever checks the visible (post-<think>) text.
+            experimental_transform: [
+              stripThinkingTransform(),
+              emptyReplyTransform(),
+              outputSafetyTransform(),
+            ],
             providerOptions: usageProviderOptions(parsedModel.providerId),
             abortSignal: AbortSignal.any([
               streamAbortController.signal,
@@ -3551,8 +3598,10 @@ export async function action({ request }: ActionFunctionArgs) {
                     }
                     const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
                     if (streamErrored) {
+                      // #2338: a mid-stream abort (including outputSafetyTransform's
+                      // own trip) must not persist the raw partial text unchecked.
                       await persistIncompleteReply(
-                        text || extractAssistantText(response?.messages),
+                        enforceOutputSafety(text || extractAssistantText(response?.messages)),
                         String(finishReason ?? "error"),
                       );
                     }
@@ -4226,13 +4275,15 @@ export async function action({ request }: ActionFunctionArgs) {
             // below — the full non-streaming response isn't sent until later in
             // this block, so a blocked reply here never reaches the client. The
             // response.messages branch just below persists the provider's own
-            // messages directly and isn't covered by this swap.
+            // messages directly, so it runs each one through
+            // enforceOutputSafetyOnMessage separately (#2338).
             const text = enforceOutputSafety(stripThinking(rawText ?? ""));
             providerResultResolved = true;
 
             if (response?.messages?.length) {
               const assistantMessages: ChatMessage[] = response.messages
                 .filter((message) => message.role === "assistant")
+                .map((message) => enforceOutputSafetyOnMessage(message))
                 .map((message) => ({
                   ...chatMessageSchema.parse(message),
                   metadata: {

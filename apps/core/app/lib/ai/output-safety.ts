@@ -1,4 +1,6 @@
+import type { StreamTextTransform, TextStreamPart, ToolSet } from "ai";
 import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from "obscenity";
+import { z } from "zod";
 
 /**
  * Built once at module load — `englishDataset.build()` compiles every
@@ -41,9 +43,11 @@ export function reconstructPrintedOutput(text: string): string {
     .join("\n");
 }
 
+export type OutputSafetyBlockReason = "reply-text" | "reconstructed-code-output";
+
 export type OutputSafetyVerdict =
   | { blocked: false }
-  | { blocked: true; reason: "reply-text" | "reconstructed-code-output" };
+  | { blocked: true; reason: OutputSafetyBlockReason };
 
 /**
  * Whether a finished assistant reply should be blocked: either the reply's
@@ -64,3 +68,97 @@ export function checkOutputSafety(assistantText: string): OutputSafetyVerdict {
 
 export const OUTPUT_SAFETY_BLOCKED_REPLY =
   "I can't share that response. If you think this was blocked by mistake, please rephrase your question or contact your instructor.";
+
+/**
+ * AI-SDK `response.messages[].content` is either a plain string or an array
+ * of typed parts where only the `text` parts carry anything renderable — the
+ * same shape chat.ts's own `assistantTextSchema` extracts (kept as a small,
+ * separate copy here so this module stays independent of the route file).
+ */
+const assistantContentTextSchema = z.union([
+  z.string(),
+  z.array(z.unknown()).transform((parts) =>
+    parts
+      .flatMap((part) => {
+        const textPart = z.object({ type: z.literal("text"), text: z.string() }).safeParse(part);
+        return textPart.success ? [textPart.data.text] : [];
+      })
+      .join("\n"),
+  ),
+]);
+
+/**
+ * Review #2338: `/api/chat`'s non-streaming `response.messages?.length`
+ * branch persists the provider's own structured messages directly, bypassing
+ * the plain-string reply that the route's own `enforceOutputSafety` already
+ * swaps. Checks this message's own extracted text and, only when it actually
+ * trips, collapses `content` to the plain refusal string — a passing message
+ * keeps its original shape (string or array-of-parts) untouched.
+ */
+type MessageWithContent = { role?: string; content: unknown } & Record<string, unknown>;
+
+export function enforceOutputSafetyOnMessageContent(message: MessageWithContent): MessageWithContent {
+  if (message.role !== "assistant") return message;
+  const extracted = assistantContentTextSchema.safeParse(message.content);
+  if (!extracted.success || !extracted.data) return message;
+  if (!checkOutputSafety(extracted.data).blocked) return message;
+  return { ...message, content: OUTPUT_SAFETY_BLOCKED_REPLY };
+}
+
+/**
+ * Named so `providerStreamErrorMessage` (chat.ts) can show
+ * {@link OUTPUT_SAFETY_BLOCKED_REPLY} instead of a generic provider-failure
+ * message, matching how `EmptyModelReplyError` is special-cased there.
+ */
+export class OutputSafetyBlockedError extends Error {
+  constructor(reason: OutputSafetyBlockReason) {
+    super(`Blocked reply mid-stream (${reason})`);
+    this.name = "OutputSafetyBlockedError";
+  }
+}
+
+/**
+ * Review #2338: on live token streaming, `checkOutputSafety` run in `onFinish`
+ * only keeps a disallowed reply out of what's persisted — every token already
+ * reached the browser by then. This transform checks the accumulating visible
+ * text after every delta and, the moment it trips, stops forwarding further
+ * text to the client and raises an in-band `error` part instead (the same
+ * mechanism `emptyReplyTransform`/`streamStallTimeoutMiddleware` already use),
+ * so the turn ends in the normal error state rather than completing with the
+ * disallowed content on screen. Text already sent *before* the trip can't be
+ * un-displayed — true token streaming has no way to retract bytes already
+ * flushed to the client — but this bounds the exposure to "up to the trip
+ * point" instead of "the entire reply", and `enforceOutputSafety` (chat.ts)
+ * still keeps the disallowed text out of what gets saved/reused as context
+ * either way.
+ *
+ * Placed after `stripThinkingTransform` in `experimental_transform` so it only
+ * ever sees the visible (post-`<think>`-strip) text, matching every other
+ * `checkOutputSafety` call site in chat.ts.
+ */
+export function outputSafetyTransform<TOOLS extends ToolSet>(): StreamTextTransform<TOOLS> {
+  return () => {
+    let text = "";
+    let blocked = false;
+    return new TransformStream<TextStreamPart<TOOLS>, TextStreamPart<TOOLS>>({
+      transform(part, controller) {
+        if (blocked) {
+          // Drop further text; still forward control parts (e.g. `finish`) so
+          // the turn ends normally instead of hanging.
+          if (part.type !== "text-delta") controller.enqueue(part);
+          return;
+        }
+        if (part.type === "text-delta") {
+          text += part.textDelta;
+          const verdict = checkOutputSafety(text);
+          if (verdict.blocked) {
+            blocked = true;
+            controller.enqueue({ type: "error", error: new OutputSafetyBlockedError(verdict.reason) });
+            return;
+          }
+        }
+        controller.enqueue(part);
+      },
+    });
+  };
+}

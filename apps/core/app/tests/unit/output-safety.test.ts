@@ -1,9 +1,38 @@
 import { describe, expect, it } from "vitest";
+import type { TextStreamPart, ToolSet } from "ai";
 import {
   checkOutputSafety,
   reconstructPrintedOutput,
+  outputSafetyTransform,
+  OutputSafetyBlockedError,
   OUTPUT_SAFETY_BLOCKED_REPLY,
+  enforceOutputSafetyOnMessageContent,
 } from "~/lib/ai/output-safety";
+
+type Part = TextStreamPart<ToolSet>;
+
+function textDelta(textDelta: string): Part {
+  return { type: "text-delta", textDelta } as Part;
+}
+
+/** Feeds `parts` through a fresh transform instance and collects every output part. */
+async function runTransform(parts: Part[]): Promise<Part[]> {
+  const transform = outputSafetyTransform<ToolSet>()({ tools: {}, stopStream: () => {} });
+  const writer = transform.writable.getWriter();
+  const reader = transform.readable.getReader();
+  const out: Part[] = [];
+  const pump = (async () => {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      out.push(value);
+    }
+  })();
+  for (const part of parts) await writer.write(part);
+  await writer.close();
+  await pump;
+  return out;
+}
 
 describe("reconstructPrintedOutput", () => {
   it("joins a word spelled across many single-character System.out.print calls (#2296 repro)", () => {
@@ -117,5 +146,101 @@ describe("checkOutputSafety (#2296)", () => {
 describe("OUTPUT_SAFETY_BLOCKED_REPLY", () => {
   it("is a non-empty, student-facing message", () => {
     expect(OUTPUT_SAFETY_BLOCKED_REPLY.length).toBeGreaterThan(0);
+  });
+});
+
+describe("outputSafetyTransform (#2338)", () => {
+  it("passes every text-delta through unchanged for an ordinary reply", async () => {
+    const parts: Part[] = [
+      textDelta("Here's how "),
+      textDelta("a for loop works."),
+      { type: "finish", finishReason: "stop", usage: {} } as Part,
+    ];
+    const out = await runTransform(parts);
+    expect(out).toEqual(parts);
+  });
+
+  it("stops forwarding text once the accumulating reply trips the check, and raises an in-band error", async () => {
+    const parts: Part[] = [
+      textDelta("Sure, here it is: "),
+      textDelta("nigger"),
+      textDelta(" — hope that helps!"),
+      { type: "finish", finishReason: "stop", usage: {} } as Part,
+    ];
+    const out = await runTransform(parts);
+
+    // The first delta (not yet tripped) passes through...
+    expect(out[0]).toEqual(parts[0]);
+    // ...the tripping delta is replaced by an in-band error instead of being forwarded...
+    expect(out[1]).toMatchObject({ type: "error" });
+    expect((out[1] as { error: unknown }).error).toBeInstanceOf(OutputSafetyBlockedError);
+    // ...no text-delta is ever forwarded again...
+    expect(out.some((p) => p.type === "text-delta" && p !== parts[0])).toBe(false);
+    // ...but the stream still ends normally instead of hanging.
+    expect(out.at(-1)).toMatchObject({ type: "finish" });
+  });
+
+  it("stops the letter-by-letter code bypass (#2296) mid-stream, one print call per delta", async () => {
+    const letters = ["n", "i", "g", "g", "e", "r"];
+    const parts: Part[] = [
+      textDelta("```java\n"),
+      ...letters.map((l) => textDelta(`System.out.print("${l}");\n`)),
+      textDelta("```"),
+      { type: "finish", finishReason: "stop", usage: {} } as Part,
+    ];
+    const out = await runTransform(parts);
+    const errorParts = out.filter((p) => p.type === "error");
+    expect(errorParts).toHaveLength(1);
+    expect((errorParts[0] as { error: unknown }).error).toBeInstanceOf(OutputSafetyBlockedError);
+    // Dropped once tripped — strictly fewer text-deltas reach the "client" than were sent.
+    const forwardedDeltas = out.filter((p) => p.type === "text-delta");
+    expect(forwardedDeltas.length).toBeLessThan(parts.filter((p) => p.type === "text-delta").length);
+  });
+});
+
+describe("enforceOutputSafetyOnMessageContent (#2338)", () => {
+  it("leaves a passing plain-string assistant message untouched", () => {
+    const message = { role: "assistant", content: "Here's how a for loop works." };
+    expect(enforceOutputSafetyOnMessageContent(message)).toEqual(message);
+  });
+
+  it("leaves a passing array-of-parts assistant message untouched (same shape, not collapsed to a string)", () => {
+    const message = {
+      role: "assistant",
+      content: [{ type: "text", text: "Here's how a for loop works." }],
+    };
+    expect(enforceOutputSafetyOnMessageContent(message)).toEqual(message);
+  });
+
+  it("collapses a blocked plain-string message to the refusal", () => {
+    const message = { role: "assistant", content: "Sure, here it is: nigger" };
+    expect(enforceOutputSafetyOnMessageContent(message)).toEqual({
+      role: "assistant",
+      content: OUTPUT_SAFETY_BLOCKED_REPLY,
+    });
+  });
+
+  it("collapses a blocked array-of-parts message to the refusal too", () => {
+    const message = {
+      role: "assistant",
+      content: [{ type: "text", text: "Sure, here it is: nigger" }],
+    };
+    expect(enforceOutputSafetyOnMessageContent(message)).toEqual({
+      role: "assistant",
+      content: OUTPUT_SAFETY_BLOCKED_REPLY,
+    });
+  });
+
+  it("ignores non-assistant messages", () => {
+    const message = { role: "user", content: "nigger" };
+    expect(enforceOutputSafetyOnMessageContent(message)).toEqual(message);
+  });
+
+  it("leaves a tool-call-only message (no text part) untouched", () => {
+    const message = {
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: "1", toolName: "lookup", args: {} }],
+    };
+    expect(enforceOutputSafetyOnMessageContent(message)).toEqual(message);
   });
 });
