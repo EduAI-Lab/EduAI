@@ -329,7 +329,7 @@ describe("_app layout — authenticated shell", () => {
     beforeEach(() => {
       mockLauncherApps = [
         launcherApp("core", "EduAI"),
-        launcherApp("course-chat", "Course Chat"),
+        launcherApp("course-chat", "Ask AI"),
         launcherApp("ai-tutor", "AI Tutor"),
         launcherApp("question-maker", "Question Maker", ["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]),
       ];
@@ -351,7 +351,7 @@ describe("_app layout — authenticated shell", () => {
       mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
       wrap();
 
-      expect(railLabels()).toEqual(["Dashboard", "EduAI", "Course Chat", "tray:help"]);
+      expect(railLabels()).toEqual(["Dashboard", "EduAI", "Ask AI", "tray:help"]);
       const chat = capturedModel?.entries.find(
         (entry) => entry.kind === "link" && entry.link.key === "app-course-chat",
       );
@@ -363,13 +363,7 @@ describe("_app layout — authenticated shell", () => {
     it("adds Question Maker for an instructor, and never links AI Tutor itself", () => {
       wrap();
 
-      expect(railLabels()).toEqual([
-        "Dashboard",
-        "EduAI",
-        "Course Chat",
-        "Question Maker",
-        "tray:help",
-      ]);
+      expect(railLabels()).toEqual(["Dashboard", "EduAI", "Ask AI", "Question Maker", "tray:help"]);
     });
 
     // The rail is how learners move between apps, so it needs a way back to EduAI too.

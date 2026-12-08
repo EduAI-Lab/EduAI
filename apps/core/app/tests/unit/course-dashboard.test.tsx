@@ -146,7 +146,7 @@ describe("CourseDashboard", () => {
       "href",
       "/courses/c1",
     );
-    expect(screen.getByRole("link", { name: "Course Chat" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute(
       "href",
       "/chat?courseId=c1",
     );
