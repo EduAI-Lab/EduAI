@@ -35,6 +35,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@eduai/ui";
 import { Badge, Switch, cn, QuestionStatusBadge, VariantBadge, ConfirmDialog } from "@eduai/ui";
 import { LocalTour, PermissionGate, type LocalTourProps } from "@eduai/ui";
 import { Tooltip } from "@/components/ui/tooltip";
+import { generatedReviewNote } from "@/lib/generatedQuestionDraft";
 import {
   Question,
   QuestionDifficulty,
@@ -284,7 +285,9 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
   const [editSecondaryTopics, setEditSecondaryTopics] = useState<string[]>([]);
   const [viewTopics, setViewTopics] = useState<Topic[]>([]);
   const [viewTopicsLoading, setViewTopicsLoading] = useState(false);
-  const [coreCourseId, setCoreCourseId] = useState<string | null>(null);
+  // undefined = still loading; Send waits so the link never drops the course.
+  const [coreCourseId, setCoreCourseId] = useState<string | null | undefined>(undefined);
+  const [courseLoadFailed, setCourseLoadFailed] = useState(false);
   const [savingMetadata, setSavingMetadata] = useState(false);
 
   // View-mode permissions
@@ -296,6 +299,16 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
   const viewOwner = { createdBy: viewVariant?.createdBy ?? null };
   const isApproved = viewEntry ? viewEntry.isDraft === false : false;
   const coreQuestionId = viewVariant?.coreQuestionId ?? null;
+  // Checked here so Send never shares a question AI Tutor would then refuse (same rule as its server).
+  const sendBlockedReason = !isApproved
+    ? "Review this question first."
+    : viewEntry?.questionType === "LA"
+      ? "Long-answer questions can't become AI Tutor activities yet."
+      : viewVariant?.selectAllThatApply
+        ? "Select-all-that-apply questions can't become AI Tutor activities yet."
+        : courseLoadFailed
+          ? "Couldn't load this course. Close and reopen the question to try again."
+          : null;
   const canEditDraft = canEditResource(viewOwner) && !isApproved;
   const canEditMetadata = canEditResource(viewOwner);
 
@@ -361,6 +374,8 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       setCoreCourseId(null);
       return;
     }
+    setCoreCourseId(undefined);
+    setCourseLoadFailed(false);
     let cancelled = false;
     courseService
       .getCourse(viewEntry.courseId)
@@ -368,7 +383,9 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
         if (!cancelled) setCoreCourseId(course.coreCourseId ?? null);
       })
       .catch(() => {
-        if (!cancelled) setCoreCourseId(null);
+        if (cancelled) return;
+        setCoreCourseId(null);
+        setCourseLoadFailed(true);
       });
     return () => {
       cancelled = true;
@@ -469,13 +486,14 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
     }
   };
 
-  const handleToggleTestable = async (next: boolean) => {
-    if (!viewEntry || !viewProps) return;
+  /** Resolves `true` once the sharing choice is saved. */
+  const handleToggleTestable = async (next: boolean): Promise<boolean> => {
+    if (!viewEntry || !viewProps) return false;
     if (!coreQuestionId) {
       toast.error("Not available yet", {
         description: "Mark this question as reviewed before letting other extensions use it.",
       });
-      return;
+      return false;
     }
     try {
       setIsTogglingTestable(true);
@@ -497,6 +515,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
             : "Other EduAI extensions can no longer use this question.",
         },
       );
+      return result.testable === next;
     } catch (error: unknown) {
       // The server explains a lost race (409 VARIANT_STATE_CHANGED) in its
       // `error` field; axios's own message is only "Request failed with status
@@ -507,13 +526,31 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
         serverMessage ??
         (error instanceof Error ? error.message : "Could not update the sharing choice.");
       toast.error("Could not update sharing", { description: message });
+      return false;
     } finally {
       setIsTogglingTestable(false);
     }
   };
 
-  const handleOpenAiTutor = () => {
-    window.open(getAiTutorInstructorUrl({ coreCourseId }), "_blank", "noopener,noreferrer");
+  // Shares the question first if needed, then opens AI Tutor on this course's
+  // "which lesson?" picker.
+  const handleSendToAiTutor = async () => {
+    if (!coreQuestionId) return;
+    const url = getAiTutorInstructorUrl({ coreCourseId, bankQuestionId: coreQuestionId });
+    if (isTestable) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    // Open the tab inside the click: a window.open after the await below is a
+    // popup to the browser and gets blocked. It gets its address once sharing works.
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    if (!(await handleToggleTestable(true))) {
+      tab?.close();
+      return;
+    }
+    if (tab) tab.location.href = url;
+    else window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const handleSelectVariant = (target: QuestionVariantEntry) => {
@@ -1212,7 +1249,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       }
       if (processingToast !== undefined) toast.dismiss(processingToast);
       toast(createMode === "variant" ? "Variant generated" : "Question generated", {
-        description: "Review the generated text and adjust any details before saving.",
+        description: generatedReviewNote([generated]),
       });
     } catch (generateError: any) {
       console.error("AI service generation failed", generateError);
@@ -1382,7 +1419,32 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
               )}
               <QuestionStatusBadge isDraft={!!viewEntry.isDraft} />
               <VariantBadge referenceId={viewVariant.referenceId} />
+              {/* Top of the dialog so a new instructor sees it without scrolling. */}
+              <PermissionGate allow={canApproveVariant}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="ml-auto gap-1.5"
+                  aria-describedby={sendBlockedReason ? "send-to-ai-tutor-hint" : undefined}
+                  disabled={
+                    sendBlockedReason !== null ||
+                    !coreQuestionId ||
+                    isTogglingTestable ||
+                    coreCourseId === undefined
+                  }
+                  onClick={() => void handleSendToAiTutor()}
+                >
+                  <IconExternalLink className="h-3.5 w-3.5" />
+                  Send to AI Tutor
+                </Button>
+              </PermissionGate>
             </div>
+            {canApproveVariant && sendBlockedReason && (
+              <p id="send-to-ai-tutor-hint" className="text-right text-xs text-muted-foreground">
+                {sendBlockedReason}
+              </p>
+            )}
             <DialogTitle className="text-lg font-semibold leading-snug">
               {viewEntry.questionDescription || "Question details"}
             </DialogTitle>
@@ -1958,60 +2020,47 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                   )}
                 </section>
 
-                {/* Extension sharing — reviewed variants only */}
-                {isApproved && (
-                  <PermissionGate allow={canApproveVariant}>
-                    <section className="rounded-lg border border-border bg-muted/40 p-5 space-y-3">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="space-y-1">
-                          <p className="text-sm font-semibold text-foreground">
-                            Use in other EduAI extensions
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            When this is on, AI Tutor may ask students this question during tutoring
-                            for this course. Questions still in draft are never shown to students.
-                          </p>
-                        </div>
-                        {isTestable && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="shrink-0 gap-1.5"
-                            onClick={handleOpenAiTutor}
-                          >
-                            <IconExternalLink className="h-3.5 w-3.5" />
-                            Open AI Tutor
-                          </Button>
-                        )}
-                      </div>
-                      {!coreQuestionId ? (
-                        <p className="text-xs text-amber-700 dark:text-amber-400">
-                          Mark this question as reviewed to make it available. If it stays
-                          unavailable after review, this course is not connected to EduAI yet — ask
-                          an admin.
+                {/* Extension sharing + Send to AI Tutor. Drafts see the button disabled,
+                    so the next step is clear. Copy matches the authoring checkbox (#1555). */}
+                <PermissionGate allow={canApproveVariant}>
+                  <section className="rounded-lg border border-border bg-muted/40 p-5 space-y-3">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-foreground">
+                          Use in other EduAI extensions
                         </p>
-                      ) : (
-                        <div className="flex items-center gap-3">
-                          <Switch
-                            id={`testable-${viewEntry.variant.id}`}
-                            checked={isTestable}
-                            disabled={isTogglingTestable}
-                            onCheckedChange={(checked) => void handleToggleTestable(checked)}
-                          />
-                          <Label
-                            htmlFor={`testable-${viewEntry.variant.id}`}
-                            className="text-sm font-normal"
-                          >
-                            {isTestable
-                              ? "Usable by other EduAI extensions"
-                              : "Not usable by other EduAI extensions"}
-                          </Label>
-                        </div>
-                      )}
-                    </section>
-                  </PermissionGate>
-                )}
+                        <p className="text-xs text-muted-foreground">
+                          When this is on, AI Tutor may ask students this question during tutoring
+                          for this course. Use Send to AI Tutor at the top to make it an activity in
+                          a lesson.
+                        </p>
+                      </div>
+                    </div>
+                    {!isApproved ? null : !coreQuestionId ? (
+                      <p className="text-xs text-amber-700 dark:text-amber-400">
+                        Mark this question as reviewed to make it available. If it stays unavailable
+                        after review, this course is not connected to EduAI yet — ask an admin.
+                      </p>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <Switch
+                          id={`testable-${viewEntry.variant.id}`}
+                          checked={isTestable}
+                          disabled={isTogglingTestable}
+                          onCheckedChange={(checked) => void handleToggleTestable(checked)}
+                        />
+                        <Label
+                          htmlFor={`testable-${viewEntry.variant.id}`}
+                          className="text-sm font-normal"
+                        >
+                          {isTestable
+                            ? "Usable by other EduAI extensions"
+                            : "Not usable by other EduAI extensions"}
+                        </Label>
+                      </div>
+                    )}
+                  </section>
+                </PermissionGate>
               </div>
             </div>
           </div>

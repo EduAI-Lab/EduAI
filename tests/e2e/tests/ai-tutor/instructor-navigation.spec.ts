@@ -64,7 +64,7 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
 
     // The links are the Dashboard entry, a way back to EduAI, and the other apps
-    // Core's rail lists for teaching staff — Course Chat and Question Maker (#2245). The top
+    // Core's rail lists for teaching staff — Ask AI and Question Maker (#2245). The top
     // tile opens the app switcher, and Courses and Help open trays, so they
     // are buttons. App origins come from AI Tutor's build-time URLs, which
     // need not match this runner's, so only their shape is pinned.
@@ -75,7 +75,7 @@ test.describe("INSTRUCTOR shell and navigation", () => {
       "href",
       /^https?:\/\/[^/]+\/?$/,
     );
-    await expect(sidebar(page).getByRole("link", { name: "Course Chat" })).toHaveAttribute(
+    await expect(sidebar(page).getByRole("link", { name: "Ask AI" })).toHaveAttribute(
       "href",
       /^https?:\/\/[^/]+\/chat$/,
     );

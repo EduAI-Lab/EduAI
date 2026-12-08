@@ -262,6 +262,7 @@ function RailLink({
           role="link"
           aria-disabled="true"
           tabIndex={0}
+          data-tour={link.tourId}
           className={cn(TILE, "cursor-not-allowed opacity-50 hover:bg-transparent")}
         >
           {body}
@@ -270,12 +271,19 @@ function RailLink({
     );
   }
 
+  // A described link always gets the tooltip; icon-only, it names the link too.
+  const tooltip = link.description
+    ? iconOnly
+      ? `${link.label}: ${link.description}`
+      : link.description
+    : link.label;
   return (
-    <RailTooltip label={link.label} enabled={iconOnly}>
+    <RailTooltip label={tooltip} enabled={iconOnly || Boolean(link.description)}>
       <NavAnchor
         href={link.href}
         external={link.external}
         onClick={link.onClick}
+        data-tour={link.tourId}
         aria-current={active ? "page" : undefined}
         className={cn(TILE, active && TILE_ACTIVE)}
       >

@@ -1,8 +1,10 @@
+import { z } from "zod";
 import {
   EduAiCoursePageSchema,
   EduAiTopicListSchema,
   EduAiEnrollmentListSchema,
   EduAiQuestionListSchema,
+  EduAiQuestionSchema,
 } from "../schemas/eduai.js";
 import { getEffectiveEduAiApiKey, serviceAuthHeader } from "./systemSettings.js";
 // TODO(#1647-followup): the inline `Bearer ${process.env.EDUAI_API_KEY}` reads
@@ -845,6 +847,46 @@ export async function listCourseTestableQuestions(
     return parsed.questions;
   } catch (e) {
     const err = new Error("Invalid response when fetching Core testable questions");
+    err.cause = e;
+    err.status = 502;
+    throw err;
+  }
+}
+
+/** Core's `GET /questions/:id` returns the raw Question row; these are the fields the bank checks. */
+const CoreQuestionSchema = EduAiQuestionSchema.extend({
+  courseId: z.string(),
+  topicId: z.string().nullable().optional(),
+  testable: z.boolean(),
+  selectAllThatApply: z.boolean(),
+});
+
+/**
+ * Fetch one Core question by id using the service key.
+ * Returns the question on 200, null on 404 (missing or soft-deleted).
+ * Throws on any other failure, with `status` set.
+ */
+export async function getCoreQuestion(questionId) {
+  // New code uses the effective key (#1647-followup), so a key saved in settings works too.
+  const authHeaders = serviceAuthHeader();
+  if (!authHeaders.Authorization) {
+    throw Object.assign(new Error("EDUAI_API_KEY not configured"), { status: 503 });
+  }
+
+  let data;
+  try {
+    data = await requestEduAi(`/questions/${encodeURIComponent(questionId)}`, {
+      headers: authHeaders,
+    });
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+
+  try {
+    return CoreQuestionSchema.parse(data);
+  } catch (e) {
+    const err = new Error("Invalid response when fetching a Core question");
     err.cause = e;
     err.status = 502;
     throw err;

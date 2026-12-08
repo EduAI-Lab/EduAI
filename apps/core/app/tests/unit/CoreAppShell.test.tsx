@@ -243,7 +243,7 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
     renderShell({ path: "/chat", chatApp: {} });
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: Course Chat" }),
+      within(rail).getByRole("button", { name: "Switch app, current app: Ask AI" }),
     ).toBeInTheDocument();
     expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
     expect(within(rail).queryByRole("link", { name: "Dashboard" })).toBeNull();
@@ -265,17 +265,14 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
     expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
 
     // Course Chat starts a new chat in place instead of reloading the page.
-    fireEvent.click(within(rail).getByRole("link", { name: "Course Chat" }));
+    fireEvent.click(within(rail).getByRole("link", { name: "Ask AI" }));
     expect(onNewChat).toHaveBeenCalledTimes(1);
   });
 
   it("gives a student's Course Chat entry a plain link when the page has no new-chat handler", () => {
     renderShell({ path: "/chat", chatApp: {}, user: { ...USER, role: "STUDENT" } });
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(within(rail).getByRole("link", { name: "Course Chat" })).toHaveAttribute(
-      "href",
-      "/chat",
-    );
+    expect(within(rail).getByRole("link", { name: "Ask AI" })).toHaveAttribute("href", "/chat");
   });
 
   it("stays Core everywhere else", () => {

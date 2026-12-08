@@ -99,7 +99,7 @@ const lesson = {
   contentMd: "",
 };
 
-function wrap(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
+function lessonView(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
   const activities = (overrides.activities as unknown[]) ?? [makeActivity()];
   const props = {
     loaderData: {
@@ -109,11 +109,15 @@ function wrap(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
       ...overrides,
     },
   } as unknown as Route.ComponentProps;
-  return render(
+  return (
     <MemoryRouter>
       <StudentLessonPlayer {...props} />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function wrap(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
+  return render(lessonView(overrides));
 }
 
 describe("student.lesson — answer submission", () => {
@@ -140,6 +144,99 @@ describe("student.lesson — answer submission", () => {
 
     expect(mockSubmitAnswer).toHaveBeenCalledWith(1, { answerOption: 1 });
     expect(await screen.findByText("Correct!")).toBeInTheDocument();
+  });
+
+  function deferNextAnswer() {
+    let resolve!: (value: { isCorrect: boolean }) => void;
+    let reject!: (error: Error) => void;
+    mockSubmitAnswer.mockReturnValueOnce(
+      new Promise<{ isCorrect: boolean }>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      }),
+    );
+    return { resolve, reject };
+  }
+
+  async function goNextWhileSubmitting() {
+    const pending = deferNextAnswer();
+    const { rerender } = wrap({
+      activities: [makeActivity(), makeActivity({ id: 2, question: "What is 1+2?" })],
+    });
+    const option = screen.getByRole("radio", { name: "Option B" });
+    await waitFor(() => expect(option).toBeEnabled());
+    fireEvent.click(option);
+    fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    expect(mockSubmitAnswer).toHaveBeenCalledExactlyOnceWith(1, { answerOption: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("What is 1+2?")).toBeInTheDocument();
+    return { ...pending, rerender };
+  }
+
+  it("keeps a late correct grade with the question that was submitted (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    await act(async () => first.resolve({ isCorrect: true }));
+
+    expect(screen.queryByText("Correct!")).not.toBeInTheDocument();
+    for (const option of screen.getAllByRole("radio")) {
+      expect(option).toBeEnabled();
+      expect(option).toHaveAttribute("aria-checked", "false");
+    }
+    fireEvent.click(screen.getByRole("radio", { name: "Option A" }));
+    expect(screen.getByRole("button", { name: /submit answer/i })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByText("Correct!")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Option B" })).toHaveAttribute("aria-checked", "true");
+    expect(mockSubmitAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a late submission failure off the next question (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    await act(async () => first.reject(new Error("network down")));
+
+    expect(screen.queryByText("There was a problem submitting.")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Option A" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByText("There was a problem submitting.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Option B" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("keeps the second submission pending when the first finishes (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    const second = deferNextAnswer();
+    fireEvent.click(screen.getByRole("radio", { name: "Option B" }));
+    fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    expect(mockSubmitAnswer).toHaveBeenNthCalledWith(2, 2, { answerOption: 1 });
+
+    await act(async () => first.resolve({ isCorrect: true }));
+    expect(screen.getByRole("button", { name: /submitting/i })).toBeDisabled();
+    expect(screen.queryByText("Correct!")).not.toBeInTheDocument();
+
+    await act(async () => second.resolve({ isCorrect: false }));
+    expect(screen.getByText("Not quite. Keep going!")).toBeInTheDocument();
+  });
+
+  it("shows the submitted choice when returning to a question before its reply (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByRole("button", { name: /submitting/i })).toBeDisabled();
+    await act(async () => first.resolve({ isCorrect: true }));
+
+    expect(screen.getByText("Correct!")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Option B" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("does not count a late submission toward another lesson (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    first.rerender(
+      lessonView({ lesson: { ...lesson, id: 11 }, activities: [makeActivity({ id: 3 })] }),
+    );
+    await act(async () => first.resolve({ isCorrect: true }));
+
+    expect(screen.getByText("0 of 1 activities completed")).toBeInTheDocument();
+    expect(screen.queryByText("Correct!")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Option B" })).toBeEnabled());
   });
 
   it("submits an incorrect MCQ answer and shows the retry message", async () => {
@@ -368,20 +465,7 @@ describe("student.lesson — navigation", () => {
   it("starts at question 1 when the loader swaps in a shorter lesson (#2213)", async () => {
     const old = [1, 2, 3].map((id) => makeActivity({ id, question: `Old${id}` }));
     const fresh = [makeActivity({ id: 11, question: "New1" })];
-    const view = (activities: Activity[], lessonId: number) => (
-      <MemoryRouter>
-        <StudentLessonPlayer
-          {...({
-            loaderData: {
-              lesson: { ...lesson, id: lessonId },
-              activities,
-              activitiesTotal: activities.length,
-            },
-          } as unknown as Route.ComponentProps)}
-        />
-      </MemoryRouter>
-    );
-    const { rerender } = render(view(old, 10));
+    const { rerender } = wrap({ activities: old });
     for (let i = 0; i < 2; i++) {
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: /^next/i }));
@@ -389,7 +473,7 @@ describe("student.lesson — navigation", () => {
     }
     expect(screen.getByText("Old3")).toBeInTheDocument();
 
-    rerender(view(fresh, 20));
+    rerender(lessonView({ lesson: { ...lesson, id: 20 }, activities: fresh }));
 
     expect(screen.getByText("New1")).toBeInTheDocument();
     expect(screen.getAllByText(/Question 1 of 1/).length).toBeGreaterThan(0);

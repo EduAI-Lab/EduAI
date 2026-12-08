@@ -35,18 +35,27 @@ describe("EditActivityPanel", () => {
     expect(screen.getByLabelText("Option B (correct answer)")).toBeInTheDocument();
   });
 
-  it("submits the built payload for an MCQ activity", async () => {
+  it.each([
+    { format: "numeric", answer: 2 },
+    { format: "object", answer: { correctIndex: 2 } },
+  ])("preserves the $format MCQ answer key when only the title changes", ({ answer }) => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
-    render(<EditActivityPanel activity={baseActivity()} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    const activity = baseActivity({ options: { choices: ["2", "3", "4"] }, answer });
+    render(<EditActivityPanel activity={activity} onSubmit={onSubmit} onCancel={vi.fn()} />);
 
+    expect(
+      screen.getByRole("button", { name: "Option C (correct answer)", pressed: true }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/internal title/i), { target: { value: "Renamed" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
+        title: "Renamed",
         question: "What is 2+2?",
         type: "MCQ",
-        options: ["3", "4"],
-        answer: { correctIndex: 1 },
+        options: ["2", "3", "4"],
+        answer: { correctIndex: 2 },
       }),
     );
   });
@@ -92,11 +101,20 @@ describe("EditActivityPanel", () => {
     expect(screen.queryByLabelText("Option E")).not.toBeInTheDocument();
   });
 
-  it("marks a newly clicked option as correct", () => {
-    render(<EditActivityPanel activity={baseActivity()} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+  it("saves an explicitly changed correct option on a legacy MCQ", () => {
+    const onSubmit = vi.fn();
+    render(
+      <EditActivityPanel
+        activity={baseActivity({ answer: 1 })}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    );
 
     fireEvent.click(screen.getByLabelText("Mark option A correct"));
     expect(screen.getByLabelText("Option A (correct answer)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ answer: { correctIndex: 0 } }));
   });
 
   it("calls onCancel and resets the form when Cancel is clicked", () => {

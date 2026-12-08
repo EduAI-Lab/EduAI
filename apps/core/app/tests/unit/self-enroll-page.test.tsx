@@ -75,7 +75,7 @@ describe("self-enroll page — a usable link (#1962)", () => {
       courseName: "Intro to Data Analytics",
     });
 
-    expect(await screen.findByText(/ask about this course in course chat/i)).toBeInTheDocument();
+    expect(await screen.findByText(/ask about this course in Ask AI/i)).toBeInTheDocument();
     expect(screen.queryByText(/materials/i)).toBeNull();
   });
 });

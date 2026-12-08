@@ -82,6 +82,8 @@ export interface EduAIQuestionGenerationResponse {
       choices?: Array<{ letter: string; text: string }>;
       primary_topic_id?: string | number | null;
       secondary_topic_ids?: Array<string | number>;
+      /** Phrase that may cite a figure/table students cannot see (#2295). */
+      figure_reference?: string;
     }>;
     count: number;
     requested?: number;

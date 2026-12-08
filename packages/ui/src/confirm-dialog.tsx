@@ -30,6 +30,7 @@ export type ConfirmDialogProps = {
    * otherwise the dialog disappears before `isLoading` can ever be seen.
    */
   closeOnConfirm?: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void;
   /** Extra controls between the description and the buttons, e.g. an option checkbox. */
   children?: ReactNode;
@@ -45,6 +46,7 @@ export function ConfirmDialog({
   variant = "destructive",
   isLoading = false,
   closeOnConfirm = true,
+  onCloseAutoFocus,
   onConfirm,
   children,
 }: ConfirmDialogProps) {
@@ -68,7 +70,7 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{displayTitle}</AlertDialogTitle>
           <AlertDialogDescription>{displayDescription}</AlertDialogDescription>

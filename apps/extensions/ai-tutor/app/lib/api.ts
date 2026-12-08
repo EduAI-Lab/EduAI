@@ -80,6 +80,7 @@ import type {
   ActivityAnalyticsRow,
   ActivityFeedbackRow,
   ActivityFeedbackResult,
+  ActivityFigureInput,
   AiModel,
   BugReportCreatePayload,
   BugReportStatus,
@@ -570,6 +571,7 @@ export type ActivityUpdateBody = {
   options?: { choices?: string[] } | string[] | null;
   answer?: any;
   hints?: string[];
+  figure?: ActivityFigureInput | null;
   promptTemplateId?: number | null;
   customPrompt?: string | null;
   customPromptTitle?: string | null;
@@ -842,6 +844,29 @@ export const api = {
       nextOffset: z.number().safeParse(data.nextOffset).data,
     }));
   },
+  /**
+   * One shared bank question, for Question Maker's "Send to AI Tutor" link.
+   * The server 404s a question that is not shared or belongs to another course,
+   * and 422s one an activity can't hold (long answer, select-all). On an error
+   * the thrown message is the server's own `error` sentence, so callers can
+   * show it as-is.
+   */
+  getBankQuestion: (courseId: number, questionId: string): Promise<BankQuestion> =>
+    http(`/api/courses/${courseId}/bank-questions/${encodeURIComponent(questionId)}`).then(
+      // SAFETY: the server sends the same item shape as listBankQuestions, cast the same way.
+      (data) => data.question as BankQuestion,
+      (error) => {
+        if (!(error instanceof ApiHttpError)) throw error;
+        let serverMessage: string | undefined;
+        try {
+          serverMessage = z.object({ error: z.string() }).safeParse(JSON.parse(error.message))
+            .data?.error;
+        } catch {
+          // Not JSON: keep the raw body text.
+        }
+        throw new ApiHttpError(error.status, serverMessage ?? error.message);
+      },
+    ),
   submitAnswer: (activityId: number, payload: SubmitAnswerPayload) =>
     decode(
       http(`/api/questions/${activityId}/answer`, {

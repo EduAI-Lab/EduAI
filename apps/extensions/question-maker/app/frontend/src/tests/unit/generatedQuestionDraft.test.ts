@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CHOICES,
   applyGeneratedQuestion,
+  generatedReviewNote,
   inferGeneratedType,
   type GeneratedDraftFields,
   type GeneratedQuestion,
@@ -110,5 +111,20 @@ describe("applyGeneratedQuestion (variant)", () => {
     expect(next.primaryTopicId).toBe("t0");
     expect(next.description).toBe("base");
     expect(next.answer).toBe("keep");
+  });
+});
+
+describe("generatedReviewNote (#2295)", () => {
+  it("uses the default note when nothing is flagged", () => {
+    expect(generatedReviewNote([gen()])).toMatch(/^Review the generated text/);
+  });
+
+  it("names the flagged phrase", () => {
+    expect(generatedReviewNote([gen({ figure_reference: "table below" })])).toMatch(
+      /^This question may refer to a figure.*"table below"/,
+    );
+    expect(generatedReviewNote([gen(), gen({ figure_reference: "graph shown" })])).toMatch(
+      /^1 question may refer/,
+    );
   });
 });
