@@ -78,7 +78,7 @@ export function getLauncherApps({ urls, coreCourseId }: GetLauncherAppsOptions):
         coreCourseId,
       ),
       icon: <COURSE_CHAT_TOOL.icon className="size-4" />,
-      description: "Ask questions about your course materials",
+      description: COURSE_CHAT_TOOL.description,
       color: COURSE_CHAT_TOOL.color,
     },
     {
@@ -86,7 +86,7 @@ export function getLauncherApps({ urls, coreCourseId }: GetLauncherAppsOptions):
       name: AI_TUTOR_TOOL.name,
       url: courseUrl(urls.aiTutor, "ai-tutor", coreCourseId),
       icon: <AI_TUTOR_TOOL.icon className="size-4" />,
-      description: "Guided lessons with an AI tutor",
+      description: AI_TUTOR_TOOL.description,
       color: AI_TUTOR_TOOL.color,
     },
     {

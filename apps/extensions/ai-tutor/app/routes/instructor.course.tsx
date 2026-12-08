@@ -19,7 +19,7 @@
  * Related: routes/instructor.tsx (parent), routes/instructor.module.tsx (child)
  */
 import type { FormEvent } from "react";
-import { useMemo, useOptimistic, useRef, useState } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -31,6 +31,8 @@ import {
 import { toast } from "sonner";
 import { IconDownload, IconEye, IconLayoutGrid, IconPlus } from "@tabler/icons-react";
 import {
+  Alert,
+  AlertDescription,
   Button,
   Card,
   Checkbox,
@@ -82,6 +84,7 @@ import {
 import api, { FULL_TREE_READ_PAGE_SIZE } from "../lib/api";
 import type { ModuleCreatePayload } from "../lib/api";
 import type { Course, Lesson, Module } from "../lib/types";
+import type { BankQuestion } from "../lib/bankQuestionToActivityDraft";
 import type { Route } from "./+types/instructor.course";
 import { requireClientUser } from "~/lib/client-auth";
 import { useLocalUser } from "../hooks/useLocalUser";
@@ -147,18 +150,153 @@ export async function clientLoader({ params, request }: Route.ClientLoaderArgs) 
   };
 }
 
+/**
+ * Question Maker's "Send to AI Tutor" lands here with `?bankQuestionId=`. One
+ * question: which lesson gets it. "Add here" opens that lesson's Add activity
+ * dialog, already filled in. Server errors (not shared, wrong course, long
+ * answer) replace the card so the instructor sees why.
+ */
+function SendToLessonCard({
+  courseId,
+  bankQuestionId,
+  modules,
+  onAddModule,
+  onCancel,
+}: {
+  courseId: number;
+  bankQuestionId: string;
+  // shortcut: the modules on the current page (25 by default); fetch the full tree if courses outgrow one page.
+  modules: Module[];
+  onAddModule: () => void;
+  onCancel: () => void;
+}) {
+  const [question, setQuestion] = useState<BankQuestion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [lessonsByModule, setLessonsByModule] = useState<Map<number, Lesson[]> | null>(null);
+  const moduleIds = modules.map((module) => module.id).join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    api
+      .getBankQuestion(courseId, bankQuestionId)
+      .then((bankQuestion) => {
+        if (!cancelled) setQuestion(bankQuestion);
+      })
+      .catch((caught: Error) => {
+        if (!cancelled) setError(caught.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, bankQuestionId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      modules.map(async (module) => {
+        const page = await api.lessonsForModule(module.id, { pageSize: FULL_TREE_READ_PAGE_SIZE });
+        return [module.id, page.data] as const;
+      }),
+    )
+      .then((entries) => {
+        if (!cancelled) setLessonsByModule(new Map(entries));
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load this course's lessons. Refresh to try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // `modules` is a new array on every refresh; `moduleIds` is its identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moduleIds]);
+
+  if (error) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+          <span>{error}</span>
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+            Dismiss
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const modulesWithLessons = modules.filter(
+    (module) => (lessonsByModule?.get(module.id)?.length ?? 0) > 0,
+  );
+  const lessonLink = (lessonId: number) =>
+    `/instructor/lesson/${lessonId}?bankQuestionId=${encodeURIComponent(bankQuestionId)}`;
+
+  return (
+    <Card role="region" aria-label="Choose a lesson for this question" className="space-y-4 p-5">
+      <p className="line-clamp-3 text-base text-foreground">
+        Add <strong>{question ? `"${question.content}"` : "this question"}</strong> to which lesson?
+      </p>
+      {lessonsByModule === null ? (
+        <p className="text-sm text-muted-foreground">Loading lessons…</p>
+      ) : modulesWithLessons.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          <span>Create a lesson first, then send the question again.</span>
+          {modules.length === 0 ? (
+            <Button type="button" size="sm" onClick={onAddModule}>
+              <IconPlus className="size-4" aria-hidden="true" />
+              Add module
+            </Button>
+          ) : (
+            <Button asChild size="sm">
+              <Link to={`/instructor/module/${modules[0].id}`}>Open {modules[0].title}</Link>
+            </Button>
+          )}
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {modulesWithLessons.map((module) => (
+            <li key={module.id} className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {module.title}
+              </p>
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {lessonsByModule.get(module.id)?.map((lesson) => (
+                  <li key={lesson.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="text-sm text-foreground">{lesson.title}</span>
+                    <Button asChild size="sm" variant="outline">
+                      <Link to={lessonLink(lesson.id)} aria-label={`Add here: ${lesson.title}`}>
+                        Add here
+                      </Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        Cancel
+      </Button>
+    </Card>
+  );
+}
+
 /** The search param that picks a course section; absent means Content. */
 const COURSE_TAB_PARAM = "tab";
 
 function searchWithoutTab(url: URL): string {
   const params = new URLSearchParams(url.search);
   params.delete(COURSE_TAB_PARAM);
+  // Read only by the "Send to AI Tutor" card, never by the loader.
+  params.delete("bankQuestionId");
   return params.toString();
 }
 
 /**
  * Picking a section from the course menu only changes `?tab=`, which the
  * loader never reads — so skip refetching the course and its modules for it.
+ * Same for dismissing the `?bankQuestionId=` card.
  */
 export function shouldRevalidate({
   currentUrl,
@@ -208,6 +346,7 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
   // is only a STUDENT, so the staff sections are gone) lands on Content rather
   // than a blank page with every panel hidden.
   const requestedTab = searchParams.get(COURSE_TAB_PARAM);
+  const bankQuestionId = searchParams.get("bankQuestionId");
   const activeTab = tabs.find((tab) => tab.id === requestedTab)?.id ?? "content";
   const tabKeys = tabs.map((tab) => tab.id).join(",");
   const courseNav = useMemo<CourseNavConfig | undefined>(() => {
@@ -729,6 +868,33 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
           aria-labelledby={undefined}
           aria-label="Content"
         >
+          {perms.canManageContent && bankQuestionId && numericCourseId != null && (
+            <SendToLessonCard
+              courseId={numericCourseId}
+              bankQuestionId={bankQuestionId}
+              modules={modules}
+              onAddModule={() => setCreateOpen(true)}
+              onCancel={() =>
+                setSearchParams(
+                  (prev) => {
+                    const next = new URLSearchParams(prev);
+                    next.delete("bankQuestionId");
+                    return next;
+                  },
+                  { replace: true },
+                )
+              }
+            />
+          )}
+          {!perms.canManageContent && bankQuestionId && (
+            <Alert>
+              <AlertDescription>
+                Only the course lead or a unit admin can add activities to this course. Ask them to
+                send this question from Question Maker.
+              </AlertDescription>
+            </Alert>
+          )}
+
           {perms.canManageContent && (
             <CourseNextSteps
               scope={`course-${course.id}`}

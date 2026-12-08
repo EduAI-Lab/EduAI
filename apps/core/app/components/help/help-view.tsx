@@ -63,8 +63,8 @@ function helpTopics({
         "Your dashboard has a Getting started checklist, and the main pages have a ▶ Page tour button in the header for a short walkthrough of that page.",
         "To jump between the EduAI apps you have access to, select the app icon at the top of the navigation bar to open Switch app, then choose an app. On a phone, tap the app icon in the top bar instead.",
         canReadHelpSlice(role, "admin")
-          ? "Course Chat opens like an app of its own from Switch app. Its navigation bar has New chat, History, Courses (pick the course to chat about) and, for instructors, Course Assistant."
-          : `Course Chat has its own entry in the navigation bar. While you're in Course Chat, History sits right below it, and selecting Course Chat again starts a new chat.${seesStaffChats ? " If you teach a published course, Course Assistant has its own entry there too." : ""}`,
+          ? "Ask AI opens like an app of its own from Switch app. Its navigation bar has New chat, History, Courses (pick the course to chat about) and, for instructors, Course Assistant."
+          : `Ask AI has its own entry in the navigation bar. While you're in Ask AI, History sits right below it, and selecting Ask AI again starts a new chat.${seesStaffChats ? " If you teach a published course, Course Assistant has its own entry there too." : ""}`,
       ],
     },
     {
@@ -96,33 +96,33 @@ function helpTopics({
         </>,
         staffCourseView
           ? "Inside a course, the course menu beside the page moves between its sections: Overview, Materials, Topics, Enrollments and more. The menu button (☰) in the top bar hides or shows it."
-          : "Open a course to see what it covers and who teaches it, and to start a course chat about it.",
+          : "Open a course to see what it covers and who teaches it, and to ask AI about it.",
         "To jump to another course, open Courses in the navigation bar and pick it from the list.",
       ],
     },
     {
       id: "chat",
-      title: "Course Chat",
+      title: "Ask AI",
       icon: IconRobot,
       points: [
         <>
           Head to{" "}
           <Link to="/chat" className="text-primary-text hover:underline">
-            Course Chat
+            Ask AI
           </Link>{" "}
           to ask questions grounded in your course materials.
         </>,
-        "Course Chat conversations are tied to a selected course and use that course's uploaded materials.",
-        "Your conversations are saved — reopen any of them from the dashboard or from History in Course Chat's navigation bar.",
+        "Ask AI conversations are tied to a selected course and use that course's uploaded materials.",
+        "Your conversations are saved — reopen any of them from the dashboard or from History in Ask AI's navigation bar.",
         "Turn on Assistive Mode under the message box to get each answer as a short summary, short steps and a clear next step. Replies may take a little longer. Set it as your default in Settings → Accessibility.",
       ],
     },
     {
       id: "chat-scope",
-      title: "Course chat vs. general chat",
+      title: "Ask AI vs. general chat",
       icon: IconMessages,
       points: [
-        "Course Chat is scoped to one course: it searches only that course's uploaded materials and cites them in its answers.",
+        "Ask AI is scoped to one course: it searches only that course's uploaded materials and cites them in its answers.",
         "Switching course in the composer starts a separate conversation, so answers never mix material from two courses.",
         "Students only get answers from materials their instructor has made visible to them.",
         ...(seesStaffChats
@@ -153,8 +153,7 @@ function helpTopics({
           few minutes.
         </>,
         <>
-          <strong>Embedded</strong>: the file is ready. The course chatbot can search it and cite it
-          in answers.
+          <strong>Embedded</strong>: the file is ready. Ask AI can search it and cite it in answers.
         </>,
         <>
           <strong>Failed</strong>: the file couldn't be indexed. The row explains why: a duplicate

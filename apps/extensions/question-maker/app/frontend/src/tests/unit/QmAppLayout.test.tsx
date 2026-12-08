@@ -162,7 +162,7 @@ vi.mock("@/lib/apps", () => ({
   CURRENT_APP_ID: "question-maker",
   getLauncherApps: () => [
     { id: "core", name: "EduAI", url: "https://core.test/" },
-    { id: "course-chat", name: "Course Chat", url: "https://core.test/chat" },
+    { id: "course-chat", name: "Ask AI", url: "https://core.test/chat" },
     { id: "question-maker", name: "Question Maker", url: "/", roles: ["TA", "INSTRUCTOR"] },
     { id: "admin-only", name: "Admin only", url: "/", roles: ["ADMIN"] },
   ],

@@ -1161,12 +1161,12 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   return (
     <CoreAppShell
       user={user}
-      title="Course Chat"
+      title="Ask AI"
       breadcrumbs={
         selectedCourseCode ? (
           <Breadcrumb>
             <BreadcrumbList>
-              <BreadcrumbItem>Course Chat</BreadcrumbItem>
+              <BreadcrumbItem>Ask AI</BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
                 <BreadcrumbPage>{selectedCourseCode}</BreadcrumbPage>

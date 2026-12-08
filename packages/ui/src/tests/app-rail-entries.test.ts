@@ -39,6 +39,8 @@ describe("appRailEntries", () => {
           href: "https://course-chat.test/",
           icon: IconMessages,
           color: COURSE_CHAT_TOOL.color,
+          description: "Ask AI about your course materials",
+          tourId: "ask-ai",
           external: true,
         },
       },
