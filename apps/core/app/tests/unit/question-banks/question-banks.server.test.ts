@@ -526,6 +526,7 @@ describe("removeQuestionFromBank", () => {
       questionBankId: EXTRA_BANK.id,
       source: "question-maker",
       externalQuestionId: "42",
+      topicIds: ["loops"],
     });
     prismaMock.questionBankMembership.delete.mockResolvedValue({});
     prismaMock.questionBankMembership.count.mockResolvedValue(0);
@@ -550,6 +551,7 @@ describe("removeQuestionFromBank", () => {
         questionBankId: DEFAULT_BANK.id,
         source: "question-maker",
         externalQuestionId: "42",
+        topicIds: ["loops"],
       },
     });
   });

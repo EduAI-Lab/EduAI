@@ -354,6 +354,7 @@ export async function removeQuestionFromBank(
         questionBankId: defaultBank.id,
         source,
         externalQuestionId,
+        topicIds: membership.topicIds,
       },
     });
     return {

@@ -304,6 +304,29 @@ describe("AddQuestionsToBankDialog", () => {
     );
   });
 
+  it("shows when bank topic defaults are unavailable and still lets users search", async () => {
+    getCourseTopics.mockRejectedValue(new Error("offline"));
+    questionService.getQuestions
+      .mockResolvedValueOnce([makeQuestion(1, "Trace a loop"), makeQuestion(2, "Read a dataset")])
+      .mockResolvedValueOnce([]);
+    render(
+      <AddQuestionsToBankDialog
+        open
+        onClose={vi.fn()}
+        courseId={7}
+        bankId="bank"
+        initialTopicIds={["loops"]}
+      />,
+    );
+
+    expect(await screen.findByText("Topic filters are unavailable.")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search questions" }), {
+      target: { value: "dataset" },
+    });
+    expect(screen.getByText("Read a dataset")).toBeInTheDocument();
+    expect(screen.queryByText("Trace a loop")).not.toBeInTheDocument();
+  });
+
   it("starts with bank topics and adds questions without sending topic overrides", async () => {
     questionService.getQuestions
       .mockResolvedValueOnce([
