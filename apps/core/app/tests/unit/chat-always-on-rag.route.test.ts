@@ -120,6 +120,7 @@ import {
 import {
   buildEmptyCourseRagBlock,
   COURSE_CODE_INSTRUCTION,
+  LATEST_TURN_FOCUS_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
   SHORT_FIRST_ANSWER_INSTRUCTION,
   BROAD_QUESTION_INSTRUCTION,
@@ -1395,5 +1396,57 @@ describe("a student's history goes back to the model without file citations (#19
     );
 
     expect(historyText()).toContain("Secret_Notes.pdf");
+  });
+});
+
+describe("a short follow-up stays on the previous topic (#2294)", () => {
+  const AND_REPLY =
+    "&& is logical AND. Java evaluates it left to right and short-circuits: if the left side is false, the right side never runs.";
+
+  beforeEach(() => {
+    vi.mocked(prisma.chatMessage.count).mockResolvedValue(2);
+    vi.mocked(prisma.chatMessage.findMany).mockResolvedValue([
+      storedRecord("stored-1", "assistant", AND_REPLY),
+      storedRecord("stored-0", "user", "what does && mean"),
+    ] as never);
+    vi.mocked(findRelevantContent).mockResolvedValue([]);
+    mockStream("asst-1");
+  });
+
+  function sendPracticeRequest() {
+    return action(
+      makeRequest(
+        baseBody({
+          messages: [{ id: "incoming-1", role: "user", content: "can i get a practice problem" }],
+        }),
+      ),
+    );
+  }
+
+  it("sends the && turn and its reply with the practice-problem request", async () => {
+    const res = await sendPracticeRequest();
+    expect(res.status).toBe(200);
+
+    const messages = lastStreamMessages();
+    expect(messages.map((message) => message.content)).toEqual([
+      "what does && mean",
+      AND_REPLY,
+      "can i get a practice problem",
+    ]);
+  });
+
+  it("searches course materials for && rather than the follow-up's own words", async () => {
+    await sendPracticeRequest();
+
+    expect(vi.mocked(findRelevantContent).mock.calls[0]?.[0]).toBe(
+      "what does && mean\ncan i get a practice problem",
+    );
+  });
+
+  it("tells the model to do what the follow-up asks, on the previous topic", async () => {
+    await sendPracticeRequest();
+
+    expect(lastStreamConfig().system).toContain(LATEST_TURN_FOCUS_INSTRUCTION);
+    expect(LATEST_TURN_FOCUS_INSTRUCTION).toContain("practice problem");
   });
 });

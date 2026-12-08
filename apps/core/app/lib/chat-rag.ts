@@ -38,7 +38,7 @@ export const RAG_COURSE_GROUNDING_INSTRUCTION =
 
 /** Keeps multi-turn chats from turning into cumulative Q&A marathons. */
 export const LATEST_TURN_FOCUS_INSTRUCTION =
-  "Answer only the user's most recent message. Do not recap or re-answer earlier questions in this chat unless the latest message explicitly asks you to.";
+  'Answer only the user\'s most recent message. Do not recap or re-answer earlier questions in this chat unless the latest message explicitly asks you to. A short follow-up such as "can I get a practice problem", "another example" or "quiz me" is about the topic of the previous turns: do exactly what it asks, on that topic. For example, after explaining what && does, a request for a practice problem gets a new practice problem about &&, not another explanation of it.';
 
 /** Misspelled or phonetically spelled turns otherwise get "I don't understand" replies (#2243). */
 export const MISSPELLING_TOLERANCE_INSTRUCTION =
@@ -643,11 +643,42 @@ function shrinkStructuredContentToBudget<T extends ChatSessionMessage>(
   return withContent(message, hardTruncate(safeStringify(content), maxChars));
 }
 
+/** Verbatim turns never dropped: the previous exchange plus the latest message (#2294). */
+const MIN_VERBATIM_TURNS = 3;
+
+/** Below this per-turn share an earlier turn is dropped, not truncated to a stub. */
+const MIN_EARLIER_TURN_CHARS = 50;
+
+/**
+ * Splits `charBudget` so messages under an even share keep their full size and
+ * the rest share what remains. A short follow-up then survives whole while the
+ * long reply before it is the one truncated.
+ */
+function waterFillShares(sizes: number[], charBudget: number): number[] {
+  const shares = sizes.map(() => 0);
+  let remaining = charBudget;
+  let open = sizes.map((_, index) => index);
+  while (open.length > 0) {
+    const share = Math.max(1, Math.floor(remaining / open.length));
+    const fits = open.filter((index) => sizes[index] <= share);
+    if (fits.length === 0) {
+      for (const index of open) shares[index] = share;
+      break;
+    }
+    for (const index of fits) {
+      shares[index] = sizes[index];
+      remaining -= sizes[index];
+    }
+    open = open.filter((index) => sizes[index] > share);
+  }
+  return shares;
+}
+
 /**
  * Final guard after digest + recent tail are assembled: drop the oldest verbatim
  * turns (preserving a leading digest) until the total fits `charBudget`; if the
- * minimum set still exceeds it, truncate the survivors to an even share so the
- * model never receives more than `charBudget` characters.
+ * minimum set still exceeds it, truncate the survivors so the model never
+ * receives more than `charBudget` characters.
  */
 function enforceSessionCharBudget<T extends ChatSessionMessage>(
   messages: T[],
@@ -656,9 +687,8 @@ function enforceSessionCharBudget<T extends ChatSessionMessage>(
   hasDigestHead: boolean,
 ): T[] {
   const result = [...messages];
-  // Keep at least the digest (when present) plus one verbatim turn, else one turn.
-  const minKeep = hasDigestHead ? 2 : 1;
   const verbatimStart = hasDigestHead ? 1 : 0;
+  const minKeep = verbatimStart + MIN_VERBATIM_TURNS;
 
   while (result.length > minKeep && totalMessageChars(result, estimate) > charBudget) {
     result.splice(verbatimStart, 1);
@@ -668,10 +698,25 @@ function enforceSessionCharBudget<T extends ChatSessionMessage>(
     return result;
   }
 
-  // Still over with the minimum set: even split (floored, >= 1) so the
-  // post-truncation total never exceeds `charBudget`.
-  const share = Math.max(1, Math.floor(charBudget / result.length));
-  return result.map((message) => enforceMessageBudget(message, share));
+  // The latest message carries this turn's actual question — often a long
+  // paste with the question at the end, which `hardTruncate` would cut off.
+  // Reserve its full size (capped at the whole budget) before water-filling
+  // the rest, so a long current message is never the one truncated just
+  // because an older turn happened to be even longer (#2294 review).
+  const lastIndex = result.length - 1;
+  const latestShare = Math.min(estimate(result[lastIndex]), charBudget);
+  const earlierBudget = charBudget - latestShare;
+  // No room left: drop earlier turns rather than send near-empty stubs.
+  if (earlierBudget < MIN_EARLIER_TURN_CHARS * lastIndex) {
+    return [enforceMessageBudget(result[lastIndex], latestShare)];
+  }
+  const earlier = result.slice(0, lastIndex);
+  const earlierShares = waterFillShares(
+    earlier.map((message) => estimate(message)),
+    earlierBudget,
+  );
+  const shares = [...earlierShares, latestShare];
+  return result.map((message, index) => enforceMessageBudget(message, shares[index]));
 }
 
 /**
