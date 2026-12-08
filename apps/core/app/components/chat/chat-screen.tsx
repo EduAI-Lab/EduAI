@@ -51,7 +51,7 @@ import { usePersistedChatModel } from "~/lib/chat/chat-model-preference";
 import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
 import { asJsonObject, asPresentText, asText } from "~/lib/json-value";
-import { useChatChrome } from "~/components/chat/chat-chrome";
+import { resolveChromeCourseCode, useChatChrome } from "~/components/chat/chat-chrome";
 import { type OwnChatHistory } from "~/routes/chat-layout";
 import {
   resolvedModelIdFromMessage,
@@ -143,12 +143,22 @@ function useChatCourseSelection({
     setSelectedCourseId(requestedCourse?.id ?? availableCourses[0].id);
   }, [selectedCourseId, availableCourses]);
 
+  // Blank until the course list arrives, or until a new chat applies its
+  // default. A chat that has already settled with no course is not pending —
+  // the breadcrumb has to clear instead of keeping the previous course.
+  const courseCodePending =
+    !selectedCourseCode &&
+    (coursesLoading ||
+      (availableCourses.length > 0 &&
+        !availableCourses.some((course) => course.id === selectedCourseId)));
+
   return {
     availableCourses,
     disabledReason: !coursesLoading && availableCourses.length === 0 ? "no-courses" : undefined,
     selectedCourseId,
     setSelectedCourseId,
     selectedCourseCode,
+    courseCodePending,
     learnerView,
     incomingCourseId,
   };
@@ -172,6 +182,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     selectedCourseId,
     setSelectedCourseId,
     selectedCourseCode,
+    courseCodePending,
     learnerView,
     incomingCourseId,
   } = useChatCourseSelection({
@@ -1011,9 +1022,11 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     if (!chrome) return;
     chrome.controllerRef.current = { newChat: handleNewChat, selectChat: handleSelectChat };
     chrome.setBridge((current) => {
-      // An empty code is the gap before the next chat's course is known.
-      // Keep the one already shown instead of clearing the crumb.
-      const courseCode = selectedCourseCode || current?.courseCode || null;
+      const courseCode = resolveChromeCourseCode({
+        selectedCourseCode,
+        previousCourseCode: current?.courseCode,
+        pending: courseCodePending,
+      });
       if (
         current &&
         current.courseCode === courseCode &&
@@ -1038,6 +1051,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     handleNewChat,
     handleSelectChat,
     selectedCourseCode,
+    courseCodePending,
     focusMode,
     chatId,
     messages.length,

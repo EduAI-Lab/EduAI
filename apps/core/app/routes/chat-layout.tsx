@@ -10,6 +10,7 @@ import {
 
 import {
   ChatChromeContext,
+  retainBreadcrumbCourseCode,
   type ChatChromeApi,
   type ChatChromeBridge,
   type ChatPageController,
@@ -93,12 +94,12 @@ export default function ChatLayout() {
     onRefresh: history.refresh,
   };
 
-  // A chat switch reports an empty course for a moment before the next
-  // conversation's code arrives. Keep the last one so the crumb does not fall
-  // through to the app name.
+  // Before the open chat reports, keep the last code so a switch does not
+  // flash the crumb. A reported null is a chat with no course and clears it.
   const courseCodeRef = useRef<string | null>(null);
-  if (bridge?.courseCode) courseCodeRef.current = bridge.courseCode;
-  const courseCode = bridge?.courseCode || courseCodeRef.current;
+  const reportedCourseCode = bridge ? (bridge.courseCode ?? null) : undefined;
+  const courseCode = retainBreadcrumbCourseCode(reportedCourseCode, courseCodeRef.current);
+  if (bridge) courseCodeRef.current = courseCode;
 
   return (
     <ChatChromeContext.Provider value={api}>
