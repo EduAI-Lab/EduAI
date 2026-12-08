@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { needsCourseRag } from "~/lib/ai/chat-intent";
+import { buildRetrievalQuery, needsCourseRag } from "~/lib/ai/chat-intent";
 
 describe("needsCourseRag", () => {
   it("returns false when no course is selected", () => {
@@ -74,5 +74,43 @@ describe("needsCourseRag", () => {
     ]) {
       expect(needsCourseRag(message, true)).toBe(false);
     }
+  });
+});
+
+describe("buildRetrievalQuery (#2294)", () => {
+  it("searches a short follow-up together with the previous user turn", () => {
+    expect(buildRetrievalQuery("can i get a practice problem", "what does && mean")).toBe(
+      "what does && mean\ncan i get a practice problem",
+    );
+  });
+
+  it("searches a longer, self-contained question on its own", () => {
+    const question = "How does a for loop differ from a while loop when counting in Java?";
+    expect(buildRetrievalQuery(question, "what does && mean")).toBe(question);
+  });
+
+  it("searches the latest message alone on the first turn", () => {
+    expect(buildRetrievalQuery("can i get a practice problem", null)).toBe(
+      "can i get a practice problem",
+    );
+  });
+
+  it("searches a short but self-contained new question on its own, not merged with the old topic", () => {
+    for (const question of [
+      "what is recursion?",
+      "explain big O notation",
+      "what's on the midterm?",
+    ]) {
+      expect(buildRetrievalQuery(question, "what does && mean")).toBe(question);
+    }
+  });
+
+  it("still merges other pronoun/continuation follow-ups with no topic of their own", () => {
+    expect(buildRetrievalQuery("quiz me on that", "what does && mean")).toBe(
+      "what does && mean\nquiz me on that",
+    );
+    expect(buildRetrievalQuery("another one please", "what does && mean")).toBe(
+      "what does && mean\nanother one please",
+    );
   });
 });

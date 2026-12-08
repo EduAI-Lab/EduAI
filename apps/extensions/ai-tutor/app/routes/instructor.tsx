@@ -46,6 +46,7 @@ import {
 import { loadCourseFacets } from "~/lib/course-facets";
 import { redirectToContextualCourse } from "~/lib/list-params";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
+import { MissingCourseNotice } from "~/components/courses/MissingCourseNotice";
 
 /**
  * Loads the instructor's course list. The backend scopes /courses to the
@@ -62,7 +63,11 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // total. `total` is now the filtered total, so the pager stays honest.
   const url = new URL(request.url);
   const selection = readCourseListSelection(url);
-  await redirectToContextualCourse(request, "instructor", api.listCourses);
+  const missingCoreCourseId = await redirectToContextualCourse(
+    request,
+    "instructor",
+    api.listCourses,
+  );
   // Optional `?pageSize=` override (clamped to the same ceiling the API uses).
   // The default stays COURSE_LIST_PAGE_SIZE; e2e and bookmarkable narrow pages
   // can request a smaller window without seeding 200+ courses.
@@ -105,6 +110,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     pageSize: page.pageSize,
     selection,
     facets,
+    missingCoreCourseId,
   };
 }
 
@@ -137,7 +143,7 @@ export default function InstructorHome({ loaderData }: Route.ComponentProps) {
   // Read straight from loaderData (not local state) so navigating pages via the
   // URL re-renders with the new page rather than freezing the first one.
   const courses = loaderData.courses ?? [];
-  const { total, page, pageSize, selection, facets } = loaderData;
+  const { total, page, pageSize, selection, facets, missingCoreCourseId } = loaderData;
   const navigation = useNavigation();
   // Question Maker's "Send to AI Tutor" lands here only when the loader found
   // no AI Tutor course for its Core course (see redirectToContextualCourse).
@@ -155,7 +161,7 @@ export default function InstructorHome({ loaderData }: Route.ComponentProps) {
     <div className="flex flex-col gap-6 px-4 pt-6 pb-8 lg:px-6">
       <PageHeading heading="Courses" subheading="Browse your courses and manage their content." />
 
-      {sentFromQuestionMaker && (
+      {sentFromQuestionMaker ? (
         <Alert>
           <AlertDescription>
             We couldn't find this course among your AI Tutor courses, so the question can't be added
@@ -163,6 +169,10 @@ export default function InstructorHome({ loaderData }: Route.ComponentProps) {
             its instructors here. Once the course shows up in this list, send the question again.
           </AlertDescription>
         </Alert>
+      ) : (
+        missingCoreCourseId && (
+          <MissingCourseNotice coreCourseId={missingCoreCourseId} audience="staff" />
+        )
       )}
 
       {/* `data-tour` anchor for the staff tours (see lib/tours/tour-definitions) —

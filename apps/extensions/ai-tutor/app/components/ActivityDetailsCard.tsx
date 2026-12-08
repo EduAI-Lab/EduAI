@@ -1,9 +1,11 @@
 import { memo, useMemo, useState } from "react";
 import { IconChevronDown, IconListDetails } from "@tabler/icons-react";
+import { findFigureReference } from "@eduai/types";
 import { AnswerOption } from "@eduai/ui";
 import { cn } from "~/lib/utils";
 import { readActivityAnswer } from "../lib/api-schemas";
 import type { Activity } from "../lib/types";
+import { FigureReferenceWarning, QuestionFigure } from "./QuestionFigure";
 
 type ActivityDetailsCardProps = {
   activity: Activity;
@@ -29,13 +31,15 @@ function ActivityDetailsCard({ activity }: ActivityDetailsCardProps) {
       choices.length > 0 ||
       correctChoiceIndex !== null ||
       Boolean(shortAnswerText) ||
-      activity.hints.length > 0;
+      activity.hints.length > 0 ||
+      Boolean(activity.figure);
 
     return {
       choices,
       correctChoiceIndex,
       shortAnswerText,
       hasContent,
+      figureReference: activity.figure ? null : findFigureReference(activity.question),
     };
   }, [activity]);
 
@@ -59,6 +63,12 @@ function ActivityDetailsCard({ activity }: ActivityDetailsCardProps) {
           aria-hidden="true"
         />
       </button>
+      {details.figureReference && (
+        <FigureReferenceWarning
+          reference={details.figureReference}
+          className="mx-4 mb-3 rounded-[var(--radius-md)]"
+        />
+      )}
       {open && (
         <div
           id={`activity-${activity.id}-details`}
@@ -70,6 +80,15 @@ function ActivityDetailsCard({ activity }: ActivityDetailsCardProps) {
                 Internal title
               </div>
               <p className="mt-1 whitespace-pre-wrap">{activity.title}</p>
+            </div>
+          )}
+
+          {activity.figure && (
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Figure
+              </div>
+              <QuestionFigure figure={activity.figure} className="mt-1" />
             </div>
           )}
 

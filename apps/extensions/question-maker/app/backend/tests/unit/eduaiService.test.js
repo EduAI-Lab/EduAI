@@ -394,6 +394,71 @@ describe("generateQuestions", () => {
     expect(capturedConsoleOutput()).not.toContain(repairCanary);
   });
 
+  describe("figure references (#2295)", () => {
+    const question = (content) => ({
+      content,
+      description: "d",
+      difficulty: "easy",
+      reasoning_level: "factual",
+      type: "SA",
+      answer: "a",
+    });
+
+    it("asks for self-contained questions and drops ones citing unseen figures", async () => {
+      axios.post.mockResolvedValue({
+        status: 200,
+        data: {
+          content: [
+            question("What does the program in Figure 2.1 print?"),
+            question("What does `if (55 >= 50)` evaluate to?"),
+          ],
+        },
+      });
+
+      const out = await eduaiService.generateQuestions(baseParams);
+
+      expect(JSON.stringify(axios.post.mock.calls[0][1])).toContain("self-contained");
+      expect(out.map((q) => q.content)).toEqual(["What does `if (55 >= 50)` evaluate to?"]);
+    });
+
+    it("keeps weak matches but flags them for review", async () => {
+      axios.post.mockResolvedValue({
+        status: 200,
+        data: {
+          content: [
+            question("Using the table below, find the max."),
+            question("Run Dijkstra on the following graph: A-B (4), B-C (1)."),
+          ],
+        },
+      });
+
+      const out = await eduaiService.generateQuestions(baseParams);
+
+      expect(out.map((q) => q.figure_reference)).toEqual(["table below", undefined]);
+    });
+
+    it("fails rather than return only figure-dependent questions", async () => {
+      axios.post.mockResolvedValue({
+        status: 200,
+        data: { content: [question("Using the diagram above, find the max.")] },
+      });
+      await expect(eduaiService.generateQuestions(baseParams)).rejects.toThrow();
+    });
+
+    it("keeps extracted questions as written when the caller overrides the prompt", async () => {
+      axios.post.mockResolvedValue({
+        status: 200,
+        data: { content: [question("Refer to Figure 3. Name the root node.")] },
+      });
+      const out = await eduaiService.generateQuestions({
+        ...baseParams,
+        systemPromptOverride: "Extract questions.",
+        userPromptOverride: "Source",
+      });
+      expect(out).toHaveLength(1);
+    });
+  });
+
   it("throws when prompt is missing, or both courseCode and courseId are missing", async () => {
     await expect(eduaiService.generateQuestions({ prompt: "x" })).rejects.toThrow(/required/i);
     await expect(eduaiService.generateQuestions({ courseCode: "BIO 101" })).rejects.toThrow(

@@ -16,6 +16,7 @@ import {
   validateTestApiKeyAdmission,
 } from "../middleware/aiAdmission.js";
 import { campusProbeParams, FALLBACK_GENERATION_MODEL } from "./modelCatalog.js";
+import { matchFigureReference } from "@eduai/types";
 
 // Debug prefix for EduAI troubleshooting (grep for this to see all EduAI logs)
 /** Core caps `pageSize` at 200 (#1041). */
@@ -388,6 +389,7 @@ Requirements:
 - Reasoning distribution: Factual: ${reasoningDistribution.factual}%, Analytical: ${reasoningDistribution.analytical}%, Application: ${reasoningDistribution.application}%
 - Each question should be relevant to the course material
 - For each question, you MUST generate a correct answer based on the question content
+- Every question must be self-contained: never refer to a figure, table, diagram, listing, slide, or page the student cannot see (e.g. "Figure 2.1", "the table below"). Put any code, data, or values the question needs directly in the question text.
 
 Format each question as a JSON object with these exact fields:
   {
@@ -592,6 +594,20 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
         throw new Error("No valid questions found in EduAI response");
       }
 
+      // Generated (not extracted) questions must not cite visuals the student never sees (#2295).
+      // Only unambiguous references are dropped; weaker matches are flagged for the instructor.
+      const figureReferenceOf = (q) =>
+        systemPromptOverride ? null : matchFigureReference(q.content);
+      const selfContainedQuestions = validQuestions.filter((q) => !figureReferenceOf(q)?.strong);
+      if (selfContainedQuestions.length < validQuestions.length) {
+        console.warn(`${DEBUG_PREFIX} dropped generated questions that reference figures`, {
+          dropped: validQuestions.length - selfContainedQuestions.length,
+        });
+      }
+      if (selfContainedQuestions.length === 0) {
+        throw new Error("Every generated question referenced a figure or table");
+      }
+
       /** Parse MCQ choices from content when model embeds "A) ... B) ..." in content. Returns { questionText, choices }. */
       const parseChoicesFromContent = (text) => {
         if (!text || typeof text !== "string") return { questionText: text || "", choices: [] };
@@ -618,7 +634,7 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
       // boundary authoritative so one response cannot fan out into an
       // unbounded approval/upload batch; `boundedNumQuestions` already applies
       // the deployment-wide config.maxQuestions ceiling.
-      const normalizedQuestions = validQuestions
+      const normalizedQuestions = selfContainedQuestions
         .slice(0, boundedNumQuestions)
         .map((question, index) => {
           console.log(`${DEBUG_PREFIX} normalizing question`, {
@@ -738,7 +754,9 @@ CRITICAL: Your previous reply was not valid JSON. Reply with ONLY a JSON array o
                 : null;
           }
 
+          const figureReference = figureReferenceOf(question);
           return {
+            ...(figureReference && { figure_reference: figureReference.phrase }),
             content,
             description,
             difficulty: question.difficulty,

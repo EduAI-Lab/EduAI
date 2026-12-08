@@ -25,6 +25,7 @@ import {
   RAG_ANSWER_RULES,
   RAG_GENERAL_CS_CARVE_OUT,
   SHORT_FIRST_ANSWER_INSTRUCTION,
+  BROAD_QUESTION_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
   HYBRID_RAG_MAX_CHUNKS,
@@ -105,6 +106,17 @@ describe("SHORT_FIRST_ANSWER_INSTRUCTION", () => {
     expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain(
       "Course instructions on response style take priority",
     );
+  });
+});
+
+describe("BROAD_QUESTION_INSTRUCTION", () => {
+  it("answers a broad question directly instead of asking the student to narrow it down (#2297)", () => {
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("is not the same as an ambiguous one");
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("answer it directly with a short overview first");
+    expect(BROAD_QUESTION_INSTRUCTION).toContain(
+      "do not ask the student to narrow it down or say what background they have",
+    );
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("genuinely ambiguous");
   });
 });
 
@@ -765,6 +777,7 @@ describe("prepareBoundedSessionContext", () => {
 
   it("drops oldest messages when everything is recent but still over budget", () => {
     const messages = [
+      { id: "0", role: "user", content: "z".repeat(400) },
       { id: "1", role: "user", content: "a".repeat(400) },
       { id: "2", role: "assistant", content: "b".repeat(400) },
       { id: "3", role: "user", content: "c".repeat(400) },
@@ -772,11 +785,72 @@ describe("prepareBoundedSessionContext", () => {
 
     const bounded = prepareBoundedSessionContext(messages, {
       charBudget: 500,
+      recentCount: 4,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(500);
+  });
+
+  it("keeps the previous exchange when a short follow-up comes after a long reply (#2294)", () => {
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      {
+        id: "2",
+        role: "assistant",
+        content: `&& is logical AND with short-circuit evaluation. ${"x".repeat(4_000)}`,
+      },
+      { id: "3", role: "user", content: "can i get a practice problem" },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 1_000,
       recentCount: 3,
     });
 
-    expect(bounded.length).toBeLessThan(messages.length);
-    expect(totalModelChars(bounded)).toBeLessThanOrEqual(500);
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    expect(bounded[0].content).toBe("what does && mean");
+    expect(bounded[2].content).toBe("can i get a practice problem");
+    expect(String(bounded[1].content)).toContain("short-circuit");
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(1_000);
+  });
+
+  it("keeps the latest message whole and truncates an older turn instead, when the latest is close to budget (#2294 review)", () => {
+    const tailMarker = "QUESTION: what is wrong with my loop on line 40?";
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      { id: "2", role: "assistant", content: "x".repeat(10_000) },
+      { id: "3", role: "user", content: `${"y".repeat(24_950)}\n${tailMarker}` },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 28_000,
+      recentCount: 3,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    // The latest message is kept whole — its tail (the real question) survives.
+    expect(String(bounded[2].content)).toContain(tailMarker);
+    expect(String(bounded[2].content).length).toBe(messages[2].content.length);
+    // The older reply is the one that gets truncated to make room.
+    expect(String(bounded[1].content).length).toBeLessThan(10_000);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(28_000);
+  });
+
+  it("drops earlier turns when the latest message fills the budget (#2294 review)", () => {
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      { id: "2", role: "assistant", content: "x".repeat(10_000) },
+      { id: "3", role: "user", content: "y".repeat(30_000) },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 28_000,
+      recentCount: 3,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["3"]);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(28_000);
   });
 
   it("does not digest when total chars equal the 28k session budget exactly (#225 RAG-11)", () => {

@@ -83,6 +83,19 @@ function renderView(overrides: Partial<React.ComponentProps<typeof LessonActivit
 }
 
 describe("LessonActivityView", () => {
+  it("shows the attached figure with its alt text on the question card (#2295)", () => {
+    renderView({
+      activity: {
+        ...activity,
+        figure: { url: "/api/activities/1/figure?v=1", alt: "Flowchart of the if/else" },
+      },
+    });
+    expect(screen.getByRole("img", { name: "Flowchart of the if/else" })).toHaveAttribute(
+      "src",
+      expect.stringMatching(/\/api\/activities\/1\/figure\?v=1$/),
+    );
+  });
+
   it("disables Submit once the answer is correct (#1644 bug 5)", () => {
     renderView({ result: "Correct!", wasCorrect: true });
     expect(screen.getByRole("button", { name: /submit answer/i })).toBeDisabled();

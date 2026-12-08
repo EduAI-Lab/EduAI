@@ -69,6 +69,8 @@ import { useCourseTopicsContext } from "../hooks/useCourseTopics";
 import { AI_MODE_REQUIRED, ANSWER_REQUIRED, buildMcqSubmission } from "~/lib/activityForm";
 import { bankQuestionToActivityDraft } from "~/lib/bankQuestionToActivityDraft";
 import type { BankQuestion } from "~/lib/bankQuestionToActivityDraft";
+import { findFigureReference } from "@eduai/types";
+import { FigureReferenceWarning } from "./QuestionFigure";
 
 // Only the shape this component cares about from a JSON error body — parsed
 // at this I/O boundary (the caught error's raw text) rather than trusted via
@@ -117,6 +119,7 @@ export default function AddActivityPanel({
   } = useCourseTopicsContext();
   const [type, setType] = useState<"MCQ" | "SHORT_TEXT">("MCQ");
   const [question, setQuestion] = useState("");
+  const figureReference = findFigureReference(question);
   const [choices, setChoices] = useState<string[]>(["", "", "", ""]);
   const [correct, setCorrect] = useState(0);
   const [hasSelectedCorrect, setHasSelectedCorrect] = useState(false);
@@ -717,6 +720,7 @@ export default function AddActivityPanel({
                 placeholder="Write the question learners should answer…"
                 rows={4}
               />
+              {figureReference && <FigureReferenceWarning reference={figureReference} />}
             </div>
 
             {type === "MCQ" ? (
