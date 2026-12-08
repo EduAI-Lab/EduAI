@@ -39,7 +39,12 @@
  */
 import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
 import { Spinner } from "@eduai/ui";
-import { useNavigation, useParams, useSearchParams } from "react-router";
+import {
+  type ShouldRevalidateFunctionArgs,
+  useNavigation,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { toast } from "sonner";
 import {
   IconArrowsSort,
@@ -130,6 +135,30 @@ import {
 import { SEARCH_DEBOUNCE_MS as IMPORT_SEARCH_DEBOUNCE_MS } from "~/components/common/ListSearchInput";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
 
+function searchWithoutBankQuestion(url: URL): string {
+  const params = new URLSearchParams(url.search);
+  params.delete("bankQuestionId");
+  return params.toString();
+}
+
+/**
+ * Dropping `?bankQuestionId=` (cancel or create in the prefilled dialog) is
+ * UI-only: the loader never reads it, so don't refetch the lesson for it.
+ */
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  const onlyBankParamChanged =
+    !formMethod &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.search !== nextUrl.search &&
+    searchWithoutBankQuestion(currentUrl) === searchWithoutBankQuestion(nextUrl);
+  return onlyBankParamChanged ? false : defaultShouldRevalidate;
+}
+
 /**
  * Loads the lesson and its activities in parallel with the role gate (#1334).
  * Breadcrumb ancestry is fetched after paint in the component — not awaited
@@ -170,7 +199,10 @@ export async function clientLoader({ params, request }: Route.ClientLoaderArgs) 
 
 export default function InstructorLessonBuilder({ loaderData }: Route.ComponentProps) {
   const { lessonId } = useParams();
-  const [, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Set by the course page's "Add here" (Question Maker's "Send to AI Tutor"):
+  // open the Add activity dialog already filled in from that question.
+  const bankQuestionId = searchParams.get("bankQuestionId");
   const navigation = useNavigation();
   const numericLessonId = lessonId ? Number(lessonId) : null;
   const perms = useAtPermissions();
@@ -208,7 +240,23 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
   const [updatingModesFor, setUpdatingModesFor] = useState<number | null>(null);
   const [reorderingActivities, setReorderingActivities] = useState(false);
 
-  const [showAddPanel, setShowAddPanel] = useState(false);
+  const [showAddPanel, setShowAddPanel] = useState(bankQuestionId !== null);
+  // Dropped once the dialog closes, so a refresh doesn't reopen it.
+  const clearBankQuestionParam = () => {
+    if (bankQuestionId === null) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("bankQuestionId");
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const closeAddPanel = () => {
+    setShowAddPanel(false);
+    clearBankQuestionParam();
+  };
 
   const [editingActivityId, setEditingActivityId] = useState<number | null>(null);
   const [savingActivityId, setSavingActivityId] = useState<number | null>(null);
@@ -459,11 +507,13 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
         next.delete("search");
+        next.delete("bankQuestionId");
         next.set("page", String(lastPage));
         return next;
       });
       return;
     }
+    clearBankQuestionParam();
     await refreshActivities();
   };
 
@@ -1064,17 +1114,22 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
           ) : null}
 
           <PermissionGate allow={perms.canManageContent}>
-            <Dialog open={showAddPanel} onOpenChange={(open) => setShowAddPanel(open)}>
+            <Dialog
+              open={showAddPanel}
+              onOpenChange={(open) => (open ? setShowAddPanel(true) : closeAddPanel())}
+            >
               <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
                 {numericLessonId !== null && (
                   <AddActivityPanel
                     lessonId={numericLessonId}
                     courseOfferingId={courseOfferingId}
+                    initialBankQuestionId={bankQuestionId}
                     onActivityCreated={() => {
+                      // Clears ?bankQuestionId= itself: a second setSearchParams here would race its navigation.
                       void revealNewestActivity();
                       setShowAddPanel(false);
                     }}
-                    onCancel={() => setShowAddPanel(false)}
+                    onCancel={closeAddPanel}
                   />
                 )}
               </DialogContent>

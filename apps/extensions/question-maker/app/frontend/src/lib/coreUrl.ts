@@ -35,10 +35,18 @@ export function getAiTutorUrl(): string {
 /**
  * Instructor dashboard URL for AI Tutor preview from Question Maker.
  * When `coreCourseId` is set, AI Tutor opens the imported course matching that Core id.
+ * When `bankQuestionId` (the Core question id) is set too, that course page asks
+ * which lesson the question goes into ("Send to AI Tutor").
  */
-export function getAiTutorInstructorUrl(options?: { coreCourseId?: string | null }): string {
+export function getAiTutorInstructorUrl(options?: {
+  coreCourseId?: string | null;
+  bankQuestionId?: string | null;
+}): string {
   const base = `${getAiTutorUrl()}/instructor`;
+  const params: string[] = [];
   const coreCourseId = options?.coreCourseId?.trim();
-  if (!coreCourseId) return base;
-  return `${base}?coreCourseId=${encodeURIComponent(coreCourseId)}`;
+  if (coreCourseId) params.push(`coreCourseId=${encodeURIComponent(coreCourseId)}`);
+  const bankQuestionId = options?.bankQuestionId?.trim();
+  if (bankQuestionId) params.push(`bankQuestionId=${encodeURIComponent(bankQuestionId)}`);
+  return params.length ? `${base}?${params.join("&")}` : base;
 }

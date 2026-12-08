@@ -84,16 +84,19 @@ export async function redirectToContextualCourse(
   role: "student" | "instructor",
   listCourses: ContextualCourseLookup,
 ): Promise<void> {
-  const coreCourseId = new URL(request.url).searchParams.get("coreCourseId")?.trim();
+  const searchParams = new URL(request.url).searchParams;
+  const coreCourseId = searchParams.get("coreCourseId")?.trim();
   if (!coreCourseId) return;
+  // Question Maker's "Send to AI Tutor" link: the course page opens its lesson picker.
+  const bankQuestionId = searchParams.get("bankQuestionId")?.trim();
 
   const contextualCourse = (
     await listCourses({ page: 1, pageSize: 1, coreOfferingId: coreCourseId })
   ).data[0];
   if (contextualCourse) {
-    throw redirect(
-      `/${role}/courses/${contextualCourse.id}?coreCourseId=${encodeURIComponent(coreCourseId)}`,
-    );
+    const target = new URLSearchParams({ coreCourseId });
+    if (bankQuestionId) target.set("bankQuestionId", bankQuestionId);
+    throw redirect(`/${role}/courses/${contextualCourse.id}?${target}`);
   }
 }
 
