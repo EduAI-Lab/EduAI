@@ -97,7 +97,9 @@ const assistantContentTextSchema = z.union([
  */
 type MessageWithContent = { role?: string; content: unknown } & Record<string, unknown>;
 
-export function enforceOutputSafetyOnMessageContent(message: MessageWithContent): MessageWithContent {
+export function enforceOutputSafetyOnMessageContent(
+  message: MessageWithContent,
+): MessageWithContent {
   if (message.role !== "assistant") return message;
   const extracted = assistantContentTextSchema.safeParse(message.content);
   if (!extracted.success || !extracted.data) return message;
@@ -153,7 +155,10 @@ export function outputSafetyTransform<TOOLS extends ToolSet>(): StreamTextTransf
           const verdict = checkOutputSafety(text);
           if (verdict.blocked) {
             blocked = true;
-            controller.enqueue({ type: "error", error: new OutputSafetyBlockedError(verdict.reason) });
+            controller.enqueue({
+              type: "error",
+              error: new OutputSafetyBlockedError(verdict.reason),
+            });
             return;
           }
         }

@@ -194,7 +194,9 @@ describe("outputSafetyTransform (#2338)", () => {
     expect((errorParts[0] as { error: unknown }).error).toBeInstanceOf(OutputSafetyBlockedError);
     // Dropped once tripped — strictly fewer text-deltas reach the "client" than were sent.
     const forwardedDeltas = out.filter((p) => p.type === "text-delta");
-    expect(forwardedDeltas.length).toBeLessThan(parts.filter((p) => p.type === "text-delta").length);
+    expect(forwardedDeltas.length).toBeLessThan(
+      parts.filter((p) => p.type === "text-delta").length,
+    );
   });
 });
 
