@@ -2415,6 +2415,17 @@ The fixture server refuses to start outside `NODE_ENV=test` or against a databas
 - [Canvas route tests](apps/extensions/question-maker/app/backend/tests/integration/canvasRouteCoverage.integration.test.js) exercise bank imports with a null or course-owned topic and verify that a foreign topic is rejected before importing.
 - [API interceptor tests](apps/extensions/question-maker/app/frontend/src/tests/unit/api.test.ts) cover local reset times and the fallback message for an invalid reset timestamp.
 
+### Focused coverage for optional topics and rate limits
+
+Run these commands from the repository root. They use mocked Canvas and model responses and require no live services.
+
+```sh
+npm run test:coverage -w question-maker-backend -- --maxWorkers=2 --coverage.reportsDirectory=coverage/qm-review-canvas --coverage.include=src/routes/canvas.js canvasRouteCoverage canvasErrorContract canvasAuth canvasRbac
+npm run test:coverage -w question-maker-frontend -- --maxWorkers=2 --coverage.reportsDirectory=coverage/qm-review-frontend --coverage.include=src/components/composer/ComposerMetadataFields.tsx --coverage.include=src/components/questions/AddQuestionDialog.tsx --coverage.include=src/services/api.ts ComposerMetadataFields AddQuestionDialogView AddQuestionDialogCreate QuestionComposerPage questionGenerationStream src/tests/unit/api.test.ts
+```
+
+Each command writes an LCOV report to the named directory in its workspace. The terminal summary measures all executable lines in the selected files. GitHub’s patch report measures the executable lines changed by the PR and flags files below 80%.
+
 ## Question Maker progressive generation
 
 - Backend unit tests in `progressiveGeneration.test.js` and `progressiveChoiceContract.test.js` cover type limits, batch size, concurrency, deadlines, retries, duplicate rejection, choice normalization, and cancellation.
