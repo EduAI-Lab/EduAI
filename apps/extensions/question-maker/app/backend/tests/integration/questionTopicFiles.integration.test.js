@@ -125,7 +125,7 @@ describeDb("selected-topic question generation across the Core HTTP boundary", (
     if (server) await new Promise((resolve) => server.close(resolve));
     vi.unstubAllEnvs();
   });
-  const generate = (topicIds) =>
+  const generate = (topicIds, streaming = false) =>
     request(app)
       .post("/api/eduai/generate-questions")
       .set("Cookie", "session=integration-caller")
@@ -133,6 +133,7 @@ describeDb("selected-topic question generation across the Core HTTP boundary", (
       .send({
         courseId: course.id,
         topicIds,
+        streaming,
         prompt: "Generate a short answer question",
         model: "vllm:test-model",
         numQuestions: 1,
@@ -177,10 +178,18 @@ describeDb("selected-topic question generation across the Core HTTP boundary", (
     expect(response.body.code).toBe("SELECTED_TOPICS_HAVE_NO_USABLE_FILES");
     expect(calls.some((call) => call.path === "/api/completion")).toBe(false);
   });
-  it("does not retry denied content retrieval with a service key or generate without files", async () => {
-    denyContext = true;
-    expect((await generate([a.id])).status).toBe(500);
-    expect(calls.filter((call) => call.path.endsWith("/topic-material-context"))).toHaveLength(1);
-    expect(calls.some((call) => call.path === "/api/completion")).toBe(false);
-  });
+  it.each([false, true])(
+    "returns 403 without a service-key retry or model call (streaming: %s)",
+    async (streaming) => {
+      denyContext = true;
+      const response = await generate([a.id], streaming);
+      expect(response.status).toBe(403);
+      expect(response.body).toMatchObject({ success: false, code: "QM_TOPIC_CONTEXT_FORBIDDEN" });
+      const contextCalls = calls.filter((call) => call.path.endsWith("/topic-material-context"));
+      expect(contextCalls).toHaveLength(1);
+      expect(contextCalls[0].headers.cookie).toBe("session=integration-caller");
+      expect(contextCalls[0].headers.authorization).toBeUndefined();
+      expect(calls.some((call) => call.path === "/api/completion")).toBe(false);
+    },
+  );
 });
