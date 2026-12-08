@@ -391,7 +391,7 @@ export default function InstructorChatPage() {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to="/chat">Course Chat</Link>
+                <Link to="/chat">Ask AI</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />

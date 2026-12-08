@@ -17,7 +17,7 @@ A scenario explicitly marked as a bug is evidence of unintended behavior, not a 
 | Application | Use it for | Main places to look |
 | --- | --- | --- |
 | **EduAI Core** | Signing in, finding courses, course materials, account settings, and platform administration | Dashboard, Courses, Settings |
-| **Course Chat** | Asking questions answered from one course's materials (part of Core, opened like an app) | New chat, History, Courses, Course Assistant for instructors |
+| **Ask AI** | Asking questions answered from one course's materials (part of Core, opened like an app) | New chat, History, Courses, Course Assistant for instructors |
 | **AI Tutor** | Working through structured learning activities with guided AI help | Dashboard, Courses, course content, activity chat |
 | **Question Maker** | Creating questions, assessments, exam variants, and Canvas imports/exports | Dashboard, Courses, Question Library, course workspace |
 
@@ -27,7 +27,7 @@ You remain signed in because Core provides the shared session for all three appl
 ## Navigation shared across the platform
 
 - Use the **navigation bar** on the left for the main sections of the current application; on a phone, open it with the menu button in the top bar.
-- Use the **app switcher** (the app icon at the top of the left navigation bar, or in the top bar on a phone) to open Core, Course Chat, AI Tutor, or Question Maker.
+- Use the **app switcher** (the app icon at the top of the left navigation bar, or in the top bar on a phone) to open Core, Ask AI, AI Tutor, or Question Maker.
 - Use the **search/command button** in the header, or `Ctrl+K` / `Cmd+K`, to find destinations and switch courses quickly.
 - Open **Account** in the left navigation bar for Settings and Log out.
 - Use **Help** for the in-product guide. Some controls also have a small **(i)**: hover over or focus it for a one-line summary, or select it for a short explanation linking to the matching Help section.
@@ -76,7 +76,7 @@ EduAI combines a platform role with course-level access.
 
 | Role or access | Typical capabilities |
 | --- | --- |
-| **STUDENT** | View enrolled published courses, use course chat, and complete published AI Tutor activities |
+| **STUDENT** | View enrolled published courses, use Ask AI, and complete published AI Tutor activities |
 | **TA course access** | Student capabilities plus staff access for assigned courses, such as roster/material visibility in Core and grading/oversight in AI Tutor |
 | **INSTRUCTOR** | Manage assigned courses and materials, connect Canvas, author AI Tutor content, and use Question Maker |
 | **UNIT_ADMIN** | Manage courses within authorized departments and use unit-scoped administration |
@@ -126,8 +126,8 @@ If your course already exists in Canvas, you don't need to create it by hand: fe
 
 ### Ask a course-aware question
 
-1. Open **Course Chat** from the app switcher. You can also start it from your dashboard or, as a student, with **Chat about this course** on a course page.
-2. Select the course whose materials should ground the response: open **Courses** in Course Chat's navigation bar, or use the course chip under the message box.
+1. Open **Ask AI** from the app switcher. You can also start it from your dashboard or, as a student, with **Chat about this course** on a course page.
+2. Select the course whose materials should ground the response: open **Courses** in Ask AI's navigation bar, or use the course chip under the message box.
 3. Choose an available model if the interface offers a choice.
 4. Enter a clear question and send it.
 5. Continue in the same chat when asking follow-up questions about the same course.
@@ -136,10 +136,10 @@ Use the attachment control to add up to three PDF, Word, PowerPoint, Excel, UTF-
 
 The selected course controls which material can be retrieved; changing course starts a separate chat. Use **New chat** to start over, and **History** in the navigation bar to reopen an earlier conversation. AI responses can be incomplete or wrong; verify important academic information against course materials and instructor guidance.
 
-**Assistive Mode.** Course Chat has an **Assistive Mode** toggle (the same switch as Settings → Accessibility) that reformats answers into a predictable structure (top summary, short stages, an explicit "next?" prompt) for readers who find long unbroken prose hard to work through. Turning it on may switch the request to a larger model, so replies can take longer; the progress indicator shows an expected duration and says so when a reply is taking longer than usual. Toggling Assistive Mode on the last reply re-generates that reply in place rather than only restyling it. Set your default in
+**Assistive Mode.** Ask AI has an **Assistive Mode** toggle (the same switch as Settings → Accessibility) that reformats answers into a predictable structure (top summary, short stages, an explicit "next?" prompt) for readers who find long unbroken prose hard to work through. Turning it on may switch the request to a larger model, so replies can take longer; the progress indicator shows an expected duration and says so when a reply is taking longer than usual. Toggling Assistive Mode on the last reply re-generates that reply in place rather than only restyling it. Set your default in
 **Settings → Accessibility**.
 
-**Restrict Course Chat.** Instructors can turn on **Restrict Course Chat to this course** in a course's **Settings** tab so that course chat declines questions unrelated to the course. An administrator can switch the feature off for every course with **Course chat restriction available** in **Admin → Settings**; the course switch then says so.
+**Restrict Ask AI.** Instructors can turn on **Restrict Ask AI to this course** in a course's **Settings** tab so that Ask AI declines questions unrelated to the course. An administrator can switch the feature off for every course with **Ask AI restriction available** in **Admin → Settings**; the course switch then says so.
 
 **Model selection and Auto.** Where the model picker offers **Auto**, EduAI chooses a model per message based on the question. Administrators decide in **AI Management** which Auto modes are available, so the picker may show one, both, or neither. Some models are hosted on UBC hardware; a "degraded" indicator in the header means those machines are busy, not that anything is broken.
 
@@ -147,12 +147,12 @@ Do not put passwords, API keys, private student information, or other secrets in
 
 ### Work with course materials
 
-- Students use course chat rather than the course Materials tab. Course-material files and their names are hidden from students; staff retain materials access according to their course permissions.
-- Instructors and TAs can upload learning materials, several files at once with progress shown for each, and instructors may connect/sync Canvas content. Materials are the reference content used to ground course chat, not a place for student submissions.
-- Instructors choose which files students can see in the course's **Settings** tab, under **What students see**: every file at once, by topic, or one file at a time, with an optional date for each file. A hidden file is not used to answer students in course chat.
-- **Materials are course learning materials only:** lecture notes, slides, readings and assignments. Don't upload rosters, grades or admin documents. Course chat, Penny and topic matching read every file here.
+- Students use Ask AI rather than the course Materials tab. Course-material files and their names are hidden from students; staff retain materials access according to their course permissions.
+- Instructors and TAs can upload learning materials, several files at once with progress shown for each, and instructors may connect/sync Canvas content. Materials are the reference content used to ground Ask AI, not a place for student submissions.
+- Instructors choose which files students can see in the course's **Settings** tab, under **What students see**: every file at once, by topic, or one file at a time, with an optional date for each file. A hidden file is not used to answer students in Ask AI.
+- **Materials are course learning materials only:** lecture notes, slides, readings and assignments. Don't upload rosters, grades or admin documents. Ask AI, Penny and topic matching read every file here.
 - PNG, JPEG and WebP images are transcribed by a vision model before indexing. Check the transcription and retrieval with real examples; handwriting and charts can be misread. A scanned PDF without a text layer still needs OCR or conversion to a supported image.
-- A file may be linked to up to three approved topics. Automatic matching uses existing accepted topics; it does not invent new topics on upload. Instructors can change the links on the file. Use **Topics → Suggest topics** to request new suggestions, then review them. Core and course chat show students approved topics only, never suggestions or Uncategorized. AI Tutor's course page can still list suggestions that were never approved, and keeps listing one after it is dismissed; this is a known bug ([#1956](https://github.com/EduAI-Lab/EduAI/issues/1956)).
+- A file may be linked to up to three approved topics. Automatic matching uses existing accepted topics; it does not invent new topics on upload. Instructors can change the links on the file. Use **Topics → Suggest topics** to request new suggestions, then review them. Core and Ask AI show students approved topics only, never suggestions or Uncategorized. AI Tutor's course page can still list suggestions that were never approved, and keeps listing one after it is dismissed; this is a known bug ([#1956](https://github.com/EduAI-Lab/EduAI/issues/1956)).
 - Uploaded material is processed and indexed before it becomes useful to course-aware chat. A processing failure means the file may not be available to retrieval.
 - If Canvas is unavailable or a sync is rate-limited, wait and retry rather than starting multiple simultaneous syncs.
 
@@ -204,13 +204,13 @@ The full link is shown **once**, when you create it. Copy it then; EduAI stores 
 
 ### Instructor: the Course Assistant
 
-Once you teach at least one published course, **Course Assistant** appears in Course Chat's navigation bar, below **Courses**, whatever your platform role.
+Once you teach at least one published course, **Course Assistant** appears in Ask AI's navigation bar, below **Courses**, whatever your platform role.
 It is a read-only helper for *running* one of your published courses — it can answer questions about that course's roster, enrollments, and topics, and nothing else.
 
 1. Open **Course Assistant** and pick one of your published courses.
 2. Ask about the roster or topics — for example "who enrolled in the last 7 days?" or "list the topics defined for this course".
 
-What it deliberately cannot do: reach another course, look up platform users, triage bug reports, search course materials, or change anything. It is not a tutoring assistant; use Course Chat for that.
+What it deliberately cannot do: reach another course, look up platform users, triage bug reports, search course materials, or change anything. It is not a tutoring assistant; use Ask AI for that.
 
 ### Instructor and unit administrator: chat oversight
 
@@ -274,7 +274,7 @@ Terms of use:
 
 - Keep your key private. Don't commit it to a repository, paste it in a shared notebook, or give it to anyone. If it leaks, delete it in **Settings → API Keys** and create a new one.
 - Don't send participant or personal data unless your ethics approval covers processing it on UBC's EduAI servers.
-- Use stays within your daily limits. Course chat comes first: when the campus models are busy, your request may be turned away for a few seconds.
+- Use stays within your daily limits. Ask AI comes first: when the campus models are busy, your request may be turned away for a few seconds.
 - Every request is recorded against your account (not its content), and administrators review use.
 
 What an API response means:

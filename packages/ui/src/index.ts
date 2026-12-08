@@ -202,9 +202,10 @@ export type {
 } from "./hooks/use-ai-service-status";
 export { useHistoryOnOpen } from "./hooks/use-history-on-open";
 export type { UseHistoryOnOpenOptions, UseHistoryOnOpenResult } from "./hooks/use-history-on-open";
-export { AccessibilitySettings } from "./settings/accessibility-settings";
+export { AccessibilitySettings, UI_ACCENT_VALUES } from "./settings/accessibility-settings";
 export type {
   AccessibilitySettingsProps,
+  UiAccent as AccessibilityUiAccent,
   UiDensity as AccessibilityUiDensity,
   UiTheme as AccessibilityUiTheme,
 } from "./settings/accessibility-settings";

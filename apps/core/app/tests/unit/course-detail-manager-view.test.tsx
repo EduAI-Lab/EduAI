@@ -910,7 +910,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
     );
     expect(results()).toHaveValue(12);
     expect(screen.getByLabelText(/minimum match relevance/i)).toHaveValue(0.8);
-    expect(screen.getByRole("switch", { name: /restrict course chat/i })).toBeChecked();
+    expect(screen.getByRole("switch", { name: /restrict ask ai/i })).toBeChecked();
     expect(screen.getByRole("switch", { name: /answer from this course/i })).not.toBeChecked();
     fireEvent.change(results(), { target: { value: "11" } });
     fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
@@ -932,7 +932,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
     openCourseSection(/settings/i);
 
     const toggle = screen.getByRole("switch", {
-      name: /restrict course chat to this course/i,
+      name: /restrict ask ai to this course/i,
     });
     expect(toggle).toHaveAttribute("aria-checked", "false");
 
@@ -961,7 +961,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
     openCourseSection(/settings/i);
 
     const toggle = screen.getByRole("switch", {
-      name: /restrict course chat to this course/i,
+      name: /restrict ask ai to this course/i,
     });
     expect(toggle).toHaveAttribute("aria-checked", "true");
 
@@ -992,9 +992,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
 
     expect(screen.getByText(/turned off for the whole platform/i)).toBeInTheDocument();
     // Still editable, so an instructor can set it ahead of the platform switch.
-    expect(
-      screen.getByRole("switch", { name: /restrict course chat to this course/i }),
-    ).toBeEnabled();
+    expect(screen.getByRole("switch", { name: /restrict ask ai to this course/i })).toBeEnabled();
   });
 
   it("shows no platform warning while the platform policy is on (#1938)", () => {
@@ -1092,6 +1090,14 @@ describe("CourseDetailManagerView — access-gated visibility", () => {
     openCourseSection(/enrollments/i);
     expect(screen.queryByRole("button", { name: /remove student/i })).not.toBeInTheDocument();
     expect(screen.queryByText("Add students")).not.toBeInTheDocument();
+  });
+
+  it("drops the Add students setup step when the manage-enrollments grant is off (#2162)", () => {
+    renderView({ access: "instructor" }, { "instructors.canManageEnrollments": false });
+    expect(screen.queryByText("Add students")).not.toBeInTheDocument();
+    cleanup();
+    renderView({ access: "instructor" });
+    expect(screen.getByText("Add students")).toBeInTheDocument();
   });
 
   it("hides the TAs and settings tabs for a plain TA access level", () => {

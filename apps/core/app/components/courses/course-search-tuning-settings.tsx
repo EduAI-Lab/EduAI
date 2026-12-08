@@ -80,15 +80,15 @@ export function CourseSearchTuningSettings({
           Search Tuning
         </CardTitle>
         <CardDescription>
-          Override how course chat searches this course's materials by default. Leave a field blank
-          to use the platform default.
+          Override how Ask AI searches this course's materials by default. Leave a field blank to
+          use the platform default.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="grid gap-6 max-w-sm">
           <div className="flex items-center justify-between gap-3 rounded-lg border p-4">
             <div className="flex flex-col gap-1">
-              <Label htmlFor="course-scope-guardrail">Restrict Course Chat to this course</Label>
+              <Label htmlFor="course-scope-guardrail">Restrict Ask AI to this course</Label>
               <p className="text-xs text-muted-foreground">
                 When enabled, clearly off-topic student requests are redirected. This is off by
                 default.
@@ -105,7 +105,7 @@ export function CourseSearchTuningSettings({
               id="course-scope-guardrail"
               checked={courseScopeGuardrailEnabled}
               onCheckedChange={setCourseScopeGuardrailEnabled}
-              aria-label="Restrict Course Chat to this course"
+              aria-label="Restrict Ask AI to this course"
             />
           </div>
           <div className="flex items-center justify-between gap-3 rounded-lg border p-4">
@@ -141,8 +141,7 @@ export function CourseSearchTuningSettings({
               onChange={(e) => setRagTopK(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Maximum number of material excerpts course chat can use to answer each question
-              (1–20).
+              Maximum number of material excerpts Ask AI can use to answer each question (1–20).
             </p>
           </div>
 

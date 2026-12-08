@@ -19,6 +19,15 @@ export const CORE_TOURS = {
         body: "A quick 30-second tour of the essentials. You can skip anytime and replay it later from the (?) button.",
       },
       {
+        // #2305: first-timers missed the chat under its old name.
+        id: "ask-ai",
+        route: "/dashboard",
+        target: "ask-ai",
+        placement: "right",
+        title: "Ask AI",
+        body: "Questions about your course? Ask here. It answers from your course's own materials.",
+      },
+      {
         id: "dashboard",
         route: "/dashboard",
         target: "dashboard-hero",

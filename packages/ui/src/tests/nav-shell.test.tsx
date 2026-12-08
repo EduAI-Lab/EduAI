@@ -484,6 +484,24 @@ describe("NavShell — app-supplied trays and link actions", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a link's description as a tooltip and carries its tour anchor (#2305)", async () => {
+    const link = {
+      key: "chat",
+      label: "Ask AI",
+      href: "/chat",
+      description: "Ask AI about your course materials",
+      tourId: "ask-ai",
+    };
+    renderShell({}, makeModel({ entries: [{ kind: "link", link }] }));
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    const tile = within(rail).getByRole("link", { name: "Ask AI" });
+    expect(tile).toHaveAttribute("data-tour", "ask-ai");
+    fireEvent.focus(tile);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Ask AI about your course materials",
+    );
+  });
+
   it("omits All courses without coursesHref", async () => {
     renderShell(
       {},

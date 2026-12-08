@@ -38,7 +38,7 @@ export function ChatWelcome({
         )}
         <div className="flex items-center justify-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-[1.75rem]">
-            Course Chat
+            Ask AI
           </h1>
           <HelpHint {...CORE_HELP.chatScope} LinkComponent={Link} side="bottom" />
         </div>

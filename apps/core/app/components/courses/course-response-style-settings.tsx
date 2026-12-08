@@ -80,8 +80,8 @@ function ResponseStyleForm({
               AI response style
             </CardTitle>
             <CardDescription>
-              Choose how the course chatbot should respond. These preferences shape the AI&apos;s
-              tone and structure — students see that AI is enabled, not the underlying instructions.
+              Choose how Ask AI should respond. These preferences shape the AI&apos;s tone and
+              structure — students see that AI is enabled, not the underlying instructions.
             </CardDescription>
           </CardHeader>
         )}
@@ -91,7 +91,7 @@ function ResponseStyleForm({
               AI response style
             </p>
             <p className="text-xs text-muted-foreground mb-3">
-              Choose how the course chatbot should respond for students.
+              Choose how Ask AI should respond for students.
             </p>
           </div>
         )}
