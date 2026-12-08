@@ -47,12 +47,12 @@ beforeEach(() => {
 });
 
 /** Opens the Radix select with the given trigger id and takes its first option. */
-async function selectFirstOption(triggerId: string) {
+async function selectFirstOption(triggerId: string, name?: string) {
   const trigger = document.getElementById(triggerId);
   if (!trigger) throw new Error(`No select trigger #${triggerId}`);
   // Radix opens on Enter; a pointer click needs capture APIs jsdom lacks.
   fireEvent.keyDown(trigger, { key: "Enter" });
-  fireEvent.click(await screen.findByRole("option"));
+  fireEvent.click(await screen.findByRole("option", { name }));
 }
 
 describe("CanvasImportDialog", () => {
@@ -141,9 +141,8 @@ describe("CanvasImportDialog", () => {
     render(<CanvasImportDialog open onClose={vi.fn()} courseId={9} />);
 
     await waitFor(() => expect(canvasService.getQuizzes).toHaveBeenCalledWith(1));
-    // The topic select auto-picks the only topic; the quiz has to be chosen,
-    // and choosing it fills the assessment name.
     await selectFirstOption("quiz");
+    await selectFirstOption("topic", "Topic A");
 
     const submit = await screen.findByTestId("canvas-import-submit");
     await waitFor(() => expect(submit).toBeEnabled());

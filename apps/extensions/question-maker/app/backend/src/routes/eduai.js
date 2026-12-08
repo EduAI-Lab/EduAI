@@ -9,6 +9,7 @@ import { config } from "../config/settings.js";
 import { authenticateToken } from "../middleware/auth.js";
 import eduaiService from "../services/eduaiService.js";
 import { questionMaterialContext } from "../services/questionMaterialContext.js";
+import { inferComposerQuestionType } from "../services/composerQuestionType.js";
 import {
   resolveAccessForCourse,
   resolveCourseAccessWithCourse,
@@ -430,11 +431,7 @@ router.post("/generate-questions", qmAiUserRateLimit, generationAdmission, async
     // Older deployed clients express their selection in the composer metadata.
     const questionType = ["MCQ", "SA", "LA"].includes(req.body.questionType)
       ? req.body.questionType
-      : /(?:^|\n)Question parameters \(use these in your response\):\r?\n- Type: Long answer[ \t]*(?:\r?\n|$)/i.test(
-            budget.prompt,
-          )
-        ? "LA"
-        : undefined;
+      : inferComposerQuestionType(budget.prompt);
     const generateParams = {
       prompt: budget.prompt,
       questionType,

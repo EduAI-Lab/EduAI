@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-const BankTopicIdsSchema = z.array(z.string().trim().min(1).max(128)).max(100).optional();
+const BankTopicIdsSchema = z
+  .array(z.string().trim().min(1).max(128))
+  .transform((ids) => [...new Set(ids)])
+  .pipe(z.array(z.string()).max(100))
+  .optional();
 
 export const CreateQuestionBankSchema = z.object({
   name: z.string().trim().min(1, "Bank name is required"),

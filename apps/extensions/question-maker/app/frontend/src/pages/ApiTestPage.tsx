@@ -337,13 +337,9 @@ export const ApiTestPage = () => {
               </div>
               <Button
                 onClick={() => {
-                  if (
-                    !questionForm.courseId ||
-                    !questionForm.primaryTopicId ||
-                    !questionForm.description.trim()
-                  ) {
+                  if (!questionForm.courseId || !questionForm.description.trim()) {
                     toast.error("Missing required fields", {
-                      description: "Course ID, primary topic ID, and description are required.",
+                      description: "Course ID and description are required.",
                     });
                     return;
                   }
@@ -365,7 +361,7 @@ export const ApiTestPage = () => {
                       api.post("/api/questions", {
                         description: questionForm.description,
                         courseId: Number(questionForm.courseId),
-                        primaryTopicId: Number(questionForm.primaryTopicId),
+                        primaryTopicId: questionForm.primaryTopicId.trim() || null,
                         type: questionForm.type,
                         questionOrder: parsedOrder,
                       }),

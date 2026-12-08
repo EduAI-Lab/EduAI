@@ -231,6 +231,50 @@ describe("progressive generation HTTP", () => {
       await new Promise((resolve) => server.close(resolve));
     }
   });
+  it("aborts pending provider work when a streaming client disconnects", async () => {
+    const started = Promise.withResolvers();
+    const cancelled = Promise.withResolvers();
+    generate.mockImplementation(
+      ({ signal }) =>
+        new Promise((_, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              cancelled.resolve();
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+          started.resolve();
+        }),
+    );
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const body = JSON.stringify({
+      courseId: 7,
+      prompt: "loops",
+      questionType: "MCQ",
+      numQuestions: 1,
+      streaming: true,
+    });
+    const request = http.request({
+      host: "127.0.0.1",
+      port: server.address().port,
+      path: "/api/eduai/generate-questions",
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
+    });
+    request.on("error", () => {});
+    try {
+      request.end(body);
+      await started.promise;
+      request.destroy();
+      await cancelled.promise;
+    } finally {
+      request.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
   it("finishes with partial drafts when a later provider call is rate limited", async () => {
     generate
       .mockResolvedValueOnce([question(1)])

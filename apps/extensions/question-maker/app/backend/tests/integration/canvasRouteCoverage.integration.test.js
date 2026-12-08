@@ -224,13 +224,13 @@ describe("GET /api/canvas/courses/:canvasCourseId/quizzes/:quizId/questions", ()
 });
 
 describe("POST /api/canvas/import/:canvasCourseId/quizzes/:quizId", () => {
-  it("requires primaryTopicId", async () => {
+  it("imports an assessment without a primary topic", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
     const res = await request(app)
       .post("/api/canvas/import/c1/quizzes/z1")
       .set("Cookie", "session=v")
       .send({ localCourseId: 1 });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(200);
   });
 
   it("returns 404 when the topic does not belong to the course", async () => {

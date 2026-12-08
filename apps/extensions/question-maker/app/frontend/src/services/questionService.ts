@@ -261,7 +261,7 @@ export const questionService = {
    * question is in, without saving anything (#1974). Rejects with a 409 when
    * an assessment doesn't cover the new topic.
    */
-  async checkQuestionTopicChange(id: number, primaryTopicId: string): Promise<void> {
+  async checkQuestionTopicChange(id: number, primaryTopicId: string | null): Promise<void> {
     await api.post(`/api/questions/${id}/topic-check`, { primaryTopicId });
   },
 
@@ -377,7 +377,7 @@ export const questionService = {
   /** Saves extracted questions (and optional assessment) and returns normalized questions. */
   async saveExtractedQuestions(payload: {
     courseId: number;
-    primaryTopicId?: string;
+    primaryTopicId?: string | null;
     topicName?: string;
     questions: ExtractedQuestion[];
     assessment?: {

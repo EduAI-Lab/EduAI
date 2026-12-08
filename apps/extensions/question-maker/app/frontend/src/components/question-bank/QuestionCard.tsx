@@ -79,7 +79,6 @@ export const QuestionCard = ({
   const { variant } = entry;
 
   const difficulty = variant.difficulty ?? "medium";
-  const primaryTopicLabel = entry.primaryTopicName ?? `Topic ${entry.primaryTopicId}`;
   const isVariant = variant.referenceId != null;
   // A variant always belongs to the same question as its base (shared questionId), so
   // showing both the variant's id and the parent's would be redundant. Instead the top
@@ -87,7 +86,10 @@ export const QuestionCard = ({
   const identity = isVariant
     ? variantLabel({ referenceId: entry.questionId, variantNumber })
     : `Question #${entry.questionId}`;
-  const topics = [primaryTopicLabel, ...(entry.secondaryTopicNames ?? [])];
+  const topics = [...(entry.secondaryTopicNames ?? [])];
+  if (entry.primaryTopicId) {
+    topics.unshift(entry.primaryTopicName ?? `Topic ${entry.primaryTopicId}`);
+  }
   if (access === "ta") topics.push(`${formatCourseAccessLevel("ta")} · own edits only`);
 
   const isAi = Boolean(entry.isAiGenerated || variant.isAiGenerated);

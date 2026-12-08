@@ -15,7 +15,7 @@ export function loadQuestionTopicPreferences(
   topics: readonly Pick<Topic, "id">[],
 ): QuestionTopicSelection {
   const available = new Set(topics.map((topic) => String(topic.id)));
-  let primaryTopicId = topics[0] ? String(topics[0].id) : "";
+  let primaryTopicId = "";
   let secondaryTopicIds: string[] = [];
   if (!userId) return { primaryTopicId, secondaryTopicIds };
   try {

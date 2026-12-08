@@ -1,5 +1,8 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
+import {
+  canReadTopicMaterialContext,
+  resolveCourseAccessGate,
+} from "~/lib/auth/course-access.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withErrorResponse } from "~/lib/errors.server";
 import { getTopicMaterialContext, TopicContextError } from "~/lib/materials/topic-context.server";
@@ -21,7 +24,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       if (!courseId) return json(400, { error: "COURSE_ID_REQUIRED" });
       const { course, access } = await resolveCourseAccessGate(session.user, courseId);
       if (!course) return json(404, { error: "COURSE_NOT_FOUND" });
-      if (!access || access.rank < 1) return json(403, { error: "Forbidden" });
+      if (!canReadTopicMaterialContext(access)) return json(403, { error: "Forbidden" });
       const url = new URL(request.url);
       const topicIds = [...new Set(url.searchParams.getAll("topicId"))];
       if (

@@ -28,6 +28,7 @@ const prismaMock = vi.hoisted(() => ({
       .mockResolvedValue({ id: "bank-default", name: "Default", courseId: "course-1" }),
   },
   $transaction: vi.fn(),
+  $executeRaw: vi.fn(),
 }));
 
 vi.mock("~/lib/prisma.server", () => ({

@@ -32,13 +32,12 @@ export async function generateQuestionBatch(generate, params) {
     try {
       return await generate(request);
     } catch (error) {
-      // Try a different angle within the same budget when a reply is malformed
-      // or the model declines one of the long-answer prompts.
+      // Retry malformed or declined replies within the reserved call budget.
       if (
         ["PROVIDER_QUESTION_SCHEMA_INVALID", "PROVIDER_MALFORMED_JSON"].includes(
           error?.reasonCode,
         ) ||
-        (longAnswer && error?.reasonCode === "PROVIDER_GENERATION_DECLINED")
+        error?.reasonCode === "PROVIDER_GENERATION_DECLINED"
       ) {
         return [];
       }

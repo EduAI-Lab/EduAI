@@ -27,9 +27,11 @@ export async function questionMaterialContext({
   cookie,
   signal,
 }) {
+  // No selection means general generation. Invalid or unusable explicit selections
+  // must still fail rather than silently dropping the requested source grounding.
+  if (topicIds == null || (Array.isArray(topicIds) && topicIds.length === 0)) return [];
   if (
     !Array.isArray(topicIds) ||
-    !topicIds.length ||
     topicIds.length > 20 ||
     topicIds.some((id) => typeof id !== "string" || !id.trim() || id.length > 128)
   ) {

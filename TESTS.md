@@ -2356,11 +2356,19 @@ The fixture server refuses to start outside `NODE_ENV=test` or against a databas
 - [Prompt contract tests](apps/extensions/question-maker/app/backend/tests/unit/eduaiGenerationTopicContract.test.js) cover formatting instructions for MCQ/SA/LA, JSON repair and preserving formatted text through parsing. [Service tests](apps/extensions/question-maker/app/backend/tests/unit/eduaiService.test.js) check that custom extraction prompts retain their original text-preservation contract.
 - [Browser flow](tests/e2e/topic-files/question-generation.spec.ts), tagged `@qm-readable-drafts`, uses real Core/QM services and a deterministic external-provider fixture. It checks formatted question/answer display, a narrow-screen layout, discard, and unchanged Markdown in persisted question/answer fields. Run `npm run test:qm-readable-drafts --prefix tests/e2e` using the dedicated fixture stack.
 
+## Question Maker nullable primary topics
+
+- [Question route integration tests](apps/extensions/question-maker/app/backend/tests/integration/questionsRouteCoverage.integration.test.js) cover creating and approving questions with omitted or null topics, checking whether a topic can be cleared, and updating a question to clear it.
+- [Generation and save integration](apps/extensions/question-maker/app/frontend/src/tests/integration/QuestionGenerationSave.test.tsx) exercises generation and saves two untagged drafts in a course without topics. [Question card tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx) verify that untagged questions omit the primary badge while keeping any secondary labels.
+- [Canvas route tests](apps/extensions/question-maker/app/backend/tests/integration/canvasRouteCoverage.integration.test.js) and [Canvas DB integration](apps/extensions/question-maker/app/backend/tests/integration/canvasImportExport.integration.test.js) cover accepting and persisting a null topic.
+- The `@qm-review-generation` [Playwright flow](tests/e2e/topic-files/question-generation.spec.ts) checks a generation request with an empty topic selection, a successful save with a null primary topic, and creating and clearing the course's first topic.
+
 ## Question Maker progressive generation
 
 - Backend unit tests in `progressiveGeneration.test.js` and `progressiveChoiceContract.test.js` cover type limits, batch size, concurrency, deadlines, retries, duplicate rejection, choice normalization, and cancellation.
-- HTTP tests in `progressiveGenerationHttp.integration.test.js` use the existing generation endpoint. They verify that drafts arrive before completion, JSON callers remain compatible, course access is enforced, ten MCQs or five written answers can be streamed, and partial results survive provider rate limits.
+- HTTP tests in `progressiveGenerationHttp.integration.test.js` use the existing generation endpoint. They verify that drafts arrive before completion, JSON callers remain compatible, course access is enforced, ten MCQs or five written answers can be streamed, partial results survive provider rate limits, and disconnecting a streaming client aborts pending provider work.
 - Frontend tests in `questionGenerationStream.test.ts`, `QuestionComposerPage.test.tsx`, and `QuestionWizardSteps.test.tsx` cover JSON fallback, fragmented streams, draft retention, cancellation, and provider key rejection after partial success.
+- The [stream transport unit tests](apps/extensions/question-maker/app/frontend/src/tests/unit/questionGenerationStream.test.ts) also verify that all ten drafts arrive in order before the HTTP request completes, that the final response does not replay drafts, and that a skipped sequence number reports an error while retaining the draft already delivered. Run `npm run test:unit -- questionGenerationStream.test.ts` from `apps/extensions/question-maker/app/frontend`.
 
 These suites use simulated provider responses. Live model checks separately verify that the configured providers can complete the requested batches.
 
@@ -2375,6 +2383,13 @@ CI also checks the Core API metadata and the existing Question Maker clients:
 
 ## Question Maker bank topics and memberships
 
+Question-generation PR review regression checks:
+
+- Backend unit tests in `questionMaterialContext.test.js` cover optional topic selections, malformed selections, and failures for unusable explicitly selected topics. `eduaiGenerationTopicContract.test.js` covers mixed labelled/unlabelled MCQ choices and empty stray choices on long answers.
+- `eduaiRouteCoverage.integration.test.js` covers legacy format inference for MCQ, short answer and long answer. `progressiveGenerationHttp.integration.test.js` verifies that a disconnected streaming client aborts pending provider work.
+- Frontend unit tests cover first-topic creation, clearing remembered topics, preserving rapid field updates and draft identity during regeneration. The save integration suite checks that discarded drafts are never persisted.
+- The `@qm-review-generation` Playwright flow generates in a course without topics, creates its first topic, clears the selection and verifies that it remains cleared after reload. Run with the existing `playwright.qm-topic.config.ts` on data301-1.
+
 | Tests | Coverage |
 | --- | --- |
 | [Core bank service](apps/core/app/tests/unit/question-banks/question-banks.server.test.ts) | Validates course-scoped topics, deduplicates bank topics, clears saved topics, and preserves membership metadata when moving or reassigning an orphaned question to the default bank. |
@@ -2382,6 +2397,6 @@ CI also checks the Core API metadata and the existing Question Maker clients:
 | [Add questions dialog](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionsToBankDialog.test.tsx) and [co-located dialog tests](apps/extensions/question-maker/app/frontend/src/components/question-bank/AddQuestionsToBankDialog.test.tsx) | Combine text, type, difficulty and topic filters, use saved bank topic defaults, show when course topics cannot be loaded, preserve hidden selections, and exclude existing memberships from adding. |
 | [Bank creation](apps/extensions/question-maker/app/frontend/src/pages/course-detail/CourseBanksTab.test.tsx) and [course tab tests](apps/extensions/question-maker/app/frontend/src/tests/unit/CourseBanksTab.test.tsx) | Cover bank creation with and without topics. |
 | [Bank detail](apps/extensions/question-maker/app/frontend/src/pages/BankDetailPage.test.tsx), [bank page unit tests](apps/extensions/question-maker/app/frontend/src/tests/unit/BankDetailPage.test.tsx), and [course detail](apps/extensions/question-maker/app/frontend/src/tests/unit/CourseDetailPage.test.tsx) | Edit saved bank topics, pass them to Add questions, and refresh a filtered view after membership changes. |
-| [Question composer](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionComposerPage.test.tsx) | Offers banks by primary or secondary topic, requires opt-in, and saves batch choices and per-draft overrides. |
+| [Question composer](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionComposerPage.test.tsx) | Offers banks by primary or secondary topic, requires opt-in, saves batch choices and per-draft overrides, preserves batched topic edits, and keeps regeneration on the intended draft. |
 | [Question details](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogView.test.tsx), [question card](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx), and [membership dialog](apps/extensions/question-maker/app/frontend/src/tests/unit/MoveQuestionToBankDialog.test.tsx) | Open Edit banks, prefill memberships, select all, add before removing, keep existing memberships when an add fails, and retry an interrupted save without repeating successful additions. |
 | [Bank lifecycle E2E](tests/e2e/tests/question-maker/workflows.spec.ts) | Exercises saved bank topics, per-membership topic data, and adding and removing one membership while retaining the others across QM and Core. |

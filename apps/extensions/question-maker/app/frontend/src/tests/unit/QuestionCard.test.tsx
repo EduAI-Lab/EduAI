@@ -67,6 +67,7 @@ describe("QuestionCard", () => {
     );
 
     expect(screen.getByText("Question #42")).toBeInTheDocument();
+    expect(screen.getByText("Addition")).toBeInTheDocument();
     expect(screen.getByText("What is 2 + 2?")).toBeInTheDocument();
     const correctChoice = screen.getByText("4");
     const incorrectChoice = screen.getByText("3");
@@ -75,6 +76,24 @@ describe("QuestionCard", () => {
     // exercised indirectly through this class difference.
     expect(correctChoice.closest('[class*="success"]')).not.toBeNull();
     expect(incorrectChoice.closest('[class*="success"]')).toBeNull();
+  });
+
+  it("omits the primary-topic badge when the question has no primary topic", () => {
+    render(
+      <QuestionCard
+        entry={baseEntry({
+          primaryTopicId: null,
+          primaryTopicName: undefined,
+          secondaryTopicNames: ["Counting"],
+        })}
+        questionNumber={1}
+        onView={vi.fn()}
+        onCreateVariant={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("Topic null")).not.toBeInTheDocument();
+    expect(screen.getByText("Counting")).toBeInTheDocument();
   });
 
   it("renders variant identity with its ordinal when referenceId is set", () => {

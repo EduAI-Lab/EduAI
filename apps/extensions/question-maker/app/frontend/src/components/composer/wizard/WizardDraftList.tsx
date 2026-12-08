@@ -9,6 +9,7 @@ import { QuestionPreviewContent } from "@/components/questions/QuestionPreviewCo
 import type { MCQChoice, QuestionType } from "@/types/question";
 
 export interface WizardDraftView {
+  id?: number;
   questionType: QuestionType;
   questionText: string;
   choices: MCQChoice[];
@@ -49,7 +50,7 @@ export function WizardDraftList({
         const n = index + 1;
         const regenerating = regeneratingIndex === index;
         return (
-          <li key={index}>
+          <li key={draft.id ?? index}>
             <Card className={cn("transition-opacity", !draft.keep && "opacity-60")}>
               <CardContent className="flex flex-col gap-3 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -133,6 +133,23 @@ const server = createServer(async (request, response) => {
             error: true,
             reason: "Expected selected-topic tree file passage was absent",
           });
+      if (text.includes("GENERAL_GENERATION_E2E")) {
+        content = JSON.stringify([
+          {
+            type: "MCQ",
+            content: "General generation draft: what is two plus two?",
+            choices: [
+              { letter: "A", text: "4" },
+              { letter: "B", text: "3" },
+              { letter: "C", text: "5" },
+              { letter: "D", text: "6" },
+            ],
+            answer: "A",
+            difficulty: "medium",
+            reasoning_level: "factual",
+          },
+        ]);
+      }
       if (text.includes("TREE_E2E_CANARY") && text.includes("READABILITY_E2E")) {
         const readableQuestions = [
           {

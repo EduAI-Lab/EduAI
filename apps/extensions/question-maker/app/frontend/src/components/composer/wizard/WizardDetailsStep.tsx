@@ -3,7 +3,7 @@
  * In variant mode, the format and primary topic are inherited and read-only.
  */
 import type { ReactNode } from "react";
-import { Card, CardContent, Label, cn } from "@eduai/ui";
+import { Button, Card, CardContent, Label, cn } from "@eduai/ui";
 import { IconLock } from "@tabler/icons-react";
 
 import { QuestionTypeSelector } from "../QuestionTypeSelector";
@@ -41,6 +41,7 @@ interface WizardDetailsStepProps {
   topicsLoading?: boolean;
   disabled?: boolean;
   topicError?: string;
+  onCreateTopic?: (name: string) => Promise<Topic>;
   /** Variant mode: the original question's values, marked "(original)" in the lists. */
   original?: {
     topicName?: string;
@@ -57,6 +58,7 @@ export function WizardDetailsStep({
   topicsLoading = false,
   disabled = false,
   topicError,
+  onCreateTopic,
   original,
 }: WizardDetailsStepProps) {
   const isVariant = mode === "variant";
@@ -91,7 +93,26 @@ export function WizardDetailsStep({
           readOnlyAdornment={lock}
           error={topicError}
           onChange={(v) => onChange({ primaryTopicId: v })}
+          onCreateTopic={isVariant ? undefined : onCreateTopic}
         />
+        {!isVariant && (
+          <div className="-mt-4 flex flex-col items-start gap-2">
+            <p className="text-xs text-muted-foreground">
+              Leave topics unselected to generate and save general questions.
+            </p>
+            {(value.primaryTopicId || value.secondaryTopicIds.length > 0) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled}
+                onClick={() => onChange({ primaryTopicId: "", secondaryTopicIds: [] })}
+              >
+                Clear topics for general generation
+              </Button>
+            )}
+          </div>
+        )}
         <SecondaryTopicsField
           primaryTopicId={value.primaryTopicId}
           secondaryTopicIds={value.secondaryTopicIds}

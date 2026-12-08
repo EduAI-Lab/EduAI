@@ -15,7 +15,6 @@ import type { AIProvider, CampusProvider } from "@/services/apiKeyStorage";
 import type { QuestionGenerationPhase } from "@/hooks/useEduAIStatus";
 
 /** Most questions one wizard generation may request. */
-export const WIZARD_MAX_QUESTIONS = 5;
 export { maxWizardQuestions } from "@/utils/questionGenerationLimits";
 
 const FIELD_LABEL_CLASS = "text-xs font-medium uppercase tracking-wider text-muted-foreground";

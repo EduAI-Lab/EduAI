@@ -22,6 +22,46 @@ const reply = (value) =>
   axios.post.mockResolvedValueOnce({ data: { content: JSON.stringify(value) } });
 
 describe("generation topic ID contract", () => {
+  it("retains mixed labelled and unlabelled MCQ options without letter collisions", async () => {
+    reply([
+      {
+        content: "Pick the second option",
+        type: "MCQ",
+        choices: ["B) first", "second", "C) third", "fourth"],
+        answer: "A",
+        correct_choice_text: "second",
+      },
+    ]);
+    const [output] = await service.generateQuestions({ ...params, numQuestions: 1 });
+    expect(output.choices).toEqual([
+      { letter: "B", text: "first" },
+      { letter: "A", text: "second" },
+      { letter: "C", text: "third" },
+      { letter: "D", text: "fourth" },
+    ]);
+    expect(output.answer).toBe("A");
+  });
+  it.each(["", "   ", {}, [], null])(
+    "accepts a written long answer with empty stray choices: %j",
+    async (choices) => {
+      reply([
+        {
+          content: "Explain graph traversal",
+          type: "LA",
+          answer: "Visit reachable vertices while tracking the visited set.",
+          choices,
+        },
+      ]);
+      const [output] = await service.generateQuestions({
+        ...params,
+        numQuestions: 1,
+        questionType: "LA",
+      });
+      expect(output.type).toBe("LA");
+      expect(output.choices).toBeNull();
+      expect(axios.post).toHaveBeenCalledTimes(1);
+    },
+  );
   it("instructs providers to copy string topic IDs without imposing numeric IDs", async () => {
     reply([question]);
     await service.generateQuestions(params);
