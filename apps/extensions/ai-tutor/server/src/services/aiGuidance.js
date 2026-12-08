@@ -819,6 +819,8 @@ function buildGuideUserMessage(activity, { message, studentAnswer }) {
   const question = config.question || activity.instructionsMd || "No question text provided.";
 
   let base = `Question: ${question}`;
+  // The tutor can't see the image, only the instructor's description of it.
+  if (config.figure?.alt) base += `\n\nFigure shown with the question: ${config.figure.alt}`;
   if (questionType === "MCQ") {
     // Tolerate two historical shapes: `options: [...]` and `options: { choices: [...] }`.
     const options = Array.isArray(config.options)

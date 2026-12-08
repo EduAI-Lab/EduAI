@@ -429,6 +429,7 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
         options: payload.options,
         answer: payload.answer,
         hints: payload.hints,
+        figure: payload.figure,
       };
 
       const updated = await api.updateActivity(activityId, updatePayload);

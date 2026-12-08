@@ -58,6 +58,7 @@ import {
   applyGeneratedQuestion,
   createDescriptionFromText,
   inferGeneratedType,
+  generatedReviewNote,
   type GeneratedQuestion,
 } from "@/lib/generatedQuestionDraft";
 import { isString } from "@eduai/ui/primitive-union";
@@ -644,9 +645,7 @@ export function QuestionComposerPage() {
             : generatedList.length < requestedCount
               ? `Generated ${generatedList.length} of ${requestedCount} questions`
               : `Generated ${requestedCount} questions`;
-      toast(generatedTitle, {
-        description: "Review the generated text and adjust any details before saving.",
-      });
+      toast(generatedTitle, { description: generatedReviewNote(generatedList) });
       return requestedCount > 1 ? generatedList : [generated];
     } catch (generateError: unknown) {
       const err = generateError as {

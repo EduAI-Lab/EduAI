@@ -35,6 +35,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@eduai/ui";
 import { Badge, Switch, cn, QuestionStatusBadge, VariantBadge, ConfirmDialog } from "@eduai/ui";
 import { LocalTour, PermissionGate, type LocalTourProps } from "@eduai/ui";
 import { Tooltip } from "@/components/ui/tooltip";
+import { generatedReviewNote } from "@/lib/generatedQuestionDraft";
 import {
   Question,
   QuestionDifficulty,
@@ -1243,7 +1244,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       }
       if (processingToast !== undefined) toast.dismiss(processingToast);
       toast(createMode === "variant" ? "Variant generated" : "Question generated", {
-        description: "Review the generated text and adjust any details before saving.",
+        description: generatedReviewNote([generated]),
       });
     } catch (generateError: any) {
       console.error("AI service generation failed", generateError);

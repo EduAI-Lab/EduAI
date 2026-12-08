@@ -280,6 +280,7 @@ export const activitySchema = z
       .nullable(),
     answer: activityAnswerSchema,
     hints: z.array(z.string()),
+    figure: z.object({ url: z.string(), alt: z.string() }).nullish().catch(null),
     promptTemplateId: z.number().nullish(),
     promptTemplate: z.object({ id: z.number(), name: z.string() }).passthrough().nullish(),
     mainTopic: topicSchema.nullable(),
