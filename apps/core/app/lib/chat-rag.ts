@@ -308,6 +308,19 @@ export function estimateMessageCharsForModel(message?: ChatSessionMessage): numb
  * by the chat route for lightweight keyword checks (so the two paths share one
  * extractor instead of drifting).
  */
+/**
+ * Only the readable text of a message (string content or text parts), or "" when it
+ * has none. Unlike extractMessageText it never falls back to JSON, so an image-only
+ * message can't become a chat title (#2302).
+ */
+export function messageDisplayText(message?: ChatSessionMessage): string {
+  for (const content of [message?.content, message?.parts]) {
+    const text = messageTextSchema.safeParse(content);
+    if (text.success && text.data.trim()) return text.data;
+  }
+  return "";
+}
+
 export function extractMessageText(message?: ChatSessionMessage): string {
   const content = message?.content;
   const text = messageTextSchema.safeParse(content);

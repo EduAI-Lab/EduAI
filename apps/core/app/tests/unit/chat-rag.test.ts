@@ -4,6 +4,7 @@ import {
   buildCappedRagContextText,
   buildRagAnswerInstructions,
   buildRagSystemBlock,
+  messageDisplayText,
   buildEmptyCourseRagBlock,
   capRagHitsForTool,
   capToolResultsInMessages,
@@ -862,5 +863,21 @@ describe("excerpt headers (#1963)", () => {
     expect(
       selectCappedRagExcerpts(budgetHits, 4, 400, header).map((hit) => hit.materialId),
     ).toEqual(["m1"]);
+  });
+});
+
+describe("messageDisplayText (#2302)", () => {
+  it("keeps only readable text, never JSON", () => {
+    const parts = [
+      { type: "text", text: "What is this graph?" },
+      { type: "image", image: "data:image/png;base64,AAAA" },
+    ];
+    expect(messageDisplayText({ role: "user", content: parts })).toBe("What is this graph?");
+    expect(messageDisplayText({ role: "user", content: { type: "image", image: "data:x" } })).toBe(
+      "",
+    );
+    expect(
+      messageDisplayText({ role: "user", content: "", parts: [{ type: "text", text: "hi" }] }),
+    ).toBe("hi");
   });
 });

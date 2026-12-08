@@ -204,6 +204,7 @@ import {
   capToolResultsInMessages,
   estimateMessageCharsForModel,
   extractMessageText,
+  messageDisplayText,
   messageHasImageParts,
   LATEST_TURN_FOCUS_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
@@ -1332,7 +1333,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
         // A new chat is titled from its first user message (#2302).
         const autoTitle = titleFromFirstMessage(
-          extractMessageText(normalizedIncomingMessages.find((m) => m.role === "user")),
+          messageDisplayText(normalizedIncomingMessages.find((m) => m.role === "user")),
         );
 
         // Persist any system-prompt change onto the chat loaded above.
@@ -1374,13 +1375,6 @@ export async function action({ request }: ActionFunctionArgs) {
             where: { id: chat.id },
             data: { courseId: effectiveCourseId },
           });
-        }
-
-        // A chat created before its first question (a saved system prompt) is
-        // titled when the question arrives (#2302).
-        if (!ephemeral && !regenerateOnly && chat && !chat.title && autoTitle) {
-          await prisma.chat.update({ where: { id: chat.id }, data: { title: autoTitle } });
-          chat = { ...chat, title: autoTitle };
         }
 
         // regenerateOnly always sets adhdAssist to request a one-off override — must
@@ -1483,6 +1477,14 @@ export async function action({ request }: ActionFunctionArgs) {
                   take: maxContextMessages,
                 }),
               ]);
+
+        // A chat created before its first question (a saved system prompt) is titled
+        // when that question arrives. Only with no stored messages: the client sends
+        // just the latest message, which isn't an older chat's first question (#2302).
+        if (!ephemeral && !regenerateOnly && !chat.title && autoTitle && totalStoredCount === 0) {
+          await prisma.chat.update({ where: { id: chat.id }, data: { title: autoTitle } });
+          chat = { ...chat, title: autoTitle };
+        }
 
         const storedMessages = recentMessageRecords.reverse().map((record) =>
           reviveStoredMessage({
