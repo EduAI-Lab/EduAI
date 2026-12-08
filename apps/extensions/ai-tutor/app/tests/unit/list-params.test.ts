@@ -173,7 +173,7 @@ describe("redirectToContextualCourse (#2158)", () => {
       thrown = error;
     }
     if (!(thrown instanceof Response)) throw new Error("Expected a redirect Response");
-    expect(thrown.headers.get("Location")).toBe("/instructor/courses/7?coreCourseId=core%207");
+    expect(thrown.headers.get("Location")).toBe("/instructor/courses/7?coreCourseId=core+7");
   });
 
   it("returns the Core id when no course matches", async () => {
