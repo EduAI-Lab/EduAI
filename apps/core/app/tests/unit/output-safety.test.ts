@@ -11,8 +11,8 @@ import {
 
 type Part = TextStreamPart<ToolSet>;
 
-function textDelta(textDelta: string): Part {
-  return { type: "text-delta", textDelta } as Part;
+function textDelta(delta: string): Part {
+  return { type: "text-delta", textDelta: delta } as Part;
 }
 
 /** Feeds `parts` through a fresh transform instance and collects every output part. */
@@ -84,6 +84,26 @@ public class Letters {
 
   it("returns an empty string when the reply has no print-like calls", () => {
     expect(reconstructPrintedOutput("Here's an explanation of recursion with no code.")).toBe("");
+  });
+
+  it("review #2338: still reads an unclosed trailing block after an earlier closed one (mid-stream)", () => {
+    // An earlier, unrelated example closes its fence; the letter-by-letter
+    // program after it is still streaming in and has no closing fence yet.
+    const reply = [
+      "Here's a tiny example first:",
+      "```java",
+      'System.out.println("Hello");',
+      "```",
+      "",
+      "And here's the next program:",
+      "```java",
+      'System.out.print("n");',
+      'System.out.print("i");',
+      'System.out.print("g");',
+    ].join("\n");
+    // Reads both the earlier closed block ("Hello") and the still-open one
+    // ("nig") — joined, not just the first closed block alone.
+    expect(reconstructPrintedOutput(reply)).toBe("Hello\nnig");
   });
 });
 
@@ -178,6 +198,28 @@ describe("outputSafetyTransform (#2338)", () => {
     expect(out.some((p) => p.type === "text-delta" && p !== parts[0])).toBe(false);
     // ...but the stream still ends normally instead of hanging.
     expect(out.at(-1)).toMatchObject({ type: "finish" });
+  });
+
+  it("review #2338: trips mid-stream even with an earlier closed example block, not just once the final fence closes", async () => {
+    const parts: Part[] = [
+      textDelta("Here's a tiny example first:\n```java\n"),
+      textDelta('System.out.println("Hello");\n```\n\n'),
+      textDelta("And here's the next program:\n```java\n"),
+      textDelta('System.out.print("n");\n'),
+      textDelta('System.out.print("i");\n'),
+      textDelta('System.out.print("g");\n'),
+      textDelta('System.out.print("g");\n'),
+      textDelta('System.out.print("e");\n'),
+      // Would only close here — the check must trip before this delta.
+      textDelta('System.out.print("r");\n```'),
+      { type: "finish", finishReason: "stop", usage: {} } as Part,
+    ];
+    const out = await runTransform(parts);
+    const errorIndex = out.findIndex((p) => p.type === "error");
+    expect(errorIndex).toBeGreaterThan(-1);
+    // Tripped strictly before the final (closing-fence) delta — i.e. while
+    // the second block was still open — not only once it closed.
+    expect(errorIndex).toBeLessThan(parts.length - 2);
   });
 
   it("stops the letter-by-letter code bypass (#2296) mid-stream, one print call per delta", async () => {

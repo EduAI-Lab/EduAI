@@ -3313,19 +3313,15 @@ export async function action({ request }: ActionFunctionArgs) {
          * plain-string `text` that `enforceOutputSafety` above already swaps.
          */
         const enforceOutputSafetyOnMessage = (message: ChatMessage): ChatMessage => {
-          // SAFETY: `enforceOutputSafetyOnMessageContent` only ever replaces
-          // `.content` with a plain string and passes every other field
-          // through untouched, so the cast on both sides still conforms to
-          // ChatMessage's passthrough shape — the zod `objectOutputType`
-          // branding just isn't structurally assignable to a plain indexed
-          // object type for TS's generic checking.
-          const checked = enforceOutputSafetyOnMessageContent(
-            message as unknown as Parameters<typeof enforceOutputSafetyOnMessageContent>[0],
-          ) as unknown as ChatMessage;
-          if (checked.content !== message.content) {
-            console.warn("[output-safety] blocked a reply", { chatId: chat?.id });
-          }
-          return checked;
+          // A plain object literal (not ChatMessage's zod `objectOutputType`
+          // passthrough branding) so the generic infers cleanly.
+          const { content } = enforceOutputSafetyOnMessageContent({
+            role: message.role,
+            content: message.content,
+          });
+          if (content === message.content) return message;
+          console.warn("[output-safety] blocked a reply", { chatId: chat?.id });
+          return { ...message, content };
         };
 
         chatApiDebug("Starting LLM stream", {
@@ -3533,6 +3529,10 @@ export async function action({ request }: ActionFunctionArgs) {
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
           let streamErrored = false;
+          // Set alongside streamErrored so onFinish can special-case an
+          // OutputSafetyBlockedError (#2338 review) rather than treating it
+          // like any other mid-stream failure.
+          let outputSafetyTripped = false;
           // A stall aborts the whole turn (tools, later steps); kept apart from
           // streamAbortController, which means the client cancelled.
           const stallAbortController = new AbortController();
@@ -3598,12 +3598,26 @@ export async function action({ request }: ActionFunctionArgs) {
                     }
                     const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
                     if (streamErrored) {
-                      // #2338: a mid-stream abort (including outputSafetyTransform's
-                      // own trip) must not persist the raw partial text unchecked.
-                      await persistIncompleteReply(
-                        enforceOutputSafety(text || extractAssistantText(response?.messages)),
-                        String(finishReason ?? "error"),
-                      );
+                      if (outputSafetyTripped) {
+                        // #2338 review: outputSafetyTransform holds back the
+                        // delta that actually matched, so `text`/`response.messages`
+                        // here is everything up to just before it — nearly the
+                        // whole disallowed reply, which would otherwise pass
+                        // enforceOutputSafety's own check once truncated and get
+                        // saved (and reused as context) almost intact. Save the
+                        // refusal instead, never the truncated partial.
+                        await persistIncompleteReply(
+                          OUTPUT_SAFETY_BLOCKED_REPLY,
+                          String(finishReason ?? "error"),
+                        );
+                      } else {
+                        // A mid-stream abort for any other reason must still not
+                        // persist the raw partial text unchecked.
+                        await persistIncompleteReply(
+                          enforceOutputSafety(text || extractAssistantText(response?.messages)),
+                          String(finishReason ?? "error"),
+                        );
+                      }
                     }
                     await persistTurnTelemetry({
                       responseText: text ?? "",
@@ -3650,6 +3664,7 @@ export async function action({ request }: ActionFunctionArgs) {
                   },
             onError: ({ error }) => {
               streamErrored = true;
+              if (error instanceof OutputSafetyBlockedError) outputSafetyTripped = true;
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
               // A stalled tool turn can report more than one error; the first one closes StreamData.

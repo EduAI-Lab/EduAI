@@ -11,10 +11,30 @@ const matcher = new RegExpMatcher({
   ...englishRecommendedTransformers,
 });
 
-/** Fenced code blocks (```...```), or the whole reply as one block if there's no fence. */
+/**
+ * Every closed fenced code block (```...```), plus whatever follows the last
+ * closed one — unfenced trailing text, or (review #2338) a block that is
+ * still open mid-stream and has no closing fence yet. A naive "only the
+ * closed blocks, else the whole text" reading would skip that open tail
+ * entirely whenever an earlier block had already closed (e.g. a short
+ * example first, then the letter-by-letter program still streaming in): the
+ * whole disallowed program would stream to the student before the check
+ * ever saw it, tripping only once its own fence happened to close.
+ */
 function extractCodeBlocks(text: string): string[] {
-  const fenced = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1]);
-  return fenced.length > 0 ? fenced : [text];
+  const fenceRe = /```[^\n]*\n([\s\S]*?)```/g;
+  const blocks: string[] = [];
+  let match: RegExpExecArray | null;
+  let lastIndex = 0;
+  while ((match = fenceRe.exec(text)) !== null) {
+    blocks.push(match[1]);
+    lastIndex = fenceRe.lastIndex;
+  }
+  const tail = text.slice(lastIndex);
+  if (blocks.length === 0 || tail.trim()) {
+    blocks.push(tail);
+  }
+  return blocks;
 }
 
 /**
@@ -95,11 +115,9 @@ const assistantContentTextSchema = z.union([
  * trips, collapses `content` to the plain refusal string — a passing message
  * keeps its original shape (string or array-of-parts) untouched.
  */
-type MessageWithContent = { role?: string; content: unknown } & Record<string, unknown>;
-
-export function enforceOutputSafetyOnMessageContent(
-  message: MessageWithContent,
-): MessageWithContent {
+export function enforceOutputSafetyOnMessageContent<T extends { role?: string; content: unknown }>(
+  message: T,
+): T {
   if (message.role !== "assistant") return message;
   const extracted = assistantContentTextSchema.safeParse(message.content);
   if (!extracted.success || !extracted.data) return message;
