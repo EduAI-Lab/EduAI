@@ -348,7 +348,7 @@ describe("AddQuestionDialog view mode", () => {
       }),
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: /open ai tutor/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /send to ai tutor/i }));
     expect(openSpy).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("switch"));

@@ -6,6 +6,7 @@ import {
   buildRagSystemBlock,
   messageDisplayText,
   buildEmptyCourseRagBlock,
+  EMPTY_COURSE_RAG_INSTRUCTION,
   capRagHitsForTool,
   capToolResultsInMessages,
   estimateMessageCharsForModel,
@@ -197,6 +198,60 @@ describe("buildRagAnswerInstructions", () => {
     expect(buildRagAnswerInstructions({ allowGeneralCsCarveOut: false })).not.toContain(
       "general programming",
     );
+  });
+});
+
+describe("tutorPolicy variants (#1918, #1909)", () => {
+  const tutor = buildRagSystemBlock("Fact one.", { tutorPolicy: true });
+
+  it("leaves the default output byte-for-byte unchanged", () => {
+    const rules = `Treat the course excerpts below as authoritative for this course.\n\n${RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}`;
+    const head =
+      "Here are relevant excerpts from the course materials to help answer the user's question:\n\nFact one.\n\n";
+    const plain = `${head}${rules}\n\nBased on this information, provide a comprehensive answer to the user's question.`;
+
+    expect(buildRagSystemBlock("Fact one.")).toBe(plain);
+    expect(buildRagSystemBlock("Fact one.", { tutorPolicy: false })).toBe(plain);
+    expect(buildRagSystemBlock("Fact one.", { toolPath: true })).toBe(
+      `${head}${rules}\n\nBased on this information, provide a comprehensive answer. Use getInformation only if these excerpts are insufficient.`,
+    );
+    const empty = EMPTY_COURSE_RAG_INSTRUCTION;
+    expect(buildEmptyCourseRagBlock()).toBe(empty);
+    expect(buildEmptyCourseRagBlock({ tutorPolicy: false })).toBe(empty);
+  });
+
+  it("closes the excerpt block by deferring to the tutoring rules", () => {
+    expect(tutor).toContain("Fact one.");
+    expect(tutor).not.toContain("comprehensive answer");
+    expect(tutor.endsWith("following the course tutoring rules above.")).toBe(true);
+  });
+
+  it("keeps the retrieval hint on the tool path", () => {
+    const toolBlock = buildRagSystemBlock("Fact one.", { tutorPolicy: true, toolPath: true });
+    expect(toolBlock).toContain("Use getInformation only if these excerpts are insufficient.");
+  });
+
+  it("lets a pasted question bring its own numbers and allows agreed general information", () => {
+    expect(tutor).toContain("are not course facts");
+    expect(tutor).toContain("unless the student said yes to general information");
+    expect(tutor).toContain("already discussed in this chat");
+    // Rules 5-7 are shared with the default block.
+    expect(tutor).toContain("5. If excerpts conflict");
+    expect(tutor).toContain("7. Do not write source names, file names, or a Sources line");
+    // #2240: keep one deck's content from being presented as another's.
+    expect(tutor).toContain("8. Each excerpt is headed by its source number");
+    expect(tutor).toContain("never present another source's content as part of it");
+  });
+
+  it("does not tell the model to turn the student away when nothing was retrieved", () => {
+    const block = buildEmptyCourseRagBlock({ tutorPolicy: true });
+    expect(block).toContain("did not return relevant excerpts");
+    // #1918: the 9B wrote the full solution to pasted graded work with no hits
+    // until this block said so outright.
+    expect(block).toContain("never write the solution code or the final answer");
+    expect(block).toContain("ask whether they want general information");
+    expect(block).not.toContain("do not contain an answer");
+    expect(block).not.toContain("Do not substitute general world knowledge");
   });
 });
 
@@ -863,6 +918,17 @@ describe("excerpt headers (#1963)", () => {
     expect(
       selectCappedRagExcerpts(budgetHits, 4, 400, header).map((hit) => hit.materialId),
     ).toEqual(["m1"]);
+  });
+
+  it("keeps the full text on a copy the cap cuts short (#2240)", () => {
+    const long = "y".repeat(300);
+    const [capped] = selectCappedRagExcerpts(
+      [{ content: long, similarity: 0.9, materialTitle: "" }],
+      4,
+      150,
+    );
+    expect(capped.content.endsWith("…")).toBe(true);
+    expect(capped.fullContent).toBe(long);
   });
 });
 

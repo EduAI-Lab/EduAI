@@ -364,6 +364,62 @@ html.dark body {
   --shadow-2xs: 0px 1px 3px 0px hsl(0 0% 0% / 0.09);
 }
 
+/* ── Accent colours (#2303) ─────────────────────────────────
+ * Set on <html> from Settings → Accessibility; also on the picker swatches.
+ * Must follow :root/.dark so these win at equal specificity. Fills stay dark
+ * enough for white --primary-foreground; .dark lightens --primary-text and --ring.
+ * --accent keeps the default cyan's lightness (0.684), so selected cards keep
+ * dark text readable and accent links stay readable on dark. */
+/* Only the "Default" swatch carries this; it must not inherit the active accent. */
+[data-accent="default"] {
+  --primary: var(--color-blue-900);
+}
+[data-accent="blue"] {
+  --primary: oklch(0.418 0.171 257);
+  --primary-text: oklch(0.55 0.16 252);
+  --accent: oklch(0.684 0.14 252);
+  --ring: oklch(0.418 0.171 257);
+}
+[data-accent="green"] {
+  --primary: oklch(0.42 0.11 150);
+  --primary-text: oklch(0.50 0.13 150);
+  --accent: oklch(0.684 0.13 150);
+  --ring: oklch(0.42 0.11 150);
+}
+[data-accent="purple"] {
+  --primary: oklch(0.42 0.17 300);
+  --primary-text: oklch(0.52 0.19 300);
+  --accent: oklch(0.684 0.15 300);
+  --ring: oklch(0.42 0.17 300);
+}
+[data-accent="orange"] {
+  --primary: oklch(0.48 0.15 45);
+  --primary-text: oklch(0.53 0.16 45);
+  --accent: oklch(0.70 0.15 50);
+  --ring: oklch(0.48 0.15 45);
+}
+/* Dark mode needs a light focus ring too, like .dark's own blue-600 (#2303 review). */
+.dark[data-accent="blue"] {
+  --primary-text: var(--color-blue-400);
+  --ring: var(--color-blue-400);
+}
+.dark[data-accent="green"] {
+  --primary-text: oklch(0.72 0.15 150);
+  --ring: oklch(0.72 0.15 150);
+}
+.dark[data-accent="purple"] {
+  --primary-text: oklch(0.72 0.15 300);
+  --ring: oklch(0.72 0.15 300);
+}
+.dark[data-accent="orange"] {
+  --primary-text: oklch(0.75 0.14 55);
+  --ring: oklch(0.75 0.14 55);
+}
+/* The input/button focus halo follows the accent's ring instead of the default blue. */
+:is([data-accent="blue"], [data-accent="green"], [data-accent="purple"], [data-accent="orange"]) {
+  --shadow-focus: 0 0 0 3px color-mix(in oklch, var(--ring) 35%, transparent);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
