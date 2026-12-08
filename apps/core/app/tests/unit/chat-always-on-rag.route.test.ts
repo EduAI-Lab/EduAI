@@ -122,6 +122,7 @@ import {
   COURSE_CODE_INSTRUCTION,
   MISSPELLING_TOLERANCE_INSTRUCTION,
   SHORT_FIRST_ANSWER_INSTRUCTION,
+  BROAD_QUESTION_INSTRUCTION,
 } from "~/lib/chat-rag";
 import { encodeTextDataUrl } from "~/lib/chat/chat-attachments";
 
@@ -303,6 +304,14 @@ describe("Smart course RAG gate (#484)", () => {
       const res = await action(makeRequest(baseBody()));
       expect(res.status).toBe(200);
       expect(lastStreamConfig().system).toContain(SHORT_FIRST_ANSWER_INSTRUCTION);
+    });
+
+    it("tells the model not to ask broad questions to narrow down (#2297)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(BROAD_QUESTION_INSTRUCTION);
     });
 
     it("answers a misspelled general question instead of the no-coverage reply (#2243)", async () => {
@@ -905,6 +914,14 @@ describe("Smart course RAG gate (#484)", () => {
       const res = await action(makeRequest(baseBody()));
       expect(res.status).toBe(200);
       expect(lastStreamConfig().system).toContain(SHORT_FIRST_ANSWER_INSTRUCTION);
+    });
+
+    it("tells the tool-path model not to ask broad questions to narrow down (#2297)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      const res = await action(makeRequest(baseBody()));
+      expect(res.status).toBe(200);
+      expect(lastStreamConfig().system).toContain(BROAD_QUESTION_INSTRUCTION);
     });
 
     it("preloads only when inject gate passes", async () => {

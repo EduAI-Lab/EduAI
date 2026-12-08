@@ -210,6 +210,7 @@ import {
   MISSPELLING_TOLERANCE_INSTRUCTION,
   FINAL_ANSWER_ONLY_INSTRUCTION,
   SHORT_FIRST_ANSWER_INSTRUCTION,
+  BROAD_QUESTION_INSTRUCTION,
   COURSE_CODE_INSTRUCTION,
   prepareBoundedSessionContext,
   resolveMaxContextMessages,
@@ -2692,6 +2693,8 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${SHORT_FIRST_ANSWER_INSTRUCTION}
 
+    ${BROAD_QUESTION_INSTRUCTION}
+
     ${effectiveCourseId && !isServiceKeyCaller ? COURSE_CODE_INSTRUCTION : ""}
 
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
@@ -2930,7 +2933,9 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${FINAL_ANSWER_ONLY_INSTRUCTION}
 
-    ${SHORT_FIRST_ANSWER_INSTRUCTION}${
+    ${SHORT_FIRST_ANSWER_INSTRUCTION}
+
+    ${BROAD_QUESTION_INSTRUCTION}${
       effectiveCourseId && !isServiceKeyCaller
         ? `
 
