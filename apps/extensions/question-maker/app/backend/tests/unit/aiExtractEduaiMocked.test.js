@@ -2,7 +2,7 @@
  * extractQuestionsFromText with mocked Course/Topics and EduAI — no real DB or network.
  * Uses ESM `vi.mock` so `aiService` sees the fakes.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const generateQuestions = vi.fn();
 const findByPk = vi.fn();
@@ -380,6 +380,32 @@ describe("extractQuestionsFromText chunk scheduling (#2344)", () => {
     expect(pending[0].params.signal.aborted).toBe(true);
     pending[0].reject(Object.assign(new Error("aborted"), { code: "QM_AI_OPERATION_DEADLINE" }));
     await expect(extraction).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+  });
+
+  it("fails instead of returning a partial result when cancelled between chunks", async () => {
+    // PR #2346 review: a provider call that finishes despite the abort used to
+    // let its worker stop quietly, so the remaining chunks were skipped and a
+    // truncated question set came back as a success.
+    config.qmExtractConcurrency = 1;
+    onTestFinished(() => {
+      delete config.qmExtractConcurrency;
+    });
+    const controller = new AbortController();
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(
+      buildExam(12),
+      7,
+      "m",
+      {},
+      { signal: controller.signal },
+    );
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledOnce());
+    controller.abort();
+    pending[0].resolve([extractedRow("chunk 1")]);
+
+    await expect(extraction).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+    expect(generateQuestions).toHaveBeenCalledOnce();
   });
 
   it("reports a timeout as the upload-specific extraction message", async () => {

@@ -393,7 +393,8 @@ const extractQuestionsWithEduAI = async (
     const chunk = chunks[i];
     const blockCount = blockCountsPerChunk[i];
     // With the extraction prompts this count is only a ceiling on how many
-    // returned questions are kept, so it must cover every block in the chunk.
+    // returned questions are kept, so it follows the chunk's block count up to
+    // the deployment-wide maximum that validateGenerationBudget enforces.
     const numQuestions =
       blockCount != null && blockCount > 0
         ? Math.max(1, Math.min(blockCount, qmMaxQuestions()))
@@ -544,7 +545,10 @@ ${chunk}
   const results = Array.from({ length: chunks.length });
   let nextChunk = 0;
   const runWorker = async () => {
-    while (nextChunk < chunks.length && !chunkSignal.aborted) {
+    // No early exit on an aborted signal: each chunk asserts the deadline and
+    // signal before its provider call, so a cancelled run always throws
+    // rather than returning a truncated result as success.
+    while (nextChunk < chunks.length) {
       const index = nextChunk++;
       try {
         results[index] = await extractChunk(index, chunkSignal);
