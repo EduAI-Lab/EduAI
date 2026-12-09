@@ -154,10 +154,13 @@ test.describe("Question Maker course and onboarding workflows", () => {
       const question = await createQuestion(fixture.ctx, fixture.qmCourseId, fixture.topicId);
       const add = await fixture.ctx.post(
         `${QM}/api/course/${fixture.qmCourseId}/banks/${bank.id}/questions`,
-        { data: { questionMetadataId: question.id, topicIds: [fixture.topicId] } },
+        { data: { questionMetadataId: question.id } },
       );
       expect(add.status()).toBe(201);
-      expect((await bodyData(add)).topicIds).toHaveLength(1);
+      expect(await bodyData(add)).toMatchObject({
+        questionBankId: bank.id,
+        externalQuestionId: String(question.id),
+      });
 
       const finalBankResponse = await fixture.ctx.post(
         `${QM}/api/course/${fixture.qmCourseId}/banks`,

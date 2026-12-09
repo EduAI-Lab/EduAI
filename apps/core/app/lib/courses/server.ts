@@ -1524,13 +1524,6 @@ export async function deleteCourseTopic(
       SET "topicIds" = array_remove("topicIds", ${target.id}), "updatedAt" = NOW()
       WHERE "courseId" = ${courseId} AND ${target.id} = ANY("topicIds")
     `,
-    prisma.$executeRaw`
-      UPDATE "question_bank_memberships" AS membership
-      SET "topicIds" = array_remove(membership."topicIds", ${target.id}), "updatedAt" = NOW()
-      FROM "question_banks" AS bank
-      WHERE membership."questionBankId" = bank.id AND bank."courseId" = ${courseId}
-        AND ${target.id} = ANY(membership."topicIds")
-    `,
   ]);
 
   // Deleting a real topic may have emptied the course; the fallback comes back
