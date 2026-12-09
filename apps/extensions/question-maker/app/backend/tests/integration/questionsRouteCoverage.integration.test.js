@@ -9,7 +9,7 @@
  *
  * Same mocked-DB pattern as questionRbac.test.js — no live Core or test DB required.
  */
-import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach, onTestFinished } from "vitest";
 import supertest from "supertest";
 
 const {
@@ -68,6 +68,7 @@ vi.mock("../../src/config/settings.js", () => {
     maxQuestions: 5,
     qmAiProviderCallLimit: 4,
     qmAiOperationDeadlineMs: 50,
+    qmExtractDeadlineMs: 120_000,
   };
   return { config: cfg, default: cfg };
 });
@@ -118,6 +119,7 @@ vi.mock("../../src/config/database.js", () => ({
 
 const { default: app } = await import("../../src/app.js");
 const { resetQmAiAdmissionForTests } = await import("../../src/middleware/aiAdmission.js");
+const { config } = await import("../../src/config/settings.js");
 const request = () => supertest.agent(app).set("Authorization", "Bearer k");
 
 const INSTRUCTOR = { id: "inst-1", role: "INSTRUCTOR", email: "i@t.co", name: "I" };
@@ -630,6 +632,21 @@ describe("POST /api/questions/extract", () => {
     );
   });
 
+  it("gives extraction its own longer deadline than other AI routes (#2344)", async () => {
+    authAs(INSTRUCTOR, "INSTRUCTOR");
+    mockExtractQuestions.mockResolvedValue([{ id: "extracted-1" }]);
+
+    const startedAt = Date.now();
+    await request(app)
+      .post("/api/questions/extract")
+      .set("Cookie", "session=v")
+      .send({ courseId: 1, text: "Some OCR text" });
+
+    const { deadlineAt } = mockExtractQuestions.mock.calls[0][4];
+    // The shared AI deadline here is 50 ms; extraction must use its own 120 s.
+    expect(deadlineAt - startedAt).toBeGreaterThan(100_000);
+  });
+
   it("reserves the full four-call worst case for one chunk", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
     mockExtractQuestions.mockResolvedValue([]);
@@ -648,8 +665,12 @@ describe("POST /api/questions/extract", () => {
     expect(second.body.code).toBe("QM_AI_PROVIDER_BUDGET_EXCEEDED");
   });
 
-  it("cancels extraction at the shared operation deadline", async () => {
+  it("cancels extraction at the extraction deadline", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
+    config.qmExtractDeadlineMs = 50;
+    onTestFinished(() => {
+      config.qmExtractDeadlineMs = 120_000;
+    });
     mockExtractQuestions.mockImplementation(
       (_text, _courseId, _model, _apiKeys, { signal }) =>
         new Promise((_, reject) => {
