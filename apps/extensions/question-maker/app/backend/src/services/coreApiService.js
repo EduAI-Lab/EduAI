@@ -241,6 +241,17 @@ export async function getCourseTopicsFromCore(coreCourseId, opts = {}) {
   });
 }
 
+/** Read topic-linked file passages with the caller's live course permissions. */
+export async function getTopicMaterialContextFromCore(coreCourseId, topicIds, opts = {}) {
+  return fetchFromCore(`/api/courses/${encodeURIComponent(coreCourseId)}/topic-material-context`, {
+    method: "POST",
+    body: { topicIds, query: (opts.query ?? "").slice(0, 2000) },
+    cookie: opts.cookie,
+    cookieOnly: true,
+    signal: opts.signal,
+  });
+}
+
 /**
  * POST /api/courses/:courseId/topics — creates a topic on Core.
  * On 409 TOPIC_ALREADY_EXISTS, returns { id: existingId } instead of throwing.

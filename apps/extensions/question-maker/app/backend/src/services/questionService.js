@@ -290,7 +290,7 @@ export const createQuestion = async (userId, questionData) => {
   }
 
   const parsedPrimaryTopicId = normalizePrimaryTopicId(primaryTopicId);
-  if (!parsedPrimaryTopicId) {
+  if (primaryTopicId != null && parsedPrimaryTopicId === null) {
     throw new Error("Valid primaryTopicId is required");
   }
 
@@ -580,7 +580,7 @@ export const checkQuestionTopicChange = async (questionId, userId, primaryTopicI
     throw new Error("Question not found");
   }
   const parsedPrimaryTopicId = normalizePrimaryTopicId(primaryTopicId);
-  if (!parsedPrimaryTopicId) {
+  if (primaryTopicId !== null && parsedPrimaryTopicId === null) {
     throw new Error("Valid primaryTopicId is required");
   }
   await assertTopicsInCourse([parsedPrimaryTopicId], question.courseId, "Primary topic");
@@ -653,7 +653,7 @@ export const updateQuestion = async (questionId, userId, updateData) => {
 
     if (updates.primaryTopicId !== undefined) {
       const parsedPrimaryTopicId = normalizePrimaryTopicId(updates.primaryTopicId);
-      if (!parsedPrimaryTopicId) {
+      if (updates.primaryTopicId !== null && parsedPrimaryTopicId === null) {
         throw new Error("Valid primaryTopicId is required");
       }
       updates.primaryTopicId = parsedPrimaryTopicId;
@@ -945,7 +945,7 @@ export const saveExtractedQuestions = async (userId, payload) => {
           }
         }
 
-        if (!primaryTopicForQuestion) {
+        if (!primaryTopicForQuestion && item.primaryTopicId !== null && primaryTopicId !== null) {
           const fallback = await ensureFallbackTopic();
           if (!fallback) {
             throw new Error("Unable to determine primary topic for question.");

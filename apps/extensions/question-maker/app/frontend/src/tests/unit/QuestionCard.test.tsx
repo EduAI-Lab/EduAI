@@ -67,6 +67,7 @@ describe("QuestionCard", () => {
     );
 
     expect(screen.getByText("Question #42")).toBeInTheDocument();
+    expect(screen.getByText("Addition")).toBeInTheDocument();
     expect(screen.getByText("What is 2 + 2?")).toBeInTheDocument();
     const correctChoice = screen.getByText("4");
     const incorrectChoice = screen.getByText("3");
@@ -75,6 +76,24 @@ describe("QuestionCard", () => {
     // exercised indirectly through this class difference.
     expect(correctChoice.closest('[class*="success"]')).not.toBeNull();
     expect(incorrectChoice.closest('[class*="success"]')).toBeNull();
+  });
+
+  it("omits the primary-topic badge when the question has no primary topic", () => {
+    render(
+      <QuestionCard
+        entry={baseEntry({
+          primaryTopicId: null,
+          primaryTopicName: undefined,
+          secondaryTopicNames: ["Counting"],
+        })}
+        questionNumber={1}
+        onView={vi.fn()}
+        onCreateVariant={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("Topic null")).not.toBeInTheDocument();
+    expect(screen.getByText("Counting")).toBeInTheDocument();
   });
 
   it("renders variant identity with its ordinal when referenceId is set", () => {
@@ -205,7 +224,7 @@ describe("QuestionCard", () => {
     );
 
     await openMenu();
-    fireEvent.click(await screen.findByText("Move to bank…", {}, { timeout: 10000 }));
+    fireEvent.click(await screen.findByText("Edit banks…", {}, { timeout: 10000 }));
 
     expect(onMoveToBank).toHaveBeenCalledWith(entry);
   }, 15000);
@@ -242,7 +261,7 @@ describe("QuestionCard", () => {
     );
 
     await openMenu();
-    expect(await screen.findByText("Move to bank…", {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(await screen.findByText("Edit banks…", {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.queryByText("Create variant")).not.toBeInTheDocument();
   }, 15000);
 
@@ -258,7 +277,7 @@ describe("QuestionCard", () => {
 
     await openMenu();
     await screen.findByText("Create variant", {}, { timeout: 10000 });
-    expect(screen.queryByText("Move to bank…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Edit banks…")).not.toBeInTheDocument();
     expect(screen.queryByText("Add to bank…")).not.toBeInTheDocument();
   }, 15000);
 });

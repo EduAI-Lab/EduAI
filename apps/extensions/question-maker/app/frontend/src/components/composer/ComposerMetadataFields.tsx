@@ -167,27 +167,28 @@ export function PrimaryTopicField({
     }
   };
 
-  const topicOptions = topics.map((t) => ({ value: t.id.toString(), label: t.name }));
+  const topicOptions = [
+    { value: "none", label: "No primary topic" },
+    ...topics.map((t) => ({ value: t.id.toString(), label: t.name })),
+  ];
 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
-        <Label className={FIELD_LABEL_CLASS}>
-          Primary topic <span className="text-destructive">*</span>
-        </Label>
+        <Label className={FIELD_LABEL_CLASS}>Primary topic</Label>
         <HelpHint {...QUESTION_MAKER_HELP.topics} LinkComponent={Link} />
       </div>
       {readOnly ? (
         <p className="flex items-center gap-1.5 py-2.5 text-sm text-muted-foreground">
           {readOnlyAdornment}
-          {readOnlyName ?? `Topic ${primaryTopicId}`}
+          {readOnlyName ?? (primaryTopicId ? `Topic ${primaryTopicId}` : "None")}
         </p>
       ) : (
         <>
           <Combobox
             options={topicOptions}
             value={primaryTopicId || null}
-            onValueChange={(v) => onChange(v ?? "")}
+            onValueChange={(value) => onChange(value === "none" ? "" : (value ?? ""))}
             placeholder={
               topicsLoading
                 ? "Loading topics…"
@@ -201,7 +202,7 @@ export function PrimaryTopicField({
           />
           {topics.length === 0 && !topicsLoading && (
             <p className="text-xs text-muted-foreground">
-              No topics yet. Add one below to continue.
+              {onCreateTopic ? "No topics yet. You can add one below." : "No topics yet."}
             </p>
           )}
           {onCreateTopic && (
@@ -265,6 +266,7 @@ interface SecondaryTopicsFieldProps {
   secondaryTopicIds: string[];
   topics: Topic[];
   disabled?: boolean;
+  selectLabel?: string;
   onChange: (value: string[]) => void;
 }
 
@@ -273,6 +275,7 @@ export function SecondaryTopicsField({
   secondaryTopicIds,
   topics,
   disabled = false,
+  selectLabel = "Select secondary topics",
   onChange,
 }: SecondaryTopicsFieldProps) {
   const secondaryOptions = topics
@@ -285,10 +288,11 @@ export function SecondaryTopicsField({
         <span className="font-normal normal-case text-muted-foreground">(optional)</span>
       </Label>
       <MultiSelect
+        aria-label={selectLabel}
         options={secondaryOptions}
         value={secondaryTopicIds}
         onValueChange={onChange}
-        placeholder="Select secondary topics"
+        placeholder={selectLabel}
         searchPlaceholder="Search topics…"
         emptyText="No topics"
         disabled={disabled}

@@ -17,6 +17,7 @@ import { questionBankService, type QuestionBank } from "../services/questionBank
 import { QuestionBank as QuestionBankGrid } from "../components/question-bank/QuestionBank";
 import { MoveQuestionToBankDialog } from "../components/question-bank/MoveQuestionToBankDialog";
 import { toQuestionListOptions } from "../components/question-bank/questionListFilters";
+import { BankTopicPicker } from "../components/question-bank/BankTopicPicker";
 import { AddQuestionsToBankDialog } from "../components/question-bank/AddQuestionsToBankDialog";
 import { QuestionModal } from "../components/questions/QuestionModal";
 import { CourseNoAccessAlert } from "../components/rbac/CourseNoAccessAlert";
@@ -60,6 +61,8 @@ export function BankDetailPage() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [selectedVariant, setSelectedVariant] = useState<QuestionVariantEntry | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [editingTopicIds, setEditingTopicIds] = useState<string[] | null>(null);
+  const [savingTopics, setSavingTopics] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<QuestionVariantEntry | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
   const [moveTarget, setMoveTarget] = useState<QuestionVariantEntry | null>(null);
@@ -75,6 +78,7 @@ export function BankDetailPage() {
 
   useEffect(() => {
     let cancelled = false;
+    setEditingTopicIds(null);
     const loadBank = async () => {
       if (!courseId || !bankId) {
         setBank(null);
@@ -178,7 +182,9 @@ export function BankDetailPage() {
           questionDescription: question.description,
           questionType: question.type,
           primaryTopicId: question.primaryTopicId,
-          primaryTopicName: resolveTopicName(question.primaryTopicId),
+          primaryTopicName: question.primaryTopicId
+            ? resolveTopicName(question.primaryTopicId)
+            : undefined,
           courseId: question.courseId,
           secondaryTopicNames: secondaryNames.length ? secondaryNames : undefined,
           isAiGenerated: variant.isAiGenerated,
@@ -223,6 +229,23 @@ export function BankDetailPage() {
     );
   }
 
+  const saveTopics = async () => {
+    if (!editingTopicIds || savingTopics || writesDisabled) return;
+    setSavingTopics(true);
+    try {
+      const updated = await questionBankService.updateBank(courseId, bank.id, {
+        topicIds: editingTopicIds,
+      });
+      setBank(updated);
+      setCourseBanks((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setEditingTopicIds(null);
+    } catch {
+      toast.error("Could not save bank topics");
+    } finally {
+      setSavingTopics(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -249,13 +272,60 @@ export function BankDetailPage() {
             </p>
           )}
         </div>
-        {!bank.isDefault && !writesDisabled && (
-          <Button type="button" variant="destructive" onClick={() => setIsDeleteOpen(true)}>
-            <IconTrash className="size-4" />
-            Delete bank
-          </Button>
+        {!writesDisabled && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditingTopicIds(bank.topicIds ?? [])}
+            >
+              Edit bank topics
+            </Button>
+            {!bank.isDefault && (
+              <Button type="button" variant="destructive" onClick={() => setIsDeleteOpen(true)}>
+                <IconTrash className="size-4" />
+                Delete bank
+              </Button>
+            )}
+          </div>
         )}
       </div>
+
+      {editingTopicIds ? (
+        <div className="max-w-lg space-y-2">
+          <BankTopicPicker
+            label="Bank topics"
+            topics={topics}
+            selected={editingTopicIds}
+            onChange={setEditingTopicIds}
+            disabled={savingTopics}
+          />
+          <div className="flex gap-2">
+            <Button type="button" onClick={() => void saveTopics()} disabled={savingTopics}>
+              Save topics
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setEditingTopicIds(null)}
+              disabled={savingTopics}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {(bank.topicIds ?? []).map((id) => {
+            const name = topicNameMap.get(id);
+            return name ? (
+              <Badge key={id} variant="secondary">
+                {name}
+              </Badge>
+            ) : null;
+          })}
+        </div>
+      )}
 
       {questionsError && (
         <Alert variant="destructive">
@@ -301,6 +371,7 @@ export function BankDetailPage() {
         courseId={courseId}
         bankId={bank.id}
         bankName={bank.name}
+        initialTopicIds={bank.topicIds}
         onAdded={() => {
           setQuestionsOffset(0);
           setRefreshKey((k) => k + 1);
@@ -313,16 +384,15 @@ export function BankDetailPage() {
           onOpenChange={(open) => {
             if (!open) setMoveTarget(null);
           }}
-          mode="move"
+          mode="edit"
           courseId={courseId}
           questionId={moveTarget.questionId}
           banks={courseBanks}
-          currentBankId={bank.id}
-          onSuccess={(targetBank) => {
-            toast("Moved to bank", {
-              description: `Question #${moveTarget.questionId} is now in “${targetBank.name}”.`,
+          onEdited={(bankIds) => {
+            toast("Banks updated", {
+              description: `Updated banks for question #${moveTarget.questionId}.`,
             });
-            // The question leaves this bank; step back if it was the last one on this page.
+            if (bankIds.includes(bank.id)) return;
             const leftOnPage = questions.filter((q) => q.id !== moveTarget.questionId).length;
             if (leftOnPage === 0 && questionsOffset > 0) {
               setQuestionsOffset(Math.max(0, questionsOffset - pageSize));
@@ -409,6 +479,7 @@ export function BankDetailPage() {
         onCreateVariant={(entry) =>
           navigate(`/courses/${courseId}/questions/new?variantOf=${entry.questionId}`)
         }
+        onChangeBank={writesDisabled ? undefined : setMoveTarget}
         onDeleteVariant={() => undefined}
         onSelectVariant={setSelectedVariant}
       />

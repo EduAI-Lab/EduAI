@@ -3,7 +3,7 @@ import { Badge, Button } from "@eduai/ui";
 
 interface WizardDetailsSummaryProps {
   format: string;
-  topic?: string;
+  topicNames?: string[];
   difficulty: string;
   thinkingSkill: string;
   onEdit: () => void;
@@ -12,18 +12,23 @@ interface WizardDetailsSummaryProps {
 
 export function WizardDetailsSummary({
   format,
-  topic,
+  topicNames = [],
   difficulty,
   thinkingSkill,
   onEdit,
   disabled = false,
 }: WizardDetailsSummaryProps) {
-  const chips = [format, topic, difficulty, thinkingSkill].filter((c): c is string => Boolean(c));
+  const chips = [
+    { key: "format", label: format },
+    ...topicNames.map((name) => ({ key: `topic-${name}`, label: name })),
+    { key: "difficulty", label: difficulty },
+    { key: "thinking-skill", label: thinkingSkill },
+  ];
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="details-summary">
       {chips.map((chip) => (
-        <Badge key={chip} variant="muted">
-          {chip}
+        <Badge key={chip.key} variant="muted">
+          {chip.label}
         </Badge>
       ))}
       <Button

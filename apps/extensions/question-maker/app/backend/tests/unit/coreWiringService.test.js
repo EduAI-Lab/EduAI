@@ -59,6 +59,20 @@ beforeEach(() => {
 
 // ---------------------------------------------------------------------------
 describe("pushVariantToCore", () => {
+  it("rejects untagged publishing before looking up or pushing a topic", async () => {
+    const untagged = {
+      ...baseVariant,
+      questionMetadata: { ...baseVariant.questionMetadata, primaryTopicId: null },
+    };
+    await expect(pushVariantToCore(untagged, course, "session=abc")).rejects.toMatchObject({
+      status: 422,
+      code: "QM_PRIMARY_TOPIC_REQUIRED_FOR_PUBLISH",
+    });
+    expect(topicsFindUnique).not.toHaveBeenCalled();
+    expect(pushTopicToCore).not.toHaveBeenCalled();
+    expect(pushQuestionToCore).not.toHaveBeenCalled();
+  });
+
   it("happy path — primary topic already has coreTopicId, no secondary topics", async () => {
     const topic = { ...mockPrimaryTopic, coreTopicId: "cuid-t1" };
     topicsFindUnique.mockResolvedValueOnce(topic);

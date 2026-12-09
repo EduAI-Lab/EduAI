@@ -82,7 +82,7 @@ export function assertQuestionInAssessmentTopics(assessment, primaryTopicId) {
 export async function findOffTopicAssessmentQuestions(assessmentId, topicIds, db = prisma) {
   return db.questionMetadata.findMany({
     where: {
-      primaryTopicId: { notIn: topicIds },
+      OR: [{ primaryTopicId: null }, { primaryTopicId: { notIn: topicIds } }],
       variants: {
         some: {
           OR: [{ assessmentId }, { sectionLinks: { some: { section: { assessmentId } } } }],

@@ -4,6 +4,7 @@
  */
 import { termLabelLong, type AiServiceStatusPair, type HistoryPayload } from "@eduai/ui";
 import api from "./api";
+import { streamQuestionGeneration, type GenerationStreamOptions } from "./questionGenerationStream";
 import {
   apiKeyStorage,
   type AIProvider,
@@ -41,6 +42,9 @@ export interface EduAIChatResponse {
 }
 
 export interface EduAIQuestionGenerationRequest {
+  questionType?: "MCQ" | "SA" | "LA";
+  /** QM topic IDs used to retrieve only their linked course files. */
+  topicIds?: string[] | null;
   prompt: string;
   /** QM numeric course id — preferred access path (#1362). */
   courseId?: number | string;
@@ -64,6 +68,8 @@ export interface EduAIQuestionGenerationRequest {
 
 export interface EduAIQuestionGenerationResponse {
   success: boolean;
+  error?: string;
+  code?: string;
   data: {
     questions: Array<{
       content: string;
@@ -74,12 +80,14 @@ export interface EduAIQuestionGenerationResponse {
       type: "MCQ" | "SA" | "LA";
       answer?: string;
       choices?: Array<{ letter: string; text: string }>;
-      primary_topic_id?: number | null;
-      secondary_topic_ids?: number[];
-      /** Phrase that may cite a figure/table students can't see (#2295). */
+      primary_topic_id?: string | number | null;
+      secondary_topic_ids?: Array<string | number>;
+      /** Phrase that may cite a figure/table students cannot see (#2295). */
       figure_reference?: string;
     }>;
     count: number;
+    requested?: number;
+    incomplete?: boolean;
     course: {
       id: number;
       name: string;
@@ -181,7 +189,9 @@ class EduAIService {
    */
   async generateQuestions(
     request: EduAIQuestionGenerationRequest,
+    options?: GenerationStreamOptions,
   ): Promise<EduAIQuestionGenerationResponse> {
+    if (options) return streamQuestionGeneration(request, options);
     const response = await api.post("/api/eduai/generate-questions", request);
     return response.data;
   }

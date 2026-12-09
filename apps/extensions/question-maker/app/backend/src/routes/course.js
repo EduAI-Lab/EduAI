@@ -671,6 +671,7 @@ router.post("/:id/banks", authenticateToken, bankWriteAccess, async (req, res, n
     const bank = await createBank(req.qmCourse.id, req.user.id, {
       name: req.body?.name,
       description: req.body?.description ?? null,
+      topicIds: req.body?.topicIds,
     });
     res.status(201).json({ success: true, data: bank });
   } catch (error) {
@@ -684,6 +685,7 @@ router.put("/:id/banks/:bankId", authenticateToken, bankWriteAccess, async (req,
     const bank = await updateBank(req.qmCourse.id, req.user.id, req.params.bankId, {
       name: req.body?.name,
       description: req.body?.description,
+      topicIds: req.body?.topicIds,
     });
     res.json({ success: true, data: bank });
   } catch (error) {

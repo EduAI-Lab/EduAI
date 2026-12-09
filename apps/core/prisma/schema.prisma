@@ -776,6 +776,7 @@ model QuestionBank {
   updatedAt   DateTime                 @updatedAt
   course      Course                   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   memberships QuestionBankMembership[]
+  topicIds String[] @default([])
 
   @@index([courseId, isDefault])
   /// Partial unique (one default bank per course) is enforced in SQL:

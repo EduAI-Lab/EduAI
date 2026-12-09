@@ -1,7 +1,7 @@
 /**
  * Composer wizard footer: Back (hidden on step 1) and Cancel on the left; on step 3 the
  * "Save as Draft / Reviewed" choice and the "Share with other EduAI tools" checkbox, then the
- * primary button (Continue on steps 1–2, the save action on step 3) on the right.
+ * primary button (Continue on step 2, the save action on step 3) on the right.
  */
 import { Link } from "react-router";
 import { Button, HelpHint, Label } from "@eduai/ui";
@@ -25,7 +25,10 @@ interface WizardFooterProps {
   onCancel: () => void;
   primaryLabel: string;
   onPrimary: () => void;
+  /** Save selected generated drafts while staying on the generation screen. */
+  onSave?: () => void;
   primaryDisabled?: boolean;
+  showPrimary?: boolean;
   /** Present on step 3 only: renders the save choices and the save icon/shortcut hint. */
   saveOptions?: WizardSaveOptions;
   busy?: boolean;
@@ -37,7 +40,9 @@ export function WizardFooter({
   onCancel,
   primaryLabel,
   onPrimary,
+  onSave,
   primaryDisabled = false,
+  showPrimary = true,
   saveOptions,
   busy = false,
 }: WizardFooterProps) {
@@ -56,15 +61,22 @@ export function WizardFooter({
 
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
         {saveOptions && <SaveOptions {...saveOptions} disabled={busy} />}
-        <Button onClick={onPrimary} disabled={busy || primaryDisabled} className="gap-1.5">
-          {saveOptions && <IconDeviceFloppy className="size-4" />}
-          {busy && saveOptions ? "Saving…" : primaryLabel}
-          {saveOptions && (
-            <kbd className="ml-1 hidden items-center gap-0.5 rounded border border-primary-foreground/30 px-1 text-[10px] sm:inline-flex">
-              <IconCornerDownLeft className="size-3" />
-            </kbd>
-          )}
-        </Button>
+        {onSave && (
+          <Button variant="secondary" onClick={onSave} disabled={busy || primaryDisabled}>
+            Save
+          </Button>
+        )}
+        {showPrimary && (
+          <Button onClick={onPrimary} disabled={busy || primaryDisabled} className="gap-1.5">
+            {saveOptions && <IconDeviceFloppy className="size-4" />}
+            {busy && saveOptions ? "Saving…" : primaryLabel}
+            {saveOptions && (
+              <kbd className="ml-1 hidden items-center gap-0.5 rounded border border-primary-foreground/30 px-1 text-[10px] sm:inline-flex">
+                <IconCornerDownLeft className="size-3" />
+              </kbd>
+            )}
+          </Button>
+        )}
       </div>
     </div>
   );

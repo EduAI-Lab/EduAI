@@ -36,11 +36,11 @@ describe("parseQmAiProviderBudgets", () => {
   it("lets a fresh caller reserve one worst-case extraction", () => {
     expect(parseQmAiProviderBudgets({})).toEqual({
       qmMaxExtractProviderCalls: 36,
-      qmAiProviderCallLimit: 72,
+      qmAiProviderCallLimit: 90,
     });
-    expect(parseQmAiProviderBudgets({ QM_MAX_EXTRACT_PROVIDER_CALLS: "40" })).toEqual({
-      qmMaxExtractProviderCalls: 40,
-      qmAiProviderCallLimit: 80,
+    expect(parseQmAiProviderBudgets({ QM_MAX_EXTRACT_PROVIDER_CALLS: "50" })).toEqual({
+      qmMaxExtractProviderCalls: 50,
+      qmAiProviderCallLimit: 100,
     });
   });
 });

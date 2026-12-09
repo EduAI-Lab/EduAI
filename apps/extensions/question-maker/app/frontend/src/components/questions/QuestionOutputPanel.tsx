@@ -7,6 +7,7 @@ import { Label, Textarea, Button } from "@eduai/ui";
 import { useState } from "react";
 import { IconCopy, IconCheck, IconRotate } from "@tabler/icons-react";
 import { MCQChoicesField } from "./MCQChoicesField";
+import { QuestionPreviewContent } from "./QuestionPreviewContent";
 import type { QuestionType, MCQChoice } from "../../types/question";
 
 interface QuestionOutputPanelProps {
@@ -187,6 +188,25 @@ export function QuestionOutputPanel({
             rows={3}
           />
         </div>
+      )}
+      {hasContent && (
+        <details className="rounded-md border p-4">
+          <summary className="cursor-pointer text-sm font-medium">Formatted preview</summary>
+          <div className="mt-4">
+            <p className="mb-3 text-xs text-muted-foreground">
+              Markdown formatting supports paragraphs, lists, code blocks, and equations. Your
+              formatting is preserved when saving.
+            </p>
+            <QuestionPreviewContent
+              questionType={questionType}
+              questionText={variantText}
+              choices={variantChoices}
+              answer={variantAnswer}
+              selectAllThatApply={selectAllThatApply}
+              correctAnswers={correctAnswers}
+            />
+          </div>
+        </details>
       )}
     </div>
   );

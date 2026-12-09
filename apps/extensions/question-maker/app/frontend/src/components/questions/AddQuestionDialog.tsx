@@ -170,6 +170,7 @@ interface AddQuestionViewProps {
   relatedVariants: QuestionVariantEntry[];
   onClose: () => void;
   onCreateVariant: (entry: QuestionVariantEntry) => void;
+  onChangeBank?: (entry: QuestionVariantEntry) => void;
   onDeleteVariant: (entry: QuestionVariantEntry) => void;
   onSelectVariant: (entry: QuestionVariantEntry) => void;
   onUpdateVariant?: (
@@ -190,7 +191,7 @@ interface AddQuestionViewProps {
     questionId: number,
     updates: {
       description?: string | null;
-      primaryTopicId?: string;
+      primaryTopicId?: string | null;
       type?: QuestionType;
       primaryTopicName?: string;
     },
@@ -741,7 +742,6 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
         setAssessments(assessmentsResponse);
         setForm((prev) => ({
           ...prev,
-          primaryTopicId: prev.primaryTopicId || (topicsResponse[0]?.id.toString() ?? ""),
         }));
       } catch (loadError) {
         console.error("Failed to load topics/assessments", loadError);
@@ -970,9 +970,6 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       missing.push({ label: "Question text", fieldId: "field-variant-text" });
     if (createMode === "variant") {
       if (!form.baseSelection) missing.push({ label: "Base variant selection", fieldId: null });
-    } else {
-      if (!form.primaryTopicId.trim())
-        missing.push({ label: "Primary topic", fieldId: "field-primary-topic" });
     }
     const isMcq = form.questionType === "MCQ";
     if (isMcq) {
@@ -1099,8 +1096,13 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
             }
           }
         }
-        if (topics.length > 0) {
-          const topicLines = topics.map((topic) => `- [${topic.id}] ${topic.name}`).join("\n");
+        const topicLines = topics
+          .filter((topic) =>
+            [form.primaryTopicId, ...form.variantSecondaryTopics].includes(String(topic.id)),
+          )
+          .map((topic) => `- [${topic.id}] ${topic.name}`)
+          .join("\n");
+        if (topicLines) {
           sections.push(
             `Course topics:\n${topicLines}\n\nUse these topic IDs for "primary_topic_id" and "secondary_topic_ids".`,
           );
@@ -1116,11 +1118,15 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
           : undefined;
       const apiKeys = await apiKeyStorage.buildApiKeysForModel(form.generationModel);
       const generateParams: EduAIQuestionGenerationRequest = {
+        topicIds: [...new Set([form.primaryTopicId, ...form.variantSecondaryTopics])].filter(
+          Boolean,
+        ),
         prompt: promptWithTopics,
         courseId,
         courseCode: courseCode || undefined,
         model: form.generationModel,
         numQuestions: 1,
+        questionType: form.questionType,
         difficultyDistribution,
         reasoningDistribution,
         apiKeys,
@@ -1317,8 +1323,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       }
       const description =
         form.questionDescription.trim() || createDescriptionFromText(form.variantText) || null;
-      const primaryTopicId = form.primaryTopicId.trim();
-      if (!primaryTopicId) throw new Error("Valid primary topic is required.");
+      const primaryTopicId = form.primaryTopicId.trim() || null;
       // #1974: check before createQuestion so a rejected variant can't strand a question.
       const chosenAssessment = assessments.find(
         (a) => a.id.toString() === form.variantAssessmentId,
@@ -1789,9 +1794,11 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                       <div className="space-y-2">
                         <Label>Primary topic</Label>
                         <Select
-                          value={editPrimaryTopicId}
-                          onValueChange={setEditPrimaryTopicId}
-                          disabled={isApproved || viewTopicsLoading || viewTopics.length === 0}
+                          value={editPrimaryTopicId || "none"}
+                          onValueChange={(value) =>
+                            setEditPrimaryTopicId(value === "none" ? "" : value)
+                          }
+                          disabled={isApproved || viewTopicsLoading}
                         >
                           <SelectTrigger>
                             <SelectValue
@@ -1805,6 +1812,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                             />
                           </SelectTrigger>
                           <SelectContent>
+                            <SelectItem value="none">No topic</SelectItem>
                             {viewTopics.map((t) => (
                               <SelectItem key={t.id} value={String(t.id)}>
                                 {t.name}
@@ -1884,9 +1892,8 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                       <div className="flex gap-2 pt-2">
                         <Button
                           size="sm"
-                          disabled={savingMetadata || !editPrimaryTopicId}
+                          disabled={savingMetadata}
                           onClick={async () => {
-                            if (!editPrimaryTopicId) return;
                             setSavingMetadata(true);
                             try {
                               // #1080: type + primary topic feed the Core push payload just like
@@ -1904,7 +1911,9 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                               await questionService.updateQuestion(viewEntry.questionId, {
                                 description: editDescription || undefined,
                                 courseId: viewEntry.courseId,
-                                ...(primaryTopicChanged && { primaryTopicId: editPrimaryTopicId }),
+                                ...(primaryTopicChanged && {
+                                  primaryTopicId: editPrimaryTopicId || null,
+                                }),
                                 ...(typeChanged && { type: editType }),
                               });
                               const variantUpdates = buildVariantMetadataUpdates({
@@ -1941,7 +1950,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                               // onUpdateQuestionMetadata refetches the question and rebuilds secondaryTopicNames, so saved tags refresh in-place.
                               vp.onUpdateQuestionMetadata?.(viewEntry.questionId, {
                                 description: editDescription || null,
-                                primaryTopicId: editPrimaryTopicId,
+                                primaryTopicId: editPrimaryTopicId || null,
                                 type: editType,
                                 primaryTopicName,
                               });
@@ -2089,7 +2098,16 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                 </Button>
               </PermissionGate>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {vp.onChangeBank && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => vp.onChangeBank?.(viewEntry)}
+                >
+                  Edit banks
+                </Button>
+              )}
               <PermissionGate allow={canCreateQuestion}>
                 <Button
                   type="button"
