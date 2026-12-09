@@ -12,6 +12,7 @@ import {
   assertQmAiDeadline,
   generationBudgetError,
   isQmAiDeadlineError,
+  qmMaxQuestions,
   validateGenerationBudget,
 } from "../middleware/aiAdmission.js";
 import { toStableUpstreamError, safeRequestLogFields } from "../utils/safeLogging.js";
@@ -37,7 +38,8 @@ const configuredPositiveInt = (value, fallback) =>
 const qmMaxExtractTextChars = () => configuredPositiveInt(config.qmMaxExtractTextChars, 120_000);
 const qmMaxExtractChunks = () => configuredPositiveInt(config.qmMaxExtractChunks, 24);
 const qmMaxExtractProviderCalls = () => configuredPositiveInt(config.qmMaxExtractProviderCalls, 36);
-const qmExtractDeadlineMs = () => configuredPositiveInt(config.qmExtractDeadlineMs, 120_000);
+const qmExtractDeadlineMs = () => configuredPositiveInt(config.qmExtractDeadlineMs, 180_000);
+const qmExtractConcurrency = () => configuredPositiveInt(config.qmExtractConcurrency, 3);
 const qmAiProviderTimeoutMs = () => configuredPositiveInt(config.qmAiProviderTimeoutMs, 30_000);
 
 const extractionBudgetError = (message, status = 413, code = "QM_EXTRACT_LIMIT") => {
@@ -386,12 +388,16 @@ const extractQuestionsWithEduAI = async (
       ? `\n\nCourse topics:\n${topics.map((t) => `- ID ${t.id}: ${t.name}`).join("\n")}\n`
       : "";
 
-  for (let i = 0; i < chunks.length; i++) {
+  /** Extracts one chunk; `chunkSignal` is cancelled when a sibling chunk fails for good. */
+  const extractChunk = async (i, chunkSignal) => {
     const chunk = chunks[i];
     const blockCount = blockCountsPerChunk[i];
+    // With the extraction prompts this count is only a ceiling on how many
+    // returned questions are kept, so it follows the chunk's block count up to
+    // the deployment-wide maximum that validateGenerationBudget enforces.
     const numQuestions =
       blockCount != null && blockCount > 0
-        ? Math.max(1, Math.min(blockCount, 15))
+        ? Math.max(1, Math.min(blockCount, qmMaxQuestions()))
         : calculateQuestionTarget(chunk);
     const difficultyDistribution = buildDifficultyCounts(numQuestions);
     const reasoningDistribution = {
@@ -448,7 +454,7 @@ ${chunk}
     const extractionRetryUserPrompt = `Extract all questions from:\n"""${chunk}"""`;
 
     const runChunkExtraction = async (systemPrompt, userPrompt) => {
-      assertQmAiDeadline({ signal, deadlineAt });
+      assertQmAiDeadline({ signal: chunkSignal, deadlineAt });
       const elapsedMs = Date.now() - extractionStartedAt;
       const remainingMs = deadlineMs - elapsedMs;
       if (remainingMs <= 0) {
@@ -481,7 +487,7 @@ ${chunk}
         userPromptOverride: userPrompt,
         cookie,
         timeoutMs: callTimeoutMs,
-        signal,
+        signal: chunkSignal,
         deadlineAt,
       });
       const questions = await withTimeout(
@@ -497,11 +503,11 @@ ${chunk}
     };
 
     try {
-      let sanitized = await runChunkExtraction(extractionSystemPrompt, extractionUserPrompt);
+      const sanitized = await runChunkExtraction(extractionSystemPrompt, extractionUserPrompt);
       if (sanitized.length === 0) {
         throw new Error("No questions extracted from chunk after sanitization");
       }
-      extracted.push(...sanitized);
+      return sanitized;
     } catch (error) {
       if (
         isQmAiDeadlineError(error) ||
@@ -521,14 +527,55 @@ ${chunk}
         if (sanitizedRetry.length === 0) {
           throw new Error("Extraction produced no questions");
         }
-        extracted.push(...sanitizedRetry);
+        return sanitizedRetry;
       } catch (retryError) {
         console.error("EduAI extraction failed for chunk", safeRequestLogFields(retryError));
         throw retryError;
       }
     }
+  };
+
+  // Chunks are independent, so run a few at once (#2344): one at a time, a
+  // full-length exam outlasts the request deadline. Results are slotted by
+  // chunk index so questions stay in exam order whatever finishes first.
+  const siblingsController = new AbortController();
+  const chunkSignal = signal
+    ? AbortSignal.any([signal, siblingsController.signal])
+    : siblingsController.signal;
+  const results = Array.from({ length: chunks.length });
+  let nextChunk = 0;
+  const runWorker = async () => {
+    // No early exit on an aborted signal: each chunk asserts the deadline and
+    // signal before its provider call, so a cancelled run always throws
+    // rather than returning a truncated result as success.
+    while (nextChunk < chunks.length) {
+      const index = nextChunk++;
+      try {
+        results[index] = await extractChunk(index, chunkSignal);
+      } catch (error) {
+        siblingsController.abort(error);
+        throw error;
+      }
+    }
+  };
+
+  try {
+    const workerCount = Math.min(qmExtractConcurrency(), chunks.length);
+    await Promise.all(Array.from({ length: workerCount }, runWorker));
+  } catch (error) {
+    // The request deadline aborts with a generic AI error; on an upload the
+    // useful advice is to send less text.
+    if (isQmAiDeadlineError(error) && Number.isFinite(deadlineAt) && deadlineAt <= Date.now()) {
+      throw extractionBudgetError(
+        "Question extraction exceeded its time limit; try a smaller upload",
+        504,
+        "QM_EXTRACT_DEADLINE",
+      );
+    }
+    throw error;
   }
 
+  extracted.push(...results.flat());
   const deduped = deduplicateExtractedQuestions(extracted);
   return deduped;
 };

@@ -112,6 +112,9 @@ const extractAdmission = qmAiProviderCallAdmission({
     return { providerCalls: logicalCalls * 2 };
   },
   getCost: (req) => req.aiAdmission.providerCalls,
+  // Uploads fan out into several provider calls, so they get their own
+  // deadline instead of the shared 90 s AI default (#2344).
+  getDeadlineMs: () => config.qmExtractDeadlineMs ?? 180_000,
 });
 
 /** Reject a TA editing/deleting a question they did not create (§19, #312). */
