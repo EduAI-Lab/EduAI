@@ -2426,7 +2426,7 @@ npm run test:coverage -w question-maker-frontend -- --maxWorkers=2 --coverage.re
 
 Each command writes an LCOV report to the named directory in its workspace. The terminal summary measures all executable lines in the selected files. GitHub’s patch report measures the executable lines changed by the PR and flags files below 80%.
 
-- Core publishing tests verify that attempting to publish an untagged question leaves it as a draft and returns an actionable HTTP 422. Generation HTTP tests compare default difficulty handling and a caller-supplied mix in both JSON and streaming.
+- The [variant approval HTTP tests](apps/extensions/question-maker/app/backend/tests/integration/variantApproval.integration.test.js) verify the 422 response and rollback to draft for untagged questions. The publishing unit tests verify that a missing primary topic skips the topic lookup and Core write. Generation HTTP tests compare default difficulty handling and a caller-supplied mix in both JSON and streaming.
 
 ## Question Maker progressive generation
 
