@@ -453,7 +453,7 @@ export const CORE_API_ENDPOINTS: ApiEndpointEntry[] = [
     routeFile: "routes/api/courses.topics.$.ts",
   }),
   entry({
-    method: "GET",
+    method: "POST",
     path: "/api/courses/:courseId/topic-material-context",
     readiness: "excluded",
     reason: "Question Maker retrieves course passages under the caller's session.",

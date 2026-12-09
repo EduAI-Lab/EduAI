@@ -605,6 +605,20 @@ describe("QuestionComposerPage create mode (manual path)", () => {
     expect(toastFn).toHaveBeenCalledWith("Question saved as reviewed.");
   });
 
+  it("blocks reviewed saves without a primary topic before creating anything", async () => {
+    courseService.getCourseTopics.mockResolvedValue([]);
+    render(<QuestionComposerPage />);
+    await goToStep3("manual");
+    fillValidMcq();
+    chooseReviewed();
+    click(/save question/i);
+    expect(
+      await screen.findByText(/choose a primary topic for each question/i),
+    ).toBeInTheDocument();
+    expect(questionService.createQuestion).not.toHaveBeenCalled();
+    expect(questionService.createVariant).not.toHaveBeenCalled();
+  });
+
   it("gates sharing on Reviewed and clears it when switched back to Draft", async () => {
     render(<QuestionComposerPage />);
     await goToStep3("manual");
@@ -808,6 +822,7 @@ describe("QuestionComposerPage variant mode", () => {
     expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
       expect.objectContaining({ numQuestions: 1, mcqRequiredChoiceCount: 2 }),
     );
+    expect(eduaiService.generateQuestions.mock.calls[0][0]).not.toHaveProperty("topicIds");
     click("Save and Exit");
     await waitFor(() =>
       expect(questionService.createVariant).toHaveBeenCalledWith(
