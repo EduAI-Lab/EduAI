@@ -1,7 +1,5 @@
 /**
- * Target-bank picker for one question (#1762). "move" takes it out of the bank in
- * view; "add" puts it in another bank alongside its current ones. Bank membership is
- * per question, so every variant goes with it.
+ * Add or edit bank memberships for a question and all its variants.
  */
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
@@ -23,7 +21,7 @@ import {
 } from "@eduai/ui";
 import { questionBankService, type QuestionBank } from "../../services/questionBankService";
 
-export type BankMembershipAction = "move" | "add" | "edit";
+export type BankMembershipAction = "add" | "edit";
 
 interface MoveQuestionToBankDialogProps {
   open: boolean;
@@ -32,8 +30,6 @@ interface MoveQuestionToBankDialogProps {
   courseId: number;
   questionId: number;
   banks: QuestionBank[];
-  /** The bank in view — required to move, and never offered as a target. */
-  currentBankId?: string | null;
   onSuccess?: (targetBank: QuestionBank) => void;
   onEdited?: (bankIds: string[]) => void;
 }
@@ -45,7 +41,6 @@ export function MoveQuestionToBankDialog({
   courseId,
   questionId,
   banks,
-  currentBankId,
   onSuccess,
   onEdited,
 }: MoveQuestionToBankDialogProps) {
@@ -84,11 +79,8 @@ export function MoveQuestionToBankDialog({
   }, [open, questionId, mode, courseId]);
 
   const isEdit = mode === "edit";
-  const isMove = mode === "move";
-  const source = currentBankId;
-  const targets = isMove ? banks.filter((bank) => bank.id !== source) : banks;
   const holdsQuestion = (bankId: string) => memberBankIds.includes(bankId);
-  const selectable = targets.filter((bank) => !holdsQuestion(bank.id));
+  const selectable = banks.filter((bank) => !holdsQuestion(bank.id));
   const target = selectable.find((bank) => bank.id === targetBankId) ?? null;
 
   const handleConfirm = async () => {
@@ -111,9 +103,6 @@ export function MoveQuestionToBankDialog({
           await questionBankService.removeQuestionFromBank(courseId, bankId, questionId);
         }
         onEdited?.(selectedBankIds);
-      } else if (target && isMove) {
-        if (!source) throw new Error("There is no bank to move this question out of.");
-        await questionBankService.moveQuestionToBank(courseId, source, questionId, target.id);
       } else if (target) {
         await questionBankService.addQuestionToBank(courseId, target.id, questionId);
       }
@@ -134,15 +123,11 @@ export function MoveQuestionToBankDialog({
     <Dialog open={open} onOpenChange={(next) => !isSaving && onOpenChange(next)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>
-            {isEdit ? "Edit banks" : isMove ? "Move to bank" : "Add to bank"}
-          </DialogTitle>
+          <DialogTitle>{isEdit ? "Edit banks" : "Add to bank"}</DialogTitle>
           <DialogDescription>
             {isEdit
               ? `Select every bank that should contain question #${questionId} and all its variants.`
-              : isMove
-                ? `Moves question #${questionId} and all its variants.`
-                : `Adds question #${questionId} and all its variants. It stays in its current banks.`}
+              : `Adds question #${questionId} and all its variants. It stays in its current banks.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -197,7 +182,7 @@ export function MoveQuestionToBankDialog({
               </p>
             )
           )
-        ) : targets.length === 0 ? (
+        ) : banks.length === 0 ? (
           <p className="text-sm text-muted-foreground">Create a bank on the Banks tab first.</p>
         ) : (
           <>
@@ -206,7 +191,7 @@ export function MoveQuestionToBankDialog({
                 <SelectValue placeholder="Choose a bank" />
               </SelectTrigger>
               <SelectContent>
-                {targets.map((bank) => {
+                {banks.map((bank) => {
                   const label = bank.isDefault ? `${bank.name} (default)` : bank.name;
                   const taken = holdsQuestion(bank.id);
                   return (
@@ -219,7 +204,7 @@ export function MoveQuestionToBankDialog({
             </Select>
             {selectable.length === 0 && (
               <p className="text-sm text-muted-foreground">
-                This question is already in every other bank.
+                This question is already in every bank.
               </p>
             )}
           </>
@@ -241,7 +226,7 @@ export function MoveQuestionToBankDialog({
               isSaving || (isEdit ? !membershipReady || selectedBankIds.length === 0 : !target)
             }
           >
-            {isSaving ? "Saving…" : isEdit ? "Save banks" : isMove ? "Move" : "Add"}
+            {isSaving ? "Saving…" : isEdit ? "Save banks" : "Add"}
           </Button>
         </DialogFooter>
       </DialogContent>

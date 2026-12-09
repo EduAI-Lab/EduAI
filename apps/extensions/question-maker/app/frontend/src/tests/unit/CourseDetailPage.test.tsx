@@ -348,7 +348,7 @@ vi.mock("@/components/question-bank/MoveQuestionToBankDialog", () => ({
     props.open ? (
       <div data-testid="bank-action-dialog">
         <span>
-          {props.mode}:{props.currentBankId ?? "none"}:{props.questionId}
+          {props.mode}:{props.questionId}
         </span>
         <button
           onClick={() => {
@@ -770,7 +770,7 @@ describe("CourseDetailPage question filters", () => {
     expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("add-to-bank"));
-    expect(await screen.findByText("add:none:1")).toBeInTheDocument();
+    expect(await screen.findByText("add:1")).toBeInTheDocument();
     fireEvent.click(screen.getByText("confirm-bank-action"));
     expect(toastFn).toHaveBeenCalledWith("Added to bank", expect.anything());
 
@@ -787,7 +787,7 @@ describe("CourseDetailPage question filters", () => {
     await waitFor(() => expect(screen.getByTestId("qb-bank-options")).toHaveTextContent("Midterm"));
     fireEvent.click(screen.getByText("filter-bank"));
     fireEvent.click(await screen.findByText("move-to-bank"));
-    expect(await screen.findByText("edit:bank-2:1")).toBeInTheDocument();
+    expect(await screen.findByText("edit:1")).toBeInTheDocument();
 
     const callsBefore = questionService.getQuestionsPage.mock.calls.length;
     fireEvent.click(screen.getByText("confirm-bank-action"));

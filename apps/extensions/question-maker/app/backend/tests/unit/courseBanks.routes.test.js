@@ -169,9 +169,9 @@ describe("course bank routes", () => {
     addQuestionToBank.mockResolvedValue({ membership: { id: "m1" }, created: true });
     const res = await request(appFor())
       .post("/api/course/9/banks/bank_1/questions")
-      .send({ questionMetadataId: 42, topicIds: ["loops"] });
+      .send({ questionMetadataId: 42 });
     expect(res.status).toBe(201);
-    expect(addQuestionToBank).toHaveBeenCalledWith(9, "u-1", "bank_1", 42, ["loops"]);
+    expect(addQuestionToBank).toHaveBeenCalledWith(9, "u-1", "bank_1", 42);
   });
 
   it("DELETE membership removes a question", async () => {

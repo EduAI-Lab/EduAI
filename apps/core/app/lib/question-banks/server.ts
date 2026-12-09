@@ -28,7 +28,7 @@ async function resolveBankTopicIds(courseId: string, values?: string[]) {
   const ids = [...new Set(values ?? [])];
   if (!ids.length) return ids;
   const topics = await prisma.courseTopic.findMany({
-    where: { courseId, id: { in: ids } },
+    where: { courseId, deletedAt: null, id: { in: ids } },
     select: { id: true },
   });
   return topics.length === ids.length ? ids : null;
@@ -186,7 +186,6 @@ export async function deleteQuestionBank(
             questionBankId: target.id,
             source: membership.source,
             externalQuestionId: membership.externalQuestionId,
-            topicIds: membership.topicIds,
           })),
           skipDuplicates: true,
         });
@@ -243,16 +242,12 @@ export async function addQuestionToBank(
     return { error: DUPLICATE_MEMBERSHIP_ERROR } as const;
   }
 
-  const topicIds = await resolveBankTopicIds(courseId, parsed.data.topicIds);
-  if (!topicIds) return { error: "Question topics must belong to this course" } as const;
-
   try {
     const membership = await prisma.questionBankMembership.create({
       data: {
         questionBankId: bankId,
         source: parsed.data.source,
         externalQuestionId: parsed.data.externalQuestionId,
-        topicIds,
       },
     });
     return { membership } as const;
@@ -282,18 +277,11 @@ export async function addQuestionsToBank(
     return { error: "Question bank not found" } as const;
   }
 
-  const topicIds = await resolveBankTopicIds(
-    courseId,
-    parsed.data.memberships.flatMap((membership) => membership.topicIds ?? []),
-  );
-  if (!topicIds) return { error: "Question topics must belong to this course" } as const;
-
   await prisma.questionBankMembership.createMany({
     data: parsed.data.memberships.map((m) => ({
       questionBankId: bankId,
       source: m.source,
       externalQuestionId: m.externalQuestionId,
-      topicIds: [...new Set(m.topicIds ?? [])],
     })),
     skipDuplicates: true,
   });
@@ -354,7 +342,6 @@ export async function removeQuestionFromBank(
         questionBankId: defaultBank.id,
         source,
         externalQuestionId,
-        topicIds: membership.topicIds,
       },
     });
     return {
@@ -428,7 +415,6 @@ export async function moveQuestionBetweenBanks(
           questionBankId: targetBankId,
           source,
           externalQuestionId,
-          topicIds: current.topicIds,
         },
       });
       await tx.questionBankMembership.delete({ where: { id: current.id } });

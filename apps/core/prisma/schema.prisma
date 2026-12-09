@@ -794,7 +794,6 @@ model QuestionBankMembership {
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
   questionBank       QuestionBank @relation(fields: [questionBankId], references: [id], onDelete: Cascade)
-  topicIds String[] @default([])
 
   @@unique([questionBankId, source, externalQuestionId])
   @@index([source, externalQuestionId])

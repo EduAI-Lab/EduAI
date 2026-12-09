@@ -187,29 +187,6 @@ describe("addQuestionToBank", () => {
     });
   });
 
-  it("sends the selected membership topics as Core ids", async () => {
-    questionFindUnique.mockResolvedValue({ id: 42, courseId: 9 });
-    topicsFindMany.mockResolvedValue([{ id: "qm_loops", coreTopicId: "core_loops" }]);
-    addQuestionBankMembershipOnCore.mockResolvedValue({ id: "mem_1" });
-
-    await addQuestionToBank(9, USER_ID, "bank_1", 42, ["qm_loops"]);
-    expect(addQuestionBankMembershipOnCore).toHaveBeenCalledWith("core_course_1", "bank_1", {
-      externalQuestionId: "42",
-      source: "question-maker",
-      topicIds: ["core_loops"],
-    });
-  });
-
-  it("rejects a topic outside the QM course before sending the membership", async () => {
-    questionFindUnique.mockResolvedValue({ id: 42, courseId: 9 });
-    topicsFindMany.mockResolvedValue([]);
-
-    await expect(addQuestionToBank(9, USER_ID, "bank_1", 42, ["foreign"])).rejects.toMatchObject({
-      status: 400,
-    });
-    expect(addQuestionBankMembershipOnCore).not.toHaveBeenCalled();
-  });
-
   it("posts membership with QM question id as externalQuestionId", async () => {
     questionFindUnique.mockResolvedValue({ id: 42, courseId: 9 });
     addQuestionBankMembershipOnCore.mockResolvedValue({ id: "mem_1" });

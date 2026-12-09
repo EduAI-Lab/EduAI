@@ -1263,7 +1263,6 @@ export const CourseDetailPage = () => {
           courseId={course.id}
           questionId={bankAction.entry.questionId}
           banks={banks}
-          currentBankId={questionFilters.questionBankId}
           onSuccess={handleBankActionSuccess}
           onEdited={handleBanksEdited}
         />

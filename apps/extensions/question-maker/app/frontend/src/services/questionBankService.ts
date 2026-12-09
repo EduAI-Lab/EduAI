@@ -52,11 +52,9 @@ export const questionBankService = {
     courseId: number,
     bankId: string,
     questionMetadataId: number,
-    topicIds?: string[],
   ): Promise<void> {
     await api.post(`/api/course/${courseId}/banks/${bankId}/questions`, {
       questionMetadataId,
-      topicIds,
     });
   },
 
@@ -72,19 +70,6 @@ export const questionBankService = {
   async listBankIdsForQuestion(courseId: number, questionMetadataId: number): Promise<string[]> {
     const response = await api.get(`/api/course/${courseId}/banks/questions/${questionMetadataId}`);
     return response.data.data?.bankIds || [];
-  },
-
-  /** Moves one question out of `fromBankId` into `targetBankId` in a single call. */
-  async moveQuestionToBank(
-    courseId: number,
-    fromBankId: string,
-    questionMetadataId: number,
-    targetBankId: string,
-  ): Promise<void> {
-    await api.post(
-      `/api/course/${courseId}/banks/${fromBankId}/questions/${questionMetadataId}/move`,
-      { targetBankId },
-    );
   },
 };
 

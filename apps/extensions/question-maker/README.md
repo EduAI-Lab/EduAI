@@ -67,7 +67,7 @@ When creating a question, select any of the banks that share a primary or second
 
 Choose **Edit banks** from a question card or its details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected.
 
-Deploy the Core database migration before enabling bank topics in QM. Existing banks and memberships start with empty topic lists.
+Deploy the Core database migration before enabling bank topics in QM. Existing banks start with empty topic lists. Topics are stored on banks and questions. The follow-up migration removes the unused membership topic column only if it contains no topic IDs.
 
 
 ## AI question generation

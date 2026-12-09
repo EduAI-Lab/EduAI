@@ -388,7 +388,6 @@ export function BankDetailPage() {
           courseId={courseId}
           questionId={moveTarget.questionId}
           banks={courseBanks}
-          currentBankId={bank.id}
           onEdited={(bankIds) => {
             toast("Banks updated", {
               description: `Updated banks for question #${moveTarget.questionId}.`,

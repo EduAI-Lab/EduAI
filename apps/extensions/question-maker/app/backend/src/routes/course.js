@@ -723,7 +723,6 @@ router.post(
         req.user.id,
         req.params.bankId,
         questionMetadataId,
-        req.body?.topicIds,
       );
       res.status(201).json({
         success: true,

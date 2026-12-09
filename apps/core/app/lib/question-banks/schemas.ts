@@ -23,7 +23,6 @@ export const DeleteQuestionBankSchema = z.object({
 });
 
 export const AddBankMembershipSchema = z.object({
-  topicIds: BankTopicIdsSchema,
   externalQuestionId: z.string().min(1),
   source: z.string().min(1).optional().default("question-maker"),
 });

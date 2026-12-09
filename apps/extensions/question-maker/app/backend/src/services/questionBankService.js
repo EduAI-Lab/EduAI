@@ -168,13 +168,7 @@ export async function deleteBank(localCourseId, userId, bankId, options = {}) {
   );
 }
 
-export async function addQuestionToBank(
-  localCourseId,
-  userId,
-  bankId,
-  questionMetadataId,
-  topicIds,
-) {
+export async function addQuestionToBank(localCourseId, userId, bankId, questionMetadataId) {
   const question = await prisma.questionMetadata.findUnique({
     where: { id: Number(questionMetadataId) },
   });
@@ -186,7 +180,6 @@ export async function addQuestionToBank(
   }
   const { coreCourseId } = await resolveCoreCourse(localCourseId, userId);
   const payload = { externalQuestionId: String(questionMetadataId), source: SOURCE };
-  if (topicIds !== undefined) payload.topicIds = await mapTopicsToCore(localCourseId, topicIds);
   const membership = await callCore(() =>
     addQuestionBankMembershipOnCore(coreCourseId, bankId, payload),
   );

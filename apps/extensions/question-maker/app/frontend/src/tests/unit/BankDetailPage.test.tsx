@@ -332,7 +332,6 @@ describe("BankDetailPage", () => {
       mode: "edit",
       courseId: 5,
       questionId: 42,
-      currentBankId: "bank-1",
     });
     expect(lastMoveDialogProps.banks.map((b: any) => b.id)).toEqual(["bank-1", "bank-2"]);
 
