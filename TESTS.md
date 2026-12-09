@@ -2426,6 +2426,8 @@ npm run test:coverage -w question-maker-frontend -- --maxWorkers=2 --coverage.re
 
 Each command writes an LCOV report to the named directory in its workspace. The terminal summary measures all executable lines in the selected files. GitHub’s patch report measures the executable lines changed by the PR and flags files below 80%.
 
+- Core publishing tests verify that attempting to publish an untagged question leaves it as a draft and returns an actionable HTTP 422. Generation HTTP tests compare default difficulty handling and a caller-supplied mix in both JSON and streaming.
+
 ## Question Maker progressive generation
 
 - Backend unit tests in `progressiveGeneration.test.js` and `progressiveChoiceContract.test.js` cover type limits, batch size, concurrency, deadlines, retries, duplicate rejection, choice normalization, and cancellation.

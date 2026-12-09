@@ -74,7 +74,7 @@ Deploy the Core database migration before enabling bank topics in QM. Existing b
 
 Leave topics unselected to generate general questions, or select a primary topic and secondary topics to ground generation in their course files. New composers do not select the first topic automatically; remembered selections are restored, including a cleared selection. Use **Clear topics for general generation** to remove a remembered selection. You can create, save, or import questions without a primary topic. **Add topic** in Details can create the course's first topic.
 
-An untagged question has no primary-topic badge. Secondary topics still appear on its card. Deleting a primary topic clears that reference and preserves the question and its variants. Topic-restricted assessments require a matching primary topic.
+An untagged question has no primary-topic badge. Secondary topics still appear on its card. Set a primary topic before marking a question reviewed in a course linked to Core. Deleting a primary topic clears that reference and preserves the question and its variants. Topic-restricted assessments require a matching primary topic.
 
 For API clients, omit `primaryTopicId` or send `null` when creating an untagged question. Send `primaryTopicId: null` on update to clear it. Omitting that field on update preserves the saved topic. For AI generation, omit `topicIds` or send `null` or `[]` to generate without course-file grounding. Apply the Question Maker migrations `20261208120000_allow_null_question_primary_topic` and `20261208130000_preserve_questions_when_topic_is_deleted` before deploying this version.
 
@@ -87,6 +87,8 @@ In the AI composer, **Save** persists the selected drafts and keeps the composer
 Each composer request can generate up to **10 multiple-choice questions** or **5 short-answer or long-answer questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
 
 The original `POST /api/eduai/generate-questions` endpoint also accepts `streaming: true` for a newline-delimited JSON response. Existing clients can continue requesting a JSON response at the same URL. The composer accepts both response formats. Generation uses at most two concurrent batches, usually one question per batch and up to two for Qwen 2B multiple-choice generation. Repeated or incomplete drafts are excluded and can be replaced within the request budget.
+
+JSON and streaming requests use the same default difficulty mix when the caller omits one. The composer sends the difficulty selected in the UI.
 
 Main question generation defaults to a 120-second provider-call timeout and a 240-second overall deadline, including a possible JSON-repair call. Configure these independently with `QM_GENERATE_PROVIDER_TIMEOUT_MS` and `QM_GENERATE_DEADLINE_MS`; keep the overall deadline below the web proxy's 300-second timeout. Other AI operations retain their existing budgets.
 

@@ -3,6 +3,7 @@ import eduaiService from "../services/eduaiService.js";
 import { FALLBACK_GENERATION_MODEL } from "../services/modelCatalog.js";
 import { qmAiProviderCallAdmission, qmAiUserRateLimit } from "../middleware/aiAdmission.js";
 import {
+  DEFAULT_GENERATION_DIFFICULTY,
   generateProgressiveQuestions,
   normalizeMcqChoiceCount,
   progressiveProviderCost,
@@ -70,11 +71,7 @@ export function attachProgressiveGeneration(
           courseCode: fields.resolvedCourseCode,
           model: req.body.model || FALLBACK_GENERATION_MODEL,
           apiKeys: req.body.apiKeys || {},
-          difficultyDistribution: req.body.difficultyDistribution || {
-            easy: 0,
-            medium: budget.numQuestions,
-            hard: 0,
-          },
+          difficultyDistribution: req.body.difficultyDistribution || DEFAULT_GENERATION_DIFFICULTY,
           reasoningDistribution: req.body.reasoningDistribution || {
             factual: 40,
             analytical: 30,

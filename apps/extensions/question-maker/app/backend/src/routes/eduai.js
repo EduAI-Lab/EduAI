@@ -4,6 +4,7 @@
  */
 import express from "express";
 import {
+  DEFAULT_GENERATION_DIFFICULTY,
   normalizeMcqChoiceCount,
   validateComposerGeneration,
 } from "../services/progressiveGeneration.js";
@@ -442,7 +443,7 @@ router.post("/generate-questions", qmAiUserRateLimit, generationAdmission, async
       apiKeys: apiKeys || {},
       numQuestions: budget.numQuestions,
       timeoutMs: config.qmGenerateProviderTimeoutMs ?? 120_000,
-      difficultyDistribution: difficultyDistribution || { easy: 1, medium: 2, hard: 2 },
+      difficultyDistribution: difficultyDistribution || DEFAULT_GENERATION_DIFFICULTY,
       reasoningDistribution: reasoningDistribution || {
         factual: 40,
         analytical: 30,
