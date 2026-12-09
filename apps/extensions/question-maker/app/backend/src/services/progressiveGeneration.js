@@ -1,6 +1,9 @@
 import { assertQmAiDeadline, validateGenerationBudget } from "../middleware/aiAdmission.js";
 import { inferComposerQuestionType } from "./composerQuestionType.js";
 
+// Shared with the JSON path to preserve the established default difficulty mix.
+export const DEFAULT_GENERATION_DIFFICULTY = Object.freeze({ easy: 1, medium: 2, hard: 2 });
+
 export const generationQuestionLimit = (type) => (type === "MCQ" ? 10 : 5);
 export const progressiveAttemptLimit = (count) =>
   count + (count > 1 ? Math.max(2, Math.ceil(count / 2)) : 1);

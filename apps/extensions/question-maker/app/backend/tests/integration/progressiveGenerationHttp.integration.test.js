@@ -136,6 +136,52 @@ describe("progressive generation HTTP", () => {
     );
   });
 
+  it.each([false, true])(
+    "uses the shared difficulty default and preserves a supplied mix (streaming: %s)",
+    async (streaming) => {
+      const hard = { easy: 0, medium: 0, hard: 1 };
+      for (const difficultyDistribution of [undefined, hard]) {
+        generate.mockClear().mockResolvedValue([question(1)]);
+        const request = supertest(app).post("/api/eduai/generate-questions").send({
+          courseId: 7,
+          prompt: "loops",
+          numQuestions: 1,
+          questionType: "MCQ",
+          difficultyDistribution,
+          streaming,
+        });
+        const response = await (streaming ? request.buffer(true).parse(parse) : request);
+        expect(response.status).toBe(200);
+        const defaultMix = streaming
+          ? { easy: 0, medium: 1, hard: 0 }
+          : { easy: 1, medium: 2, hard: 2 };
+        expect(generate).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ difficultyDistribution: difficultyDistribution ?? defaultMix }),
+        );
+      }
+    },
+  );
+
+  it("uses multiple difficulty levels for a default three-question streaming request", async () => {
+    let next = 0;
+    generate.mockImplementation(async () => [question(++next)]);
+    const response = await supertest(app)
+      .post("/api/eduai/generate-questions")
+      .send({ courseId: 7, prompt: "loops", numQuestions: 3, questionType: "MCQ", streaming: true })
+      .buffer(true)
+      .parse(parse);
+    expect(response.status).toBe(200);
+    const requestedMix = generate.mock.calls.reduce(
+      (mix, [draft]) => ({
+        easy: mix.easy + draft.difficultyDistribution.easy,
+        medium: mix.medium + draft.difficultyDistribution.medium,
+        hard: mix.hard + draft.difficultyDistribution.hard,
+      }),
+      { easy: 0, medium: 0, hard: 0 },
+    );
+    expect(requestedMix).toEqual({ easy: 1, medium: 1, hard: 1 });
+  });
+
   it("rejects an inaccessible course before opening a question stream", async () => {
     access.mockResolvedValue({ course: null, access: null });
     const response = await supertest(app).post("/api/eduai/generate-questions").send({
