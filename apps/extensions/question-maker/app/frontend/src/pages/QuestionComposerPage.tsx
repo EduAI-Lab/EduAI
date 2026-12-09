@@ -640,9 +640,11 @@ export function QuestionComposerPage() {
 
       const apiKeys = await apiKeyStorage.buildApiKeysForModel(current.generationModel);
       const generateParams: EduAIQuestionGenerationRequest = {
-        topicIds: [...new Set([current.primaryTopicId, ...current.secondaryTopicIds])].filter(
-          Boolean,
-        ),
+        ...(mode !== "variant" && {
+          topicIds: [...new Set([current.primaryTopicId, ...current.secondaryTopicIds])].filter(
+            Boolean,
+          ),
+        }),
         prompt: promptWithTopics,
         courseId: validCourseId,
         courseCode: code || undefined,
@@ -918,6 +920,18 @@ export function QuestionComposerPage() {
     setAttemptedSave(true);
     if (!validCourseId) {
       setError("Select a course before saving.");
+      return;
+    }
+
+    const formsToSave =
+      method === "ai" ? drafts.filter((draft) => draft.keep).map((draft) => draft.form) : [form];
+    if (
+      approvalChoices().approveOnSave &&
+      formsToSave.some((item) => !item.primaryTopicId.trim())
+    ) {
+      reportSaveError(
+        "Choose a primary topic for each question before saving as reviewed, or save as a draft.",
+      );
       return;
     }
 

@@ -17,9 +17,10 @@ export const parseQmAiProviderBudgets = (env = process.env) => {
     qmMaxExtractProviderCalls,
     // Every extraction call may make one JSON-repair call. A fresh caller must
     // therefore be able to reserve the full worst case for one extraction.
+    // The default also admits three ten-question progressive generation requests.
     qmAiProviderCallLimit: positiveInt(
       env.QM_AI_PROVIDER_CALL_LIMIT,
-      qmMaxExtractProviderCalls * 2,
+      Math.max(qmMaxExtractProviderCalls * 2, 90),
     ),
   };
 };

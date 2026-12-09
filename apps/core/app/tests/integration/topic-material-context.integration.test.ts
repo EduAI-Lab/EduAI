@@ -7,7 +7,7 @@ vi.mock("~/lib/auth/request-session.server", () => ({ getRequestSession: vi.fn()
 import prisma from "~/lib/prisma.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { getTopicMaterialContext } from "~/lib/materials/topic-context.server";
-import { loader } from "~/routes/api/courses.topic-material-context";
+import { action } from "~/routes/api/courses.topic-material-context";
 
 vi.setConfig({ hookTimeout: 60000, testTimeout: 30000 });
 
@@ -182,10 +182,11 @@ describe("selected-topic file context with PostgreSQL", () => {
 
 describe("topic context route with real course access", () => {
   const request = () =>
-    loader({
-      request: new Request(
-        `http://localhost/api/courses/${courseId}/topic-material-context?topicId=${a}`,
-      ),
+    action({
+      request: new Request(`http://localhost/api/courses/${courseId}/topic-material-context`, {
+        method: "POST",
+        body: JSON.stringify({ topicIds: [a] }),
+      }),
       params: { courseId },
       context: {},
     } as never);

@@ -15,11 +15,14 @@ vi.mock("~/lib/materials/topic-context.server", () => ({
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
 import { getTopicMaterialContext } from "~/lib/materials/topic-context.server";
-import { loader } from "~/routes/api/courses.topic-material-context";
+import { action } from "~/routes/api/courses.topic-material-context";
 
 const run = () =>
-  loader({
-    request: new Request("http://localhost/api/courses/c/topic-material-context?topicId=t"),
+  action({
+    request: new Request("http://localhost/api/courses/c/topic-material-context", {
+      method: "POST",
+      body: JSON.stringify({ topicIds: ["t"], query: "for loops" }),
+    }),
     params: { courseId: "c" },
     context: {},
   } as never);
@@ -49,5 +52,5 @@ it("allows a live TA and disables response caching", async () => {
   const response = await run();
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(getTopicMaterialContext).toHaveBeenCalledWith("c", ["t"], "");
+  expect(getTopicMaterialContext).toHaveBeenCalledWith("c", ["t"], "for loops");
 });

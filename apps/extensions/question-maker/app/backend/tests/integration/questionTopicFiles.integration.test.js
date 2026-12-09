@@ -29,7 +29,7 @@ describeDb("selected-topic question generation across the Core HTTP boundary", (
       const body = raw ? JSON.parse(raw) : null;
       calls.push({
         path: url.pathname,
-        topics: url.searchParams.getAll("topicId"),
+        search: url.search,
         headers: req.headers,
         body,
       });
@@ -39,7 +39,7 @@ describeDb("selected-topic question generation across the Core HTTP boundary", (
           res.writeHead(403);
           return res.end(JSON.stringify({ error: "Forbidden" }));
         }
-        const ids = url.searchParams.getAll("topicId");
+        const ids = body.topicIds;
         if (ids.includes("core-empty")) {
           res.writeHead(422);
           return res.end(JSON.stringify({ error: "SELECTED_TOPICS_HAVE_NO_USABLE_FILES" }));
@@ -144,9 +144,10 @@ describeDb("selected-topic question generation across the Core HTTP boundary", (
     expect(response.status, JSON.stringify(response.body)).toBe(200);
     const contextCalls = calls.filter((call) => call.path.endsWith("/topic-material-context"));
     expect(contextCalls).toHaveLength(1);
-    expect(contextCalls[0].topics).toEqual(["core-a"]);
+    expect(contextCalls[0].body.topicIds).toEqual(["core-a"]);
+    expect(contextCalls[0].search).toBe("");
     expect(contextCalls[0].headers.cookie).toBe("session=integration-caller");
-    expect(contextCalls[0].headers.authorization).toBeUndefined();
+    expect(contextCalls[0].headers.authorization).toBe("Bearer test-service-key");
     const payload = calls.find((call) => call.path === "/api/completion").body;
     expect(JSON.stringify(payload.messages)).toContain("PRIMARY_FILE_CANARY");
     expect(JSON.stringify(payload.messages)).not.toContain("SECONDARY_FILE_CANARY");
@@ -161,7 +162,7 @@ describeDb("selected-topic question generation across the Core HTTP boundary", (
   it("includes secondary-topic content, deduplicating repeated selected topic IDs", async () => {
     expect((await generate([a.id, b.id, a.id])).status).toBe(200);
     const contextCall = calls.find((call) => call.path.endsWith("/topic-material-context"));
-    expect(contextCall.topics.sort()).toEqual(["core-a", "core-b"]);
+    expect(contextCall.body.topicIds.sort()).toEqual(["core-a", "core-b"]);
     const payload = JSON.stringify(calls.find((call) => call.path === "/api/completion").body);
     expect(payload).toContain("PRIMARY_FILE_CANARY");
     expect(payload).toContain("SECONDARY_FILE_CANARY");
@@ -188,7 +189,7 @@ describeDb("selected-topic question generation across the Core HTTP boundary", (
       const contextCalls = calls.filter((call) => call.path.endsWith("/topic-material-context"));
       expect(contextCalls).toHaveLength(1);
       expect(contextCalls[0].headers.cookie).toBe("session=integration-caller");
-      expect(contextCalls[0].headers.authorization).toBeUndefined();
+      expect(contextCalls[0].headers.authorization).toBe("Bearer test-service-key");
       expect(calls.some((call) => call.path === "/api/completion")).toBe(false);
     },
   );
