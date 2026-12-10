@@ -2451,18 +2451,18 @@ CI also checks the Core API metadata and the existing Question Maker clients:
 - [API diagnostics tests](apps/extensions/question-maker/app/frontend/src/tests/unit/ApiTestPage.test.tsx) supply a topic ID when checking generation, difficulty validation, and provider errors.
 - [Question Maker authoring browser tests](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) check the Save control and use Save and Exit when verifying persisted draft selections and navigation.
 
-## Question Maker bank topics and memberships
-
-Question-generation PR review regression checks:
+### Question-generation review regressions
 
 - Backend unit tests in `questionMaterialContext.test.js` cover optional topic selections, malformed selections, and failures for unusable explicitly selected topics. `eduaiGenerationTopicContract.test.js` covers mixed labelled/unlabelled MCQ choices and empty stray choices on long answers.
 - `eduaiRouteCoverage.integration.test.js` covers legacy format inference for MCQ, short answer and long answer. `progressiveGenerationHttp.integration.test.js` verifies that a disconnected streaming client aborts pending provider work.
 - Frontend unit tests cover first-topic creation, clearing remembered topics, preserving rapid field updates and draft identity during regeneration. The save integration suite checks that discarded drafts are never persisted.
 - The `@qm-review-generation` Playwright flow generates in a course without topics, creates its first topic, clears the selection and verifies that it remains cleared after reload. Run with the existing `playwright.qm-topic.config.ts` on data301-1.
 
+## Question Maker bank topics and memberships
+
 | Tests | Coverage |
 | --- | --- |
-| [Core bank service](apps/core/app/tests/unit/question-banks/question-banks.server.test.ts) | Validates course-scoped topics, deduplicates bank topics, clears saved topics, and preserves membership metadata when moving or reassigning an orphaned question to the default bank. |
+| [Core bank service](apps/core/app/tests/unit/question-banks/question-banks.server.test.ts) | Validates active course-scoped bank topics, deduplicates them, clears saved topics, and verifies membership reassignment to the default bank. |
 | [QM bank proxy](apps/extensions/question-maker/app/backend/tests/unit/questionBankService.test.js) and [course bank routes](apps/extensions/question-maker/app/backend/tests/unit/courseBanks.routes.test.js) | Translates QM and Core topic IDs, rejects out-of-course IDs, and checks topic payloads at the route boundary. |
 | [Add questions dialog](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionsToBankDialog.test.tsx) and [co-located dialog tests](apps/extensions/question-maker/app/frontend/src/components/question-bank/AddQuestionsToBankDialog.test.tsx) | Combine text, type, difficulty and topic filters, use saved bank topic defaults, show when course topics cannot be loaded, preserve hidden selections, and exclude existing memberships from adding. |
 | [Bank creation](apps/extensions/question-maker/app/frontend/src/pages/course-detail/CourseBanksTab.test.tsx) and [course tab tests](apps/extensions/question-maker/app/frontend/src/tests/unit/CourseBanksTab.test.tsx) | Cover bank creation with and without topics. |
@@ -2471,10 +2471,29 @@ Question-generation PR review regression checks:
 | [Question details](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogView.test.tsx), [question card](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx), and [membership dialog](apps/extensions/question-maker/app/frontend/src/tests/unit/MoveQuestionToBankDialog.test.tsx) | Open Edit banks, prefill memberships, select all, add before removing, keep existing memberships when an add fails, retry an interrupted save without repeating successful additions, preserve unrelated concurrent membership changes, and block saving when banks fail to load. |
 | [Bank lifecycle E2E](tests/e2e/tests/question-maker/workflows.spec.ts) | Exercises saved bank topics and membership updates across QM and Core. The browser test opens Edit banks from the unfiltered Questions list, moves a question between banks using the checkboxes, and verifies the saved selection after a reload. |
 
-The question card tests cover the three-line preview for each question type, keyboard isolation, individual expansion, and bulk controls scoped to visible results. The browser preview test checks the rendered clamp, hidden answers, keyboard expansion, and collapsed cards after reload.
+## Question Maker compact cards and expansion
 
-With the E2E stack running, run the browser membership and preview regressions from the repository root.
+- [Question card unit tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx) cover the three-line preview for each question type, hidden answers, and keyboard handling for the expand control.
+- [Question list unit tests](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionBank.test.tsx) cover individual and bulk expansion, including preservation of expansion state for cards hidden by search.
+- [The browser workflow](tests/e2e/tests/question-maker/workflows.spec.ts) checks the rendered clamp, hidden answers, keyboard expansion without opening details, the bulk controls, and collapsed cards after reload.
+
+Run the focused Question Maker and shared UI checks from the repository root.
 
 ```bash
-npm run test -w eduai-e2e -- tests/question-maker/workflows.spec.ts --grep "edits banks from the Questions list|expands compact question cards"
+npm run test:unit -w question-maker-frontend -- QuestionCard.test.tsx QuestionBank.test.tsx QuestionBankPage.test.tsx CourseDetailPage.test.tsx MoveQuestionToBankDialog.test.tsx
+npm run test:unit -w @eduai/ui -- question-card.test.tsx
+npm run typecheck -w question-maker-frontend
+npm run typecheck -w @eduai/ui
+```
+
+The [pull request workflow](.github/workflows/pr-tests.yml) runs lint and typechecking, affected unit and integration suites, and affected browser suites. Use the Docker runner for the full Question Maker browser suite.
+
+```bash
+E2E_SUITES=question-maker bash scripts/e2e-in-docker.sh
+```
+
+If the E2E stack is already running on the configured endpoints, run just the two browser regressions. The suite selector limits Playwright's health checks to Core and Question Maker.
+
+```bash
+E2E_SUITES=question-maker npm run test -w eduai-e2e -- tests/question-maker/workflows.spec.ts --grep "edits banks from the Questions list|expands compact question cards"
 ```
