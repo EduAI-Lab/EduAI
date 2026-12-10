@@ -175,6 +175,57 @@ test.describe("Question Maker course and onboarding workflows", () => {
     }
   });
 
+  test("INSTRUCTOR expands compact question cards with the keyboard and header controls", async ({
+    page,
+    playwright,
+  }) => {
+    const fixture = await createInstructorFixture(playwright, "card-preview");
+    try {
+      const { ctx, qmCourseId, topicId, instructor } = fixture;
+      const question = await createQuestion(ctx, qmCourseId, topicId);
+      const prompt = "Which answer correctly evaluates the sum of two and two?";
+      const choice = "The sum is four";
+      const variant = await ctx.post(`${QM}/api/questions/${question.id}/variants`, {
+        data: {
+          questionText: prompt,
+          choices: [
+            { letter: "A", text: choice },
+            { letter: "B", text: "The sum is five" },
+          ],
+          answer: "A",
+          difficulty: "easy",
+          isDraft: true,
+        },
+      });
+      expect(variant.status()).toBe(201);
+      await signInThroughPage(
+        page,
+        instructor,
+        `${QM_FRONTEND_URL}/courses/${qmCourseId}?tab=questions`,
+      );
+
+      const stem = page.getByText(prompt, { exact: true });
+      const answer = page.getByText(choice, { exact: true });
+      await expect(stem).toHaveCSS("-webkit-line-clamp", "3");
+      await expect(answer).toHaveCount(0);
+
+      const expand = page.getByRole("button", { name: `Expand Question #${question.id}` });
+      await expand.press("Enter");
+      await expect(answer).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.getByRole("button", { name: "Collapse all", exact: true }).click();
+      await expect(answer).toHaveCount(0);
+
+      await page.getByRole("button", { name: "Expand all", exact: true }).click();
+      await expect(answer).toBeVisible();
+      await page.reload();
+      await expect(stem).toHaveCSS("-webkit-line-clamp", "3");
+      await expect(answer).toHaveCount(0);
+    } finally {
+      await fixture.ctx.dispose();
+    }
+  });
+
   test("INSTRUCTOR manages bank topics and edits question memberships", async ({ playwright }) => {
     const fixture = await createInstructorFixture(playwright, "bank-lifecycle");
     try {

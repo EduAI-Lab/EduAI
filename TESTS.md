@@ -2471,8 +2471,10 @@ Question-generation PR review regression checks:
 | [Question details](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogView.test.tsx), [question card](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx), and [membership dialog](apps/extensions/question-maker/app/frontend/src/tests/unit/MoveQuestionToBankDialog.test.tsx) | Open Edit banks, prefill memberships, select all, add before removing, keep existing memberships when an add fails, retry an interrupted save without repeating successful additions, preserve unrelated concurrent membership changes, and block saving when banks fail to load. |
 | [Bank lifecycle E2E](tests/e2e/tests/question-maker/workflows.spec.ts) | Exercises saved bank topics and membership updates across QM and Core. The browser test opens Edit banks from the unfiltered Questions list, moves a question between banks using the checkboxes, and verifies the saved selection after a reload. |
 
-With the E2E stack running, run the browser membership regression from the repository root.
+The question card tests cover the three-line preview for each question type, keyboard isolation, individual expansion, and bulk controls scoped to visible results. The browser preview test checks the rendered clamp, hidden answers, keyboard expansion, and collapsed cards after reload.
+
+With the E2E stack running, run the browser membership and preview regressions from the repository root.
 
 ```bash
-npm run test -w eduai-e2e -- tests/question-maker/workflows.spec.ts --grep "edits banks from the Questions list"
+npm run test -w eduai-e2e -- tests/question-maker/workflows.spec.ts --grep "edits banks from the Questions list|expands compact question cards"
 ```

@@ -14,12 +14,15 @@ import {
 import type { QuestionCardChoice, QuestionDifficulty as UiDifficulty } from "@eduai/ui";
 
 import {
+  IconChevronDown,
+  IconChevronUp,
   IconCopy,
   IconDots,
   IconFolderPlus,
   IconFolderShare,
   IconTrash,
 } from "@tabler/icons-react";
+import { Button } from "@eduai/ui";
 import { useQmPermissionsForCourse } from "@/hooks/useQmPermissions";
 import { formatCourseAccessLevel } from "@/lib/rbac/course-labels";
 import { markCorrectChoices } from "@/lib/mcq";
@@ -44,6 +47,8 @@ interface QuestionCardProps {
   variantNumber?: number;
   /** Dense single-column variant for the cross-course Question Bank page. */
   compact?: boolean;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 }
 
 const TYPE_LABELS = {
@@ -71,6 +76,8 @@ export const QuestionCard = ({
   onAddToBank,
   variantNumber,
   compact = false,
+  expanded = false,
+  onToggleExpanded,
 }: QuestionCardProps) => {
   const { canCreateQuestion, access, accessLoading, hasCourseAccess } = useQmPermissionsForCourse(
     entry.courseId ?? null,
@@ -151,8 +158,8 @@ export const QuestionCard = ({
   return (
     <QuestionPreviewCard
       onClick={() => onView(entry)}
-      size={compact ? "compact" : "default"}
-      className={compact ? "h-full" : undefined}
+      size={compact || !expanded ? "compact" : "default"}
+      preview={!expanded}
       type={TYPE_LABELS[entry.questionType]}
       difficulty={capitalize(difficulty)}
       difficultyLevel={difficulty as UiDifficulty}
@@ -164,7 +171,28 @@ export const QuestionCard = ({
       answer={choices ? undefined : (variant.answer ?? undefined)}
       topics={topics}
       updatedLabel={formatUpdated(variant.updatedAt ?? variant.createdAt)}
-      menu={menu}
+      menu={
+        <>
+          {onToggleExpanded && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="size-8"
+              aria-label={expanded ? `Collapse ${identity}` : `Expand ${identity}`}
+              aria-expanded={expanded}
+              onClick={onToggleExpanded}
+            >
+              {expanded ? (
+                <IconChevronUp className="size-4" />
+              ) : (
+                <IconChevronDown className="size-4" />
+              )}
+            </Button>
+          )}
+          {menu}
+        </>
+      }
     />
   );
 };
