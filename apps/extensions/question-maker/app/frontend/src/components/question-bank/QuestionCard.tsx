@@ -48,8 +48,7 @@ interface QuestionCardProps {
 
 const TYPE_LABELS = {
   MCQ: "Multiple Choice",
-  SA: "Short Answer",
-  LA: "Long Answer",
+  SA: "Written Response",
 } satisfies Record<QuestionType, string>;
 
 const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);

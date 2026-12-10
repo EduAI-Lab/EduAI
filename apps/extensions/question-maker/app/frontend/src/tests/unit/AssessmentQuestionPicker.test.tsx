@@ -73,7 +73,7 @@ describe("AssessmentQuestionPicker", () => {
         }),
       ],
     });
-    fireEvent.click(screen.getByText("Short answer"));
+    fireEvent.click(screen.getByText("Written response"));
     expect(screen.getByText("SA question")).toBeInTheDocument();
     expect(screen.queryByText("Question text 1")).not.toBeInTheDocument();
   });
@@ -95,8 +95,8 @@ describe("AssessmentQuestionPicker", () => {
         }),
       ],
     });
-    fireEvent.click(screen.getByText("Short answer"));
-    fireEvent.click(screen.getByText("Short answer"));
+    fireEvent.click(screen.getByText("Written response"));
+    fireEvent.click(screen.getByText("Written response"));
     expect(screen.getByText("Question text 1")).toBeInTheDocument();
     expect(screen.getByText("SA question")).toBeInTheDocument();
   });

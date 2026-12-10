@@ -174,7 +174,7 @@ function validateForm(form: FormState): ComposerValidationErrors {
       errors.choices = "Mark exactly one choice as correct.";
     }
   }
-  // SA/LA: model answer is optional in all modes (backend stores null when blank).
+  // Written response: model answer is optional in all modes (backend stores null when blank).
   return errors;
 }
 

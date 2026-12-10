@@ -184,7 +184,7 @@ describe("WizardDetailsStep", () => {
       />,
     );
     expect(screen.getByText("(same as the original)")).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: /Short answer/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /Written response/ })).toBeNull();
     expect(screen.getByText("Topic 1")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create course topic" })).toBeNull();
     const difficulty = screen.getByRole("radiogroup", { name: /Difficulty/ });
@@ -203,7 +203,7 @@ describe("WizardDetailsStep field changes", () => {
         topics={[{ id: "t1", name: "Topic 1" } as never, { id: "t2", name: "Topic 2" } as never]}
       />,
     );
-    fireEvent.click(screen.getByRole("radio", { name: /Short answer/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Written response/ }));
     expect(onChange).toHaveBeenCalledWith({ questionType: "SA" });
     fireEvent.change(screen.getByPlaceholderText("Leave blank to use the question's first line"), {
       target: { value: "Loops" },
@@ -235,7 +235,7 @@ describe("WizardDetailsSummary", () => {
   it("omits the topic chip when no topic is set", () => {
     render(
       <WizardDetailsSummary
-        format="Short answer"
+        format="Written response"
         difficulty="Easy"
         thinkingSkill="Apply"
         onEdit={vi.fn()}
@@ -418,7 +418,7 @@ describe("WizardAIPanel", () => {
     expect(screen.getByRole("button", { name: "More questions" })).toBeDisabled();
   });
 
-  it.each(["SA", "LA"])("keeps the %s maximum at five", (questionType) => {
+  it.each(["SA"])("keeps the %s maximum at five", (questionType) => {
     renderInRouter(
       <WizardAIPanel
         {...panelProps}

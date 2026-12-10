@@ -118,7 +118,7 @@ describe("QuestionMetadataPanel", () => {
     const typeLabel = screen.getByText("Type");
     const typeTrigger = typeLabel.parentElement!.querySelector('[role="combobox"]') as HTMLElement;
     fireEvent.click(typeTrigger);
-    fireEvent.click(screen.getByText("Short Answer"));
+    fireEvent.click(screen.getByText("Written Response"));
     expect(onChange).toHaveBeenCalledWith("questionType", "SA");
   });
 

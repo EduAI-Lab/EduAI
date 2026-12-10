@@ -214,7 +214,7 @@ describe("QuestionBank", () => {
     render(<Harness variants={entries} onFiltersChange={onFiltersChange} />);
 
     fireEvent.click(screen.getByRole("button", { name: /filters/i }));
-    fireEvent.click(await screen.findByText("Short answer"));
+    fireEvent.click(await screen.findByText("Written response"));
 
     expect(onFiltersChange).toHaveBeenCalledWith({
       ...EMPTY_QUESTION_FILTERS,
