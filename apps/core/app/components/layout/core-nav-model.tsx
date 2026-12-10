@@ -247,7 +247,15 @@ export function useCoreNavModel(user: User, onReportBug?: () => void): NavShellM
   // stays a normal Core page in this list for every role, same as Dashboard.
   for (const item of secondaryItems) {
     if (item.key === "help") {
-      entries.push({ kind: "tray", tray: "help", label: "Help", icon: NAV_ICONS.help });
+      // Goes straight to Help & guide (#2351) — Report a bug is its own
+      // separate rail tile, so a tray here would just duplicate it.
+      entries.push({
+        kind: "tray",
+        tray: "help",
+        label: "Help",
+        icon: NAV_ICONS.help,
+        href: "/help",
+      });
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });
     }

@@ -213,13 +213,13 @@ describe("CoreAppShell — course pages (desktop)", () => {
     expect(screen.queryByRole("button", { name: /course menu/ })).not.toBeInTheDocument();
   });
 
-  it("opens the bug report from the Help tray", async () => {
+  it("opens the bug report from the rail's own Report a bug tile (#2351)", async () => {
+    // Not the Help tray (#2351): Help goes straight to Help & guide now, so
+    // Report a bug is only ever its own separate rail tile or the header icon.
     renderShell({ path: "/dashboard" });
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
-    fireEvent.click(within(tray).getByRole("button", { name: "Report a bug" }));
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Report a bug" }));
     expect(await screen.findByRole("dialog", { name: "Report a bug" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument();
   });
 
   it("opens the bug report from the header's icon button (#2020)", async () => {
@@ -230,9 +230,11 @@ describe("CoreAppShell — course pages (desktop)", () => {
   });
 
   it("closes an open tray on navigation", async () => {
+    // Courses, not Help (#2351) — Help goes straight to Help & guide now, so
+    // it no longer opens a tray; Courses still does.
     const router = renderShell({ path: "/dashboard" });
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    await screen.findByRole("dialog", { name: "Help" });
+    fireEvent.click(screen.getByRole("button", { name: "Courses" }));
+    await screen.findByRole("dialog", { name: "Courses" });
     await act(() => router.navigate("/help"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });

@@ -124,7 +124,9 @@ function buildAtNavModel({
   // #2351 (round 4): cross-platform switching lives in the permanent top
   // tiles now (built straight from `launcherApps`, every app the role can
   // see), not injected into this list.
-  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle });
+  // Goes straight to Help & guide (#2351) — Report a bug is its own
+  // separate rail tile, so a tray here would just duplicate it.
+  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle, href: "/help" });
 
   const loadCourses = async (): Promise<NavShellCourse[]> => {
     const page = await api.listCourses({ pageSize: NAV_COURSES_PAGE_SIZE });

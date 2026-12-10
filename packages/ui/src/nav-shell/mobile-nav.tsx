@@ -172,7 +172,13 @@ function MobileAppSwitcher({ model }: { model: NavShellModel }) {
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex size-9 shrink-0 items-center justify-center rounded-md",
-              active && "bg-[var(--color-sidebar-hover)]",
+              // Matches the rail's top tiles (#2351): --color-sidebar-tile-active
+              // is pinned bright in both themes, since the sidebar stays dark
+              // chrome in both and --background sits too close to it in dark
+              // mode to read as "selected" (see the token's comment in base.css).
+              active
+                ? "bg-[var(--color-sidebar-tile-active)] text-[var(--color-sidebar-tile-active-foreground)]"
+                : "opacity-60",
             )}
           >
             <AppTile app={app} size={24} />

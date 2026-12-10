@@ -185,18 +185,21 @@ describe("GlobalNavRail — trays", () => {
   });
 
   it("opens a tray focused, and closes it on Escape with focus back on its trigger", async () => {
+    // Courses, not Help (#2351) — Help goes straight to Help & guide now, so
+    // it no longer opens a tray; Courses still does and serves this generic
+    // open/focus/Escape-close behavior just as well.
     renderRail("STUDENT");
-    const trigger = screen.getByRole("button", { name: "Help" });
+    const trigger = screen.getByRole("button", { name: "Courses" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(trigger);
-    const tray = await screen.findByRole("dialog", { name: "Help" });
+    const tray = await screen.findByRole("dialog", { name: "Courses" });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     await waitFor(() => expect(tray.contains(document.activeElement)).toBe(true));
 
     fireEvent.keyDown(tray, { key: "Escape" });
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: "Courses" })).not.toBeInTheDocument(),
     );
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(document.activeElement).toBe(trigger);
@@ -204,9 +207,9 @@ describe("GlobalNavRail — trays", () => {
 
   it("closes from its X button", async () => {
     renderRail("STUDENT");
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
-    fireEvent.click(within(tray).getByRole("button", { name: "Close Help menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Courses" }));
+    const tray = await screen.findByRole("dialog", { name: "Courses" });
+    fireEvent.click(within(tray).getByRole("button", { name: "Close Courses menu" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -224,16 +227,14 @@ describe("GlobalNavRail — trays", () => {
     );
   });
 
-  it("offers Help & guide and Report a bug in the Help tray", async () => {
+  it("sends Help straight to Help & guide, and keeps Report a bug as its own tile (#2351)", () => {
     const { onReportBug } = renderRail("STUDENT");
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
+    const rail = screen.getByRole("navigation", { name: "Global" });
 
-    expect(within(tray).getByRole("link", { name: "Help & guide" })).toHaveAttribute(
-      "href",
-      "/help",
-    );
-    fireEvent.click(within(tray).getByRole("button", { name: "Report a bug" }));
+    expect(within(rail).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/help");
+    expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(rail).getByRole("button", { name: "Report a bug" }));
     expect(onReportBug).toHaveBeenCalledOnce();
   });
 

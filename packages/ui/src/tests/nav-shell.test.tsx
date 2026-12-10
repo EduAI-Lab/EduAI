@@ -74,7 +74,9 @@ function makeModel(overrides: Partial<NavShellModel> = {}): NavShellModel {
       },
       { kind: "tray", tray: "courses", label: "Courses", icon: IconBooks },
       { kind: "tray", tray: "admin", label: "Administration", icon: IconShieldLock },
-      { kind: "tray", tray: "help", label: "Help", icon: IconHelp },
+      // Every real app sets this (#2351): exactly one help link, so Help
+      // goes straight there instead of opening a tray.
+      { kind: "tray", tray: "help", label: "Help", icon: IconHelp, href: "/help" },
     ],
     accountLinks: [
       { key: "settings", label: "Settings", href: "/settings" },
@@ -263,25 +265,28 @@ describe("NavShell — rail", () => {
     expect(loadCourses).toHaveBeenCalledOnce();
   });
 
-  it("closes the Help tray before opening the bug report", async () => {
-    const onReportBug = vi.fn();
-    renderShell({}, makeModel({ onReportBug }));
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
-
-    fireEvent.click(within(tray).getByRole("button", { name: "Report a bug" }));
-
-    expect(onReportBug).toHaveBeenCalledOnce();
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument(),
-    );
+  it("sends Help straight to Help & guide instead of opening a tray (#2351)", () => {
+    renderShell();
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    const help = within(rail).getByRole("link", { name: "Help" });
+    expect(help).toHaveAttribute("href", "/help");
+    fireEvent.click(help);
+    expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument();
   });
 
-  it("leaves Report a bug out when the app takes no bug reports", async () => {
+  it("gives Report a bug its own separate rail tile, not nested in Help (#2351)", () => {
+    const onReportBug = vi.fn();
+    renderShell({}, makeModel({ onReportBug }));
+    const rail = screen.getByRole("navigation", { name: "Global" });
+
+    fireEvent.click(within(rail).getByRole("button", { name: "Report a bug" }));
+    expect(onReportBug).toHaveBeenCalledOnce();
+  });
+
+  it("leaves Report a bug out when the app takes no bug reports", () => {
     renderShell();
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
-    expect(within(tray).queryByRole("button", { name: "Report a bug" })).not.toBeInTheDocument();
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    expect(within(rail).queryByRole("button", { name: "Report a bug" })).not.toBeInTheDocument();
   });
 
   it("closes an open tray when the location changes", async () => {

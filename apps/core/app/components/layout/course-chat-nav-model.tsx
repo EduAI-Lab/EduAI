@@ -67,7 +67,9 @@ export function useCourseChatNavModel(
       },
     });
   }
-  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelp });
+  // Goes straight to Help & guide (#2351) — Report a bug is its own
+  // separate rail tile, so a tray here would just duplicate it.
+  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelp, href: "/help" });
 
   return {
     ...shared,

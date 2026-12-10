@@ -199,7 +199,15 @@ function buildQmNavModel({
   const helpLinks: NavShellLink[] = [];
   for (const item of getNavSecondaryForUser(user)) {
     if (item.key === "help") {
-      entries.push({ kind: "tray", tray: "help", label: item.title, icon: IconHelpCircle });
+      // Goes straight to Help & guide (#2351) — Report a bug is its own
+      // separate rail tile, so a tray here would just duplicate it.
+      entries.push({
+        kind: "tray",
+        tray: "help",
+        label: item.title,
+        icon: IconHelpCircle,
+        href: item.href,
+      });
       helpLinks.push({ ...toNavLink(item), label: "Help & guide" });
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });

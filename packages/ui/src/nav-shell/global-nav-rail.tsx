@@ -45,10 +45,16 @@ const LABEL =
   "line-clamp-2 max-w-full break-words text-center text-[12px] leading-tight group-data-[collapsed=true]/rail:sr-only max-lg:sr-only";
 
 /**
- * One of the two permanent top platform tiles (#2351 round 3): EduAI and the
- * role's one other platform (Question Maker or AI Tutor), always both
- * present and both clickable, so switching platforms happens from here —
- * the one you're on is highlighted, the other is how you switch to it.
+ * One of the permanent top platform tiles (#2351): every app this role can
+ * see, always all present and clickable, so switching platforms happens from
+ * here — the one you're on is highlighted, the others are how you switch.
+ *
+ * Active uses `--color-sidebar-tile-active`, not `bg-background`: the
+ * sidebar stays dark chrome in both themes, but `--background` tracks the
+ * page's own theme, so in dark mode it sits too close to the sidebar's own
+ * (also darker) background to read as "selected" on a small rounded tile.
+ * See the token's own comment in base.css. Inactive tiles dim instead of
+ * just losing the highlight, for more contrast against the active one.
  */
 function PlatformTopTile({ app, active }: { app: LauncherApp | undefined; active: boolean }) {
   if (!app) return null;
@@ -58,7 +64,12 @@ function PlatformTopTile({ app, active }: { app: LauncherApp | undefined; active
       external
       aria-current={active ? "page" : undefined}
       aria-label={app.name}
-      className={cn(APP_TILE, active && "bg-[var(--color-sidebar-hover)] text-white")}
+      className={cn(
+        APP_TILE,
+        active
+          ? "bg-[var(--color-sidebar-tile-active)] text-[var(--color-sidebar-tile-active-foreground)] hover:bg-[var(--color-sidebar-tile-active)] hover:text-[var(--color-sidebar-tile-active-foreground)]"
+          : "opacity-60 hover:opacity-100",
+      )}
     >
       <AppTile app={app} size={29} />
       <span className={LABEL}>{launcherShortName(app)}</span>
@@ -253,34 +264,35 @@ export function GlobalNavRail({
               );
             }
             return (
-              <React.Fragment key={entry.tray}>
-                <li>
-                  <NavTray
-                    {...trayProps(entry.tray, TRAY_TITLES[entry.tray])}
-                    trigger={trayTrigger(entry.tray, entry.label, icon)}
-                  >
-                    {entry.tray === "courses" ? (
-                      <CoursesTrayPanel model={model} open={openTray === "courses"} />
-                    ) : entry.tray === "admin" ? (
-                      <AdminTrayPanel model={model} />
-                    ) : (
-                      <HelpTrayPanel model={model} onReportBug={onReportBug} />
-                    )}
-                  </NavTray>
-                </li>
-                {entry.tray === "help" && onReportBug && (
-                  <li>
-                    <RailTooltip label="Report a bug" enabled={iconOnly}>
-                      <button type="button" onClick={onReportBug} className={cn(TILE, TILE_REST)}>
-                        <IconBug size={21} strokeWidth={1.6} aria-hidden="true" />
-                        <span className={LABEL}>Report a bug</span>
-                      </button>
-                    </RailTooltip>
-                  </li>
-                )}
-              </React.Fragment>
+              <li key={entry.tray}>
+                <NavTray
+                  {...trayProps(entry.tray, TRAY_TITLES[entry.tray])}
+                  trigger={trayTrigger(entry.tray, entry.label, icon)}
+                >
+                  {entry.tray === "courses" ? (
+                    <CoursesTrayPanel model={model} open={openTray === "courses"} />
+                  ) : entry.tray === "admin" ? (
+                    <AdminTrayPanel model={model} />
+                  ) : (
+                    <HelpTrayPanel model={model} />
+                  )}
+                </NavTray>
+              </li>
             );
           })}
+          {/* Always its own tile, never nested in the Help tray (#2351) — Help
+              always carries an href today (every app has exactly one help
+              link) and goes straight there instead of opening a tray. */}
+          {onReportBug && (
+            <li>
+              <RailTooltip label="Report a bug" enabled={iconOnly}>
+                <button type="button" onClick={onReportBug} className={cn(TILE, TILE_REST)}>
+                  <IconBug size={21} strokeWidth={1.6} aria-hidden="true" />
+                  <span className={LABEL}>Report a bug</span>
+                </button>
+              </RailTooltip>
+            </li>
+          )}
         </ul>
 
         <RailTooltip label={collapsed ? "Expand navigation" : "Collapse navigation"} enabled>
