@@ -89,7 +89,7 @@ describe("QuestionAIControls", () => {
 
   it("shows the UBC-unavailable notice when status is error and a UBC model is selected", () => {
     render(<QuestionAIControls {...baseProps({ status: "error" })} />);
-    expect(screen.getByText(/UBC-hosted model unavailable/)).toBeInTheDocument();
+    expect(screen.getByText(/UBC-hosted AI connection check was unsuccessful/)).toBeInTheDocument();
     expect(screen.queryByText(/cloud model/i)).not.toBeInTheDocument();
   });
 
@@ -108,7 +108,9 @@ describe("QuestionAIControls", () => {
         })}
       />,
     );
-    expect(screen.queryByText(/UBC-hosted model unavailable/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/UBC-hosted AI connection check was unsuccessful/),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a course warning message when provided", () => {

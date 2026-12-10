@@ -414,10 +414,10 @@ function QmAppLayoutInner() {
           role={questionMakerRole}
           navigate={navigate}
         >
-          <Outlet />
+          <Outlet context={aiStatus} />
         </OnboardingChecklist>
       ) : (
-        <Outlet />
+        <Outlet context={aiStatus} />
       )}
     </NavShell>
   );

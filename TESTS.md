@@ -2450,6 +2450,7 @@ CI also checks the Core API metadata and the existing Question Maker clients:
 - [Generation PICT tests](apps/extensions/question-maker/app/backend/tests/integration/generate-questions.pict.integration.test.js) cover access and validation for the existing JSON endpoint with requests within the untyped five-question limit.
 - [API diagnostics tests](apps/extensions/question-maker/app/frontend/src/tests/unit/ApiTestPage.test.tsx) supply a topic ID when checking generation, difficulty validation, and provider errors.
 - [Question Maker authoring browser tests](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) check the Save control and use Save and Exit when verifying persisted draft selections and navigation.
+- The [AI status browser regression](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) checks that the new-question wizard reports a current Core fleet outage and suppresses that warning when the fleet is operational but the legacy connection check returns HTTP 429. Composer unit tests also cover stale and unknown fleet snapshots.
 
 ## Question Maker bank topics and memberships
 

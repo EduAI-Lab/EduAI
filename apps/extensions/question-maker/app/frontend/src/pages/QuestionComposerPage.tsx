@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { maxWizardQuestions } from "@/utils/questionGenerationLimits";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import {
   Button,
   Card,
@@ -59,6 +59,7 @@ import {
 } from "@/types/question";
 import type { Topic } from "@/types/topic";
 
+import type { AiServiceStatusPair } from "@eduai/ui";
 import { QuestionAIControls, isUbcModelId } from "@/components/questions/QuestionAIControls";
 import {
   DEFAULT_CHOICES,
@@ -226,6 +227,7 @@ export function QuestionComposerPage() {
 
   // ── AI service status ────────────────────────────────────────────────────
   const eduaiStatus = useEduAIStatus();
+  const fleetStatus = useOutletContext<AiServiceStatusPair | null>();
   const { setQuestionGenerationPhase } = eduaiStatus;
 
   // ── State ────────────────────────────────────────────────────────────────
@@ -1467,9 +1469,11 @@ export function QuestionComposerPage() {
       />
     );
 
-    const ubcOffline =
-      eduaiStatus.status === "error" && isUbcModelId(form.generationModel)
-        ? "UBC model offline — connect to UBC Wi-Fi/VPN"
+    const aiOutageNote =
+      fleetStatus?.stale === false &&
+      fleetStatus.ubc.state === "outage" &&
+      isUbcModelId(form.generationModel)
+        ? "UBC-hosted AI is temporarily unavailable. Try again shortly."
         : null;
 
     return (
@@ -1521,7 +1525,7 @@ export function QuestionComposerPage() {
               goToStep(2);
             }}
             disabled={isSubmitting}
-            aiStatusNote={ubcOffline}
+            aiStatusNote={aiOutageNote}
           />
         )}
 
