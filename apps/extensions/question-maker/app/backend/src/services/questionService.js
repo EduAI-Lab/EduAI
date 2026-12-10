@@ -21,6 +21,7 @@ import {
   topicConflictError,
 } from "./assessmentTopicScope.js";
 import { normalizeQuestionOrder, requirePositiveSafeInteger } from "../utils/questionOrder.js";
+import { QUESTION_TYPES, toQuestionType } from "../utils/questionType.js";
 
 /**
  * `saveExtractedQuestions` writes each question's metadata/variant/section-link
@@ -311,8 +312,7 @@ export const createQuestion = async (userId, questionData) => {
     parsedCourseId,
   );
 
-  const allowedTypes = ["MCQ", "SA", "LA"];
-  const normalizedType = allowedTypes.includes(type) ? type : "MCQ";
+  const normalizedType = toQuestionType(type) ?? "MCQ";
 
   const question = await prisma.questionMetadata.create({
     data: {
@@ -670,10 +670,11 @@ export const updateQuestion = async (questionId, userId, updateData) => {
     }
 
     if (updates.type !== undefined) {
-      const allowedTypes = ["MCQ", "SA", "LA"];
-      if (!allowedTypes.includes(updates.type)) {
-        throw new Error(`Invalid question type. Allowed values: ${allowedTypes.join(", ")}`);
+      const storedType = toQuestionType(updates.type);
+      if (!storedType) {
+        throw new Error(`Invalid question type. Allowed values: ${QUESTION_TYPES.join(", ")}`);
       }
+      updates.type = storedType;
     }
 
     if (updates.questionOrder !== undefined) {
@@ -775,7 +776,7 @@ export const createMultipleQuestions = async (userId, questionsData) => {
     const description = typeof rawDesc === "string" && rawDesc.trim() ? rawDesc.trim() : null;
     const courseId = Number(q.courseId ?? q.classId);
     const primaryTopicId = q.primaryTopicId;
-    const type = ["MCQ", "SA", "LA"].includes(q.type) ? q.type : "MCQ";
+    const type = toQuestionType(q.type) ?? "MCQ";
     const questionOrder = q.questionOrder;
 
     const question = await createQuestion(userId, {
@@ -925,10 +926,7 @@ export const saveExtractedQuestions = async (userId, payload) => {
         const difficulty =
           typeof item.difficulty === "string" ? item.difficulty.toLowerCase().trim() : "";
 
-        const questionType =
-          typeof item.type === "string" && ["MCQ", "SA", "LA"].includes(item.type)
-            ? item.type
-            : "SA";
+        const questionType = toQuestionType(item.type) ?? "SA";
 
         const summary = typeof item.summary === "string" ? item.summary.trim() : "";
         if (!summary) {

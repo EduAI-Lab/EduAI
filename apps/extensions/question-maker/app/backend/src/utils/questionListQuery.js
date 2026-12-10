@@ -3,8 +3,8 @@
  * Variant-scoped predicates use relation filters so paging stays on question_metadata rows.
  */
 import { escapeLikeLiteral } from "./listPagination.js";
+import { toQuestionType } from "./questionType.js";
 
-const ALLOWED_TYPES = new Set(["MCQ", "SA", "LA"]);
 const ALLOWED_DIFFICULTIES = new Set(["easy", "medium", "hard"]);
 const ALLOWED_REASONING = new Set(["factual", "analytical", "application"]);
 // `difficulty` is intentionally omitted: Prisma cannot order question_metadata by a
@@ -23,7 +23,13 @@ export function parseCsvParam(value) {
  * Normalize list filter/sort query fields from Express `req.query` (or options).
  */
 export function parseQuestionListFilters(query = {}) {
-  const types = parseCsvParam(query.types ?? query.type).filter((t) => ALLOWED_TYPES.has(t));
+  const types = [
+    ...new Set(
+      parseCsvParam(query.types ?? query.type)
+        .map(toQuestionType)
+        .filter(Boolean),
+    ),
+  ];
   const difficulties = parseCsvParam(query.difficulties ?? query.difficulty).filter((d) =>
     ALLOWED_DIFFICULTIES.has(d),
   );

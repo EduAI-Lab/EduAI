@@ -42,12 +42,12 @@ describe("generation topic ID contract", () => {
     expect(output.answer).toBe("A");
   });
   it.each(["", "   ", {}, [], null])(
-    "accepts a written long answer with empty stray choices: %j",
+    "accepts a written response with empty stray choices: %j",
     async (choices) => {
       reply([
         {
           content: "Explain graph traversal",
-          type: "LA",
+          type: "SA",
           answer: "Visit reachable vertices while tracking the visited set.",
           choices,
         },
@@ -55,9 +55,9 @@ describe("generation topic ID contract", () => {
       const [output] = await service.generateQuestions({
         ...params,
         numQuestions: 1,
-        questionType: "LA",
+        questionType: "SA",
       });
-      expect(output.type).toBe("LA");
+      expect(output.type).toBe("SA");
       expect(output.choices).toBeNull();
       expect(axios.post).toHaveBeenCalledTimes(1);
     },
@@ -142,44 +142,40 @@ describe("safe generation validation diagnostics", () => {
 });
 
 describe("readable generated question contract", () => {
-  it.each(["MCQ", "SA", "LA"])(
-    "requests readable Markdown inside valid JSON for %s",
-    async (type) => {
-      const row = {
-        ...question,
-        type,
-        answer:
-          type === "MCQ" ? "A" : "Start at zero.\n\n1. Visit each value.\n2. Print the result.",
-      };
-      if (type === "MCQ") {
-        row.choices = [
-          { letter: "A", text: "`range(3)`" },
-          { letter: "B", text: "`range(4)`" },
-        ];
-      }
-      reply([row]);
-      await service.generateQuestions({ ...params, numQuestions: 1, questionType: type });
-      const payload = axios.post.mock.calls[0][1];
-      expect(payload.systemPrompt).toContain("Markdown INSIDE the JSON string fields");
-      expect(payload.systemPrompt).toContain("preserve indentation");
-      expect(payload.systemPrompt).toContain("numbered steps");
-      expect(payload.systemPrompt).toContain('MCQ "answer" remains only the correct choice letter');
-      expect(payload.messages.at(-1).content).toContain(
-        "Markdown belongs inside the JSON text fields",
-      );
-    },
-  );
+  it.each(["MCQ", "SA"])("requests readable Markdown inside valid JSON for %s", async (type) => {
+    const row = {
+      ...question,
+      type,
+      answer: type === "MCQ" ? "A" : "Start at zero.\n\n1. Visit each value.\n2. Print the result.",
+    };
+    if (type === "MCQ") {
+      row.choices = [
+        { letter: "A", text: "`range(3)`" },
+        { letter: "B", text: "`range(4)`" },
+      ];
+    }
+    reply([row]);
+    await service.generateQuestions({ ...params, numQuestions: 1, questionType: type });
+    const payload = axios.post.mock.calls[0][1];
+    expect(payload.systemPrompt).toContain("Markdown INSIDE the JSON string fields");
+    expect(payload.systemPrompt).toContain("preserve indentation");
+    expect(payload.systemPrompt).toContain("numbered steps");
+    expect(payload.systemPrompt).toContain('MCQ "answer" remains only the correct choice letter');
+    expect(payload.messages.at(-1).content).toContain(
+      "Markdown belongs inside the JSON text fields",
+    );
+  });
 
   it("preserves Markdown, paragraph breaks and code indentation in parsed questions and answers", async () => {
     const content =
       "Trace this loop.\n\n```python\nfor n in range(2):\n    print(n)\n```\n\n1. State the output.\n2. Explain why.";
     const answer =
       "The output is 0 then 1.\n\n### Explanation\n\n- `range(2)` starts at zero.\n- Each iteration calls `print(n)`.";
-    reply([{ ...question, content, answer, type: "LA" }]);
+    reply([{ ...question, content, answer, type: "SA" }]);
     const [result] = await service.generateQuestions({
       ...params,
       numQuestions: 1,
-      questionType: "LA",
+      questionType: "SA",
     });
     expect(result.content).toBe(content);
     expect(result.answer).toBe(answer);

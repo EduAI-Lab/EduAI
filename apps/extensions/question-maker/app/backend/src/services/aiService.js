@@ -308,7 +308,8 @@ const sanitizeEduAIQuestion = (question) => {
     ? question.difficulty.toLowerCase()
     : "medium";
 
-  const type = question?.type === "MCQ" ? "MCQ" : question?.type === "LA" ? "LA" : "SA";
+  // Anything but MCQ is a written response (SA); long answer (LA) was folded into it.
+  const type = question?.type === "MCQ" ? "MCQ" : "SA";
   const primaryTopicId =
     Number.isInteger(question?.primary_topic_id) && question.primary_topic_id > 0
       ? Number(question.primary_topic_id)
@@ -339,7 +340,7 @@ const sanitizeEduAIQuestion = (question) => {
     if (choices.length < 2) choices = null;
   }
 
-  // Preserve answer (letter for MCQ, full text for SA/LA)
+  // Preserve answer (letter for MCQ, full text for a written response)
   const modelAnswer =
     typeof question?.answer === "string" && question.answer.trim().length > 0
       ? question.answer.trim()
@@ -463,7 +464,7 @@ ${continuationNote}Requirements:
 - Preserve numbering, sub-parts, and instructions exactly as in the source. Use \\n for line breaks inside the question text.
 - Provide a concise "description" (<= 12 words) that summarizes the question without repeating it verbatim.
 - Set answer to null if unknown. Do NOT fabricate answers.
-- For MCQ, the answer is the correct choice letter only (e.g. "A"), never the choice text. For SA/LA, the answer is the answer text.
+- For MCQ, the answer is the correct choice letter only (e.g. "A"), never the choice text. For SA (written response), the answer is the answer text.
 - If the source prints an "Answer:" or "Solution:" line under a question, use it as that question's answer and leave that line out of content.
 - Assign primary_topic_id and secondary_topic_ids from the course topics in the user message when relevant.
 - Always set "reasoning_level" to one of: factual, analytical, application (use "factual" if unsure).
@@ -474,8 +475,8 @@ Format each question as a JSON object with these exact fields:
     "description": "Brief summary (<= 12 words)",
     "difficulty": "easy/medium/hard",
     "reasoning_level": "factual/analytical/application",
-    "type": "MCQ/SA/LA",
-    "answer": null, "A" (MCQ choice letter) or "answer text" (SA/LA),
+    "type": "MCQ/SA",
+    "answer": null, "A" (MCQ choice letter) or "answer text" (SA),
     "primary_topic_id": number | null,
     "secondary_topic_ids": number[],
     "choices": [{"letter": "A", "text": "..."}, ...]  // REQUIRED for MCQ only
@@ -490,7 +491,7 @@ Source material:
 ${chunk}
 """`;
 
-    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear. Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (MCQ: the choice letter only; SA/LA: the answer text; null if the source shows none), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
+    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear, otherwise SA (written response). Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (MCQ: the choice letter only; SA: the answer text; null if the source shows none), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
 
     const extractionRetryUserPrompt = `Extract all questions from:\n"""${chunk}"""`;
 
@@ -636,7 +637,7 @@ Return a JSON array (no additional text). Each object must follow this shape exa
   "instructions": "Optional teaching notes or context (string, omit or set to null if not available)",
   "difficulty": "easy | medium | hard",
   "answer": "Optional short answer text or null",
-  "type": "MCQ | SA | LA"
+  "type": "MCQ | SA"
 }
 
 Guidelines:
@@ -701,8 +702,7 @@ const sanitizeExtractedQuestion = (raw) => {
   const difficulty = typeof raw.difficulty === "string" ? raw.difficulty.toLowerCase().trim() : "";
 
   const allowedDifficulty = ["easy", "medium", "hard"].includes(difficulty) ? difficulty : "medium";
-  const type =
-    typeof raw.type === "string" && ["MCQ", "SA", "LA"].includes(raw.type) ? raw.type : "SA";
+  const type = raw.type === "MCQ" ? "MCQ" : "SA";
 
   return {
     summary,

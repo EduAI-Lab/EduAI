@@ -539,3 +539,31 @@ describe("extractQuestionsFromText inline MCQ answers", () => {
     expect(question.answer).toBe("C — they are invoked with super(...), not inherited.");
   });
 });
+
+describe("extractQuestionsFromText question types", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+  });
+
+  it("stores a long-answer (LA) question as a written response (SA)", async () => {
+    generateQuestions.mockResolvedValue([
+      { content: "4. Explain dynamic dispatch.", difficulty: "hard", type: "LA", answer: "…" },
+    ]);
+    const [question] = await extractQuestionsFromText("4. Explain dynamic dispatch.", 7, "m", {});
+    expect(question.type).toBe("SA");
+  });
+
+  it("asks the model for MCQ or SA types only", async () => {
+    generateQuestions.mockResolvedValue([{ content: "1. Q", type: "SA" }]);
+    await extractQuestionsFromText("1. Q", 7, "m", {});
+    const { systemPromptOverride } = generateQuestions.mock.calls[0][0];
+    expect(systemPromptOverride).toContain('"type": "MCQ/SA"');
+    expect(systemPromptOverride).not.toMatch(/\bLA\b/);
+  });
+});

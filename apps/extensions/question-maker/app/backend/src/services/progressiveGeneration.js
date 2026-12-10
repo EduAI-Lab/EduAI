@@ -1,5 +1,6 @@
 import { assertQmAiDeadline, validateGenerationBudget } from "../middleware/aiAdmission.js";
 import { inferComposerQuestionType } from "./composerQuestionType.js";
+import { toQuestionType } from "../utils/questionType.js";
 
 // Shared with the JSON path to preserve the established default difficulty mix.
 export const DEFAULT_GENERATION_DIFFICULTY = Object.freeze({ easy: 1, medium: 2, hard: 2 });
@@ -22,7 +23,7 @@ function singleQuestionSystemPrompt(params, difficulty, count = 1) {
   const answerRule =
     type === "MCQ"
       ? `Include exactly ${choices} distinct choices in the REQUIRED "choices" array, using this exact structure: "choices": [{"letter":"A","text":"first option text"},{"letter":"B","text":"second option text"}, ...]. Use consecutive letter labels starting at A. Never omit "choices" or substitute placeholder options. Write the choices first, solve the question, then set "correct_choice_text" to the exact correct option text and "answer" to its letter. Keep choices out of "content".`
-      : `Do not include choices. The "answer" must be ${type === "LA" ? "a comprehensive written model answer explaining every part" : "a concise written answer of 1–3 sentences"}, never an option letter.`;
+      : `Do not include choices. The "answer" must be a written model answer that answers every part of the question, as long as the question needs (a sentence or two for a short question, a full explanation for a longer one), never an option letter.`;
   return `Write exactly ${count} distinct ${type} assessment question(s) about the user's requested subject at ${difficulty} difficulty. Each must test a different example or task.
 Return only a JSON array containing ${count} object(s), each with "type": "${type}", "content" (question text), "description" (brief summary), "difficulty": "${difficulty}", "reasoning_level" (factual, analytical, or application)${type === "MCQ" ? ', "choices" (required array of option objects), "correct_choice_text"' : ""}, and "answer".
 ${answerRule}
@@ -36,12 +37,13 @@ Use readable Markdown inside text fields, with fenced language-tagged code block
 export function validateComposerGeneration(body = {}) {
   const budget = validateGenerationBudget(body);
   if (budget.status) return budget;
-  let questionType = body.questionType;
-  if (questionType != null && !["MCQ", "SA", "LA"].includes(questionType)) {
+  let questionType =
+    body.questionType == null ? body.questionType : toQuestionType(body.questionType);
+  if (body.questionType != null && !questionType) {
     return {
       status: 400,
       code: "QM_QUESTION_TYPE_INVALID",
-      message: "questionType must be MCQ, SA, or LA",
+      message: "questionType must be MCQ or SA",
     };
   }
   if (!questionType) {
@@ -142,8 +144,7 @@ export async function generateProgressiveQuestions(generate, params, onQuestion 
       } Use a distinct scenario for draft ${attempt + 1}.`;
       const previous = questions.slice(-10).map((question) => question.content.slice(0, 300));
       const format =
-        { MCQ: "multiple-choice", SA: "short-answer", LA: "long-answer" }[params.questionType] ??
-        "requested";
+        { MCQ: "multiple-choice", SA: "written-response" }[params.questionType] ?? "requested";
       const grounding = params.materialSources?.length
         ? "Use the supplied course passages as the source. Keep the question and answer supported by those passages."
         : "For a general subject request, use standard subject knowledge and create your own example. Course topic names and IDs are classification labels, not missing source passages. Honor any explicit user requirement to use only supplied material.";
