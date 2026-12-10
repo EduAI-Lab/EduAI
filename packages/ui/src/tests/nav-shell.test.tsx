@@ -94,6 +94,18 @@ function makeModel(overrides: Partial<NavShellModel> = {}): NavShellModel {
   };
 }
 
+/**
+ * #2351: the Switch app tray only opens for a role with no other way to the
+ * other apps (`railListsApps`, `SWITCHER_ONLY_ROLES` — admin/unit admin
+ * today). `makeModel`'s default INSTRUCTOR already gets the other apps as
+ * direct rail links, so tests of the interactive switcher use this role.
+ */
+const ADMIN_USER: NavShellModel["user"] = {
+  name: "Ada Lovelace",
+  email: "ada@eduai.test",
+  role: "ADMIN",
+};
+
 const COURSE_NAV: CourseNavConfig = {
   href: "/courses/7",
   code: "BIOL 116",
@@ -158,7 +170,7 @@ describe("NavShell — rail", () => {
   });
 
   it("opens the Switch app tray from the current app's tile at the top of the rail", async () => {
-    renderShell();
+    renderShell({}, makeModel({ user: ADMIN_USER }));
     const rail = screen.getByRole("navigation", { name: "Global" });
     const trigger = within(rail).getByRole("button", { name: "Switch app, current app: Test App" });
     expect(trigger).toHaveTextContent("Test App");
@@ -183,7 +195,7 @@ describe("NavShell — rail", () => {
   });
 
   it("closes the Switch app tray when another app is chosen", async () => {
-    renderShell();
+    renderShell({}, makeModel({ user: ADMIN_USER }));
     const rail = screen.getByRole("navigation", { name: "Global" });
     fireEvent.click(within(rail).getByRole("button", { name: /Switch app/ }));
     const tray = await screen.findByRole("dialog", { name: "Switch app" });
@@ -200,11 +212,20 @@ describe("NavShell — rail", () => {
   });
 
   it("uses the app's short name on the tile", () => {
-    renderShell({}, makeModel({ currentAppId: "core" }));
+    renderShell({}, makeModel({ currentAppId: "core", user: ADMIN_USER }));
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(
       within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
     ).toHaveTextContent(/^Core$/);
+  });
+
+  it("shows a plain current-app indicator instead for a role whose rail already lists the other apps (#2351)", () => {
+    renderShell();
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    expect(within(rail).queryByRole("button", { name: /Switch app/ })).not.toBeInTheDocument();
+    const indicator = within(rail).getByLabelText("Currently in Test App");
+    expect(indicator).toHaveTextContent("Test App");
+    expect(indicator.tagName).not.toBe("BUTTON");
   });
 
   it("lists account links in the Account tray, with external ones as plain anchors", async () => {
@@ -392,7 +413,7 @@ describe("NavShell — mobile", () => {
   });
 
   it("opens the app list as a bottom sheet from the header's current app", async () => {
-    renderShell();
+    renderShell({}, makeModel({ user: ADMIN_USER }));
     setViewportWidth(375);
 
     const rail = screen.getByRole("navigation", { name: "Global" });
@@ -409,6 +430,18 @@ describe("NavShell — mobile", () => {
       "https://core.test/",
     );
     expect(within(sheet).getByText("Current")).toBeInTheDocument();
+  });
+
+  it("shows a plain current-app indicator in the header instead for a role whose drawer already lists the other apps (#2351)", () => {
+    renderShell();
+    setViewportWidth(375);
+
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    expect(screen.queryByRole("button", { name: /Switch app/ })).not.toBeInTheDocument();
+    const indicator = screen
+      .getAllByLabelText("Currently in Test App")
+      .find((element) => !rail.contains(element));
+    expect(indicator).toHaveTextContent("Test App");
   });
 });
 

@@ -4,6 +4,7 @@ import { IconBug, IconChevronsLeft, IconChevronsRight } from "@tabler/icons-reac
 import { Avatar } from "../avatar";
 import { TooltipProvider } from "../ui/tooltip";
 import { cn } from "../utils";
+import { railListsApps } from "./app-rail-entries";
 import {
   AppTile,
   NavAnchor,
@@ -75,6 +76,11 @@ export function GlobalNavRail({
 }: GlobalNavRailProps) {
   const activeTray = activeTrayFor(model);
   const currentApp = currentLauncherApp(model);
+  // #2351: a role whose rail already lists the sibling apps directly
+  // (`appRailEntries`, #2245) would see every one of them a second time in
+  // this tray — the top tile stays as the current-app indicator, but only
+  // opens the switcher for a role that has no other way to the other apps.
+  const appSwitcherEnabled = !railListsApps(model.user.role);
   const railWidth = iconOnly ? RAIL_WIDTH.iconOnly : RAIL_WIDTH.full;
   const routeKey = activeTray ?? activeLinkKey(model);
   const settledKey = openTray ?? routeKey;
@@ -146,28 +152,38 @@ export function GlobalNavRail({
         )}
       >
         <div className="flex shrink-0 justify-center py-1.5">
-          <NavTray
-            {...trayProps("apps", TRAY_TITLES.apps)}
-            // Always tooltipped: in labelled mode the tile shows the app's name,
-            // not what choosing it does.
-            tooltip={TRAY_TITLES.apps}
-            trigger={
-              <button
-                type="button"
-                data-nav-tray-trigger="apps"
-                aria-label={switchAppLabel(currentApp)}
-                className={cn(
-                  APP_TILE,
-                  openTray === "apps" && "bg-[var(--color-sidebar-hover)] text-white",
-                )}
-              >
-                <AppTile app={currentApp} size={29} badge />
-                <span className={LABEL}>{launcherShortName(currentApp)}</span>
-              </button>
-            }
-          >
-            <AppsTrayPanel model={model} />
-          </NavTray>
+          {appSwitcherEnabled ? (
+            <NavTray
+              {...trayProps("apps", TRAY_TITLES.apps)}
+              // Always tooltipped: in labelled mode the tile shows the app's name,
+              // not what choosing it does.
+              tooltip={TRAY_TITLES.apps}
+              trigger={
+                <button
+                  type="button"
+                  data-nav-tray-trigger="apps"
+                  aria-label={switchAppLabel(currentApp)}
+                  className={cn(
+                    APP_TILE,
+                    openTray === "apps" && "bg-[var(--color-sidebar-hover)] text-white",
+                  )}
+                >
+                  <AppTile app={currentApp} size={29} badge />
+                  <span className={LABEL}>{launcherShortName(currentApp)}</span>
+                </button>
+              }
+            >
+              <AppsTrayPanel model={model} />
+            </NavTray>
+          ) : (
+            <div
+              aria-label={`Currently in ${currentApp?.name ?? "this app"}`}
+              className={cn(APP_TILE, "cursor-default hover:bg-transparent hover:text-inherit")}
+            >
+              <AppTile app={currentApp} size={29} badge />
+              <span className={LABEL}>{launcherShortName(currentApp)}</span>
+            </div>
+          )}
         </div>
 
         <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

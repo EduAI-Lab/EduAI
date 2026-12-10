@@ -2474,3 +2474,7 @@ Question-generation PR review regression checks:
 ## Sidebar course context for AI Tutor/Question Maker links (#2351)
 
 [`getRouteCourseId`](apps/core/app/tests/unit/route-course.test.ts) covers reading the current course off a course detail route's loader data (`course.id`) and a chat route's transcript (`transcript.chat.courseId`), preferring the course shape when both match, checking every matched route rather than only the last, and returning `null` for a route with neither shape or an empty/non-string id.
+
+## Plain current-app indicator when the rail already lists the other apps (#2351)
+
+[`nav-shell.test.tsx`](packages/ui/src/tests/nav-shell.test.tsx) (shared by Core, AI Tutor, and Question Maker) covers the top rail tile and the mobile header: a role whose rail already carries direct links to the sibling apps (`appRailEntries`) gets a plain, non-interactive current-app indicator there instead of a second "Switch app" control listing the same apps; a role with no such rail links (today, admin/unit admin) keeps the interactive switcher, on both the desktop rail and the mobile bottom sheet.

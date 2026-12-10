@@ -13,6 +13,7 @@ import {
   SheetTrigger,
 } from "../ui/sheet";
 import { cn } from "../utils";
+import { railListsApps } from "./app-rail-entries";
 import { CourseNavMenu } from "./course-nav-menu";
 import {
   AppSwitcherList,
@@ -153,9 +154,24 @@ export function MobileNav({
 /**
  * The header's current-app button. It opens the app list as a bottom sheet —
  * a separate modal from the drawer, so switching apps is one tap from any page.
+ *
+ * #2351: a role whose drawer already lists the sibling apps directly
+ * (`appRailEntries`, #2245) would see every one of them a second time in this
+ * sheet, so it stays a plain current-app indicator for that role instead.
  */
 function MobileAppSwitcher({ model }: { model: NavShellModel }) {
   const currentApp = currentLauncherApp(model);
+  if (railListsApps(model.user.role)) {
+    return (
+      <div
+        aria-label={`Currently in ${currentApp?.name ?? "this app"}`}
+        className="flex h-11 min-w-0 max-w-[40%] shrink cursor-default items-center gap-2 rounded-md px-1.5"
+      >
+        <AppTile app={currentApp} size={28} badge />
+        <span className="truncate text-sm font-semibold">{launcherShortName(currentApp)}</span>
+      </div>
+    );
+  }
   return (
     <Sheet>
       <SheetTrigger asChild>
