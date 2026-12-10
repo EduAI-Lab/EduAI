@@ -27,7 +27,7 @@ import { FigureReferenceWarning, QuestionFigure } from "./QuestionFigure";
 
 const TYPE_OPTIONS = [
   { value: "MCQ" as const, label: "MCQ" },
-  { value: "SHORT_TEXT" as const, label: "Short answer" },
+  { value: "SHORT_TEXT" as const, label: "Written response" },
 ];
 
 type EditActivityPanelProps = {
@@ -363,7 +363,7 @@ export default function EditActivityPanel({
             aria-describedby={`activity-${activity.id}-answer-help`}
           />
           <p id={`activity-${activity.id}-answer-help`} className="text-xs text-muted-foreground">
-            Not used for auto-grading. Short answers go to Needs grading for staff to mark.
+            Not used for auto-grading. Written responses go to Needs grading for staff to mark.
           </p>
         </div>
       )}
