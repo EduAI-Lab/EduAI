@@ -20,7 +20,9 @@ import {
   AppTile,
   LogoutButton,
   NavAnchor,
+  coreLauncherApp,
   currentLauncherApp,
+  currentSectionApp,
   ThemeSwitchIcon,
   isNavHrefActive,
   launcherShortName,
@@ -157,18 +159,23 @@ export function MobileNav({
  *
  * #2351: a role whose drawer already lists the sibling apps directly
  * (`appRailEntries`, #2245) would see every one of them a second time in this
- * sheet, so it stays a plain current-app indicator for that role instead.
+ * sheet, so it instead shows a permanent "EduAI" mark plus the section
+ * you're actually in (mirroring the rail's two stacked tiles, #2351 round 2)
+ * rather than a switcher that opens the same duplicated list.
  */
 function MobileAppSwitcher({ model }: { model: NavShellModel }) {
   const currentApp = currentLauncherApp(model);
   if (railListsApps(model.user.role)) {
+    const coreApp = coreLauncherApp(model);
+    const sectionApp = currentSectionApp(model);
     return (
       <div
-        aria-label={`Currently in ${currentApp?.name ?? "this app"}`}
-        className="flex h-11 min-w-0 max-w-[40%] shrink cursor-default items-center gap-2 rounded-md px-1.5"
+        aria-label={`EduAI, currently in ${sectionApp?.name ?? "this app"}`}
+        className="flex h-11 min-w-0 max-w-[40%] shrink cursor-default items-center gap-1.5 rounded-md px-1.5"
       >
-        <AppTile app={currentApp} size={28} badge />
-        <span className="truncate text-sm font-semibold">{launcherShortName(currentApp)}</span>
+        <AppTile app={coreApp} size={20} />
+        <AppTile app={sectionApp} size={28} />
+        <span className="truncate text-sm font-semibold">{launcherShortName(sectionApp)}</span>
       </div>
     );
   }

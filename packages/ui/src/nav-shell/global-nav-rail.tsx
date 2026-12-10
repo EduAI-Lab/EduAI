@@ -10,7 +10,9 @@ import {
   NavAnchor,
   RailTooltip,
   activeTrayFor,
+  coreLauncherApp,
   currentLauncherApp,
+  currentSectionApp,
   isNavHrefActive,
   launcherShortName,
   switchAppLabel,
@@ -78,9 +80,15 @@ export function GlobalNavRail({
   const currentApp = currentLauncherApp(model);
   // #2351: a role whose rail already lists the sibling apps directly
   // (`appRailEntries`, #2245) would see every one of them a second time in
-  // this tray — the top tile stays as the current-app indicator, but only
-  // opens the switcher for a role that has no other way to the other apps.
+  // this tray, so it only opens the switcher for a role that has no other
+  // way to the other apps.
   const appSwitcherEnabled = !railListsApps(model.user.role);
+  // #2351 (round 2): for everyone else, the top tile is instead a permanent
+  // EduAI brand anchor — it no longer flips to whichever app you're on, so
+  // switching apps doesn't read as "the whole sidebar changed." A second
+  // tile right below it shows the section you're actually in.
+  const coreApp = coreLauncherApp(model);
+  const sectionApp = currentSectionApp(model);
   const railWidth = iconOnly ? RAIL_WIDTH.iconOnly : RAIL_WIDTH.full;
   const routeKey = activeTray ?? activeLinkKey(model);
   const settledKey = openTray ?? routeKey;
@@ -176,12 +184,21 @@ export function GlobalNavRail({
               <AppsTrayPanel model={model} />
             </NavTray>
           ) : (
-            <div
-              aria-label={`Currently in ${currentApp?.name ?? "this app"}`}
-              className={cn(APP_TILE, "cursor-default hover:bg-transparent hover:text-inherit")}
-            >
-              <AppTile app={currentApp} size={29} badge />
-              <span className={LABEL}>{launcherShortName(currentApp)}</span>
+            <div className="flex flex-col items-center gap-1">
+              <div
+                aria-label={launcherShortName(coreApp)}
+                className={cn(APP_TILE, "cursor-default hover:bg-transparent hover:text-inherit")}
+              >
+                <AppTile app={coreApp} size={29} />
+                <span className={LABEL}>{launcherShortName(coreApp)}</span>
+              </div>
+              <div
+                aria-label={`Currently in ${sectionApp?.name ?? "this app"}`}
+                className={cn(APP_TILE, "cursor-default hover:bg-transparent hover:text-inherit")}
+              >
+                <AppTile app={sectionApp} size={29} />
+                <span className={LABEL}>{launcherShortName(sectionApp)}</span>
+              </div>
             </div>
           )}
         </div>

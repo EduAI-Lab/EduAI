@@ -219,13 +219,44 @@ describe("NavShell — rail", () => {
     ).toHaveTextContent(/^Core$/);
   });
 
-  it("shows a plain current-app indicator instead for a role whose rail already lists the other apps (#2351)", () => {
+  it("shows a permanent EduAI tile plus the current section instead, for a role whose rail already lists the other apps (#2351)", () => {
     renderShell();
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(within(rail).queryByRole("button", { name: /Switch app/ })).not.toBeInTheDocument();
-    const indicator = within(rail).getByLabelText("Currently in Test App");
-    expect(indicator).toHaveTextContent("Test App");
-    expect(indicator.tagName).not.toBe("BUTTON");
+    const brand = within(rail).getByLabelText("Core");
+    expect(brand).toHaveTextContent("Core");
+    expect(brand.tagName).not.toBe("BUTTON");
+    const section = within(rail).getByLabelText("Currently in Test App");
+    expect(section).toHaveTextContent("Test App");
+    expect(section.tagName).not.toBe("BUTTON");
+  });
+
+  it('shows "Dashboard" as the current section when on Core itself, not a second EduAI tile (#2351)', () => {
+    renderShell({}, makeModel({ currentAppId: "core" }));
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    expect(within(rail).getByLabelText("Core")).toBeInTheDocument();
+    const section = within(rail).getByLabelText("Currently in Dashboard");
+    expect(section).toHaveTextContent("Dashboard");
+  });
+
+  it('shows "Ask AI" as the current section on Core\'s chat pages even though currentAppId stays "core" for this role (#2351)', () => {
+    // Core's own app shell only switches currentAppId to "course-chat" for
+    // admin/unit admin; every other role stays on "core" with chat entries
+    // merged in, so the pathname is what actually distinguishes the two.
+    renderShell(
+      {},
+      makeModel({
+        currentAppId: "core",
+        pathname: "/chat",
+        launcherApps: [
+          ...APPS,
+          { id: "course-chat", name: "Ask AI", url: "https://core.test/chat" },
+        ],
+      }),
+    );
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    const section = within(rail).getByLabelText("Currently in Ask AI");
+    expect(section).toHaveTextContent("Ask AI");
   });
 
   it("lists account links in the Account tray, with external ones as plain anchors", async () => {
@@ -432,15 +463,12 @@ describe("NavShell — mobile", () => {
     expect(within(sheet).getByText("Current")).toBeInTheDocument();
   });
 
-  it("shows a plain current-app indicator in the header instead for a role whose drawer already lists the other apps (#2351)", () => {
+  it("shows a permanent EduAI mark plus the current section in the header instead for a role whose drawer already lists the other apps (#2351)", () => {
     renderShell();
     setViewportWidth(375);
 
-    const rail = screen.getByRole("navigation", { name: "Global" });
     expect(screen.queryByRole("button", { name: /Switch app/ })).not.toBeInTheDocument();
-    const indicator = screen
-      .getAllByLabelText("Currently in Test App")
-      .find((element) => !rail.contains(element));
+    const indicator = screen.getByLabelText("EduAI, currently in Test App");
     expect(indicator).toHaveTextContent("Test App");
   });
 });

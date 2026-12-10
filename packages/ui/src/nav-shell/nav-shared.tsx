@@ -3,7 +3,7 @@
  * drift on what an action does — only on how it is laid out.
  */
 import * as React from "react";
-import { IconApps, IconLogout, IconMoon, IconSun } from "@tabler/icons-react";
+import { IconApps, IconDashboard, IconLogout, IconMoon, IconSun } from "@tabler/icons-react";
 
 import type { LauncherApp } from "../app-launcher";
 import { useTheme } from "../theme-provider";
@@ -144,6 +144,40 @@ export function LogoutButton({
 /** The model's current app, if the launcher list carries it. */
 export function currentLauncherApp(model: NavShellModel): LauncherApp | undefined {
   return model.launcherApps.find((app) => app.id === model.currentAppId);
+}
+
+/** The "EduAI" entry from the launcher list, for the permanent brand tile (#2351). */
+export function coreLauncherApp(model: NavShellModel): LauncherApp | undefined {
+  return model.launcherApps.find((app) => app.id === "core");
+}
+
+/**
+ * A role with direct rail links only ever gets Course Chat's own
+ * `currentAppId` ("course-chat") if they're also admin/unit admin (Core's
+ * app shell keeps everyone else on `currentAppId: "core"` even on `/chat`,
+ * merging in chat-specific entries instead of switching identity) — so
+ * `model.currentAppId` alone can't tell "on Core's chat pages" from "on Core
+ * generally" for the role this is actually for. The pathname can.
+ */
+const CORE_CHAT_PATHNAME = /^\/(?:instructor\/)?chat(?:\/[^/]*)?\/?$/;
+
+/**
+ * The specific section a role with direct rail links (`railListsApps`) is
+ * shown as "currently in" (#2351): "Dashboard" is the fallback label for
+ * Core generally, "Ask AI" distinguishes its chat pages, and any other app
+ * (`currentAppId` already set to it) is used as-is.
+ */
+export function currentSectionApp(model: NavShellModel): LauncherApp | undefined {
+  if (model.currentAppId !== "core") return currentLauncherApp(model);
+  if (CORE_CHAT_PATHNAME.test(model.pathname)) {
+    return model.launcherApps.find((app) => app.id === "course-chat");
+  }
+  return {
+    id: "dashboard",
+    name: "Dashboard",
+    icon: <IconDashboard className="size-4" />,
+    url: "",
+  };
 }
 
 /** "EduAI", "AI Tutor", … for the rail tile and the mobile header. */
