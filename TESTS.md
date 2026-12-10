@@ -2470,3 +2470,7 @@ Question-generation PR review regression checks:
 | [Question composer](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionComposerPage.test.tsx) | Offers banks by primary or secondary topic, requires opt-in, saves batch choices and per-draft overrides, preserves batched topic edits, and keeps regeneration on the intended draft. |
 | [Question details](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogView.test.tsx), [question card](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx), and [membership dialog](apps/extensions/question-maker/app/frontend/src/tests/unit/MoveQuestionToBankDialog.test.tsx) | Open Edit banks, prefill memberships, select all, add before removing, keep existing memberships when an add fails, and retry an interrupted save without repeating successful additions. |
 | [Bank lifecycle E2E](tests/e2e/tests/question-maker/workflows.spec.ts) | Exercises saved bank topics, per-membership topic data, and adding and removing one membership while retaining the others across QM and Core. |
+
+## Sidebar course context for AI Tutor/Question Maker links (#2351)
+
+[`getRouteCourseId`](apps/core/app/tests/unit/route-course.test.ts) covers reading the current course off a course detail route's loader data (`course.id`) and a chat route's transcript (`transcript.chat.courseId`), preferring the course shape when both match, checking every matched route rather than only the last, and returning `null` for a route with neither shape or an empty/non-string id.

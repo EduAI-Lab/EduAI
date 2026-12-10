@@ -1,5 +1,11 @@
 import * as React from "react";
-import { useLocation, useRouteLoaderData, useSubmit } from "react-router";
+import {
+  useLocation,
+  useMatches,
+  useRouteLoaderData,
+  useSearchParams,
+  useSubmit,
+} from "react-router";
 import {
   IconBooks,
   IconBrain,
@@ -40,6 +46,7 @@ import {
 } from "@eduai/ui";
 import type { User } from "~/lib/auth/types";
 import { CURRENT_APP_ID, getLauncherApps } from "~/lib/apps";
+import { getRouteCourseId } from "~/lib/route-course";
 import { getNavForUser, getNavSecondaryForUser, type NavItemKey } from "~/lib/rbac";
 import { usePolicyGate } from "~/components/policy/policy-gate";
 import { useCronJobStatuses, type CronStatusColor } from "~/hooks/api/use-cron-job-status";
@@ -148,8 +155,21 @@ export function useSharedNavParts(
 ): Omit<NavShellModel, "entries" | "adminLinks" | "currentAppId"> {
   const { pathname } = useLocation();
   const submit = useSubmit();
+  const matches = useMatches();
+  const [searchParams] = useSearchParams();
   const rootData = useRouteLoaderData<typeof rootLoader>("root");
-  const coreCourseId = pathname.match(/^\/courses\/([^/]+)/)?.[1] ?? null;
+  // #2351: the rail's AI Tutor/Question Maker links lost the current course
+  // once you left `/courses/:id` for a course-scoped page elsewhere (chat,
+  // instructor chat) — clicking them dropped you into that app's own course
+  // picker instead of deep-linking back into the course you were just on.
+  // Route loader data is the source of truth (mirrors AI Tutor's own
+  // `getRouteCourseId`); the pathname and a `?courseId=` query param are
+  // fallbacks for routes that don't expose it in their loader data yet.
+  const coreCourseId =
+    getRouteCourseId(matches) ??
+    pathname.match(/^\/courses\/([^/]+)/)?.[1] ??
+    searchParams.get("courseId") ??
+    null;
   const launcherRole = rootData?.hasTeachingAssistantEnrollment ? "TA" : user.role;
   const onLogout = React.useCallback(
     () => submit(null, { method: "post", action: "/auth/logout", replace: true }),
