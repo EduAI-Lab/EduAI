@@ -4,29 +4,26 @@ import { IconBug, IconChevronsLeft, IconChevronsRight } from "@tabler/icons-reac
 import { Avatar } from "../avatar";
 import { TooltipProvider } from "../ui/tooltip";
 import { cn } from "../utils";
-import { railListsApps } from "./app-rail-entries";
 import {
   AppTile,
   NavAnchor,
   RailTooltip,
   activeTrayFor,
-  coreLauncherApp,
-  currentLauncherApp,
-  currentSectionApp,
   isNavHrefActive,
+  isOnCorePlatform,
   launcherShortName,
-  switchAppLabel,
+  platformTiles,
 } from "./nav-shared";
 import {
   AccountTrayPanel,
   AdminTrayPanel,
-  AppsTrayPanel,
   CoursesTrayPanel,
   HelpTrayPanel,
   NavTray,
   RAIL_WIDTH,
   TRAY_TITLES,
 } from "./nav-trays";
+import type { LauncherApp } from "../app-launcher";
 import type { NavOpenTray, NavShellLink, NavShellModel } from "./types";
 
 // Width and the label's visibility follow both the saved collapse choice
@@ -46,6 +43,28 @@ const APP_TILE =
 // instead of truncating.
 const LABEL =
   "line-clamp-2 max-w-full break-words text-center text-[12px] leading-tight group-data-[collapsed=true]/rail:sr-only max-lg:sr-only";
+
+/**
+ * One of the two permanent top platform tiles (#2351 round 3): EduAI and the
+ * role's one other platform (Question Maker or AI Tutor), always both
+ * present and both clickable, so switching platforms happens from here —
+ * the one you're on is highlighted, the other is how you switch to it.
+ */
+function PlatformTopTile({ app, active }: { app: LauncherApp | undefined; active: boolean }) {
+  if (!app) return null;
+  return (
+    <NavAnchor
+      href={app.url}
+      external
+      aria-current={active ? "page" : undefined}
+      aria-label={app.name}
+      className={cn(APP_TILE, active && "bg-[var(--color-sidebar-hover)] text-white")}
+    >
+      <AppTile app={app} size={29} />
+      <span className={LABEL}>{launcherShortName(app)}</span>
+    </NavAnchor>
+  );
+}
 
 export interface GlobalNavRailProps {
   model: NavShellModel;
@@ -77,18 +96,12 @@ export function GlobalNavRail({
   onReportBug,
 }: GlobalNavRailProps) {
   const activeTray = activeTrayFor(model);
-  const currentApp = currentLauncherApp(model);
-  // #2351: a role whose rail already lists the sibling apps directly
-  // (`appRailEntries`, #2245) would see every one of them a second time in
-  // this tray, so it only opens the switcher for a role that has no other
-  // way to the other apps.
-  const appSwitcherEnabled = !railListsApps(model.user.role);
-  // #2351 (round 2): for everyone else, the top tile is instead a permanent
-  // EduAI brand anchor — it no longer flips to whichever app you're on, so
-  // switching apps doesn't read as "the whole sidebar changed." A second
-  // tile right below it shows the section you're actually in.
-  const coreApp = coreLauncherApp(model);
-  const sectionApp = currentSectionApp(model);
+  // #2351 (round 4): every permanent top platform tile for this role — EduAI
+  // plus whichever of AI Tutor / Question Maker it can see — always all of
+  // them, every role, so switching platforms happens from here instead of a
+  // dropdown, and the one you're on doesn't flip the whole rail's identity.
+  const onCorePlatform = isOnCorePlatform(model);
+  const tiles = platformTiles(model);
   const railWidth = iconOnly ? RAIL_WIDTH.iconOnly : RAIL_WIDTH.full;
   const routeKey = activeTray ?? activeLinkKey(model);
   const settledKey = openTray ?? routeKey;
@@ -159,48 +172,14 @@ export function GlobalNavRail({
           allowWidthMotion && "transition-[width] duration-200 motion-reduce:transition-none",
         )}
       >
-        <div className="flex shrink-0 justify-center py-1.5">
-          {appSwitcherEnabled ? (
-            <NavTray
-              {...trayProps("apps", TRAY_TITLES.apps)}
-              // Always tooltipped: in labelled mode the tile shows the app's name,
-              // not what choosing it does.
-              tooltip={TRAY_TITLES.apps}
-              trigger={
-                <button
-                  type="button"
-                  data-nav-tray-trigger="apps"
-                  aria-label={switchAppLabel(currentApp)}
-                  className={cn(
-                    APP_TILE,
-                    openTray === "apps" && "bg-[var(--color-sidebar-hover)] text-white",
-                  )}
-                >
-                  <AppTile app={currentApp} size={29} badge />
-                  <span className={LABEL}>{launcherShortName(currentApp)}</span>
-                </button>
-              }
-            >
-              <AppsTrayPanel model={model} />
-            </NavTray>
-          ) : (
-            <div className="flex flex-col items-center gap-1">
-              <div
-                aria-label={launcherShortName(coreApp)}
-                className={cn(APP_TILE, "cursor-default hover:bg-transparent hover:text-inherit")}
-              >
-                <AppTile app={coreApp} size={29} />
-                <span className={LABEL}>{launcherShortName(coreApp)}</span>
-              </div>
-              <div
-                aria-label={`Currently in ${sectionApp?.name ?? "this app"}`}
-                className={cn(APP_TILE, "cursor-default hover:bg-transparent hover:text-inherit")}
-              >
-                <AppTile app={sectionApp} size={29} />
-                <span className={LABEL}>{launcherShortName(sectionApp)}</span>
-              </div>
-            </div>
-          )}
+        <div className="flex shrink-0 flex-col items-center gap-1 py-1.5">
+          {tiles.map((app) => (
+            <PlatformTopTile
+              key={app.id}
+              app={app}
+              active={app.id === "core" ? onCorePlatform : app.id === model.currentAppId}
+            />
+          ))}
         </div>
 
         <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

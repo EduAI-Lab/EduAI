@@ -13,20 +13,15 @@ import {
   SheetTrigger,
 } from "../ui/sheet";
 import { cn } from "../utils";
-import { railListsApps } from "./app-rail-entries";
 import { CourseNavMenu } from "./course-nav-menu";
 import {
-  AppSwitcherList,
   AppTile,
   LogoutButton,
   NavAnchor,
-  coreLauncherApp,
-  currentLauncherApp,
-  currentSectionApp,
   ThemeSwitchIcon,
   isNavHrefActive,
-  launcherShortName,
-  switchAppLabel,
+  isOnCorePlatform,
+  platformTiles,
   useNavCourses,
   useThemeSwitch,
 } from "./nav-shared";
@@ -154,62 +149,37 @@ export function MobileNav({
 }
 
 /**
- * The header's current-app button. It opens the app list as a bottom sheet —
- * a separate modal from the drawer, so switching apps is one tap from any page.
- *
- * #2351: a role whose drawer already lists the sibling apps directly
- * (`appRailEntries`, #2245) would see every one of them a second time in this
- * sheet, so it instead shows a permanent "EduAI" mark plus the section
- * you're actually in (mirroring the rail's two stacked tiles, #2351 round 2)
- * rather than a switcher that opens the same duplicated list.
+ * The header's permanent platform tiles (#2351 round 4): every app this role
+ * can see, EduAI included, as small icon links side by side — the same "all
+ * of them, always, current one highlighted" design as the rail's top
+ * stack, compacted for the header's width instead of opening a sheet.
  */
 function MobileAppSwitcher({ model }: { model: NavShellModel }) {
-  const currentApp = currentLauncherApp(model);
-  if (railListsApps(model.user.role)) {
-    const coreApp = coreLauncherApp(model);
-    const sectionApp = currentSectionApp(model);
-    return (
-      <div
-        aria-label={`EduAI, currently in ${sectionApp?.name ?? "this app"}`}
-        className="flex h-11 min-w-0 max-w-[40%] shrink cursor-default items-center gap-1.5 rounded-md px-1.5"
-      >
-        <AppTile app={coreApp} size={20} />
-        <AppTile app={sectionApp} size={28} />
-        <span className="truncate text-sm font-semibold">{launcherShortName(sectionApp)}</span>
-      </div>
-    );
-  }
+  const onCorePlatform = isOnCorePlatform(model);
+  const tiles = platformTiles(model);
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <button
-          type="button"
-          aria-label={switchAppLabel(currentApp)}
-          className="flex h-11 min-w-0 max-w-[40%] shrink cursor-pointer items-center gap-2 rounded-md px-1.5 hover:bg-[var(--color-sidebar-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-        >
-          <AppTile app={currentApp} size={28} badge />
-          <span className="truncate text-sm font-semibold">{launcherShortName(currentApp)}</span>
-        </button>
-      </SheetTrigger>
-      <SheetContent
-        side="bottom"
-        className="max-h-[85svh] gap-0 overflow-y-auto rounded-t-xl p-0 pb-[env(safe-area-inset-bottom)] data-[state=closed]:duration-200 data-[state=open]:duration-200 motion-reduce:!animate-none [&>button:last-child]:hidden"
-      >
-        <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
-          <SheetTitle className="text-lg">Switch app</SheetTitle>
-          <SheetClose
-            aria-label="Close Switch app menu"
-            className="-mr-2 flex size-11 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <div
+      aria-label="Switch platform"
+      className="flex h-11 min-w-0 max-w-[40%] shrink items-center gap-1 overflow-hidden rounded-md px-1"
+    >
+      {tiles.map((app) => {
+        const active = app.id === "core" ? onCorePlatform : app.id === model.currentAppId;
+        return (
+          <a
+            key={app.id}
+            href={app.url}
+            aria-label={app.name}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-md",
+              active && "bg-[var(--color-sidebar-hover)]",
+            )}
           >
-            <IconX size={20} aria-hidden="true" />
-          </SheetClose>
-        </div>
-        <SheetDescription className="sr-only">Choose an EduAI app to open</SheetDescription>
-        <div className="p-3">
-          <AppSwitcherList apps={model.launcherApps} currentAppId={model.currentAppId} />
-        </div>
-      </SheetContent>
-    </Sheet>
+            <AppTile app={app} size={24} />
+          </a>
+        );
+      })}
+    </div>
   );
 }
 

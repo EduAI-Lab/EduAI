@@ -3,7 +3,7 @@
  * drift on what an action does — only on how it is laid out.
  */
 import * as React from "react";
-import { IconApps, IconDashboard, IconLogout, IconMoon, IconSun } from "@tabler/icons-react";
+import { IconApps, IconLogout, IconMoon, IconSun } from "@tabler/icons-react";
 
 import type { LauncherApp } from "../app-launcher";
 import { useTheme } from "../theme-provider";
@@ -146,38 +146,33 @@ export function currentLauncherApp(model: NavShellModel): LauncherApp | undefine
   return model.launcherApps.find((app) => app.id === model.currentAppId);
 }
 
-/** The "EduAI" entry from the launcher list, for the permanent brand tile (#2351). */
+/** The "EduAI" entry from the launcher list, for the permanent top tile (#2351). */
 export function coreLauncherApp(model: NavShellModel): LauncherApp | undefined {
   return model.launcherApps.find((app) => app.id === "core");
 }
 
 /**
- * A role with direct rail links only ever gets Course Chat's own
- * `currentAppId` ("course-chat") if they're also admin/unit admin (Core's
- * app shell keeps everyone else on `currentAppId: "core"` even on `/chat`,
- * merging in chat-specific entries instead of switching identity) — so
- * `model.currentAppId` alone can't tell "on Core's chat pages" from "on Core
- * generally" for the role this is actually for. The pathname can.
+ * Every permanent top platform tile for this role (#2351 round 4): EduAI
+ * plus every other app the role can see — already filtered by
+ * `visibleAppsForRole` before this point (e.g. `QUESTION_MAKER_ROLES` keeps
+ * Question Maker off a student's list). Every one of them is always shown,
+ * regardless of which is current; the current one is only highlighted, not
+ * singled out. Course Chat never gets its own tile here — it's one of
+ * Core's own pages, not a platform of its own.
  */
-const CORE_CHAT_PATHNAME = /^\/(?:instructor\/)?chat(?:\/[^/]*)?\/?$/;
+export function platformTiles(model: NavShellModel): LauncherApp[] {
+  return model.launcherApps.filter((app) => app.id !== "course-chat");
+}
 
 /**
- * The specific section a role with direct rail links (`railListsApps`) is
- * shown as "currently in" (#2351): "Dashboard" is the fallback label for
- * Core generally, "Ask AI" distinguishes its chat pages, and any other app
- * (`currentAppId` already set to it) is used as-is.
+ * Whether the model's current page is on the EduAI side (Core itself, or its
+ * `/chat` pages — Ask AI is just one of Core's own pages, not a platform of
+ * its own, #2351). Course Chat only gets its own `currentAppId`
+ * ("course-chat") for admin/unit admin; every other role stays on "core"
+ * there with chat entries merged in, so this checks both.
  */
-export function currentSectionApp(model: NavShellModel): LauncherApp | undefined {
-  if (model.currentAppId !== "core") return currentLauncherApp(model);
-  if (CORE_CHAT_PATHNAME.test(model.pathname)) {
-    return model.launcherApps.find((app) => app.id === "course-chat");
-  }
-  return {
-    id: "dashboard",
-    name: "Dashboard",
-    icon: <IconDashboard className="size-4" />,
-    url: "",
-  };
+export function isOnCorePlatform(model: NavShellModel): boolean {
+  return model.currentAppId === "core" || model.currentAppId === "course-chat";
 }
 
 /** "EduAI", "AI Tutor", … for the rail tile and the mobile header. */

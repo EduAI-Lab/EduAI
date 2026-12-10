@@ -118,6 +118,7 @@ describe("GlobalNavRail — entries", () => {
       "Dashboard",
       "Courses",
       "Admin",
+      "Ask AI",
       "Admin Chatbot",
       "Help",
       "Report a bug",
@@ -145,10 +146,13 @@ describe("GlobalNavRail — entries", () => {
     );
   });
 
-  it.each(["ADMIN", "UNIT_ADMIN"])("leaves Course Chat to the Course Chat app for %s", (role) => {
-    renderRail(role);
-    expect(screen.queryByRole("link", { name: "Ask AI" })).toBeNull();
-  });
+  it.each(["ADMIN", "UNIT_ADMIN"])(
+    "shows Ask AI for %s too — it's a normal Core page for every role (#2351)",
+    (role) => {
+      renderRail(role);
+      expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("href", "/chat");
+    },
+  );
 
   it("shows the UNIT_ADMIN Invitations entry as a link when unitAdmins.canInvite is on", () => {
     renderRail("UNIT_ADMIN", { policies: { "unitAdmins.canInvite": true } });

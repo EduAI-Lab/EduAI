@@ -117,15 +117,6 @@ const COURSE_NAV: CourseNavConfig = {
   activeKey: "banks",
 };
 
-/**
- * Stops happy-dom navigating on a link click. Registered on `document`, so it
- * runs after React has handled the click (Radix skips its close for an
- * already-prevented click).
- */
-function stopNavigation(event: Event) {
-  event.preventDefault();
-}
-
 /** A stand-in router link: records the `to` it was given so tests can see it was used. */
 function TestLink({ to, ...props }: { to: string } & React.ComponentPropsWithoutRef<"a">) {
   return <a data-router-link={to} {...props} />;
@@ -169,85 +160,52 @@ describe("NavShell — rail", () => {
     expect(dashboard).toHaveAttribute("aria-current", "page");
   });
 
-  it("opens the Switch app tray from the current app's tile at the top of the rail", async () => {
-    renderShell({}, makeModel({ user: ADMIN_USER }));
-    const rail = screen.getByRole("navigation", { name: "Global" });
-    const trigger = within(rail).getByRole("button", { name: "Switch app, current app: Test App" });
-    expect(trigger).toHaveTextContent("Test App");
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-
-    fireEvent.click(trigger);
-    const tray = await screen.findByRole("dialog", { name: "Switch app" });
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const current = within(tray).getByText("Test App").closest("[aria-current]");
-    expect(current).toHaveAttribute("aria-current", "page");
-    expect(current).toHaveTextContent("Current");
-    expect(within(tray).queryByRole("link", { name: /Test App/ })).not.toBeInTheDocument();
-    const core = within(tray).getByRole("link", { name: /EduAI Core/ });
-    expect(core).toHaveAttribute("href", "https://core.test/");
-    expect(core).toHaveTextContent("Course hub");
-
-    fireEvent.keyDown(tray, { key: "Escape" });
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Switch app" })).not.toBeInTheDocument(),
-    );
-    expect(trigger).toHaveFocus();
-  });
-
-  it("closes the Switch app tray when another app is chosen", async () => {
-    renderShell({}, makeModel({ user: ADMIN_USER }));
-    const rail = screen.getByRole("navigation", { name: "Global" });
-    fireEvent.click(within(rail).getByRole("button", { name: /Switch app/ }));
-    const tray = await screen.findByRole("dialog", { name: "Switch app" });
-    const core = within(tray).getByRole("link", { name: /EduAI Core/ });
-    document.addEventListener("click", stopNavigation);
-    try {
-      fireEvent.click(core);
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog", { name: "Switch app" })).not.toBeInTheDocument(),
-      );
-    } finally {
-      document.removeEventListener("click", stopNavigation);
-    }
-  });
-
-  it("uses the app's short name on the tile", () => {
-    renderShell({}, makeModel({ currentAppId: "core", user: ADMIN_USER }));
-    const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
-    ).toHaveTextContent(/^Core$/);
-  });
-
-  it("shows a permanent EduAI tile plus the current section instead, for a role whose rail already lists the other apps (#2351)", () => {
+  it("shows every platform this role can see as a permanent, always-clickable top tile — no switcher at all (#2351 round 4)", () => {
     renderShell();
     const rail = screen.getByRole("navigation", { name: "Global" });
     expect(within(rail).queryByRole("button", { name: /Switch app/ })).not.toBeInTheDocument();
-    const brand = within(rail).getByLabelText("Core");
-    expect(brand).toHaveTextContent("Core");
-    expect(brand.tagName).not.toBe("BUTTON");
-    const section = within(rail).getByLabelText("Currently in Test App");
-    expect(section).toHaveTextContent("Test App");
-    expect(section.tagName).not.toBe("BUTTON");
+
+    const core = within(rail).getByRole("link", { name: "EduAI Core" });
+    expect(core).toHaveTextContent("Core");
+    expect(core).toHaveAttribute("href", "https://core.test/");
+    expect(core).not.toHaveAttribute("aria-current");
+
+    const testApp = within(rail).getByRole("link", { name: "Test App" });
+    expect(testApp).toHaveAttribute("href", "https://test.test/");
+    expect(testApp).toHaveAttribute("aria-current", "page");
   });
 
-  it('shows "Dashboard" as the current section when on Core itself, not a second EduAI tile (#2351)', () => {
+  it("highlights EduAI instead when currentAppId is core, not a second tile (#2351 round 4)", () => {
     renderShell({}, makeModel({ currentAppId: "core" }));
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(within(rail).getByLabelText("Core")).toBeInTheDocument();
-    const section = within(rail).getByLabelText("Currently in Dashboard");
-    expect(section).toHaveTextContent("Dashboard");
+    expect(within(rail).getByRole("link", { name: "EduAI Core" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(rail).getByRole("link", { name: "Test App" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
-  it('shows "Ask AI" as the current section on Core\'s chat pages even though currentAppId stays "core" for this role (#2351)', () => {
+  it('still highlights EduAI on Core\'s chat pages, even for a role whose currentAppId never becomes "course-chat" (#2351 round 4)', () => {
     // Core's own app shell only switches currentAppId to "course-chat" for
     // admin/unit admin; every other role stays on "core" with chat entries
-    // merged in, so the pathname is what actually distinguishes the two.
+    // merged in — Ask AI is just one of Core's own pages either way, so the
+    // EduAI tile (not a separate one) is what should be highlighted.
+    renderShell({}, makeModel({ currentAppId: "core", pathname: "/chat" }));
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    expect(within(rail).getByRole("link", { name: "EduAI Core" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("gives admin/unit admin the same permanent tiles too, not the old switcher (#2351 round 4)", () => {
     renderShell(
       {},
       makeModel({
-        currentAppId: "core",
-        pathname: "/chat",
+        user: ADMIN_USER,
+        currentAppId: "course-chat",
         launcherApps: [
           ...APPS,
           { id: "course-chat", name: "Ask AI", url: "https://core.test/chat" },
@@ -255,8 +213,16 @@ describe("NavShell — rail", () => {
       }),
     );
     const rail = screen.getByRole("navigation", { name: "Global" });
-    const section = within(rail).getByLabelText("Currently in Ask AI");
-    expect(section).toHaveTextContent("Ask AI");
+    expect(within(rail).queryByRole("button", { name: /Switch app/ })).not.toBeInTheDocument();
+    // Course Chat never gets its own top tile — EduAI covers it.
+    expect(within(rail).queryByRole("link", { name: "Ask AI" })).not.toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: "EduAI Core" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(rail).getByRole("link", { name: "Test App" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("lists account links in the Account tray, with external ones as plain anchors", async () => {
@@ -443,33 +409,20 @@ describe("NavShell — mobile", () => {
     expect(within(drawer).queryByRole("button", { name: /Switch app/ })).not.toBeInTheDocument();
   });
 
-  it("opens the app list as a bottom sheet from the header's current app", async () => {
-    renderShell({}, makeModel({ user: ADMIN_USER }));
-    setViewportWidth(375);
-
-    const rail = screen.getByRole("navigation", { name: "Global" });
-    const trigger = screen
-      .getAllByRole("button", { name: "Switch app, current app: Test App" })
-      .find((button) => !rail.contains(button));
-    expect(trigger).toBeDefined();
-    expect(trigger).toHaveTextContent("Test App");
-
-    fireEvent.click(trigger!);
-    const sheet = await screen.findByRole("dialog", { name: "Switch app" });
-    expect(within(sheet).getByRole("link", { name: /EduAI Core/ })).toHaveAttribute(
-      "href",
-      "https://core.test/",
-    );
-    expect(within(sheet).getByText("Current")).toBeInTheDocument();
-  });
-
-  it("shows a permanent EduAI mark plus the current section in the header instead for a role whose drawer already lists the other apps (#2351)", () => {
+  it("shows every platform tile as a compact link in the header too, no sheet to open (#2351 round 4)", () => {
     renderShell();
     setViewportWidth(375);
 
     expect(screen.queryByRole("button", { name: /Switch app/ })).not.toBeInTheDocument();
-    const indicator = screen.getByLabelText("EduAI, currently in Test App");
-    expect(indicator).toHaveTextContent("Test App");
+    expect(screen.queryByRole("dialog", { name: "Switch app" })).not.toBeInTheDocument();
+
+    const header = screen.getByLabelText("Switch platform");
+    const testApp = within(header).getByRole("link", { name: "Test App" });
+    expect(testApp).toHaveAttribute("aria-current", "page");
+    expect(testApp).toHaveAttribute("href", "https://test.test/");
+
+    const core = within(header).getByRole("link", { name: "EduAI Core" });
+    expect(core).not.toHaveAttribute("aria-current");
   });
 });
 

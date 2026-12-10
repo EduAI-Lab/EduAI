@@ -355,9 +355,10 @@ describe("QmAppLayout", () => {
   it("makes Courses and Help trays and puts Back to EduAI in the Account tray", () => {
     render(<QmAppLayout />);
     const { model } = capturedShellProps;
+    // #2351 (round 4): the rail's own entries no longer carry a link back to
+    // EduAI — the permanent top tiles (built from model.launcherApps) do.
     expect(model.entries.map((entry: any) => entry.tray ?? entry.link.label)).toEqual([
       "Dashboard",
-      "EduAI",
       "help",
     ]);
     expect(model.helpLinks).toEqual([
@@ -369,18 +370,14 @@ describe("QmAppLayout", () => {
     ]);
   });
 
-  it("links back to EduAI from the rail, but leaves an admin's rail to the app switcher", () => {
+  it("gives the model EduAI for the top tiles, for every role including admin (#2351 round 4)", () => {
     render(<QmAppLayout />);
-    expect(
-      capturedShellProps.model.entries.find((entry: any) => entry.link?.key === "app-core"),
-    ).toMatchObject({ link: { label: "EduAI", href: "https://core.test/", external: true } });
+    expect(capturedShellProps.model.launcherApps.map((app: any) => app.id)).toContain("core");
     cleanup();
 
     userValue = { id: "2", name: "Ada", email: "ada@example.com", role: "ADMIN" };
     render(<QmAppLayout />);
-    expect(
-      capturedShellProps.model.entries.some((entry: any) => entry.link?.key === "app-core"),
-    ).toBe(false);
+    expect(capturedShellProps.model.launcherApps.map((app: any) => app.id)).toContain("core");
   });
 
   // #2275: a chip click only refreshes; QM no longer re-validates cloud keys.

@@ -186,9 +186,6 @@ export function useSharedNavParts(
   };
 }
 
-/** Rail entries that belong to the Course Chat app instead of Core's rail (#1996). */
-const COURSE_CHAT_KEYS = new Set<NavItemKey>(["chat", "instructor-chat"]);
-
 export function useCoreNavModel(user: User, onReportBug?: () => void): NavShellModel {
   const { isEnabled } = usePolicyGate();
   const shared = useSharedNavParts(user, onReportBug);
@@ -245,13 +242,11 @@ export function useCoreNavModel(user: User, onReportBug?: () => void): NavShellM
     }
   }
 
-  // #2105: learners and teaching staff get Course Chat and the extensions as
-  // rail entries (Canvas-style) instead of hunting for them in the app switcher.
-  const flattenApps = !ADMIN_ROLES.has(user.role ?? "");
+  // #2351 (round 4): cross-platform switching lives in the permanent top
+  // tiles now (every role, every app it can see), not injected here — Ask AI
+  // stays a normal Core page in this list for every role, same as Dashboard.
   for (const item of secondaryItems) {
-    if (COURSE_CHAT_KEYS.has(item.key) && !flattenApps) continue;
     if (item.key === "help") {
-      if (flattenApps) entries.push(...extensionEntries(shared.launcherApps));
       entries.push({ kind: "tray", tray: "help", label: "Help", icon: NAV_ICONS.help });
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });

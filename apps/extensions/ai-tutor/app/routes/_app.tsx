@@ -12,8 +12,6 @@ import {
   NavShell,
   ThemeToggle,
   TRAY_TITLES,
-  appRailEntries,
-  railListsApps,
   termLabel,
   useAiServiceStatus,
   useHistoryOnOpen,
@@ -123,12 +121,9 @@ function buildAtNavModel({
     }
   }
   const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user.role);
-  // #2245: the same app links Core's rail carries (Course Chat, and Question
-  // Maker for teaching staff), so switching into AI Tutor never drops them.
-  // EduAI leads them, so the rail always has a way back to it.
-  if (railListsApps(user.role)) {
-    entries.push(...appRailEntries(launcherApps, [CURRENT_APP_ID]));
-  }
+  // #2351 (round 4): cross-platform switching lives in the permanent top
+  // tiles now (built straight from `launcherApps`, every app the role can
+  // see), not injected into this list.
   entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle });
 
   const loadCourses = async (): Promise<NavShellCourse[]> => {

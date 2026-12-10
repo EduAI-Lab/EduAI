@@ -19,8 +19,6 @@ import {
   useHistoryOnOpen,
   AIServiceIndicators,
   PageHelpButton,
-  appRailEntries,
-  railListsApps,
   termLabel,
   visibleAppsForRole,
   type HistoryPayload,
@@ -196,15 +194,8 @@ function buildQmNavModel({
       entries.push({ kind: "link", link: toNavLink(item) });
     }
   }
-  // A rail link back to EduAI, as AI Tutor's rail has; admins keep the app switcher.
-  if (user && railListsApps(user.role)) {
-    entries.push(
-      ...appRailEntries(
-        launcherApps.filter((app) => app.id === "core"),
-        [CURRENT_APP_ID],
-      ),
-    );
-  }
+  // #2351 (round 4): cross-platform switching lives in the permanent top
+  // tiles now (built straight from `launcherApps`), not injected here.
   const helpLinks: NavShellLink[] = [];
   for (const item of getNavSecondaryForUser(user)) {
     if (item.key === "help") {

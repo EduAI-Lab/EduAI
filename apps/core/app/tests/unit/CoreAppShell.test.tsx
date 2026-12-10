@@ -242,9 +242,12 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
   it("presents Course Chat as the current app on its pages, without a History tray (#2208)", () => {
     renderShell({ path: "/chat", chatApp: {} });
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: Ask AI" }),
-    ).toBeInTheDocument();
+    // #2351 (round 4): the permanent EduAI top tile is highlighted instead of
+    // a switcher button — Course Chat is still Core's side either way.
+    expect(within(rail).getByRole("link", { name: "EduAI" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
     expect(within(rail).queryByRole("link", { name: "Dashboard" })).toBeNull();
   });
@@ -257,9 +260,10 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
       user: { ...USER, role: "STUDENT" },
     });
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI" }),
-    ).toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: "EduAI" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
     expect(within(rail).queryByRole("link", { name: "New chat" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
@@ -278,9 +282,10 @@ describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
   it("stays Core everywhere else", () => {
     renderShell({ path: "/dashboard" });
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI" }),
-    ).toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: "EduAI" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
   });
 });
