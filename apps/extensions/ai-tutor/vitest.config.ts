@@ -40,6 +40,10 @@ export default defineConfig({
         __dirname,
         "../../../packages/ui/src/charts/weekly-usage-chart.tsx",
       ),
+      "@eduai/ui/theme-bootstrap": path.resolve(
+        __dirname,
+        "../../../packages/ui/src/lib/theme-bootstrap.ts",
+      ),
       "@eduai/ui": path.resolve(__dirname, "../../../packages/ui/src/index.ts"),
     },
   },

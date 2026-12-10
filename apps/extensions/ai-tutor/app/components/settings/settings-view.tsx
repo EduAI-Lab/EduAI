@@ -29,6 +29,7 @@ import {
   RoleBadge,
   SettingsPageScaffold,
   SignOutCard,
+  DEFAULT_THEME,
   useTheme,
   type AccessibilityUiTheme,
 } from "@eduai/ui";
@@ -56,7 +57,7 @@ export function SettingsView() {
   // mounted, and not lost on reload.
   const { density, motionReduced, setDensity, setMotionReduced } = useUiPreferences();
 
-  const theme = (nextTheme as AccessibilityUiTheme | undefined) ?? "system";
+  const theme = (nextTheme as AccessibilityUiTheme | undefined) ?? DEFAULT_THEME;
 
   const handleLogout = async () => {
     try {
