@@ -153,7 +153,7 @@ test.describe("Question Maker course and onboarding workflows", () => {
       const questionsUrl = `${QM_FRONTEND_URL}/courses/${qmCourseId}?tab=questions`;
       await signInThroughPage(page, instructor, questionsUrl);
       const openEditor = async () => {
-        await page.getByRole("button", { name: "Question actions" }).click();
+        await page.getByRole("button", { name: "Question actions", exact: true }).click();
         await page.getByRole("menuitem", { name: /Edit banks/ }).click();
         return page.getByRole("dialog", { name: "Edit banks" });
       };
@@ -209,7 +209,10 @@ test.describe("Question Maker course and onboarding workflows", () => {
       await expect(stem).toHaveCSS("-webkit-line-clamp", "3");
       await expect(answer).toHaveCount(0);
 
-      const expand = page.getByRole("button", { name: `Expand Question #${question.id}` });
+      const expand = page.getByRole("button", {
+        name: `Expand Question #${question.id}`,
+        exact: true,
+      });
       await expand.press("Enter");
       await expect(answer).toBeVisible();
       await expect(page.getByRole("dialog")).toHaveCount(0);

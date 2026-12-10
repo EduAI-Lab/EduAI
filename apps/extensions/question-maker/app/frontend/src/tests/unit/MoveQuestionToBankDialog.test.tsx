@@ -213,14 +213,25 @@ describe("MoveQuestionToBankDialog", () => {
   });
 
   it("asks the user to reselect a bank if concurrent removals would leave no memberships", async () => {
-    listBankIdsForQuestion.mockResolvedValueOnce(["b1", "b2"]).mockResolvedValueOnce(["b1"]);
-    renderDialog({ mode: "edit" });
+    listBankIdsForQuestion
+      .mockResolvedValueOnce(["b1", "b2"])
+      .mockResolvedValueOnce(["b1"])
+      .mockResolvedValueOnce(["b1"]);
+    const { onEdited } = renderDialog({ mode: "edit" });
     fireEvent.click(await screen.findByRole("checkbox", { name: "Course bank (default)" }));
     fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Bank memberships changed");
     expect(addQuestionToBank).not.toHaveBeenCalled();
     expect(removeQuestionFromBank).not.toHaveBeenCalled();
+    const midterm = screen.getByRole("checkbox", { name: "Midterm" });
+    expect(midterm).not.toBeChecked();
+    fireEvent.click(midterm);
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    await waitFor(() => expect(onEdited).toHaveBeenCalledWith(["b2"]));
+    expect(addQuestionToBank).toHaveBeenCalledExactlyOnceWith(5, "b2", 42);
+    expect(removeQuestionFromBank).toHaveBeenCalledExactlyOnceWith(5, "b1", 42);
   });
 
   it("shows a course bank load failure instead of the empty-bank message", async () => {

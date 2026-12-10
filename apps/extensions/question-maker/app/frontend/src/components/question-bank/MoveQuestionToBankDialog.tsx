@@ -105,7 +105,9 @@ export function MoveQuestionToBankDialog({
         const remaining = current.filter((id) => !removals.includes(id));
         const next = [...new Set([...remaining, ...additions])];
         if (!next.length) {
-          setError("Bank memberships changed. Select a bank or reopen this dialog.");
+          setMemberBankIds(current);
+          setSelectedBankIds([]);
+          setError("Bank memberships changed. Select a bank to continue.");
           return;
         }
         for (const bankId of additions) {
