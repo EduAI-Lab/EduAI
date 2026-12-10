@@ -363,7 +363,7 @@ test.describe("UNIT_ADMIN content authoring", () => {
     await expect(dialog.getByRole("heading", { name: "Add activity" })).toBeVisible();
     // Question type is a radio group; MCQ is the default.
     await expect(dialog.getByRole("radio", { name: "MCQ" })).toBeChecked();
-    await expect(dialog.getByRole("radio", { name: "Short answer" })).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: "Written response" })).toBeVisible();
     // The MCQ choice grid, with a correct-answer picker on each letter.
     await expect(dialog.getByRole("button", { name: "Mark option A correct" })).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: "Question prompt *" })).toBeVisible();
@@ -396,7 +396,7 @@ test.describe("UNIT_ADMIN content authoring", () => {
     const dialog = page.getByRole("dialog");
     // MCQ's choice grid gives way to a single reference-answer field.
     await expect(dialog.getByRole("button", { name: "Mark option A correct" })).toBeVisible();
-    await dialog.getByRole("radio", { name: "Short answer" }).click();
+    await dialog.getByRole("radio", { name: "Written response" }).click();
 
     await expect(dialog.getByRole("button", { name: "Mark option A correct" })).toHaveCount(0);
     await expect(dialog.getByLabel("Reference answer (for graders)")).toBeVisible();
