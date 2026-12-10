@@ -182,7 +182,7 @@ export function CoreAppShell({
   const openBugReport = () => setBugReportOpen(true);
   // Both hooks run on every page so hook order never changes; the path picks
   // which app the shell presents.
-  const coreModel = useCoreNavModel(user, openBugReport);
+  const coreModel = useCoreNavModel(user, openBugReport, chatApp?.courseId);
   const chatModel = useCourseChatNavModel(user, openBugReport, chatApp ?? {});
   const inCourseChat = isCourseChatPath(pathname);
   const model = !inCourseChat

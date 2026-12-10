@@ -122,7 +122,12 @@ function useChatCourseSelection({
   // A course id handed over in the URL. The state initializer applies the one
   // present on first load; one that arrives later (the Course Chat rail's
   // Courses tray, #1996) is applied by ChatScreen through its course-change
-  // rule. Either way the handoff parameters are stripped once read.
+  // rule. Either way the handoff parameters are stripped once read — the
+  // composer's "clean URL" state depends on that (see
+  // "disables the composer until the new course and its clean URL have both
+  // loaded" in ChatScreen.test.tsx). The rail's AI Tutor/Question Maker links
+  // learn the live course a different way instead (`chrome.setBridge` below,
+  // review on #2360), rather than fighting over this URL.
   const incomingCourseId = searchParams.get("courseId");
   useEffect(() => {
     if (!searchParams.has("courseId") && !searchParams.has("courseCode")) return;
@@ -1041,6 +1046,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
       if (
         current &&
         current.courseCode === courseCode &&
+        current.courseId === selectedCourseId &&
         current.focusMode === focusMode &&
         current.activeChatId === chatId &&
         current.liveMessageCount === messages.length
@@ -1049,6 +1055,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
       }
       return {
         courseCode,
+        courseId: selectedCourseId,
         focusMode,
         activeChatId: chatId,
         liveMessageCount: messages.length,
@@ -1062,6 +1069,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     handleNewChat,
     handleSelectChat,
     selectedCourseCode,
+    selectedCourseId,
     courseCodePending,
     focusMode,
     chatId,

@@ -152,6 +152,14 @@ export function CronBadgeDot({ color }: { color: CronStatusColor }) {
 export function useSharedNavParts(
   user: User,
   onReportBug?: () => void,
+  /**
+   * The open `/chat` conversation's course, reported through
+   * `ChatChromeBridge` rather than the URL (review on #2360) — `/chat`
+   * strips its own `?courseId=` once read, and the composer's "clean URL"
+   * state depends on that staying true, so this page's live course can't
+   * be sourced from `searchParams` the way instructor.chat.tsx's is below.
+   */
+  chatCourseId?: string | null,
 ): Omit<NavShellModel, "entries" | "adminLinks" | "currentAppId"> {
   const { pathname } = useLocation();
   const submit = useSubmit();
@@ -164,18 +172,19 @@ export function useSharedNavParts(
   // picker instead of deep-linking back into the course you were just on.
   // Route loader data is the source of truth (mirrors AI Tutor's own
   // `getRouteCourseId`); the pathname is a fallback for `/courses/:id`
-  // itself. The `?courseId=` query param is scoped to the chat routes
-  // specifically (review on #2360): instructor.chat.tsx keeps it in sync
-  // with its validated, live course selection, but an unrelated page could
-  // use the same param name for something else (a filter, say), so reading
-  // it everywhere would be a false-positive risk. Mirrors
-  // course-chat-nav-model.tsx's `isCourseChatPath` (duplicated rather than
-  // imported, to avoid a circular import between the two files).
+  // itself. Both the `chatCourseId` param and the `?courseId=` query param
+  // are scoped to the chat routes specifically (review on #2360):
+  // instructor.chat.tsx keeps the query param in sync with its validated,
+  // live course selection, but an unrelated page could use the same param
+  // name for something else (a filter, say), so reading it everywhere would
+  // be a false-positive risk. Mirrors course-chat-nav-model.tsx's
+  // `isCourseChatPath` (duplicated rather than imported, to avoid a
+  // circular import between the two files).
   const isChatPath = /^\/(?:instructor\/)?chat(?:\/[^/]*)?\/?$/.test(pathname);
   const coreCourseId =
     getRouteCourseId(matches) ??
     pathname.match(/^\/courses\/([^/]+)/)?.[1] ??
-    (isChatPath ? searchParams.get("courseId") : null) ??
+    (isChatPath ? (chatCourseId ?? searchParams.get("courseId")) : null) ??
     null;
   const launcherRole = rootData?.hasTeachingAssistantEnrollment ? "TA" : user.role;
   const onLogout = React.useCallback(
@@ -193,9 +202,13 @@ export function useSharedNavParts(
   };
 }
 
-export function useCoreNavModel(user: User, onReportBug?: () => void): NavShellModel {
+export function useCoreNavModel(
+  user: User,
+  onReportBug?: () => void,
+  chatCourseId?: string | null,
+): NavShellModel {
   const { isEnabled } = usePolicyGate();
-  const shared = useSharedNavParts(user, onReportBug);
+  const shared = useSharedNavParts(user, onReportBug, chatCourseId);
   const { pathname } = shared;
   // Prefer the server-resolved flags from the root loader (authoritative,
   // default-aware, no paint flash); fall back to the SSR-seeded policy gate.

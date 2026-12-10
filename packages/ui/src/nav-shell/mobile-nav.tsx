@@ -47,13 +47,13 @@ export interface MobileNavProps {
 }
 
 /**
- * Below 768px the rail is gone: a fixed navy header carries the hamburger, the
- * current app (which opens the app switcher as a bottom sheet), the page
- * title, and the user's avatar, and the hamburger opens a modal drawer
- * holding every rail destination and tray action (trays become accordions),
- * plus the course menu on course pages. Radix Dialog supplies the focus trap,
- * the body scroll lock, Escape/backdrop dismissal, and focus return to the
- * hamburger.
+ * Below 768px the rail is gone: a fixed navy header carries the hamburger,
+ * the permanent top platform tiles (#2351 round 4 — no more opening an app
+ * switcher sheet), the page title, and the user's avatar, and the hamburger
+ * opens a modal drawer holding every rail destination and tray action (trays
+ * become accordions), plus the course menu on course pages. Radix Dialog
+ * supplies the focus trap, the body scroll lock, Escape/backdrop dismissal,
+ * and focus return to the hamburger.
  */
 export function MobileNav({
   model,
@@ -159,7 +159,11 @@ function MobileAppSwitcher({ model }: { model: NavShellModel }) {
   const tiles = platformTiles(model);
   return (
     <div
+      role="group"
       aria-label="Switch platform"
+      // role="group": a plain div's aria-label is invisible to screen
+      // readers without a landmark/widget role to carry it (review on
+      // #2360).
       // Review on #2360: fixed max-w-[40%] + overflow-hidden could clip a
       // tile out of reach on a narrow phone with no way back to it (the
       // bottom sheet this replaced scrolled; a flat row needs to as well).

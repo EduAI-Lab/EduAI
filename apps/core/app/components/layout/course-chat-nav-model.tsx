@@ -20,6 +20,13 @@ export function isCourseChatPath(pathname: string): boolean {
 export type CourseChatNavOptions = {
   /** Starts a new chat in place; without it New chat is a plain link to `/chat`. */
   onNewChat?: () => void;
+  /**
+   * The open conversation's course, from `ChatChromeBridge` (review on
+   * #2360) — feeds `useSharedNavParts`' `coreCourseId` so an admin's AI
+   * Tutor/Question Maker top tiles deep-link into the course actually open,
+   * the same way they already do from `/courses/:id`.
+   */
+  courseId?: string | null;
 };
 
 const loadChatNavCourses = () =>
@@ -33,9 +40,9 @@ const loadChatNavCourses = () =>
 export function useCourseChatNavModel(
   user: User,
   onReportBug: (() => void) | undefined,
-  { onNewChat }: CourseChatNavOptions,
+  { onNewChat, courseId }: CourseChatNavOptions,
 ): NavShellModel {
-  const shared = useSharedNavParts(user, onReportBug);
+  const shared = useSharedNavParts(user, onReportBug, courseId);
   const rootData = useRouteLoaderData<typeof rootLoader>("root");
 
   const entries: NavShellEntry[] = [
