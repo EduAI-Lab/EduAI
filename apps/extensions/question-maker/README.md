@@ -65,7 +65,7 @@ Set course topics when creating a bank or use **Edit bank topics** later. The sa
 
 When creating a question, select any of the banks that share a primary or secondary topic. In the AI review step, batch bank selections apply only to drafts with matching topics. Each draft can override its own bank selections.
 
-Choose **Edit banks** from a question card or its details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected.
+Choose **Edit banks** from a question card’s actions menu in the Questions list, a bank-filtered view, or the question details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected. Saving applies only the checkboxes you changed and preserves other membership edits made while the dialog was open. If the bank list fails to load, the dialog shows an error and blocks saving.
 
 Deploy the Core database migration before enabling bank topics in QM. Existing banks start with empty topic lists. Topics are stored on banks and questions. The follow-up migration removes the unused membership topic column only if it contains no topic IDs.
 

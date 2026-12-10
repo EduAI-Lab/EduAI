@@ -30,6 +30,8 @@ interface MoveQuestionToBankDialogProps {
   courseId: number;
   questionId: number;
   banks: QuestionBank[];
+  banksLoading?: boolean;
+  banksError?: string | null;
   onSuccess?: (targetBank: QuestionBank) => void;
   onEdited?: (bankIds: string[]) => void;
 }
@@ -41,6 +43,8 @@ export function MoveQuestionToBankDialog({
   courseId,
   questionId,
   banks,
+  banksLoading = false,
+  banksError,
   onSuccess,
   onEdited,
 }: MoveQuestionToBankDialogProps) {
@@ -83,26 +87,44 @@ export function MoveQuestionToBankDialog({
   const selectable = banks.filter((bank) => !holdsQuestion(bank.id));
   const target = selectable.find((bank) => bank.id === targetBankId) ?? null;
 
+  const cannotSave =
+    isSaving ||
+    banksLoading ||
+    Boolean(banksError) ||
+    (isEdit ? !membershipReady || selectedBankIds.length === 0 : !target);
   const handleConfirm = async () => {
-    const canEdit = membershipReady && selectedBankIds.length > 0;
-    if (isSaving || (isEdit ? !canEdit : !target)) return;
+    if (cannotSave) return;
     setIsSaving(true);
     setError(null);
     try {
       if (isEdit) {
-        // Re-read on each save so retries only apply memberships still missing or extra.
+        // Apply only the changes made in this dialog to the latest memberships.
         const current = await questionBankService.listBankIdsForQuestion(courseId, questionId);
-        for (const bankId of selectedBankIds.filter((id) => !current.includes(id))) {
-          try {
-            await questionBankService.addQuestionToBank(courseId, bankId, questionId);
-          } catch (err) {
-            if (!isAxiosError(err) || err.response?.status !== 409) throw err;
+        const additions = selectedBankIds.filter((id) => !memberBankIds.includes(id));
+        const removals = memberBankIds.filter((id) => !selectedBankIds.includes(id));
+        const remaining = current.filter((id) => !removals.includes(id));
+        const next = [...new Set([...remaining, ...additions])];
+        if (!next.length) {
+          setError("Bank memberships changed. Select a bank or reopen this dialog.");
+          return;
+        }
+        for (const bankId of additions) {
+          if (!current.includes(bankId)) {
+            try {
+              await questionBankService.addQuestionToBank(courseId, bankId, questionId);
+            } catch (err) {
+              if (!isAxiosError(err) || err.response?.status !== 409) throw err;
+            }
           }
+          setMemberBankIds((ids) => [...ids, bankId]);
         }
-        for (const bankId of current.filter((id) => !selectedBankIds.includes(id))) {
-          await questionBankService.removeQuestionFromBank(courseId, bankId, questionId);
+        for (const bankId of removals) {
+          if (current.includes(bankId)) {
+            await questionBankService.removeQuestionFromBank(courseId, bankId, questionId);
+          }
+          setMemberBankIds((ids) => ids.filter((id) => id !== bankId));
         }
-        onEdited?.(selectedBankIds);
+        onEdited?.(next);
       } else if (target) {
         await questionBankService.addQuestionToBank(courseId, target.id, questionId);
       }
@@ -131,7 +153,15 @@ export function MoveQuestionToBankDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {isEdit ? (
+        {banksError ? (
+          <Alert variant="destructive">
+            <AlertDescription>Could not load course banks. {banksError}</AlertDescription>
+          </Alert>
+        ) : banksLoading ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading course banks…
+          </p>
+        ) : isEdit ? (
           membershipReady ? (
             <fieldset disabled={isSaving} className="max-h-64 space-y-2 overflow-y-auto">
               <legend className="mb-2 text-sm font-medium">Question banks</legend>
@@ -220,12 +250,7 @@ export function MoveQuestionToBankDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
             Cancel
           </Button>
-          <Button
-            onClick={() => void handleConfirm()}
-            disabled={
-              isSaving || (isEdit ? !membershipReady || selectedBankIds.length === 0 : !target)
-            }
-          >
+          <Button onClick={() => void handleConfirm()} disabled={cannotSave}>
             {isSaving ? "Saving…" : isEdit ? "Save banks" : "Add"}
           </Button>
         </DialogFooter>

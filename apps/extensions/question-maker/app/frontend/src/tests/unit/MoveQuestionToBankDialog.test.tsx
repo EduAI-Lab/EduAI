@@ -192,6 +192,54 @@ describe("MoveQuestionToBankDialog", () => {
     expect(removeQuestionFromBank).toHaveBeenCalledTimes(2);
   });
 
+  it("preserves concurrent additions and does not restore untouched memberships removed elsewhere", async () => {
+    listBankIdsForQuestion.mockResolvedValueOnce(["b1", "b2"]).mockResolvedValueOnce(["b1", "b4"]);
+    const { onEdited } = renderDialog({
+      mode: "edit",
+      banks: [
+        ...BANKS,
+        { id: "b3", courseId: 5, name: "Final", isDefault: false },
+        { id: "b4", courseId: 5, name: "Practice", isDefault: false },
+      ],
+    });
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Course bank (default)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Final" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    await waitFor(() => expect(onEdited).toHaveBeenCalledWith(["b4", "b3"]));
+    expect(addQuestionToBank).toHaveBeenCalledExactlyOnceWith(5, "b3", 42);
+    expect(removeQuestionFromBank).toHaveBeenCalledExactlyOnceWith(5, "b1", 42);
+  });
+
+  it("asks the user to reselect a bank if concurrent removals would leave no memberships", async () => {
+    listBankIdsForQuestion.mockResolvedValueOnce(["b1", "b2"]).mockResolvedValueOnce(["b1"]);
+    renderDialog({ mode: "edit" });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Course bank (default)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Bank memberships changed");
+    expect(addQuestionToBank).not.toHaveBeenCalled();
+    expect(removeQuestionFromBank).not.toHaveBeenCalled();
+  });
+
+  it("shows a course bank load failure instead of the empty-bank message", async () => {
+    listBankIdsForQuestion.mockResolvedValue(["b1"]);
+    renderDialog({ mode: "edit", banks: [], banksError: "Try again later." });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load course banks");
+    expect(screen.queryByText("Create a bank on the Banks tab first.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save banks" })).toBeDisabled();
+  });
+
+  it("blocks saving while the course bank list loads", async () => {
+    listBankIdsForQuestion.mockResolvedValue(["b1"]);
+    renderDialog({ mode: "edit", banks: [], banksLoading: true });
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading course banks");
+    expect(screen.getByRole("button", { name: "Save banks" })).toBeDisabled();
+  });
+
   it("blocks changes if the current memberships cannot be loaded", async () => {
     listBankIdsForQuestion.mockRejectedValue(new Error("offline"));
     renderDialog({ mode: "edit" });
