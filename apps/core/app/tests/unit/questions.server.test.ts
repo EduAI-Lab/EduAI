@@ -212,6 +212,24 @@ describe("createQuestion", () => {
     });
   });
 
+  it("stores a long-answer (LA) question from an older caller as written response (SA)", async () => {
+    db.course.findUnique.mockResolvedValue({ id: COURSE_ID });
+    db.courseTopic.findUnique.mockResolvedValue({
+      id: TOPIC_ID,
+      courseId: COURSE_ID,
+      deletedAt: null,
+    });
+    db.$transaction.mockImplementation(async <T>(fn: (tx: typeof db) => T) => {
+      db.question.create.mockResolvedValue({ id: QUESTION_ID });
+      return fn(db);
+    });
+
+    const result = await createQuestion({ ...baseBody, type: "LA", choices: undefined }, CREATOR);
+
+    expect(result).toEqual({ id: QUESTION_ID });
+    expect(db.question.create.mock.calls[0][0].data.type).toBe("SA");
+  });
+
   it("accepts selectAllThatApply and correctAnswers and passes them to question.create", async () => {
     db.course.findUnique.mockResolvedValue({ id: COURSE_ID });
     db.courseTopic.findUnique.mockResolvedValue({
