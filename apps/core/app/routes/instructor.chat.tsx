@@ -187,7 +187,7 @@ export default function InstructorChatPage() {
   const { chatModels, courses, user } = useLoaderData<typeof loader>();
 
   const [selectedModel, setSelectedModel] = useState(chatModels.length > 0 ? chatModels[0].id : "");
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // #1659 review: keyed by course ID, not code — Course.code is not globally
   // unique (only (code, startDate, section) is), so a code-keyed selector
   // could collide across two offerings this instructor teaches. The API is
@@ -334,8 +334,21 @@ export default function InstructorChatPage() {
         setChatError(null);
       }
       setSelectedCourseIdState(id);
+      // #2351 review: the rail's AI Tutor/Question Maker links read
+      // `?courseId=` as a fallback for this page, so it needs to track the
+      // live (validated) selection, not just the id the page was opened
+      // with — otherwise switching course here left the rail silently
+      // pointed at the old one.
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("courseId", id);
+          return next;
+        },
+        { replace: true },
+      );
     },
-    [chatId, selectedCourseId, setInput, setMessages, stop],
+    [chatId, selectedCourseId, setInput, setMessages, setSearchParams, stop],
   );
   const { requestCourseChange, dialogProps } = useCourseSwitchConfirmation({
     input,

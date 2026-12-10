@@ -276,6 +276,15 @@ html.dark body {
    * against 0.060). Do not repoint these at --sidebar-accent. */
   --color-sidebar-hover: oklch(0.218 0.050 259);
   --color-sidebar-active: oklch(0.248 0.055 259);
+  /* The rail's permanent top platform tiles (#2351) need a stronger "this is
+   * selected" cue than a small rounded chip can give at the --sidebar-hover/
+   * active lightness gap above. --background would track the page's own
+   * theme, but the sidebar doesn't change with it, so in dark mode
+   * --background (0.142) sits only 0.027 above --sidebar (0.115) there —
+   * too close to read as selected. Pinned bright in both modes instead,
+   * same reasoning as the two tokens above, taken further. */
+  --color-sidebar-tile-active: oklch(0.97 0.004 260);
+  --color-sidebar-tile-active-foreground: oklch(0.145 0.015 260);
   /* ── Material file-type accents (Core course detail) ─────── */
   --color-file-pdf: oklch(0.63 0.22 25);
   --color-file-slides: oklch(0.55 0.18 48);

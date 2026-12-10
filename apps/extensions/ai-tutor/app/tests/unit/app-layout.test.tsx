@@ -325,7 +325,7 @@ describe("_app layout — authenticated shell", () => {
     expect(capturedModel?.helpLinks.map((link) => link.href)).toEqual(["/help"]);
   });
 
-  describe("app links on the rail (#2245)", () => {
+  describe("launcherApps for the permanent top tiles (#2245, superseded by #2351 round 4)", () => {
     beforeEach(() => {
       mockLauncherApps = [
         launcherApp("core", "EduAI"),
@@ -347,41 +347,41 @@ describe("_app layout — authenticated shell", () => {
             : "",
       );
 
-    it("keeps Course Chat on a student's rail, before Help, as Core's rail does", () => {
+    // #2351 (round 4): sibling apps no longer get entries of their own — the
+    // rail's permanent top tiles (built straight from `model.launcherApps`,
+    // tested in @eduai/ui's own nav-shell.test.tsx) own cross-platform
+    // switching now, for every role, so the rail's own entries stay just
+    // Dashboard/Courses/Help/etc. regardless of what the role can see.
+    it("puts Ask AI in the rail's own entries (review on #2360) but not EduAI/Question Maker, for a student", () => {
       mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
       wrap();
 
-      expect(railLabels()).toEqual(["Dashboard", "EduAI", "Ask AI", "tray:help"]);
-      const chat = capturedModel?.entries.find(
-        (entry) => entry.kind === "link" && entry.link.key === "app-course-chat",
-      );
-      expect(chat).toMatchObject({
-        link: { href: "https://course-chat.test/", external: true },
-      });
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
     });
 
-    it("adds Question Maker for an instructor, and never links AI Tutor itself", () => {
-      wrap();
-
-      expect(railLabels()).toEqual(["Dashboard", "EduAI", "Ask AI", "Question Maker", "tray:help"]);
-    });
-
-    // The rail is how learners move between apps, so it needs a way back to EduAI too.
-    it("links back to EduAI from the rail", () => {
+    it("still gives the model every app a student can see, for the top tiles", () => {
       mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
       wrap();
 
-      const eduai = capturedModel?.entries.find(
-        (entry) => entry.kind === "link" && entry.link.key === "app-core",
-      );
-      expect(eduai).toMatchObject({ link: { label: "EduAI", href: "https://core.test/" } });
+      expect(capturedModel?.launcherApps.map((app) => app.id)).toEqual([
+        "core",
+        "course-chat",
+        "ai-tutor",
+      ]);
     });
 
-    it("leaves an admin's rail to the app switcher, as Core does", () => {
+    it("includes Question Maker in the model for an instructor", () => {
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
+      expect(capturedModel?.launcherApps.map((app) => app.id)).toContain("question-maker");
+    });
+
+    it("gives admin the same launcherApps too — no restricted set for the old switcher", () => {
       mockUser = { id: "a1", name: "Ada", role: "ADMIN" };
       wrap();
 
-      expect(railLabels()).toEqual(["Dashboard", "tray:help"]);
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
       expect(capturedModel?.launcherApps.map((app) => app.id)).toContain("course-chat");
     });
   });

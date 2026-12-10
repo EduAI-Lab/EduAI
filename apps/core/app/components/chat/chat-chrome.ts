@@ -4,6 +4,13 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 /** What the open conversation reports up so the frame around it can stay put. */
 export type ChatChromeBridge = {
   courseCode?: string | null;
+  /**
+   * The open chat's course id, for the rail's AI Tutor/Question Maker links
+   * (review on #2360) — the URL itself can't carry this live: its handoff
+   * `?courseId=` is stripped once read, and the composer's "clean URL" state
+   * depends on that staying true (see chat-screen.tsx).
+   */
+  courseId?: string | null;
   focusMode: boolean;
   activeChatId: string | null;
   liveMessageCount: number;

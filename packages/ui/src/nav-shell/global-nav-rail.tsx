@@ -9,21 +9,21 @@ import {
   NavAnchor,
   RailTooltip,
   activeTrayFor,
-  currentLauncherApp,
   isNavHrefActive,
+  isOnCorePlatform,
   launcherShortName,
-  switchAppLabel,
+  platformTiles,
 } from "./nav-shared";
 import {
   AccountTrayPanel,
   AdminTrayPanel,
-  AppsTrayPanel,
   CoursesTrayPanel,
   HelpTrayPanel,
   NavTray,
   RAIL_WIDTH,
   TRAY_TITLES,
 } from "./nav-trays";
+import type { LauncherApp } from "../app-launcher";
 import type { NavOpenTray, NavShellLink, NavShellModel } from "./types";
 
 // Width and the label's visibility follow both the saved collapse choice
@@ -43,6 +43,39 @@ const APP_TILE =
 // instead of truncating.
 const LABEL =
   "line-clamp-2 max-w-full break-words text-center text-[12px] leading-tight group-data-[collapsed=true]/rail:sr-only max-lg:sr-only";
+
+/**
+ * One of the permanent top platform tiles (#2351): every app this role can
+ * see, always all present and clickable, so switching platforms happens from
+ * here — the one you're on is highlighted, the others are how you switch.
+ *
+ * Active uses `--color-sidebar-tile-active`, not `bg-background`: the
+ * sidebar stays dark chrome in both themes, but `--background` tracks the
+ * page's own theme, so in dark mode it sits too close to the sidebar's own
+ * (also darker) background to read as "selected" on a small rounded tile.
+ * See the token's own comment in base.css. Inactive tiles dim instead of
+ * just losing the highlight, for more contrast against the active one.
+ */
+function PlatformTopTile({ app, active }: { app: LauncherApp | undefined; active: boolean }) {
+  if (!app) return null;
+  return (
+    <NavAnchor
+      href={app.url}
+      external
+      aria-current={active ? "page" : undefined}
+      aria-label={app.name}
+      className={cn(
+        APP_TILE,
+        active
+          ? "bg-[var(--color-sidebar-tile-active)] text-[var(--color-sidebar-tile-active-foreground)] hover:bg-[var(--color-sidebar-tile-active)] hover:text-[var(--color-sidebar-tile-active-foreground)]"
+          : "opacity-60 hover:opacity-100",
+      )}
+    >
+      <AppTile app={app} size={29} />
+      <span className={LABEL}>{launcherShortName(app)}</span>
+    </NavAnchor>
+  );
+}
 
 export interface GlobalNavRailProps {
   model: NavShellModel;
@@ -74,7 +107,12 @@ export function GlobalNavRail({
   onReportBug,
 }: GlobalNavRailProps) {
   const activeTray = activeTrayFor(model);
-  const currentApp = currentLauncherApp(model);
+  // #2351 (round 4): every permanent top platform tile for this role — EduAI
+  // plus whichever of AI Tutor / Question Maker it can see — always all of
+  // them, every role, so switching platforms happens from here instead of a
+  // dropdown, and the one you're on doesn't flip the whole rail's identity.
+  const onCorePlatform = isOnCorePlatform(model);
+  const tiles = platformTiles(model);
   const railWidth = iconOnly ? RAIL_WIDTH.iconOnly : RAIL_WIDTH.full;
   const routeKey = activeTray ?? activeLinkKey(model);
   const settledKey = openTray ?? routeKey;
@@ -145,29 +183,14 @@ export function GlobalNavRail({
           allowWidthMotion && "transition-[width] duration-200 motion-reduce:transition-none",
         )}
       >
-        <div className="flex shrink-0 justify-center py-1.5">
-          <NavTray
-            {...trayProps("apps", TRAY_TITLES.apps)}
-            // Always tooltipped: in labelled mode the tile shows the app's name,
-            // not what choosing it does.
-            tooltip={TRAY_TITLES.apps}
-            trigger={
-              <button
-                type="button"
-                data-nav-tray-trigger="apps"
-                aria-label={switchAppLabel(currentApp)}
-                className={cn(
-                  APP_TILE,
-                  openTray === "apps" && "bg-[var(--color-sidebar-hover)] text-white",
-                )}
-              >
-                <AppTile app={currentApp} size={29} badge />
-                <span className={LABEL}>{launcherShortName(currentApp)}</span>
-              </button>
-            }
-          >
-            <AppsTrayPanel model={model} />
-          </NavTray>
+        <div className="flex shrink-0 flex-col items-center gap-1 py-1.5">
+          {tiles.map((app) => (
+            <PlatformTopTile
+              key={app.id}
+              app={app}
+              active={app.id === "core" ? onCorePlatform : app.id === model.currentAppId}
+            />
+          ))}
         </div>
 
         <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -241,34 +264,35 @@ export function GlobalNavRail({
               );
             }
             return (
-              <React.Fragment key={entry.tray}>
-                <li>
-                  <NavTray
-                    {...trayProps(entry.tray, TRAY_TITLES[entry.tray])}
-                    trigger={trayTrigger(entry.tray, entry.label, icon)}
-                  >
-                    {entry.tray === "courses" ? (
-                      <CoursesTrayPanel model={model} open={openTray === "courses"} />
-                    ) : entry.tray === "admin" ? (
-                      <AdminTrayPanel model={model} />
-                    ) : (
-                      <HelpTrayPanel model={model} onReportBug={onReportBug} />
-                    )}
-                  </NavTray>
-                </li>
-                {entry.tray === "help" && onReportBug && (
-                  <li>
-                    <RailTooltip label="Report a bug" enabled={iconOnly}>
-                      <button type="button" onClick={onReportBug} className={cn(TILE, TILE_REST)}>
-                        <IconBug size={21} strokeWidth={1.6} aria-hidden="true" />
-                        <span className={LABEL}>Report a bug</span>
-                      </button>
-                    </RailTooltip>
-                  </li>
-                )}
-              </React.Fragment>
+              <li key={entry.tray}>
+                <NavTray
+                  {...trayProps(entry.tray, TRAY_TITLES[entry.tray])}
+                  trigger={trayTrigger(entry.tray, entry.label, icon)}
+                >
+                  {entry.tray === "courses" ? (
+                    <CoursesTrayPanel model={model} open={openTray === "courses"} />
+                  ) : entry.tray === "admin" ? (
+                    <AdminTrayPanel model={model} />
+                  ) : (
+                    <HelpTrayPanel model={model} />
+                  )}
+                </NavTray>
+              </li>
             );
           })}
+          {/* Always its own tile, never nested in the Help tray (#2351) — Help
+              always carries an href today (every app has exactly one help
+              link) and goes straight there instead of opening a tray. */}
+          {onReportBug && (
+            <li>
+              <RailTooltip label="Report a bug" enabled={iconOnly}>
+                <button type="button" onClick={onReportBug} className={cn(TILE, TILE_REST)}>
+                  <IconBug size={21} strokeWidth={1.6} aria-hidden="true" />
+                  <span className={LABEL}>Report a bug</span>
+                </button>
+              </RailTooltip>
+            </li>
+          )}
         </ul>
 
         <RailTooltip label={collapsed ? "Expand navigation" : "Collapse navigation"} enabled>

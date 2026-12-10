@@ -13,7 +13,6 @@ import {
   ThemeToggle,
   TRAY_TITLES,
   appRailEntries,
-  railListsApps,
   termLabel,
   useAiServiceStatus,
   useHistoryOnOpen,
@@ -123,13 +122,21 @@ function buildAtNavModel({
     }
   }
   const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user.role);
-  // #2245: the same app links Core's rail carries (Course Chat, and Question
-  // Maker for teaching staff), so switching into AI Tutor never drops them.
-  // EduAI leads them, so the rail always has a way back to it.
-  if (railListsApps(user.role)) {
-    entries.push(...appRailEntries(launcherApps, [CURRENT_APP_ID]));
-  }
-  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle });
+  // #2351 (round 4): cross-platform switching (EduAI/AI Tutor/Question
+  // Maker) lives in the permanent top tiles now, not injected into this
+  // list. Ask AI isn't one of those tiles — it's part of Core, not a
+  // platform of its own — so without this it had no way in from here at
+  // all (review on #2360); restored as a regular link, same as Core's own
+  // rail already does for its own pages.
+  entries.push(
+    ...appRailEntries(
+      launcherApps.filter((app) => app.id === "course-chat"),
+      [CURRENT_APP_ID],
+    ),
+  );
+  // Goes straight to Help & guide (#2351) — Report a bug is its own
+  // separate rail tile, so a tray here would just duplicate it.
+  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle, href: "/help" });
 
   const loadCourses = async (): Promise<NavShellCourse[]> => {
     const page = await api.listCourses({ pageSize: NAV_COURSES_PAGE_SIZE });

@@ -20,7 +20,6 @@ import {
   AIServiceIndicators,
   PageHelpButton,
   appRailEntries,
-  railListsApps,
   termLabel,
   visibleAppsForRole,
   type HistoryPayload,
@@ -196,19 +195,30 @@ function buildQmNavModel({
       entries.push({ kind: "link", link: toNavLink(item) });
     }
   }
-  // A rail link back to EduAI, as AI Tutor's rail has; admins keep the app switcher.
-  if (user && railListsApps(user.role)) {
-    entries.push(
-      ...appRailEntries(
-        launcherApps.filter((app) => app.id === "core"),
-        [CURRENT_APP_ID],
-      ),
-    );
-  }
+  // #2351 (round 4): cross-platform switching (EduAI/AI Tutor/Question
+  // Maker) lives in the permanent top tiles now, not injected here. Ask AI
+  // isn't one of those tiles — it's part of Core, not a platform of its
+  // own — so without this it had no way in from here at all (review on
+  // #2360); restored as a regular link, same as Core's own rail already
+  // does for its own pages.
+  entries.push(
+    ...appRailEntries(
+      launcherApps.filter((app) => app.id === "course-chat"),
+      [CURRENT_APP_ID],
+    ),
+  );
   const helpLinks: NavShellLink[] = [];
   for (const item of getNavSecondaryForUser(user)) {
     if (item.key === "help") {
-      entries.push({ kind: "tray", tray: "help", label: item.title, icon: IconHelpCircle });
+      // Goes straight to Help & guide (#2351) — Report a bug is its own
+      // separate rail tile, so a tray here would just duplicate it.
+      entries.push({
+        kind: "tray",
+        tray: "help",
+        label: item.title,
+        icon: IconHelpCircle,
+        href: item.href,
+      });
       helpLinks.push({ ...toNavLink(item), label: "Help & guide" });
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });
