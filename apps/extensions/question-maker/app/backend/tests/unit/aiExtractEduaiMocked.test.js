@@ -426,3 +426,116 @@ describe("extractQuestionsFromText chunk scheduling (#2344)", () => {
     });
   });
 });
+
+const vehicleChoices = [
+  { letter: "A", text: "Access speed in its own instance methods." },
+  { letter: "B", text: "Access speed only through Vehicle.speed." },
+  { letter: "C", text: "Access speed only if it is static." },
+  { letter: "D", text: "Never access speed." },
+];
+
+const vehicleMcq = (overrides) => ({
+  content: "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+  description: "Protected field access from a subclass",
+  difficulty: "easy",
+  type: "MCQ",
+  choices: vehicleChoices,
+  ...overrides,
+});
+
+describe("extractQuestionsFromText inline MCQ answers", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+  });
+
+  /** Runs one extraction whose provider returns `row`, and gives back the one question. */
+  const extractOne = async (row) => {
+    generateQuestions.mockResolvedValue([row]);
+    const out = await extractQuestionsFromText("1. Some exam question text.", 7, "m", {});
+    expect(out).toHaveLength(1);
+    return out[0];
+  };
+
+  it("asks the model for the choice letter alone as an MCQ answer", async () => {
+    await extractOne(vehicleMcq({ answer: "A" }));
+    const { systemPromptOverride } = generateQuestions.mock.calls[0][0];
+    expect(systemPromptOverride).toMatch(/MCQ[^\n]*answer[^\n]*letter/i);
+  });
+
+  it("keeps only the letter when the model returns the letter with the choice text", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        answer:
+          "A — Access speed in its own instance methods.. A protected instance field is accessible from subclass code.",
+      }),
+    );
+    expect(question.answer).toBe("A");
+  });
+
+  it("reads a lowercase letter in parentheses as that choice", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "(b)" }));
+    expect(question.answer).toBe("B");
+  });
+
+  it("maps an answer given as a choice's text to that choice's letter", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "never access speed" }));
+    expect(question.answer).toBe("D");
+  });
+
+  it("drops an MCQ answer whose letter is not one of the choices", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "E" }));
+    expect(question.answer).toBeNull();
+  });
+
+  it("takes the answer from an Answer line left in the question text", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: A — Access speed in its own instance methods.. A protected instance field is accessible from subclass code.",
+        answer: null,
+      }),
+    );
+    expect(question.answer).toBe("A");
+    expect(question.question).toBe(
+      "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+    );
+  });
+
+  it("removes an Answer line from the question text even when the answer is set", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: A",
+        answer: "A",
+      }),
+    );
+    expect(question.question).not.toMatch(/Answer:/);
+    expect(question.answer).toBe("A");
+  });
+
+  it("does not take a blank Answer line for students to write on as the answer", async () => {
+    const question = await extractOne({
+      content: "3. Name the keyword that calls a superclass constructor.\nAnswer: ____________",
+      difficulty: "easy",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.answer).toBeNull();
+  });
+
+  it("keeps a written answer's full text", async () => {
+    const question = await extractOne({
+      content: "2. Explain why constructors are not inherited.",
+      difficulty: "medium",
+      type: "SA",
+      answer: "C — they are invoked with super(...), not inherited.",
+    });
+    expect(question.answer).toBe("C — they are invoked with super(...), not inherited.");
+  });
+});

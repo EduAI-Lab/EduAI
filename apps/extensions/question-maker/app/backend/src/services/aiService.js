@@ -258,9 +258,46 @@ const buildDifficultyCounts = (total) => {
   };
 };
 
+/**
+ * An "Answer: …" or "Solution: …" line and everything after it, when a source
+ * prints each answer under its question. Never at the very start, so a block
+ * can't be emptied by it.
+ */
+const INLINE_ANSWER_LINE_RE = /\n[ \t]*(?:correct\s+)?(?:answer|solution)\s*:[ \t]*([\s\S]*)$/i;
+
+/**
+ * Reduces an MCQ answer to the letter of one of its choices, or null. Models
+ * often echo the source line ("A — choice text. Rationale…"); the review UI
+ * and Canvas export need the bare letter. A lowercase letter counts only on
+ * its own ("b", "(b)") so prose like "a protected field…" is never read as A.
+ */
+const normalizeMcqAnswer = (answer, choices) => {
+  if (!answer) return null;
+  const choiceLetters = choices ? choices.map((choice) => choice.letter) : null;
+  const byText = choices?.find(
+    (choice) =>
+      choice.text.replace(/[.\s]+$/, "").toLowerCase() ===
+      answer.replace(/[.\s]+$/, "").toLowerCase(),
+  );
+  if (byText) return byText.letter;
+  const match = answer.match(/^\(?([A-Z])(?=[).:\s—–-]|$)/) ?? answer.match(/^\(?([a-z])\)?\.?$/);
+  if (!match) return null;
+  const letter = match[1].toUpperCase();
+  if (choiceLetters ? !choiceLetters.includes(letter) : !/^[A-E]$/.test(letter)) return null;
+  return letter;
+};
+
 /** Cleans and normalizes EduAI question objects into the format expected by uploads. */
 const sanitizeEduAIQuestion = (question) => {
-  const content = typeof question?.content === "string" ? question.content.trim() : "";
+  const rawContent = typeof question?.content === "string" ? question.content.trim() : "";
+  // The answer line is kept out of the question text so it never reaches students.
+  const inlineAnswerMatch = rawContent.match(INLINE_ANSWER_LINE_RE);
+  const content = inlineAnswerMatch
+    ? rawContent.slice(0, inlineAnswerMatch.index).trim()
+    : rawContent;
+  // A blank "Answer: ______" line is space for the student, not an answer.
+  const inlineAnswerText = inlineAnswerMatch?.[1]?.trim() ?? "";
+  const inlineAnswer = /[\p{L}\p{N}]/u.test(inlineAnswerText) ? inlineAnswerText : null;
   if (!content) return null;
   const summarySource =
     typeof question?.description === "string" && question.description.trim().length > 0
@@ -303,10 +340,12 @@ const sanitizeEduAIQuestion = (question) => {
   }
 
   // Preserve answer (letter for MCQ, full text for SA/LA)
-  const answer =
+  const modelAnswer =
     typeof question?.answer === "string" && question.answer.trim().length > 0
       ? question.answer.trim()
       : null;
+  const rawAnswer = modelAnswer ?? inlineAnswer;
+  const answer = type === "MCQ" ? normalizeMcqAnswer(rawAnswer, choices) : rawAnswer;
 
   return {
     summary: summarySource,
@@ -424,6 +463,8 @@ ${continuationNote}Requirements:
 - Preserve numbering, sub-parts, and instructions exactly as in the source. Use \\n for line breaks inside the question text.
 - Provide a concise "description" (<= 12 words) that summarizes the question without repeating it verbatim.
 - Set answer to null if unknown. Do NOT fabricate answers.
+- For MCQ, the answer is the correct choice letter only (e.g. "A"), never the choice text. For SA/LA, the answer is the answer text.
+- If the source prints an "Answer:" or "Solution:" line under a question, use it as that question's answer and leave that line out of content.
 - Assign primary_topic_id and secondary_topic_ids from the course topics in the user message when relevant.
 - Always set "reasoning_level" to one of: factual, analytical, application (use "factual" if unsure).
 
@@ -434,7 +475,7 @@ Format each question as a JSON object with these exact fields:
     "difficulty": "easy/medium/hard",
     "reasoning_level": "factual/analytical/application",
     "type": "MCQ/SA/LA",
-    "answer": null or "answer text",
+    "answer": null, "A" (MCQ choice letter) or "answer text" (SA/LA),
     "primary_topic_id": number | null,
     "secondary_topic_ids": number[],
     "choices": [{"letter": "A", "text": "..."}, ...]  // REQUIRED for MCQ only
@@ -449,7 +490,7 @@ Source material:
 ${chunk}
 """`;
 
-    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear. Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (or null), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
+    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear. Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (MCQ: the choice letter only; SA/LA: the answer text; null if the source shows none), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
 
     const extractionRetryUserPrompt = `Extract all questions from:\n"""${chunk}"""`;
 
