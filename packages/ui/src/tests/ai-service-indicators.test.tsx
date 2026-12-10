@@ -11,6 +11,12 @@ describe("AIServiceIndicators", () => {
     expect(screen.getByLabelText("UBC-hosted AI: Outage")).toBeInTheDocument();
   });
 
+  it('labels the UBC-hosted chip "AI" and keeps that inside its accessible name (#2356)', () => {
+    render(<AIServiceIndicators cloud={{ state: "operational" }} ubc={{ state: "operational" }} />);
+    const chip = screen.getByLabelText("UBC-hosted AI: Operational");
+    expect(chip).toHaveTextContent(/^AI$/);
+  });
+
   it("renders the degraded state (#1551)", () => {
     render(
       <AIServiceIndicators

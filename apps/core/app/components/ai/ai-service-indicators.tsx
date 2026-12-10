@@ -7,13 +7,14 @@
  * request per tick (#1454); the server caches probes, so polling is cheap. Each
  * chip reflects only its own service state.
  *
- * The UBC chip opens a 72-hour history popover backed by
- * `/api/ai-status/history`, which reads the persisted sample table rather than
- * probing live — see the ai-status-probe cron job. History is fetched only
- * once the popover first opens: a panel nobody opens should cost nothing.
+ * The UBC-hosted ("AI") chip opens a 72-hour per-model history popover backed
+ * by `/api/ai-status/history`, which reads the persisted sample table rather
+ * than probing live — see the ai-status-probe cron job. History is fetched
+ * only once the popover first opens: a panel nobody opens should cost nothing.
  *
- * Only staff (`showDetails`) get that history popover and server detail in tooltips;
- * students get a one-line status and no history fetch (#2214).
+ * Every signed-in role gets the same chips, detail and history (#2356), as in
+ * AI Tutor; #2214 had limited students to a one-line status. The endpoints
+ * carry only labels and states, never hostnames or fleet ids.
  */
 import * as React from "react";
 import {
@@ -22,7 +23,6 @@ import {
   useAiServiceStatus,
   useHistoryOnOpen,
   type HistoryPayload,
-  type ServiceState,
 } from "@eduai/ui";
 
 import { usePolicyGate } from "~/components/policy/policy-gate";
@@ -30,15 +30,7 @@ import { usePolicyGate } from "~/components/policy/policy-gate";
 /** Matches AI Tutor and Question Maker: the snapshot only changes when the cron probe runs. */
 const POLL_INTERVAL_MS = 300_000;
 
-const STUDENT_STATUS_LINE = {
-  operational: "Operational: working normally.",
-  degraded: "Slower than usual: answers may take longer.",
-  outage: "Unavailable right now. Try again later.",
-  loading: "Checking…",
-  unknown: "Status unknown right now.",
-} satisfies Record<ServiceState, string>;
-
-export function AIServiceIndicators({ showDetails = false }: { showDetails?: boolean }) {
+export function AIServiceIndicators() {
   const cloudEnabled = usePolicyGate().isEnabled("ai.cloudProvidersEnabled");
   const { cloud, ubc, checkedAt, stale, refresh } = useAiServiceStatus({
     endpoint: "/api/ai-status",
@@ -80,24 +72,15 @@ export function AIServiceIndicators({ showDetails = false }: { showDetails?: boo
   return (
     <span data-tour="ai-status" className="hidden sm:inline-flex">
       <SharedAIServiceIndicators
-        cloud={showDetails ? cloud : { state: cloud.state }}
+        cloud={cloud}
         // Hidden when an admin turned cloud off (#2275) or no cloud key is configured (`outage`).
         // While loading or unknown it still shows, so a slow or failed poll isn't silent.
         showCloud={cloudEnabled && cloud.state !== "outage"}
         cloudLabel="Managed cloud AI"
-        ubc={showDetails ? ubc : { state: ubc.state }}
-        ubcHistory={
-          showDetails ? (
-            panel
-          ) : (
-            <div role="status" className="w-64 space-y-0.5 text-sm">
-              <div className="font-medium">UBC-hosted AI</div>
-              <div>{STUDENT_STATUS_LINE[ubc.state]}</div>
-            </div>
-          )
-        }
+        ubc={ubc}
+        ubcHistory={panel}
         onRefresh={refresh}
-        onUbcOpenChange={showDetails ? onOpenChange : undefined}
+        onUbcOpenChange={onOpenChange}
       />
     </span>
   );
