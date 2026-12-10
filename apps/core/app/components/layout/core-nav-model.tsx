@@ -163,12 +163,19 @@ export function useSharedNavParts(
   // instructor chat) — clicking them dropped you into that app's own course
   // picker instead of deep-linking back into the course you were just on.
   // Route loader data is the source of truth (mirrors AI Tutor's own
-  // `getRouteCourseId`); the pathname and a `?courseId=` query param are
-  // fallbacks for routes that don't expose it in their loader data yet.
+  // `getRouteCourseId`); the pathname is a fallback for `/courses/:id`
+  // itself. The `?courseId=` query param is scoped to the chat routes
+  // specifically (review on #2360): instructor.chat.tsx keeps it in sync
+  // with its validated, live course selection, but an unrelated page could
+  // use the same param name for something else (a filter, say), so reading
+  // it everywhere would be a false-positive risk. Mirrors
+  // course-chat-nav-model.tsx's `isCourseChatPath` (duplicated rather than
+  // imported, to avoid a circular import between the two files).
+  const isChatPath = /^\/(?:instructor\/)?chat(?:\/[^/]*)?\/?$/.test(pathname);
   const coreCourseId =
     getRouteCourseId(matches) ??
     pathname.match(/^\/courses\/([^/]+)/)?.[1] ??
-    searchParams.get("courseId") ??
+    (isChatPath ? searchParams.get("courseId") : null) ??
     null;
   const launcherRole = rootData?.hasTeachingAssistantEnrollment ? "TA" : user.role;
   const onLogout = React.useCallback(

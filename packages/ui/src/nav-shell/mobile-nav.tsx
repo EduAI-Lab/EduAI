@@ -160,7 +160,12 @@ function MobileAppSwitcher({ model }: { model: NavShellModel }) {
   return (
     <div
       aria-label="Switch platform"
-      className="flex h-11 min-w-0 max-w-[40%] shrink items-center gap-1 overflow-hidden rounded-md px-1"
+      // Review on #2360: fixed max-w-[40%] + overflow-hidden could clip a
+      // tile out of reach on a narrow phone with no way back to it (the
+      // bottom sheet this replaced scrolled; a flat row needs to as well).
+      // shrink-0 keeps the row from being squeezed by the title first;
+      // overflow-x-auto keeps every tile reachable if it still doesn't fit.
+      className="flex h-11 min-w-0 max-w-[55%] shrink-0 items-center gap-1 overflow-x-auto rounded-md px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {tiles.map((app) => {
         const active = app.id === "core" ? onCorePlatform : app.id === model.currentAppId;

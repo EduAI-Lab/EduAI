@@ -19,6 +19,7 @@ import {
   useHistoryOnOpen,
   AIServiceIndicators,
   PageHelpButton,
+  appRailEntries,
   termLabel,
   visibleAppsForRole,
   type HistoryPayload,
@@ -194,8 +195,18 @@ function buildQmNavModel({
       entries.push({ kind: "link", link: toNavLink(item) });
     }
   }
-  // #2351 (round 4): cross-platform switching lives in the permanent top
-  // tiles now (built straight from `launcherApps`), not injected here.
+  // #2351 (round 4): cross-platform switching (EduAI/AI Tutor/Question
+  // Maker) lives in the permanent top tiles now, not injected here. Ask AI
+  // isn't one of those tiles — it's part of Core, not a platform of its
+  // own — so without this it had no way in from here at all (review on
+  // #2360); restored as a regular link, same as Core's own rail already
+  // does for its own pages.
+  entries.push(
+    ...appRailEntries(
+      launcherApps.filter((app) => app.id === "course-chat"),
+      [CURRENT_APP_ID],
+    ),
+  );
   const helpLinks: NavShellLink[] = [];
   for (const item of getNavSecondaryForUser(user)) {
     if (item.key === "help") {

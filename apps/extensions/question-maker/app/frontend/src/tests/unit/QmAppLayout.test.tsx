@@ -357,8 +357,11 @@ describe("QmAppLayout", () => {
     const { model } = capturedShellProps;
     // #2351 (round 4): the rail's own entries no longer carry a link back to
     // EduAI — the permanent top tiles (built from model.launcherApps) do.
+    // Ask AI is restored as a regular link (review on #2360) since it isn't
+    // one of those tiles — it's part of Core, not a platform of its own.
     expect(model.entries.map((entry: any) => entry.tray ?? entry.link.label)).toEqual([
       "Dashboard",
+      "Ask AI",
       "help",
     ]);
     expect(model.helpLinks).toEqual([

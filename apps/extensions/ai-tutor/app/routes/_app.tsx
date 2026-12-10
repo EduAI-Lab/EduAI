@@ -12,6 +12,7 @@ import {
   NavShell,
   ThemeToggle,
   TRAY_TITLES,
+  appRailEntries,
   termLabel,
   useAiServiceStatus,
   useHistoryOnOpen,
@@ -121,9 +122,18 @@ function buildAtNavModel({
     }
   }
   const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user.role);
-  // #2351 (round 4): cross-platform switching lives in the permanent top
-  // tiles now (built straight from `launcherApps`, every app the role can
-  // see), not injected into this list.
+  // #2351 (round 4): cross-platform switching (EduAI/AI Tutor/Question
+  // Maker) lives in the permanent top tiles now, not injected into this
+  // list. Ask AI isn't one of those tiles — it's part of Core, not a
+  // platform of its own — so without this it had no way in from here at
+  // all (review on #2360); restored as a regular link, same as Core's own
+  // rail already does for its own pages.
+  entries.push(
+    ...appRailEntries(
+      launcherApps.filter((app) => app.id === "course-chat"),
+      [CURRENT_APP_ID],
+    ),
+  );
   // Goes straight to Help & guide (#2351) — Report a bug is its own
   // separate rail tile, so a tray here would just duplicate it.
   entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle, href: "/help" });

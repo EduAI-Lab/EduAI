@@ -352,11 +352,11 @@ describe("_app layout — authenticated shell", () => {
     // tested in @eduai/ui's own nav-shell.test.tsx) own cross-platform
     // switching now, for every role, so the rail's own entries stay just
     // Dashboard/Courses/Help/etc. regardless of what the role can see.
-    it("never puts sibling apps in the rail's own entries, for a student", () => {
+    it("puts Ask AI in the rail's own entries (review on #2360) but not EduAI/Question Maker, for a student", () => {
       mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
       wrap();
 
-      expect(railLabels()).toEqual(["Dashboard", "tray:help"]);
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
     });
 
     it("still gives the model every app a student can see, for the top tiles", () => {
@@ -373,7 +373,7 @@ describe("_app layout — authenticated shell", () => {
     it("includes Question Maker in the model for an instructor", () => {
       wrap();
 
-      expect(railLabels()).toEqual(["Dashboard", "tray:help"]);
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
       expect(capturedModel?.launcherApps.map((app) => app.id)).toContain("question-maker");
     });
 
@@ -381,7 +381,7 @@ describe("_app layout — authenticated shell", () => {
       mockUser = { id: "a1", name: "Ada", role: "ADMIN" };
       wrap();
 
-      expect(railLabels()).toEqual(["Dashboard", "tray:help"]);
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
       expect(capturedModel?.launcherApps.map((app) => app.id)).toContain("course-chat");
     });
   });
