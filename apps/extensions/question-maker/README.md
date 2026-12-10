@@ -84,7 +84,7 @@ Core's `POST /api/courses/:courseId/topic-material-context` accepts `topicIds` a
 
 In the AI composer, **Save** persists the selected drafts and keeps the composer open. Saved drafts are removed from the pending list; unselected drafts remain. You can generate another batch and continue saving. **Save and Exit** persists the selected drafts and returns to the course. Both actions use the Draft/Reviewed and sharing choices and disable saving during writes; after a partial failure, already-saved drafts are removed so retrying does not save them again.
 
-Each composer request can generate up to **10 multiple-choice questions** or **5 short-answer or long-answer questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
+Each composer request can generate up to **10 multiple-choice questions** or **5 written-response questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
 
 The original `POST /api/eduai/generate-questions` endpoint also accepts `streaming: true` for a newline-delimited JSON response. Existing clients can continue requesting a JSON response at the same URL. The composer accepts both response formats. Generation uses at most two concurrent batches, usually one question per batch and up to two for Qwen 2B multiple-choice generation. Repeated or incomplete drafts are excluded and can be replaced within the request budget.
 
