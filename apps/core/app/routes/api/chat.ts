@@ -158,7 +158,11 @@ import {
   pickCourseIdByCandidatePriority,
 } from "~/lib/courses/course-code-candidates";
 import { getCourseTopicNamesCached, type CourseTopicNames } from "~/lib/courses/server";
-import { resolveCourseAccessWithCourse, type AccessLevel } from "~/lib/auth/course-access.server";
+import {
+  accessLevelFor,
+  resolveCourseAccessWithCourse,
+  type AccessLevel,
+} from "~/lib/auth/course-access.server";
 import { enforceAdminIfApiKey, requireServiceKey } from "~/lib/auth/guards.server";
 import { isUbcEmail } from "~/lib/auth/ubc-email";
 import { parseMessageAttachments, toModelMessage } from "~/lib/chat/chat-attachments";
@@ -249,6 +253,11 @@ import {
 import { buildCourseStaffPrompt, buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
 import { topSearchSimilarity, withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
+import { getExpiredPasswordRedirect } from "~/lib/auth/password-expiry.server";
+import { buildPreviewChatHistory } from "~/lib/chat/student-preview-history";
+import { resolvePreviewChatLimits } from "~/lib/chat/student-preview-limits.server";
+import { studentPreviewChatCourse } from "~/lib/chat/student-preview-request.server";
+import { canStartStudentPreview, hasStudentPreview } from "~/lib/courses/student-preview.server";
 import {
   readBoundedChatJson,
   resolveChatInputLimits,
@@ -783,7 +792,24 @@ function clientAbortResponse(): Response {
  * - Chat IDs are strictly server-generated (CUID).
  * - Message IDs should be client-generated (UUID v4) for best results.
  */
+const previewMessagesSchema = z
+  .array(
+    z.object({
+      role: z.enum(["user", "assistant"]),
+      content: z.string().trim().min(1),
+    }),
+  )
+  .min(1)
+  .max(25)
+  .refine(
+    (messages) =>
+      messages.every(
+        (message, index) => message.role === (index % 2 === 0 ? "user" : "assistant"),
+      ) && messages.at(-1)?.role === "user",
+  );
+
 export async function action({ request }: ActionFunctionArgs) {
+  const previewCourseId = studentPreviewChatCourse(request);
   // Declared outside the error boundary (assigned deep inside it, below) so the
   // boundary's `headers` thunk can still echo X-Chat-Id when an exception outside
   // the explicit provider-failure gates fires after the user's message has
@@ -826,6 +852,17 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         }
 
+        if (previewCourseId) {
+          if (
+            isServiceKeyCaller ||
+            apiKeySession ||
+            !(await hasStudentPreview(request, session.session.id)) ||
+            (await getExpiredPasswordRedirect(session.user.id)) ||
+            !(await canStartStudentPreview(session.user.id, previewCourseId))
+          ) {
+            return Response.json({ error: "Student preview is unavailable" }, { status: 403 });
+          }
+        }
         const chatInputLimits = resolveChatInputLimits();
         const bodyResult = await readBoundedChatJson(request, chatInputLimits.maxBodyBytes);
         if (!bodyResult.ok) {
@@ -834,7 +871,36 @@ export async function action({ request }: ActionFunctionArgs) {
             headers: { "Content-Type": "application/json" },
           });
         }
-        const validationResult = validateChatBody(bodyResult.body, chatInputLimits);
+        let input = bodyResult.body;
+        if (previewCourseId) {
+          const previewInput = z.object({ messages: previewMessagesSchema }).safeParse(input);
+          if (!previewInput.success) {
+            return Response.json({ error: "Invalid preview conversation" }, { status: 400 });
+          }
+          const limits = resolvePreviewChatLimits(chatInputLimits);
+          const messages = previewInput.data.messages;
+          const question = messages[messages.length - 1].content;
+          if (question.length > limits.messageChars) {
+            return Response.json(
+              {
+                error: `Use ${limits.messageChars} characters or fewer for this question.`,
+                code: "PREVIEW_QUESTION_TOO_LONG",
+              },
+              { status: 422 },
+            );
+          }
+          input = {
+            courseId: previewCourseId,
+            streaming: false,
+            messages: buildPreviewChatHistory(messages.slice(0, -1), question, limits).map(
+              (message) => ({
+                ...message,
+                id: crypto.randomUUID(),
+              }),
+            ),
+          };
+        }
+        const validationResult = validateChatBody(input, chatInputLimits);
         if (!validationResult.ok) {
           return new Response(JSON.stringify({ error: validationResult.error }), {
             status: validationResult.status,
@@ -1233,7 +1299,7 @@ export async function action({ request }: ActionFunctionArgs) {
               headers: { "Content-Type": "application/json" },
             });
           }
-          if (!access || (access.level === "student" && !course.isPublished)) {
+          if (!access || ((previewCourseId || access.level === "student") && !course.isPublished)) {
             return new Response(JSON.stringify({ error: "Forbidden" }), {
               status: 403,
               headers: { "Content-Type": "application/json" },
@@ -1252,7 +1318,7 @@ export async function action({ request }: ActionFunctionArgs) {
               headers: { "Content-Type": "application/json" },
             });
           }
-          courseAccess = access;
+          courseAccess = previewCourseId ? accessLevelFor("student") : access;
           // Layer A's policy prompt is injected for every course turn (including
           // admin preview), so topics are loaded unconditionally here — gating
           // this fetch the same way the classifier is gated below previously left
@@ -1263,7 +1329,7 @@ export async function action({ request }: ActionFunctionArgs) {
           try {
             courseTopics = await getCourseTopicNamesCached(
               effectiveCourseId,
-              access.level === "student",
+              courseAccess.level === "student",
             );
           } catch (error) {
             console.warn("[course-scope] failed to load course topics", error);
@@ -1306,7 +1372,7 @@ export async function action({ request }: ActionFunctionArgs) {
         // return a durable job id instead of streaming. Placed after the same course
         // access gate as sync chat so an enqueue can never bypass authz. Normal chat
         // skips this entirely; the dispatch worker (#168) drains it later.
-        if (isEnqueueRequested()) {
+        if (!previewCourseId && isEnqueueRequested()) {
           try {
             const { jobId, queuePosition, queueDepth } = await enqueueQuestionGeneration({
               body,
@@ -1376,7 +1442,7 @@ export async function action({ request }: ActionFunctionArgs) {
         // are stateless and have no real User row, so persisting a Chat would violate
         // chats_userId_fkey (P2003). Skip all chat/message persistence for them and
         // run the model against the incoming messages only.
-        const ephemeral = isServiceKeyCaller;
+        const ephemeral = isServiceKeyCaller || Boolean(previewCourseId);
 
         // A new chat is titled from its first user message (#2302).
         const autoTitle = titleFromFirstMessage(
@@ -3283,7 +3349,7 @@ export async function action({ request }: ActionFunctionArgs) {
         ) => {
           // regenerateOnly is a read-only content preview (#1246) — never logs
           // compliance telemetry for a toggled-preview turn.
-          if (regenerateOnly) return;
+          if (regenerateOnly || previewCourseId) return;
           const trimmed = assistantText?.trim();
           if (!trimmed) return;
           const metrics = computeAdhdResponseMetrics(trimmed, {

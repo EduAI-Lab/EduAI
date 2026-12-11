@@ -2482,3 +2482,17 @@ Question-generation PR review regression checks:
 [`nav-shell.test.tsx`](packages/ui/src/tests/nav-shell.test.tsx) (shared by Core, AI Tutor, and Question Maker) covers the top of the rail and the mobile header. A role with no direct rail links to the sibling apps (today, admin/unit admin) keeps the original interactive "Switch app" tile, on both the desktop rail and the mobile bottom sheet — unchanged.
 
 For everyone else (the rail already carries direct links to the sibling apps via `appRailEntries`), the top tile no longer flips to whichever app you're currently on — the "entire sidebar changes" feeling the #2351 report described. Instead it's a permanent, non-interactive "EduAI" brand tile, with a second tile right below it showing the specific section you're actually in: "Dashboard" as the fallback for Core generally, "Ask AI" on Core's chat pages specifically (`currentSectionApp` in `nav-shared.tsx` — Core's own app shell only switches `currentAppId` to `"course-chat"` for admin/unit admin, so the pathname is what actually distinguishes "on Core's chat pages" from "on Core generally" for every other role), and the real current app (AI Tutor, Question Maker) used as-is when that's where you are. The mobile header shows the same two tiles side by side, compacted into one control.
+### Student Preview
+
+- [Core browser flow](tests/e2e/tests/core/student-preview.spec.ts) checks instructor entry, course switching, stopping a pending chat reply, expiry, restart, and exit.
+- [Cross-app browser flow](tests/e2e/tests/cross-service/student-preview.spec.ts) follows the Core-to-AI Tutor link with a course instructor whose platform role is Student and checks published module visibility and rejection after exiting Core.
+- [Course Chat route tests](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) verify the configured preview question limit is enforced before model dispatch, and [preview history tests](apps/core/app/tests/unit/student-preview-history.test.ts) cover the 1 KiB request budget.
+- [AI Tutor client contract](apps/extensions/ai-tutor/server/tests/unit/student-preview-core-client.test.js) checks browser cookie forwarding, the authorized course projection, and denial or malformed responses. [AI Tutor preview routes](apps/extensions/ai-tutor/server/tests/unit/student-preview.routes.test.js) cover scoped figure responses and rejection on expiry.
+
+Run these specs from `tests/e2e` against an isolated E2E stack:
+
+```sh
+npx playwright test tests/core/student-preview.spec.ts tests/cross-service/student-preview.spec.ts
+```
+
+The default configuration starts readiness checks for all extension services. Use the matching E2E suite selection when running only one spec. The Core E2E image builds with the AI Tutor browser URL from `AI_TUTOR_URL`, which defaults to `http://localhost:3001`. The localhost stack shares cookies across ports. To verify the shared-domain cookie, repeat the signed-in handoff on the separate Core and AI Tutor hostnames.

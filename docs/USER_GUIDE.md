@@ -202,6 +202,16 @@ The import is **not all-or-nothing**. Each row is processed on its own and you g
 
 The full link is shown **once**, when you create it. Copy it then; EduAI stores only a hash afterwards and cannot show it again. Treat it like a password: anyone holding it can join the course. If it leaks, revoke it and generate a new one.
 
+### Preview a course as a student
+
+From the banner of a course you actively teach, select **View as student**. A separate tab opens with a **Previewing as a student** banner. The button uses your instructor enrollment for that course, so it also works if your platform role is Admin or Student.
+
+- Use **Courses** in the left rail or the course name in the breadcrumb to switch courses. **Course files** appears when students can see shared files. Unpublished courses appear in the list with their content hidden.
+- Select **Preview AI Tutor** to inspect published modules, lessons, and activities, including student-visible hints and figures. Answer submissions and live AI tutoring are unavailable. Select **Exit preview** in AI Tutor to return to Core preview.
+- Select **Preview Course Chat** to ask questions using student-visible course sources. The conversation stays in your tab and clears when you reload or leave the page. Select **Stop** to cancel a pending reply. The question box follows the chat limits configured for the deployment.
+
+Preview leaves your original instructor tab signed in. Select **Exit preview** in Core to end the preview session in both apps. Preview also expires after 30 minutes. If it ends while AI Tutor is open, select **Return to Core preview** to restart or return to the instructor view.
+
 ### Instructor: the Course Assistant
 
 Once you teach at least one published course, **Course Assistant** appears in Ask AI's navigation bar, below **Courses**, whatever your platform role.
