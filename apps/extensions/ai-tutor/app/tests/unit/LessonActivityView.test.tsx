@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import {
   LessonActivityView,
   LessonQuestionNav,
+  looksLikeCode,
   type LessonActivityFeedbackState,
 } from "~/components/lessons/LessonActivityView";
 import type { Activity } from "~/lib/types";
@@ -239,5 +240,24 @@ describe("LessonActivityView hints (#2029)", () => {
     rerender(navigation(1));
     expect(screen.queryByRole("link", { name: /next lesson/i })).toBeNull();
     expect(screen.getByRole("button", { name: /^next/i })).toBeInTheDocument();
+  });
+});
+
+describe("question text with code", () => {
+  it("keeps code indentation in a monospace block and leaves prose as text", () => {
+    const code = 'if (age > 16) {\n    System.out.print("Eligible. ");\n}';
+    const { container } = renderView({ questionChunks: ["What does this code print?", code] });
+    const pre = container.querySelector("pre");
+    expect(pre?.textContent).toBe(code);
+    expect(screen.getByText("What does this code print?").tagName).toBe("P");
+  });
+
+  it("only treats indented lines or lines ending in ; { } as code", () => {
+    expect(looksLikeCode("int x = 5;")).toBe(true);
+    expect(looksLikeCode("for (int v : ar)\n    v = v * 10;")).toBe(true);
+    expect(looksLikeCode("Which method header is valid?")).toBe(false);
+    expect(looksLikeCode("A program reads numbers until -1. What kind of loop is this?")).toBe(
+      false,
+    );
   });
 });
