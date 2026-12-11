@@ -512,11 +512,14 @@ describe("StudentAiChat — BYOK as fallback (#1645)", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Model")).not.toBeDisabled());
     expect(screen.queryByText("No AI models configured.")).not.toBeInTheDocument();
-    // The policy-limited notice appears because a policy is active; the only
-    // picker entry is the allowed UBC model, and no BYOK entry was merged in.
-    expect(
-      screen.getByText("Tutor model choices are limited by your course configuration."),
-    ).toBeInTheDocument();
+    const notice = "Tutor model choices are limited by your course configuration.";
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "About tutor model choices" }));
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Tutor model choices" }), {
+      key: "Escape",
+    });
+    await waitFor(() => expect(screen.queryByText(notice)).not.toBeInTheDocument());
     await typeAndSend("I need a hint");
     await waitFor(() => expect(sendGuideMessage).toHaveBeenCalledTimes(1));
     expect(sendGuideMessage.mock.calls[0][1]).toMatchObject({ modelId: "vllm:llama-3" });

@@ -145,7 +145,7 @@ function RedirectRootRoute() {
 
 function App() {
   return (
-    <ThemeProvider defaultTheme="system" storageKey="theme">
+    <ThemeProvider>
       <ThemeSyncInitializer />
       <AuthProvider>
         <Router>

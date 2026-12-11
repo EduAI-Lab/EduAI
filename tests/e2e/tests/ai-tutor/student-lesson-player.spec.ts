@@ -32,7 +32,7 @@ test.describe("AI Tutor STUDENT — lesson player layout", () => {
         timeout: 20_000,
       });
       await expect(page.getByText(/Question 1 of 1/i).first()).toBeVisible();
-      await expect(page.getByText("Your answer")).toBeVisible();
+      await expect(page.getByRole("radiogroup", { name: "Answer choices" })).toBeVisible();
       await expect(page.getByText("AI study buddy")).toBeVisible();
       await expect(page.getByRole("button", { name: /submit answer/i })).toBeVisible();
       await expect(page.getByRole("button", { name: /guide me/i })).toBeVisible();

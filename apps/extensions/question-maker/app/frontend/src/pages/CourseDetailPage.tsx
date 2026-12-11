@@ -36,10 +36,7 @@ import {
   QuestionBank as QuestionBankModel,
 } from "../services/questionBankService";
 import { QuestionBank } from "../components/question-bank/QuestionBank";
-import {
-  MoveQuestionToBankDialog,
-  type BankMembershipAction,
-} from "../components/question-bank/MoveQuestionToBankDialog";
+import { MoveQuestionToBankDialog } from "../components/question-bank/MoveQuestionToBankDialog";
 import {
   toBankOptions,
   toQuestionListOptions,
@@ -193,10 +190,7 @@ export const CourseDetailPage = () => {
     reset: resetQuestionListControls,
   } = useQuestionListControls(resetQuestionsOffset);
   const [questionsRefreshKey, setQuestionsRefreshKey] = useState(0);
-  const [bankAction, setBankAction] = useState<{
-    entry: QuestionVariantEntry;
-    mode: BankMembershipAction;
-  } | null>(null);
+  const [bankAction, setBankAction] = useState<QuestionVariantEntry | null>(null);
   /** Course-scoped aggregates for Overview (not the current page slice — #1040). */
   const [courseQuestionStats, setCourseQuestionStats] = useState<{
     totalQuestions: number;
@@ -219,7 +213,7 @@ export const CourseDetailPage = () => {
     useState<PendingExtractionReview | null>(null);
   const [topicsByCourse, setTopicsByCourse] = useState<Record<number, Topic[]>>({});
   const [banks, setBanks] = useState<QuestionBankModel[]>([]);
-  const [isBanksLoading, setIsBanksLoading] = useState(false);
+  const [isBanksLoading, setIsBanksLoading] = useState(true);
   const [banksError, setBanksError] = useState<string | null>(null);
   const [isBankSyncOpen, setIsBankSyncOpen] = useState(false);
   const questionsPageSize = DEFAULT_LIST_PAGE_SIZE;
@@ -318,6 +312,7 @@ export const CourseDetailPage = () => {
       if (!courseId) {
         setBanks([]);
         setBanksError(null);
+        setIsBanksLoading(false);
         return;
       }
       setIsBanksLoading(true);
@@ -348,31 +343,17 @@ export const CourseDetailPage = () => {
   // A bank filter can outlive its bank (deleted on the Banks tab, or a course switch);
   // drop it once banks have loaded so the list isn't stuck on an empty, invalid scope.
   useEffect(() => {
-    if (isBanksLoading || !questionFilters.questionBankId) return;
+    if (isBanksLoading || banksError || !questionFilters.questionBankId) return;
     if (!banks.some((bank) => bank.id === questionFilters.questionBankId)) {
       updateQuestionFilters({ ...questionFilters, questionBankId: null });
     }
-  }, [banks, isBanksLoading, questionFilters, updateQuestionFilters]);
+  }, [banks, banksError, isBanksLoading, questionFilters, updateQuestionFilters]);
 
   const questionBankOptions = useMemo(() => toBankOptions(banks), [banks]);
 
-  const handleBankActionSuccess = useCallback(
-    (targetBank: QuestionBankModel) => {
-      if (!bankAction) return;
-      const { questionId } = bankAction.entry;
-      if (bankAction.mode === "add") {
-        toast("Added to bank", {
-          description: `Question #${questionId} was added to “${targetBank.name}”.`,
-        });
-        return;
-      }
-    },
-    [bankAction],
-  );
-
   const handleBanksEdited = (bankIds: string[]) => {
     if (!bankAction) return;
-    const { questionId } = bankAction.entry;
+    const { questionId } = bankAction;
     toast("Banks updated", { description: `Updated banks for question #${questionId}.` });
     const source = questionFilters.questionBankId;
     if (!source || bankIds.includes(source)) return;
@@ -1141,14 +1122,7 @@ export const CourseDetailPage = () => {
             disableUpload={writesDisabled}
             onStartTour={() => startTour("main")}
             onMoveToBank={
-              canManageAssessmentForCourse && !writesDisabled && questionFilters.questionBankId
-                ? (entry) => setBankAction({ entry, mode: "edit" })
-                : undefined
-            }
-            onAddToBank={
-              canManageAssessmentForCourse && !writesDisabled && !questionFilters.questionBankId
-                ? (entry) => setBankAction({ entry, mode: "add" })
-                : undefined
+              canManageAssessmentForCourse && !writesDisabled ? setBankAction : undefined
             }
           />
           <ListPaginationBar
@@ -1241,11 +1215,7 @@ export const CourseDetailPage = () => {
         relatedVariants={selectedVariant ? relatedVariantsForSelected : []}
         onClose={handleCloseDetail}
         onCreateVariant={handleCreateVariant}
-        onChangeBank={
-          canManageAssessmentForCourse && !writesDisabled
-            ? (entry) => setBankAction({ entry, mode: "edit" })
-            : undefined
-        }
+        onChangeBank={canManageAssessmentForCourse && !writesDisabled ? setBankAction : undefined}
         onDeleteVariant={handleDeleteVariant}
         onSelectVariant={handleViewVariant}
         onUpdateVariant={handleUpdateVariant}
@@ -1258,11 +1228,11 @@ export const CourseDetailPage = () => {
           onOpenChange={(open) => {
             if (!open) setBankAction(null);
           }}
-          mode={bankAction.mode}
           courseId={course.id}
-          questionId={bankAction.entry.questionId}
+          questionId={bankAction.questionId}
           banks={banks}
-          onSuccess={handleBankActionSuccess}
+          banksLoading={isBanksLoading}
+          banksError={banksError}
           onEdited={handleBanksEdited}
         />
       )}

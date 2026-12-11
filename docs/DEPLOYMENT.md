@@ -430,6 +430,10 @@ Each app may run on one host or separate hosts. Every public host needs TLS and 
 
 Core's production `BETTER_AUTH_URL`, `COOKIE_DOMAIN`, and trusted origins must match the public domain layout. Extension `CORE_URL` values point to Core, while their browser-facing `VITE_*` values point to the public hosts. Register only redirect URLs that the implemented login flow actually uses; do not infer callback routes from the subdomain name.
 
+Student Preview shares a signed, 30-minute cookie between Core and AI Tutor. On separate subdomains, Core's `COOKIE_DOMAIN` must cover both browser hostnames. The preview cookie uses Core's `COOKIE_PREFIX` when a shared domain is configured. Use distinct prefixes when development and production share the same parent domain. Same-host deployments can leave `COOKIE_DOMAIN` unset.
+
+Set Core's `VITE_AI_TUTOR_URL` to the public AI Tutor base when building Core. AI Tutor uses its `VITE_CORE_URL` to build the browser return link and its server-side `EDUAI_BASE_URL` to reach Core's API. Deploy both apps together when the preview session response changes. After rollout, sign in as an active instructor, open **View as student** on a published course, and follow **Preview AI Tutor**. Confirm published content appears, a draft stays hidden, and exiting Core preview blocks the next AI Tutor preview request. Repeat on the public subdomains for a split-host deployment.
+
 The production runbook and checklist are intentionally release-oriented. They
 cover dependency installation, Prisma generation, migrations, asset builds,
 activation, service management, Apache configuration, health verification, and
