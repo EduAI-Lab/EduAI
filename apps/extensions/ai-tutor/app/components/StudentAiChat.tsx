@@ -167,6 +167,9 @@ type StudentAiChatProps = {
 // catalog is available at all. The real default lives server-side (see
 // `aiModelPolicy.js` DEFAULT_TUTOR_MODEL) and is surfaced per-model via the
 // `isDefaultTutor` flag on each /ai-models entry — prefer that over this.
+// Temporarily hides the Teach me / Guide me toggle for students; flip to true to restore.
+const SHOW_CHAT_MODE_TOGGLE = false;
+
 const DEFAULT_MODEL_ID = "google:gemini-2.5-flash";
 
 /**
@@ -1171,7 +1174,7 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
 
                   {activity && modelUsable && !studyBuddyWithheld && (
                     <>
-                      {availableTabs.length > 0 && (
+                      {SHOW_CHAT_MODE_TOGGLE && availableTabs.length > 0 && (
                         <div
                           className="flex min-w-0 max-w-full items-center gap-1"
                           title={activeTabInfo?.tooltip}

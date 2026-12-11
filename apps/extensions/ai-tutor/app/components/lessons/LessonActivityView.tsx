@@ -29,6 +29,9 @@ import { Spinner } from "@eduai/ui";
 import type { Activity } from "~/lib/types";
 import { cn } from "~/lib/utils";
 
+// Temporarily hides the student Quick feedback card; flip to true to restore.
+const SHOW_ACTIVITY_FEEDBACK_CARD = false;
+
 export type LessonActivityFeedbackState = {
   rating: number | null;
   note: string;
@@ -365,7 +368,8 @@ export function LessonActivityView({
           </div>
         )}
 
-        {activity &&
+        {SHOW_ACTIVITY_FEEDBACK_CARD &&
+          activity &&
           feedback.promptShown &&
           !feedback.dismissed &&
           (feedback.promptVisible || feedback.submitted) && (
