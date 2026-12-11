@@ -166,6 +166,15 @@ test.describe("Question Maker authoring and AI workflows", () => {
       await expect(page.getByRole("button", { name: /UBC-hosted AI: operational/i })).toBeVisible();
       await expect(aiChoice).toBeEnabled();
       await expect(aiChoice).not.toContainText(/offline|temporarily unavailable|VPN/i);
+      await aiChoice.click();
+      await page.getByRole("button", { name: "Continue" }).click();
+      const statusChip = page.getByRole("button", { name: "UBC-hosted AI status", exact: true });
+      await expect(statusChip.locator("span[aria-hidden]")).toHaveClass(/bg-emerald-500/);
+      await statusChip.hover();
+      await expect(page.getByRole("tooltip")).toContainText("UBC-hosted AI · Online");
+      await expect(page.getByText(/connection check was unsuccessful|needs UBC wifi/i)).toHaveCount(
+        0,
+      );
     } finally {
       await ctx.dispose();
     }

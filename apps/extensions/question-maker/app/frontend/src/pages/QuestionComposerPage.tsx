@@ -1622,6 +1622,7 @@ export function QuestionComposerPage() {
                   onModelChange={(v) => setField("generationModel", v)}
                   availableModels={availableModels}
                   status={eduaiStatus.status}
+                  fleetStatus={fleetStatus}
                   statusMessage={eduaiStatus.message}
                   statusProvider={eduaiStatus.provider}
                   onRefreshStatus={eduaiStatus.refresh}
@@ -1761,6 +1762,7 @@ export function QuestionComposerPage() {
             onSaveProviderApiKey={saveProviderApiKey}
             apiKeySaveState={apiKeySaveState}
             status={eduaiStatus.status}
+            fleetStatus={fleetStatus}
             statusMessage={eduaiStatus.message}
             statusProvider={eduaiStatus.provider}
             onRefreshStatus={eduaiStatus.refresh}
