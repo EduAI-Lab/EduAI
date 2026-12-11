@@ -5,10 +5,10 @@
  *   AI Tutor. Returns only questions an author marked usable by other
  *   extensions (Core `testable=true`, #1555).
  * Gotchas:
- *   - Long-answer questions are dropped here, not in the UI: an activity is
- *     MCQ or short answer, and relabelling LA as short answer would mislead
- *     both the student and the AI grading them.
- *   - Select-all-that-apply MCQs are dropped for the same reason: an activity
+ *   - A written response (SA) becomes a short-text activity, graded by staff.
+ *     Long answer (LA) was folded into SA in Core; a stray LA still reads as
+ *     SA here.
+ *   - Select-all-that-apply MCQs are dropped here, not in the UI: an activity
  *     stores one `correctIndex`, so a question with more than one correct
  *     letter has no faithful representation here. Core normalizes these as
  *     `answer` = the first correct letter and `correctAnswers` = every
@@ -28,7 +28,7 @@ import {
 
 /**
  * How many Core pages one call may read while filling a window. A course whose
- * newest questions are all long-answer or select-all-that-apply would
+ * newest questions are all select-all-that-apply would
  * otherwise page forever; the cap turns that into "here is what we found,
  * there may be more" instead of an unbounded scan.
  */
@@ -51,9 +51,9 @@ function coreEffectiveLimit(limit) {
   return Math.min(CORE_LIMIT_MAX, Math.max(CORE_LIMIT_MIN, Math.floor(limit)));
 }
 
-/** An activity stores one `correctIndex`, so neither of these has a faithful form here. */
+/** An activity stores one `correctIndex`, so select-all-that-apply has no faithful form here. */
 function isUsableBankQuestion(question) {
-  return question.type !== "LA" && question.selectAllThatApply !== true;
+  return question.selectAllThatApply !== true;
 }
 
 /**
@@ -78,7 +78,8 @@ function toBankQuestion(question, nameByTopicId) {
   return {
     id: question.id,
     content: question.content,
-    type: question.type,
+    // Long answer (LA) was folded into written response (SA).
+    type: question.type === "LA" ? "SA" : question.type,
     choices: question.choices ?? null,
     answer: question.answer ?? null,
     topicId: question.topicId ?? null,
@@ -91,7 +92,7 @@ function toBankQuestion(question, nameByTopicId) {
  *
  * Core pages before this filter runs, so asking it for 20 rows and filtering
  * afterwards used to return an empty picker whenever the newest 20 questions
- * happened to be long-answer or select-all-that-apply — even with plenty of
+ * happened to be select-all-that-apply — even with plenty of
  * usable questions one page further on (#1652 review). Core pages are read
  * until the window is full, Core runs out, or the page cap is reached.
  *
@@ -152,8 +153,6 @@ export async function listBankQuestions(coreOfferingId, { topicId, limit = 20, o
   return { questions: mapped, hasMore, nextOffset };
 }
 
-const LONG_ANSWER_REFUSAL =
-  "Long-answer questions can't become AI Tutor activities yet. Pick a multiple-choice or short-answer question.";
 const SELECT_ALL_REFUSAL =
   "Select-all-that-apply questions can't become AI Tutor activities yet. Pick a question with one correct answer.";
 
@@ -162,7 +161,7 @@ const SELECT_ALL_REFUSAL =
  *
  * Returns `{ question }`, or `{ status, error }` when the question must not be
  * offered. Another course's question and an unshared one both read as 404 so
- * the endpoint does not reveal that the id exists. The 422s apply the same
+ * the endpoint does not reveal that the id exists. The 422 applies the same
  * rule as the list (`isUsableBankQuestion`), only checked after the 404s so
  * they never leak another course's question type.
  */
@@ -182,7 +181,7 @@ export async function getBankQuestion(coreOfferingId, questionId) {
   if (!isUsableBankQuestion(question)) {
     return {
       status: 422,
-      error: question.type === "LA" ? LONG_ANSWER_REFUSAL : SELECT_ALL_REFUSAL,
+      error: SELECT_ALL_REFUSAL,
     };
   }
   return { question: toBankQuestion(question, nameByTopicId) };

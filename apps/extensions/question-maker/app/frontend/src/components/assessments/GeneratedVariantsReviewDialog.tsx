@@ -419,7 +419,7 @@ export function GeneratedVariantsReviewDialog({ open, onOpenChange, result, onRe
                           {/* MCQ choices — option grid with correct-answer highlight */}
                           {renderChoices(v)}
 
-                          {/* Answer — green left-rail summary for SA/LA */}
+                          {/* Answer — green left-rail summary for written responses */}
                           {v.answer != null && !hasChoices && (
                             <div className="mt-4">
                               <SectionLabel>Answer</SectionLabel>

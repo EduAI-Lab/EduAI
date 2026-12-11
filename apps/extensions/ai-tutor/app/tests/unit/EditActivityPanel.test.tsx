@@ -80,7 +80,7 @@ describe("EditActivityPanel", () => {
     const onSubmit = vi.fn();
     render(<EditActivityPanel activity={baseActivity()} onSubmit={onSubmit} onCancel={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("radio", { name: "Short answer" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Written response" }));
     const field = screen.getByLabelText("Reference answer (for graders)");
     expect(field).toHaveAccessibleDescription(/Not used for auto-grading/);
     fireEvent.change(field, { target: { value: "Four" } });

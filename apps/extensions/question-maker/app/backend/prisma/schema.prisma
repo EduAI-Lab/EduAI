@@ -125,10 +125,10 @@ model QuestionMetadata {
   @@map("question_metadata")
 }
 
+/// SA is the written-response type; long answer (LA) was folded into it.
 enum QuestionType {
   MCQ
   SA
-  LA
 }
 
 /// Assessment blueprints (midterm, quiz, etc.) tied to a course. `courseId` is

@@ -16,7 +16,6 @@ import {
   IconFilterX,
   IconSparkles,
   IconListCheck,
-  IconAbc,
   IconFileText,
   IconChevronRight,
 } from "@tabler/icons-react";
@@ -46,8 +45,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 // `get` can miss, which is what the fallback at the call site is for.
 const TYPE_ICON = new Map<string, typeof IconListCheck>([
   ["MCQ", IconListCheck],
-  ["SA", IconAbc],
-  ["LA", IconFileText],
+  ["SA", IconFileText],
 ]);
 const difficultyBadge = new Map<string, "success" | "warning" | "destructive">([
   ["easy", "success"],

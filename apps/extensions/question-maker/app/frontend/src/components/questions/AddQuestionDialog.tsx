@@ -35,7 +35,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@eduai/ui";
 import { Badge, Switch, cn, QuestionStatusBadge, VariantBadge, ConfirmDialog } from "@eduai/ui";
 import { LocalTour, PermissionGate, type LocalTourProps } from "@eduai/ui";
 import { Tooltip } from "@/components/ui/tooltip";
-import { generatedReviewNote } from "@/lib/generatedQuestionDraft";
+import { generatedReviewNote, inferGeneratedType } from "@/lib/generatedQuestionDraft";
 import {
   Question,
   QuestionDifficulty,
@@ -93,7 +93,7 @@ import {
 } from "../../lib/difficulty";
 
 // ── View-mode constants ──────────────────────────────────────────────────────
-const QUESTION_TYPES: QuestionType[] = ["MCQ", "SA", "LA"];
+const QUESTION_TYPES: QuestionType[] = ["MCQ", "SA"];
 /**
  * The two timestamp spellings variant rows carried before the camelCase
  * migration. Only these two fields, because only these two are ever read.
@@ -102,8 +102,7 @@ type LegacyVariantTimestamps = { created_at?: string; updated_at?: string };
 
 const QUESTION_TYPE_LABELS = {
   MCQ: "Multiple Choice",
-  SA: "Short Answer",
-  LA: "Long Answer",
+  SA: "Written Response",
 } satisfies Record<QuestionType, string>;
 const DIFFICULTIES: QuestionDifficulty[] = ["easy", "medium", "hard"];
 
@@ -254,7 +253,7 @@ const reasoningLevelLabels = {
   analytical: "Analytical",
   application: "Application",
 } satisfies Record<ReasoningLevel, string>;
-const questionTypes: QuestionType[] = ["MCQ", "SA", "LA"];
+const questionTypes: QuestionType[] = ["MCQ", "SA"];
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -303,13 +302,11 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
   // Checked here so Send never shares a question AI Tutor would then refuse (same rule as its server).
   const sendBlockedReason = !isApproved
     ? "Review this question first."
-    : viewEntry?.questionType === "LA"
-      ? "Long-answer questions can't become AI Tutor activities yet."
-      : viewVariant?.selectAllThatApply
-        ? "Select-all-that-apply questions can't become AI Tutor activities yet."
-        : courseLoadFailed
-          ? "Couldn't load this course. Close and reopen the question to try again."
-          : null;
+    : viewVariant?.selectAllThatApply
+      ? "Select-all-that-apply questions can't become AI Tutor activities yet."
+      : courseLoadFailed
+        ? "Couldn't load this course. Close and reopen the question to try again."
+        : null;
   const canEditDraft = canEditResource(viewOwner) && !isApproved;
   const canEditMetadata = canEditResource(viewOwner);
 
@@ -1139,10 +1136,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       const generated = response?.data?.questions?.[0];
       if (!generated)
         throw new Error("AI service did not return a question. Try a different prompt.");
-      const inferredType: QuestionType =
-        generated.type === "SA" || generated.type === "MCQ" || generated.type === "LA"
-          ? generated.type
-          : "MCQ";
+      const inferredType: QuestionType = inferGeneratedType(generated);
       const inferredDifficulty: QuestionDifficulty =
         generated.difficulty === "easy" || generated.difficulty === "hard"
           ? generated.difficulty
@@ -1521,7 +1515,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                   </div>
                 </section>
 
-                {/* MCQ choices — card-grid vocabulary; SA/LA fall through to the answer block */}
+                {/* MCQ choices — card-grid vocabulary; written responses fall through to the answer block */}
                 {viewEntry.questionType === "MCQ" &&
                   (editingChoices ? (
                     <section>
@@ -1693,7 +1687,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                     </section>
                   ))}
 
-                {/* Answer — green-rail summary for SA/LA and the resolved MCQ key */}
+                {/* Answer — green-rail summary for written responses and the resolved MCQ key */}
                 {(viewVariant.answer ||
                   (viewEntry.questionType === "MCQ" &&
                     viewVariant.selectAllThatApply &&

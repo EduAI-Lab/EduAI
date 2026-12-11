@@ -42,7 +42,7 @@ export interface EduAIChatResponse {
 }
 
 export interface EduAIQuestionGenerationRequest {
-  questionType?: "MCQ" | "SA" | "LA";
+  questionType?: "MCQ" | "SA";
   /** QM topic IDs used to retrieve only their linked course files. */
   topicIds?: string[] | null;
   prompt: string;

@@ -61,10 +61,10 @@ describe("QuestionOutputPanel", () => {
     expect(label).toHaveTextContent("*");
   });
 
-  it("marks the model-answer field optional for LA when answerRequired is false", () => {
+  it("marks the model-answer field optional for a written response when answerRequired is false", () => {
     render(
       <QuestionOutputPanel
-        {...baseProps({ questionType: "LA", variantAnswer: "", answerRequired: false })}
+        {...baseProps({ questionType: "SA", variantAnswer: "", answerRequired: false })}
       />,
     );
 

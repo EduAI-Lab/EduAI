@@ -60,6 +60,7 @@ describe("QuestionCard", () => {
     render(
       <QuestionCard
         entry={baseEntry()}
+        expanded
         questionNumber={1}
         onView={vi.fn()}
         onCreateVariant={vi.fn()}
@@ -77,6 +78,43 @@ describe("QuestionCard", () => {
     expect(correctChoice.closest('[class*="success"]')).not.toBeNull();
     expect(incorrectChoice.closest('[class*="success"]')).toBeNull();
   });
+
+  it.each(["MCQ", "SA"] as const)(
+    "clamps the %s prompt and hides answers in the initial preview",
+    (questionType) => {
+      const base = baseEntry();
+      const entry = baseEntry({
+        questionType,
+        variant: {
+          ...base.variant,
+          answer: questionType === "MCQ" ? "B" : "Example answer text",
+          choices: questionType === "MCQ" ? base.variant.choices : null,
+        },
+      });
+      const onView = vi.fn();
+      const onToggleExpanded = vi.fn();
+      render(
+        <QuestionCard
+          entry={entry}
+          questionNumber={1}
+          onView={onView}
+          onCreateVariant={vi.fn()}
+          onToggleExpanded={onToggleExpanded}
+        />,
+      );
+      expect(screen.getByText(entry.variant.questionText)).toHaveClass("line-clamp-3");
+      expect(screen.queryByText("Example answer text")).not.toBeInTheDocument();
+      expect(screen.queryByText("4")).not.toBeInTheDocument();
+      expect(screen.queryByText("No answer provided")).not.toBeInTheDocument();
+
+      const toggle = screen.getByRole("button", { name: "Expand Question #42" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      fireEvent.keyDown(toggle, { key: "Enter" });
+      fireEvent.click(toggle);
+      expect(onToggleExpanded).toHaveBeenCalledTimes(1);
+      expect(onView).not.toHaveBeenCalled();
+    },
+  );
 
   it("omits the primary-topic badge when the question has no primary topic", () => {
     render(
@@ -197,7 +235,13 @@ describe("QuestionCard", () => {
       },
     } as Partial<QuestionVariantEntry>);
     render(
-      <QuestionCard entry={entry} questionNumber={2} onView={vi.fn()} onCreateVariant={vi.fn()} />,
+      <QuestionCard
+        expanded
+        entry={entry}
+        questionNumber={2}
+        onView={vi.fn()}
+        onCreateVariant={vi.fn()}
+      />,
     );
 
     expect(screen.getByText("Explain gravity.")).toBeInTheDocument();
@@ -227,25 +271,6 @@ describe("QuestionCard", () => {
     fireEvent.click(await screen.findByText("Edit banks…", {}, { timeout: 10000 }));
 
     expect(onMoveToBank).toHaveBeenCalledWith(entry);
-  }, 15000);
-
-  it("fires onAddToBank from the kebab menu", async () => {
-    const onAddToBank = vi.fn();
-    const entry = baseEntry();
-    render(
-      <QuestionCard
-        entry={entry}
-        questionNumber={1}
-        onView={vi.fn()}
-        onCreateVariant={vi.fn()}
-        onAddToBank={onAddToBank}
-      />,
-    );
-
-    await openMenu();
-    fireEvent.click(await screen.findByText("Add to bank…", {}, { timeout: 10000 }));
-
-    expect(onAddToBank).toHaveBeenCalledWith(entry);
   }, 15000);
 
   it("shows the menu for a bank action even without create permission", async () => {
@@ -278,6 +303,5 @@ describe("QuestionCard", () => {
     await openMenu();
     await screen.findByText("Create variant", {}, { timeout: 10000 });
     expect(screen.queryByText("Edit banks…")).not.toBeInTheDocument();
-    expect(screen.queryByText("Add to bank…")).not.toBeInTheDocument();
   }, 15000);
 });

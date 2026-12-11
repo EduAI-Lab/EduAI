@@ -65,7 +65,9 @@ Set course topics when creating a bank or use **Edit bank topics** later. The sa
 
 When creating a question, select any of the banks that share a primary or secondary topic. In the AI review step, batch bank selections apply only to drafts with matching topics. Each draft can override its own bank selections.
 
-Choose **Edit banks** from a question card or its details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected.
+In **Questions** and in a bank, cards start collapsed with up to three lines of the prompt. Answer choices and written answers appear when you expand a card with its chevron. **Expand all** and **Collapse all** in the header apply to the visible cards on the current page. Filtering preserves the expansion state of cards hidden by the filter. Select the card itself to open question details.
+
+Choose **Edit banks** from a question card’s actions menu in the Questions list, a bank-filtered view, or the question details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected. Saving applies only the checkboxes you changed and preserves other membership edits made while the dialog was open. If the bank list fails to load, the dialog shows an error and blocks saving.
 
 Deploy the Core database migration before enabling bank topics in QM. Existing banks start with empty topic lists. Topics are stored on banks and questions. The follow-up migration removes the unused membership topic column only if it contains no topic IDs.
 
@@ -84,7 +86,7 @@ Core's `POST /api/courses/:courseId/topic-material-context` accepts `topicIds` a
 
 In the AI composer, **Save** persists the selected drafts and keeps the composer open. Saved drafts are removed from the pending list; unselected drafts remain. You can generate another batch and continue saving. **Save and Exit** persists the selected drafts and returns to the course. Both actions use the Draft/Reviewed and sharing choices and disable saving during writes; after a partial failure, already-saved drafts are removed so retrying does not save them again.
 
-Each composer request can generate up to **10 multiple-choice questions** or **5 short-answer or long-answer questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
+Each composer request can generate up to **10 multiple-choice questions** or **5 written-response questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
 
 The original `POST /api/eduai/generate-questions` endpoint also accepts `streaming: true` for a newline-delimited JSON response. Existing clients can continue requesting a JSON response at the same URL. The composer accepts both response formats. Generation uses at most two concurrent batches, usually one question per batch and up to two for Qwen 2B multiple-choice generation. Repeated or incomplete drafts are excluded and can be replaced within the request budget.
 

@@ -80,7 +80,7 @@ const bankErrorBodySchema = z.object({ error: z.string() }).partial();
 
 const TYPE_OPTIONS = [
   { value: "MCQ" as const, label: "MCQ" },
-  { value: "SHORT_TEXT" as const, label: "Short answer" },
+  { value: "SHORT_TEXT" as const, label: "Written response" },
 ];
 
 interface AddActivityPanelProps {
@@ -546,7 +546,7 @@ export default function AddActivityPanel({
             detail:
               type === "MCQ"
                 ? "Click the letter beside the right choice."
-                : "Optional for short answers: staff compare against it when grading.",
+                : "Optional for written responses: staff compare against it when grading.",
           },
           {
             key: "topic",
@@ -641,7 +641,7 @@ export default function AddActivityPanel({
               >
                 <span className="text-sm font-medium">{bankQuestion.content}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {bankQuestion.type === "MCQ" ? "MCQ" : "Short answer"}
+                  {bankQuestion.type === "MCQ" ? "MCQ" : "Written response"}
                   {bankQuestion.topicName ? ` · ${bankQuestion.topicName}` : ""}
                 </span>
               </button>
@@ -652,8 +652,8 @@ export default function AddActivityPanel({
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              Long-answer and multiple-answer questions are not shown — an activity is MCQ (single
-              correct answer) or short answer.
+              Multiple-answer questions are not shown — an activity is MCQ (single correct answer)
+              or written response.
             </p>
           </div>
         ) : null}
@@ -831,7 +831,8 @@ export default function AddActivityPanel({
                   aria-describedby="new-activity-answer-help"
                 />
                 <p id="new-activity-answer-help" className="text-xs text-muted-foreground">
-                  Not used for auto-grading. Short answers go to Needs grading for staff to mark.
+                  Not used for auto-grading. Written responses go to Needs grading for staff to
+                  mark.
                 </p>
               </div>
             )}

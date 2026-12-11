@@ -611,7 +611,40 @@ function withWireTopicId<Params extends { topicId?: string | number }>(
 
 let meInFlight: Promise<{ user: User | null }> | null = null;
 
+const studentPreviewSchema = z.object({
+  course: courseDetailSchema,
+  topics: z.array(z.string()),
+  modulesTotal: z.number(),
+  module: z.object({ id: z.number(), title: z.string() }).nullable(),
+  lesson: z
+    .object({ id: z.number(), title: z.string(), contentMd: z.string().nullable() })
+    .nullable(),
+  rows: z.array(
+    z.object({
+      id: z.number(),
+      title: z.string().nullable(),
+      description: z.string().nullable().optional(),
+      instructionsMd: z.string().optional(),
+      hints: z.array(z.string()).optional(),
+      figure: z.object({ url: z.string(), alt: z.string() }).nullish(),
+      question: z.string().optional(),
+      options: z
+        .object({ choices: z.array(z.string()) })
+        .nullable()
+        .optional(),
+    }),
+  ),
+  page: z.number(),
+  hasNextPage: z.boolean(),
+});
+
 export const api = {
+  studentPreview: (coreOfferingId: string, search: URLSearchParams) =>
+    decode(
+      http(`/api/student-preview/${encodeURIComponent(coreOfferingId)}?${search}`),
+      studentPreviewSchema,
+    ),
+
   me: () => {
     if (meInFlight) return meInFlight;
     // #446: bound the session probe so a hung upstream can't strand the
@@ -822,8 +855,8 @@ export const api = {
     }),
   /**
    * Shared bank questions available to build an activity from (Task 2). The
-   * server already excludes long-answer AND select-all-that-apply questions
-   * (an activity's single `correctIndex` cannot represent either), so this
+   * server already excludes select-all-that-apply questions
+   * (an activity's single `correctIndex` cannot represent them), so this
    * must not re-filter. The server fills the page across as many Core pages as
    * it needs, so a full run of unusable questions no longer yields an empty
    * result. `hasMore` is surfaced as-is, never turned into a count, and

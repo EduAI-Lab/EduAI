@@ -108,7 +108,7 @@ describe("useEduAIStatus additional branches", () => {
     expect(result.current.message).toMatch(/could not be validated/i);
   });
 
-  it("points to Settings/UBC network when no cloud key is saved and the probe fails", async () => {
+  it("reports a failed check without assuming a VPN problem", async () => {
     getAllApiKeys.mockResolvedValue({});
     testApiKey.mockResolvedValue({ success: false });
 
@@ -118,7 +118,7 @@ describe("useEduAIStatus additional branches", () => {
     });
 
     const { result } = renderHook(() => useEduAIStatus());
-    expect(result.current.message).toMatch(/UBC-hosted AI is unavailable/i);
+    expect(result.current.message).toMatch(/AI connection check was unsuccessful/i);
   });
 
   it("treats hasCloudKey storage errors as no key saved", async () => {
@@ -132,7 +132,7 @@ describe("useEduAIStatus additional branches", () => {
 
     const { result } = renderHook(() => useEduAIStatus());
     expect(result.current.status).toBe("error");
-    expect(result.current.message).toMatch(/UBC wifi\/VPN/i);
+    expect(result.current.message).toMatch(/Could not complete the AI connection check/i);
   });
 
   it("uses the network-check message on a thrown error when a cloud key exists", async () => {

@@ -47,24 +47,14 @@ describe("convertVariantToCanvasQuestion", () => {
     );
   });
 
-  it("builds short_answer for SA type", () => {
+  it("builds a hand-graded essay for a written response (SA)", () => {
     const payload = convertVariantToCanvasQuestion(
       { questionText: "Short?", answer: "ok" },
       baseMeta("SA"),
       2,
       "S1",
     );
-    expect(payload.question_type).toBe("short_answer_question");
-    expect(payload.answers[0].answer_text).toBe("ok");
-  });
-
-  it("builds essay for LA type", () => {
-    const payload = convertVariantToCanvasQuestion(
-      { questionText: "Long?", answer: "paragraph" },
-      baseMeta("LA"),
-      1,
-      "S1",
-    );
     expect(payload.question_type).toBe("essay_question");
+    expect(payload.answers[0].answer_text).toBe("ok");
   });
 });

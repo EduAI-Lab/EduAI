@@ -269,12 +269,16 @@ export const exportAssessmentToCanvas = async (
   }
 };
 
-/** Converts a local variant into a Canvas quiz question payload (MCQ/SA/LA supported). */
+/**
+ * Converts a local variant into a Canvas quiz question payload. MCQ becomes a
+ * multiple-choice question; a written response (SA) becomes an essay question,
+ * graded by hand, because Canvas short-answer questions only auto-grade exact
+ * matches.
+ */
 const convertVariantToCanvasQuestion = (variant, questionMetadata, position, sectionName) => {
   const questionText = variant.questionText || "";
   const answerText = variant.answer || "";
   const isMCQ = questionMetadata.type === "MCQ";
-  const isLongAnswer = questionMetadata.type === "LA";
 
   const baseQuestion = {
     question_name: `${position}. ${questionMetadata.description || "Question"}`,
@@ -310,10 +314,10 @@ const convertVariantToCanvasQuestion = (variant, questionMetadata, position, sec
       })),
     };
   } else {
-    // Long/short answer question
+    // Written response
     return {
       ...baseQuestion,
-      question_type: isLongAnswer ? "essay_question" : "short_answer_question",
+      question_type: "essay_question",
       answers: [
         {
           answer_text: answerText || "Sample answer",
@@ -649,8 +653,9 @@ const convertCanvasQuestionToVariant = (canvasQuestion) => {
     };
   }
 
+  // Essay and short-answer questions both import as a written response (SA).
   if (questionType === "essay_question") {
-    localType = "LA";
+    localType = "SA";
     const answers = canvasQuestion.answers || [];
     if (answers.length > 0) {
       const text = getCanvasAnswerText(answers[0]);

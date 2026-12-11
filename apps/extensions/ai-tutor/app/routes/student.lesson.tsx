@@ -91,7 +91,7 @@ const PLAYER_ACTIVITY_PAGE_SIZE = 50;
 /** Fetch the next page once the student is this close to the loaded end. */
 const PLAYER_PREFETCH_MARGIN = 5;
 
-/** Shown when a submit returns isCorrect=null (short answers wait for staff grading). */
+/** Shown when a submit returns isCorrect=null (written responses wait for staff grading). */
 const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
 
 type StudentFeedbackState = {

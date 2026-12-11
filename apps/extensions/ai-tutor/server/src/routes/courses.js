@@ -51,6 +51,8 @@
  */
 
 import express from "express";
+import { z } from "zod";
+import { loadStudentPreview } from "../services/studentPreview.js";
 import { prisma } from "../config/database.js";
 import { requireRole, isCourseAdmin } from "../middleware/auth.js";
 import {
@@ -85,6 +87,7 @@ import {
   listCoreAdminUsers,
   listEduAiCourseEnrollmentsServiceKey,
   listEduAiCourses,
+  validateCoreStudentPreview,
 } from "../services/eduaiClient.js";
 import {
   indexCoreCoursesById,
@@ -125,6 +128,51 @@ import {
 const router = express.Router();
 
 router.use("/courses/:courseId", gateCourseById());
+
+const positivePreviewId = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .pipe(z.number().int().min(1).max(2147483647));
+const previewQuery = z
+  .object({
+    moduleId: positivePreviewId.optional(),
+    lessonId: positivePreviewId.optional(),
+    figureId: positivePreviewId.optional(),
+    page: positivePreviewId.refine((page) => page <= 1000).optional(),
+  })
+  .refine(
+    ({ moduleId, lessonId, figureId }) =>
+      (!lessonId || Boolean(moduleId)) && (!figureId || Boolean(lessonId)),
+  );
+
+router.get("/student-preview/:coreOfferingId", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const query = previewQuery.safeParse(req.query);
+  if (!query.success) return res.status(400).json({ error: "Invalid preview request" });
+  try {
+    const course = await validateCoreStudentPreview(
+      req.params.coreOfferingId,
+      getEduAiCookieForRequest(req),
+    );
+    if (!course) {
+      return res.status(410).json({ error: "Return to Core and restart Student Preview." });
+    }
+    const result = await loadStudentPreview(course, {
+      ...query.data,
+      page: query.data.page ?? 1,
+    });
+    if (result.status === 404)
+      return res.status(404).json({ error: "Preview unavailable for this course" });
+    if (result.figure) {
+      res.set({ "Content-Type": result.figure.mimeType, "X-Content-Type-Options": "nosniff" });
+      return res.send(result.figure.bytes);
+    }
+    return res.json(result.data);
+  } catch (error) {
+    return sendSafeError(res, error, "Unable to load student preview");
+  }
+});
 
 const COURSE_COLLECTION_AUTH_UNAVAILABLE_CODE = "COURSE_COLLECTION_AUTH_UNAVAILABLE";
 const COURSE_COLLECTION_AUTH_UNAVAILABLE_MESSAGE = "Course collection authorization unavailable";
@@ -685,7 +733,7 @@ router.post(
  * Only EduAI-imported courses have a bank; a native course returns 400 rather
  * than a misleading empty list.
  * Returns `{ questions, hasMore, nextOffset }`. The service reads as many Core
- * pages as it needs to fill `limit` *usable* rows, so a run of long-answer or
+ * pages as it needs to fill `limit` *usable* rows, so a run of
  * select-all-that-apply questions no longer returns an empty picker (#1652
  * review). `hasMore` can only ever say "there may be more" — never an exact
  * remaining count, since the filter runs after Core already paged, and no
@@ -737,7 +785,7 @@ router.get(
  * Auth and course checks match the list route above.
  * Returns `{ question }` in the list item shape; 404 when Core has no such
  * question, it belongs to another course, or it is not shared; 422 with a
- * plain-English reason for long-answer or select-all-that-apply questions.
+ * plain-English reason for select-all-that-apply questions.
  */
 router.get(
   "/courses/:courseId/bank-questions/:questionId",

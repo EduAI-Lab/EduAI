@@ -145,14 +145,14 @@ describe("convertCanvasQuestionToVariant", () => {
     expect(out.questionText).toBe("Choose:");
   });
 
-  it("converts an essay question to LA with the first answer text", () => {
+  it("converts an essay question to a written response (SA) with the first answer text", () => {
     const out = convertCanvasQuestionToVariant({
       question_name: "Essay",
       question_text: "Discuss recursion.",
       question_type: "essay_question",
       answers: [{ answer_text: "A long model answer" }],
     });
-    expect(out.type).toBe("LA");
+    expect(out.type).toBe("SA");
     expect(out.answer).toBe("A long model answer");
     expect(out.choices).toBeNull();
   });
@@ -208,19 +208,19 @@ describe("convertVariantToCanvasQuestion", () => {
     expect(out.answers[0]).toMatchObject({ answer_text: "one", answer_weight: 100 });
   });
 
-  it("builds an essay question for LA type", () => {
+  it("exports a written response (SA) as a hand-graded essay question", () => {
     const out = convertVariantToCanvasQuestion(
       { questionText: "Explain", answer: "Because" },
-      { type: "LA" },
+      { type: "SA" },
       1,
     );
     expect(out.question_type).toBe("essay_question");
     expect(out.answers[0].answer_text).toBe("Because");
   });
 
-  it("builds a short answer question and defaults a missing answer", () => {
+  it("defaults a written response's missing answer", () => {
     const out = convertVariantToCanvasQuestion({ questionText: "Name?" }, { type: "SA" }, 1);
-    expect(out.question_type).toBe("short_answer_question");
+    expect(out.question_type).toBe("essay_question");
     expect(out.answers[0].answer_text).toBe("Sample answer");
   });
 });
