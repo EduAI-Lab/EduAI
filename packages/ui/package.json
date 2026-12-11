@@ -14,6 +14,7 @@
     "./not-found-state": "./src/not-found-state.tsx",
     "./theme-provider": "./src/theme-provider.tsx",
     "./theme-sync": "./src/lib/theme-sync.ts",
+    "./theme-bootstrap": "./src/lib/theme-bootstrap.ts",
     "./core-url": "./src/lib/core-url.ts",
     "./theme-sync-initializer": "./src/theme-sync-initializer.tsx",
     "./tooltip": "./src/ui/tooltip.tsx",

@@ -3,8 +3,13 @@ import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
+
+// Relative, not `@eduai/ui/theme-bootstrap`: the config bundler leaves package
+// imports to Node, which cannot load the package's TypeScript source.
+import { THEME_BOOTSTRAP_SCRIPT } from "../../../../../packages/ui/src/lib/theme-bootstrap";
 
 const frontendDir = path.dirname(fileURLToPath(import.meta.url));
 const extensionRoot = path.resolve(frontendDir, "../..");
@@ -15,8 +20,20 @@ const extensionRoot = path.resolve(frontendDir, "../..");
 // fallback font in dev while Core/AI Tutor do not (#1575).
 const monorepoRoot = path.resolve(frontendDir, "../../../../..");
 
+/**
+ * Puts the shared theme no-flash script (light by default, cross-app cookie
+ * first) at the top of <head>, the same script Core and AI Tutor render, so
+ * the three apps cannot drift apart again (#2356).
+ */
+const themeBootstrap: Plugin = {
+  name: "eduai-theme-bootstrap",
+  transformIndexHtml: () => [
+    { tag: "script", children: THEME_BOOTSTRAP_SCRIPT, injectTo: "head-prepend" },
+  ],
+};
+
 export default defineConfig({
-  plugins: [tailwindcss(), react(), tsconfigPaths()],
+  plugins: [themeBootstrap, tailwindcss(), react(), tsconfigPaths()],
   css: {
     devSourcemap: false,
   },

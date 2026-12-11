@@ -105,7 +105,8 @@ export const AIServiceIndicators = ({
         active={ubcOnline}
         onClick={onRefresh}
       >
-        <span className="text-[9px] font-bold leading-none tracking-tight">UBC</span>
+        {/* Reads "AI" like the shared chip (#2356); the accessible name keeps "UBC-hosted". */}
+        <span className="text-[11px] font-bold leading-none tracking-tight">AI</span>
       </Chip>
       {phaseLabel !== null && (
         <span
