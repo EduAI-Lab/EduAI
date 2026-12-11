@@ -85,6 +85,8 @@ Instructors can add a course topic directly from the Add Activity modal; the top
 
 ### [Question Maker](apps/extensions/question-maker/)
 
+The question composer uses Core's current fleet snapshot for both its start screen and in-flow UBC status indicators. A failed legacy connection probe alone does not imply an outage or a VPN requirement.
+
 Full-stack tool for building course question banks and assessments. Supports AI-assisted question authoring, OCR upload, Canvas import/export, and assessment variant workflows.
 
 Question authoring surfaces let instructors expand an explicit “Add topic” control when they need to create a Core-synchronized course topic. Authoring toasts appear in the top-right and can be dismissed.

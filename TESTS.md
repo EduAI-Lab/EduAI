@@ -2471,3 +2471,12 @@ Question-generation PR review regression checks:
 | [Question composer](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionComposerPage.test.tsx) | Offers banks by primary or secondary topic, requires opt-in, saves batch choices and per-draft overrides, preserves batched topic edits, and keeps regeneration on the intended draft. |
 | [Question details](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogView.test.tsx), [question card](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx), and [membership dialog](apps/extensions/question-maker/app/frontend/src/tests/unit/MoveQuestionToBankDialog.test.tsx) | Open Edit banks, prefill memberships, select all, add before removing, keep existing memberships when an add fails, and retry an interrupted save without repeating successful additions. |
 | [Bank lifecycle E2E](tests/e2e/tests/question-maker/workflows.spec.ts) | Exercises saved bank topics, per-membership topic data, and adding and removing one membership while retaining the others across QM and Core. |
+
+## PR #2350 fleet-status review regressions
+
+| Test | Coverage |
+|---|---|
+| [AIServiceIndicators.test.tsx](apps/extensions/question-maker/app/frontend/src/tests/unit/AIServiceIndicators.test.tsx) | Neutral missing-message fallback, operational fleet overriding a failed legacy probe, and refreshing the shared fleet snapshot. |
+| [QuestionAIControls.test.tsx](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionAIControls.test.tsx) | Current operational/outage, stale outage and unknown fleet snapshots drive the in-flow chip and warning consistently. |
+| [QuestionWizardSteps.test.tsx](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionWizardSteps.test.tsx) | The AI-step status chip receives the fleet snapshot and remains green after a failed legacy probe. |
+| [all-roles-workflows.spec.ts](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) | Advance through the new-question wizard after a rate-limited probe and confirm the AI-step chip remains green with an Online tooltip when the fleet is operational. |
