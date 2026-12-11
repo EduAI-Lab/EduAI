@@ -8,11 +8,8 @@ Source issues: [Making Pull Requests #67](https://github.com/EduAI-Lab/EduAI/iss
 
 ## 1. Making Issues
 
-Issue conventions now live in [`docs/ISSUE-CONVENTIONS.md`](ISSUE-CONVENTIONS.md), and every issue is created with the **EduAI Task** form (`.github/ISSUE_TEMPLATE/task.yml`). In short:
+Create issues with the **EduAI Task** form (`.github/ISSUE_TEMPLATE/task.yml`). Follow the [issue conventions](core/developer/reference/issue-conventions.md) for titles, board fields, and epic assignments.
 
-- **Title** — a plain description of the work. No size or week prefix (the old `M: Week 1 - …` format is retired).
-- **Size, Priority, Iteration** — set as fields on the **Edu AI Core** board (https://github.com/orgs/EduAI-Lab/projects/8), not in the title.
-- **Epic** — an `EPIC: <link>` line in the body plus the matching `epic/*` label.
 - **Hours** — one line per contributor per week: `Hours to complete (Week N): X hours [github-handle]` (bracketed GitHub handles only).
 - **Assignees** — assign everyone working on the issue.
 
@@ -22,7 +19,8 @@ Issue conventions now live in [`docs/ISSUE-CONVENTIONS.md`](ISSUE-CONVENTIONS.md
 
 ## 2. Git Workflow
 
-Full workflow doc: [Git Workflow Google Doc](https://docs.google.com/document/d/1n0o6d3sM1boKVt9ool5KB1fBPQ30CBkbbIKWlsLXRqs/edit?usp=sharing)  
+Full workflow doc: [Git Workflow Google Doc](https://docs.google.com/document/d/1n0o6d3sM1boKVt9ool5KB1fBPQ30CBkbbIKWlsLXRqs/edit?usp=sharing)
+
 See also: [Git Workflow Issue #120](https://github.com/EduAI-Lab/EduAI/issues/120)
 
 ### Commit hygiene
@@ -72,7 +70,7 @@ The staged-file pre-commit hooks are a quick check. Run the root pre-push comman
 8. **Assign yourself (and all contributors) as PR assignees** — everyone working on the PR should be assigned to it
 9. **Assign a reviewer** — one approval is required to merge
 
-> `CHANGELOG.md` is deprecated and archived at [`docs/deprecated/CHANGELOG.md`](deprecated/CHANGELOG.md). Do not add entries — the PR and its linked issues are the record of the change.
+> `CHANGELOG.md` is deprecated and archived at [`docs/core/developer/reference/history/changelog.md`](core/developer/reference/history/changelog.md). Do not add entries — the PR and its linked issues are the record of the change.
 
 ### PR Description Template
 

@@ -20,7 +20,7 @@
 - [Real-user pilot protocol](#real-user-pilot-protocol)
 - [Participant task scripts](#participant-task-scripts)
 - [Collecting and analyzing data](#collecting-and-analyzing-data)
-- [Implementation status (what works today)](#implementation-status-what-works-today)
+- [Implementation status snapshot (2026-06-12)](#implementation-status-snapshot-2026-06-12)
 - [Privacy and BREB notes](#privacy-and-breb-notes)
 - [Quick reference commands](#quick-reference-commands)
 
@@ -53,13 +53,15 @@ When Assist is ON and `ADHD_ASSIST_OVERSIGHT` is enabled (default), the server:
 
 Do **not** jump straight to participants. Use three layers:
 
-```text
-Layer 1 — Synthetic pre-flight     npm run eval:adhd (S1/S2/S3/S5, mode=on)
-         ↓ pass structural checks + save transcripts
-Layer 2 — Staging smoke with telemetry   real login, a few chat turns, verify assistive_events rows
-         ↓ confirm DB + report script
-Layer 3 — Real-user pilot            8–12 participants, within-subject OFF ↔ ON
-         ↓ Cohen's d + subjective scales
+```mermaid
+flowchart TD
+    preflight["1. Synthetic pre-flight<br/>npm run eval:adhd with S1, S2, S3, and S5 in ON mode"]
+    staging["2. Staging smoke test<br/>Sign in, send a few chat turns, and check assistive_events"]
+    pilot["3. Pilot with 8–12 participants<br/>Compare OFF and ON within each participant"]
+    results["Analyze Cohen's d and subjective scales"]
+    preflight -->|"Pass structural checks and save transcripts"| staging
+    staging -->|"Confirm database events and the report script"| pilot
+    pilot --> results
 ```
 
 Layer 1 proves Phase 3 oversight works on canonical probes (including **gradient descent** in S1 and **re-orientation** in S2/S3) before you spend participant time.
@@ -77,7 +79,7 @@ Before any test session:
 | Dev server | `npm run dev` from `apps/core` (default `http://localhost:3000`) |
 | Model + keys | Participant-facing model configured (e.g. `google:gemini-2.5-flash`) |
 | Git SHA logged | `git rev-parse --short HEAD` — note in session notes |
-| Baseline latency | Optional: record TTFT/total and conditions using [`PERFORMANCE.md`](../../rag-ai/PERFORMANCE.md) |
+| Baseline latency | Optional: record TTFT/total and conditions using [`PERFORMANCE.md`](../../core/developer/architecture/rag-ai/performance.md) |
 
 **Study build vs dev defaults:** If you use demo session caps (`CHAT_SESSION_MAX_CHARS=2000`, etc.), record that in your Form A notes — it affects long-thread behavior.
 
@@ -140,7 +142,7 @@ Counterbalance order (half A→B, half B→A) to control learning effects.
 
 ADHD-relevant latency matters. Before/after Phase 3 PRs, log warm **TTFT** and **Total** for the S1 probe. Regression rule from the latency sprint doc: do not worsen warm Total by more than **15%** vs `main` at the same model unless explicitly accepted.
 
-See: [`docs/rag-ai/PERFORMANCE.md`](../../rag-ai/PERFORMANCE.md)
+See: [`docs/core/developer/architecture/rag-ai/performance.md`](../../core/developer/architecture/rag-ai/performance.md)
 
 ---
 
@@ -162,12 +164,12 @@ These measure **platform UX** — how easy it is to read, navigate, and resume w
 
 Allowed metric keys (sanitized server-side): `durationMs`, `success`, `path`, `elementId`, `expandTarget`, `fromMode`, `toMode`, `clientTimestamp`.
 
-**Example POST** (from browser, session cookie required):
+**Example POST.** Use the target environment's configured session cookie name and value.
 
 ```bash
 curl -X POST "http://localhost:3000/api/assistive-events" \
   -H "Content-Type: application/json" \
-  -H "Cookie: better-auth.session_token=..." \
+  -H "Cookie: <session-cookie-name>=<session-cookie-value>" \
   -d '{
     "eventType": "re_orientation",
     "chatId": "cmxxxxxxxxxxxxxxxx",
@@ -364,7 +366,11 @@ The helper script `record-form-a-phase3.mjs` referenced in #534 may need to be c
 
 ---
 
-## Implementation status (what works today)
+<a name="implementation-status-what-works-today"></a>
+
+## Implementation status snapshot (2026-06-12)
+
+Verify these capabilities against the current application before planning a pilot.
 
 | Capability | Status |
 | ---------- | ------ |
@@ -435,7 +441,7 @@ git rev-parse --short HEAD
 | `apps/core/app/routes/api/assistive-events.ts` | Client event POST endpoint |
 | `apps/core/scripts/eval-adhd-assist.mjs` | Form A synthetic runner |
 | `docs/research/adhd-phase3/scripts/report-adhd-metrics.ts` | OFF vs ON aggregation |
-| `docs/rag-ai/PERFORMANCE.md` | Current performance measurement guidance |
+| `docs/core/developer/architecture/rag-ai/performance.md` | Current performance measurement guidance |
 
 ---
 

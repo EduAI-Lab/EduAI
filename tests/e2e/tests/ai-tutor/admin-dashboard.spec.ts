@@ -7,7 +7,7 @@
  * AI tutor health, weekly tutoring sessions, a courses preview, recent tutor
  * replies, and an inline Getting started checklist.
  *
- * Path inventory: `docs/end-to-end-user-workflows/ai-tutor-workflows.md`.
+ * Path inventory: `docs/ai-tutor/developer/reference/end-to-end-user-workflows.md`.
  */
 import { test, expect } from "@playwright/test";
 import { confirmBugReportSent, loginAsAdmin, openBugReport } from "../helpers/at-ui";

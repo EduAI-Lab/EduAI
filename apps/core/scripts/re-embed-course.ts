@@ -6,7 +6,7 @@
  *   npm run re-embed:course -- --mismatched   (every course RAG skips: indexed by a different
  *                                              embedding provider than queries now use)
  *
- * See docs/rag-ai/EMBEDDINGS.md
+ * See docs/core/developer/architecture/rag-ai/embeddings.md
  */
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";

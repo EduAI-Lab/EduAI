@@ -1,4 +1,4 @@
-// Generated from docs/ONBOARDING.md by scripts/generate-onboarding.mjs.
+// Generated from docs/core/user/onboarding.md by scripts/generate-onboarding.mjs.
 // Do not edit; run npm run onboarding:generate.
 export const ONBOARDING_PAGES = {
   "core.courses": {
@@ -87,7 +87,7 @@ export const ONBOARDING_PAGES = {
       {
         "id": "core.help.Read the guide",
         "title": "Read the guide",
-        "body": "Use Help for instructions matched to your role. Penny, when enabled, answers platform how-to questions from the indexed guides."
+        "body": "Use Help for instructions matched to your role. When enabled, Penny answers platform how-to questions using the guide pages available to your role."
       },
       {
         "id": "core.help.Report a problem",
@@ -211,7 +211,7 @@ export const ONBOARDING_PAGES = {
       {
         "id": "question-maker.course.Choose a workspace tab",
         "title": "Choose a workspace tab",
-        "body": "Overview summarizes the course. Questions and Banks hold its questions, Assessments groups them, and Canvas, shown when the course is linked to Canvas, offers supported import and export flows."
+        "body": "Overview summarizes the course. Questions and Banks hold its questions, and Assessments groups them. In a Canvas-linked course, eligible staff can import and export from the Canvas tab."
       },
       {
         "id": "question-maker.course.Keep topics aligned",

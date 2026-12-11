@@ -6,7 +6,7 @@
  * (#2209): the "Your courses" card grid, then a side column with the
  * "Continue learning" resume panel and the "At a glance" stats.
  *
- * Path inventory: `docs/end-to-end-user-workflows/ai-tutor-workflows.md`.
+ * Path inventory: `docs/ai-tutor/developer/reference/end-to-end-user-workflows.md`.
  */
 import { test, expect } from "@playwright/test";
 import { AI_TUTOR_API_URL } from "../../playwright.config";
