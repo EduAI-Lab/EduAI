@@ -14,8 +14,8 @@ Platform-wide contracts are owned by Core. Existing specs, research protocols an
 
 ## Architecture
 
-- [Question Maker - Architecture Documentation — current with deployment background](architecture/overview.md)
-- [integration summary — current integration claimed](architecture/integration-summary.md)
+- [Question Maker runtime architecture and historical Docker topology](architecture/overview.md)
+- [Question Maker workflow and codebase map](architecture/integration-summary.md)
 - [question generation diagram — current claimed](architecture/diagrams/question-generation-diagram.md)
 - [AI-Powered Question Generation System: High-Level Overview — current claimed](architecture/diagrams/question-generation-system-overview.md)
 - [Question Variant Creation Workflow — current claimed](architecture/diagrams/question-variant-workflow.md)
@@ -56,6 +56,6 @@ Platform-wide contracts are owned by Core. Existing specs, research protocols an
 
 ## Core references with Question Maker provenance
 
-- [question maker eduai api — mixed-current-caller-contract-and-legacy-core-background](../../core/developer/reference/question-maker-eduai-api.md)
+- [Question Maker calls to Core](../../core/developer/reference/question-maker-eduai-api.md)
 - [rag system diagram — conceptual-core-background](../../core/developer/architecture/question-maker-rag/rag-system-diagram.md)
 - [rag system overview — conceptual-core-background](../../core/developer/architecture/question-maker-rag/rag-system-overview.md)

@@ -1,41 +1,36 @@
 # Question Maker - Architecture Documentation
 
-This document describes the technical architecture of the Question Maker application: how it is
-deployed (Apache/Docker/Postgres — largely unchanged since this doc was first written) and how the
-application itself is put together (which has changed substantially — no local accounts, Prisma
-instead of Sequelize, and Canvas credentials now live in Core). Read `app/backend/src/app.js` and
-`app/backend/prisma/schema.prisma` as the actual source of truth; this is a map, not a spec.
+Question Maker is the staff assessment and question-authoring application in the EduAI workspace. It uses Core for identity, course records, Canvas access, and AI completion.
 
 ## Application architecture (current)
 
-- **No local accounts.** Question Maker never issues a JWT or stores a password. The browser holds
-  a Core session cookie; every request is authenticated by forwarding that cookie to Core's
-  `POST /api/sessions/validate` (`src/middleware/auth.js`, `requireAuth`/`authenticateToken`). QM
-  keeps only a thin local `User` row (id/email/name) for FK integrity — `services/authService.js`
-  upserts it on first sight of a Core user, memoized per-process for `USER_ROW_CACHE_TTL_MS`.
-- **Prisma, not Sequelize.** The data model lives in `app/backend/prisma/schema.prisma` (13 models:
-  `User`, `Course`, `CourseAccess`, `Topics`, `QuestionMetadata`, `Variants`, `Assessments`,
-  `AssessmentSections`, `SectionVariants`, `CanvasCourseMapping`, `VariantSelectionCursor`,
-  `CanvasBankMapping`, `CanvasBankQuestionMapping`). Migrations under `prisma/migrations/` are applied
-  with `prisma migrate deploy`; the old Sequelize `schema/` directory no longer exists.
-- **Course is a thin anchor, not a full record.** A `Course` row is just `{ userId, coreCourseId }` —
-  `name`/`code`/`department`/`term`/`year`/`description` are Core-owned and read through on every
-  response (`services/courseListService.js`). Access to a course is resolved from **Core enrollment
-  data**, not local ownership: `middleware/courseAccess.js` ranks callers `admin(4) > unit(3) >
-  instructor(2) > ta(1) > student(0)` and fails closed when Core is unreachable.
-- **Canvas credentials live in Core**, not in this database. QM proxies every Canvas call through
-  Core's `/api/canvas/*` routes (`services/canvasService.js` + `services/coreApiService.js`); there is
-  no `CanvasIntegration` table in `schema.prisma` and no encrypted-credential storage on this side.
-  `utils/encryption.js` (AES-256-GCM) still exists but is dead code in production (its only caller is
-  its own unit test) — the one-time migration script that copied any pre-existing QM-stored tokens
-  into Core uses its own separate implementation instead
-  (`scripts/lib/canvasCredentialReencrypt.js`); see [encryption.md](../reference/encryption.md).
-- **AI calls are admission-controlled.** Every route that reaches EduAI (`middleware/aiAdmission.js`)
-  reserves a caller-scoped provider-call budget and a shared operation deadline *before* touching the
-  database or making an upstream call, on top of a per-caller `express-rate-limit` window.
-- **A per-question advisory lock serializes mutations.** `services/questionMutationFence.js` wraps
-  every question/variant write in a Postgres `pg_advisory_xact_lock`, so approving a variant and
-  pushing it to Core (`services/variant-publish.js`) cannot race a concurrent edit.
+| Layer | Responsibility |
+| --- | --- |
+| [React and Vite SPA](../../../../apps/extensions/question-maker/app/frontend/src/App.tsx) | Renders course, question, and assessment screens. React Router handles browser navigation. The [API client](../../../../apps/extensions/question-maker/app/frontend/src/services/api.ts) sends requests to the Question Maker backend with cookies. |
+| [Express API](../../../../apps/extensions/question-maker/app/backend/src/app.js) | Handles app requests and calls Core when the operation needs shared data or AI. It installs the origin guard and request parsers before registering route modules. The health and readiness endpoints are separate from the authenticated application flows. |
+| [Prisma and PostgreSQL](../../../../apps/extensions/question-maker/app/backend/prisma/schema.prisma) | Store Question Maker's own records, including assessments, variants, mappings, and local course and user references. Course display fields are read through from Core. |
+
+### Request flow
+
+1. The staff member signs into Core. The browser carries the Core session cookie to Question Maker.
+2. The SPA loads session and course state from the Question Maker API. Protected handlers use [authentication middleware](../../../../apps/extensions/question-maker/app/backend/src/middleware/auth.js), which asks Core to validate the cookie. Question Maker uses the resulting Core identity for permission checks and for its local user relation.
+3. On protected course operations, [course access middleware](../../../../apps/extensions/question-maker/app/backend/src/middleware/courseAccess.js) resolves access using Core course, enrollment, and authorized-unit data. The server applies the relevant access rank. The UI uses access information to show the permitted actions.
+4. The handler uses Prisma for local state and calls the relevant Core API for shared data. A user-scoped course list forwards the session, while privileged roster reads support the server's access checks. Course anchors link through `coreCourseId`. Older local course rows can lack that link.
+
+The workspace loads after the frontend confirms the session through `/api/auth/me`. If that request or a matching session failure triggers the API client’s sign-in handler, the browser returns to Core sign-in with the current Question Maker page as its return URL.
+
+### Platform boundaries
+
+- **Identity and courses.** Core owns shared identity, role, enrollment, and course data. See [Core sessions and sign-in](../../../core/developer/reference/extension-contracts.md#sessions-and-sign-in), [course access](../../../core/developer/reference/extension-contracts.md#platform-roles-and-course-access), and [course read-through](../../../core/developer/reference/extension-contracts.md#course-read-through).
+- **Canvas.** Core stores the Canvas connection and makes Canvas requests. Question Maker applies its course guards, forwards the caller's session, and stores its own mapping records. See [Core Canvas credentials](../../../core/developer/reference/extension-contracts.md#canvas-credentials).
+- **AI and retrieval.** Question Maker requests stateless generation and extraction through Core completion. Core owns course material indexing and retrieval. See [Core retrieval and completion](../../../core/developer/reference/extension-contracts.md#retrieval-and-completion) and the [Question Maker caller map](../../../core/developer/reference/question-maker-eduai-api.md).
+- **Deployment.** Use the [platform deployment guide](../../../core/developer/how-to/deployment.md) for the shared production and s378 procedures. See [Question Maker Compose](../how-to/deployment/README.md) for that separate deployment mechanism.
+
+Use the [codebase summary](integration-summary.md) to find route and UI entry points for specific workflows.
+
+## Historical Docker and proxy topology
+
+The sections and diagrams below describe an earlier Docker Compose deployment. Their host paths, ports, authentication, and operational examples reflect that setup. Use the current runtime and deployment links above when working on today's application.
 
 ## System Architecture Overview
 
