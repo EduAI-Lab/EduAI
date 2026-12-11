@@ -149,6 +149,7 @@ function renderView({
   const view = createElement(CourseDetailManagerView, {
     course,
     access,
+    canPreviewAsStudent: false,
     onPublishChange,
     topics: [],
     enrollments: [],
