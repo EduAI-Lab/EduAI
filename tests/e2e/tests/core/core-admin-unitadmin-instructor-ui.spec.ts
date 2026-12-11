@@ -180,67 +180,48 @@ test.describe("Admin (admin@eduai.local) — console UI walkthrough", () => {
     }
   });
 
-  // Closes the doc's "System Logs page content beyond 'loads without
-  // redirecting'" gap: trigger a real PATCH /api/policies (which
-  // apps/core/app/routes/api/policies.ts writes an audit_logs row with
-  // actionCode POLICY_FLAG_UPDATED) and assert the row actually renders, not
-  // just that the page loads.
-  //
-  // This row lands on the SECURITY tab, not the default "Audit" one — a
-  // first draft of this test assumed otherwise and failed against the live
-  // stack. `db.auditlog.server.ts`'s `buildAuditLogWhere` deliberately
-  // excludes `category: "SECURITY"` rows from the Audit tab's query unless
-  // `includeSecurity`/an explicit `category` filter says otherwise ("Security
-  // tab queries are always hard-scoped to SECURITY so caller mistakes cannot
-  // leak tabs" — same comment, other direction), and `policies.ts` tags this
-  // action `category: "SECURITY"` (toggling a permission gate is a security
-  // control change, verified live: 150 of the seed+run's 305 total audit_logs
-  // rows carry that category and are invisible on the Audit tab by design).
-  test("System Logs (Security tab) renders a real audit-log row after a policy change", async ({
+  // Exercise the real policy-write audit path without changing a permission
+  // that a parallel role-boundary test relies on.
+  test("System Logs (Security tab) renders its own audit-log row after a policy write", async ({
     page,
     playwright,
   }) => {
     const ctx = await newAuthedContext(playwright, USERS.admin);
-    const flagKey = "instructors.canManageEnrollments";
-    let before: boolean | undefined;
+    const flagKey = "chat.webToolsEnabled";
+    const requestId = `e2e-policy-audit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    // A documentation-only address isolates this request from other tests' log rows.
+    const ipAddress = "192.0.2.235";
     try {
       const beforeRes = await ctx.get(`${CORE_URL}/api/policies`);
-      before = (await beforeRes.json()).policies[flagKey] as boolean;
-
+      expect(beforeRes.status()).toBe(200);
+      const before = (await beforeRes.json()).policies[flagKey] as boolean;
       const patchRes = await ctx.patch(`${CORE_URL}/api/policies`, {
-        data: { key: flagKey, value: !before },
+        headers: { "x-request-id": requestId, "x-forwarded-for": ipAddress },
+        data: { key: flagKey, value: before },
       });
       expect(patchRes.status()).toBe(200);
 
-      // The PATCH response above is already awaited, and policies.ts's
-      // fire-and-forget logAuditAction call commits well within a real
-      // network round trip (verified directly against the DB: the row lands
-      // within tens of milliseconds) — so a single fresh navigation is enough.
       await skipDashboardTour(page);
       await injectSession(page, ctx);
-      await page.goto(`${CORE_URL}/admin/logs?tab=security`);
-      await page.waitForLoadState("networkidle");
-
-      await expect(page.getByText("POLICY_FLAG_UPDATED").first()).toBeVisible({
-        timeout: 15_000,
+      const query = new URLSearchParams({
+        tab: "security",
+        actionCode: "POLICY_FLAG_UPDATED",
+        ipAddress,
       });
-      // The Security tab's table (unlike the Audit tab's) has no Entity
-      // column at all — Created/Action/Actor/Outcome/Route/IP/Details only
-      // (verified live). Open the row's "View details" dialog instead, which
-      // renders the full row including entityLabel/details, to confirm this
-      // is *this* change and not a stale pre-existing row that happens to
-      // share the actionCode.
-      await page
-        .getByRole("row", { name: /POLICY_FLAG_UPDATED/ })
-        .first()
-        .getByRole("button", { name: "View details" })
-        .click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible();
-      await expect(dialog.getByText(flagKey).first()).toBeVisible();
+      // Audit persistence is asynchronous. Retry the read rather than assuming
+      // that the PATCH response means the log row is already committed.
+      await expect(async () => {
+        await page.goto(`${CORE_URL}/admin/logs?${query}`);
+        await page
+          .getByRole("row", { name: /POLICY_FLAG_UPDATED/ })
+          .first()
+          .getByRole("button", { name: "View details" })
+          .click({ timeout: 3000 });
+        const dialog = page.getByRole("dialog");
+        await expect(dialog.locator("pre")).toContainText(requestId, { timeout: 3000 });
+        await expect(dialog.locator("pre")).toContainText(flagKey);
+      }).toPass({ timeout: 20_000 });
     } finally {
-      // restore default so this test doesn't leak state into other tests
-      await ctx.patch(`${CORE_URL}/api/policies`, { data: { key: flagKey, value: before } });
       await ctx.dispose();
     }
   });

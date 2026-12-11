@@ -2452,6 +2452,7 @@ CI also checks the Core API metadata and the existing Question Maker clients:
 - [Generation PICT tests](apps/extensions/question-maker/app/backend/tests/integration/generate-questions.pict.integration.test.js) cover access and validation for the existing JSON endpoint with requests within the untyped five-question limit.
 - [API diagnostics tests](apps/extensions/question-maker/app/frontend/src/tests/unit/ApiTestPage.test.tsx) supply a topic ID when checking generation, difficulty validation, and provider errors.
 - [Question Maker authoring browser tests](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) check the Save control and use Save and Exit when verifying persisted draft selections and navigation.
+- The [AI status browser regression](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) checks that the new-question wizard reports a current Core fleet outage and suppresses that warning when the fleet is operational but the legacy connection check returns HTTP 429. Composer unit tests also cover stale and unknown fleet snapshots.
 
 ### Question-generation review regressions
 
@@ -2502,6 +2503,14 @@ E2E_SUITES=question-maker npm run test -w eduai-e2e -- tests/question-maker/work
 | [Question details](apps/extensions/question-maker/app/frontend/src/tests/unit/AddQuestionDialogView.test.tsx), [question card](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionCard.test.tsx), and [membership dialog](apps/extensions/question-maker/app/frontend/src/tests/unit/MoveQuestionToBankDialog.test.tsx) | Open Edit banks, prefill memberships, select all, add before removing, keep existing memberships when an add fails, and retry an interrupted save without repeating successful additions. |
 | [Bank lifecycle E2E](tests/e2e/tests/question-maker/workflows.spec.ts) | Exercises saved bank topics, per-membership topic data, and adding and removing one membership while retaining the others across QM and Core. |
 
+## PR #2350 fleet-status review regressions
+
+| Test | Coverage |
+|---|---|
+| [AIServiceIndicators.test.tsx](apps/extensions/question-maker/app/frontend/src/tests/unit/AIServiceIndicators.test.tsx) | Neutral missing-message fallback, operational fleet overriding a failed legacy probe, and refreshing the shared fleet snapshot. |
+| [QuestionAIControls.test.tsx](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionAIControls.test.tsx) | Current operational/outage, stale outage and unknown fleet snapshots drive the in-flow chip and warning consistently. |
+| [QuestionWizardSteps.test.tsx](apps/extensions/question-maker/app/frontend/src/tests/unit/QuestionWizardSteps.test.tsx) | The AI-step status chip receives the fleet snapshot and remains green after a failed legacy probe. |
+| [all-roles-workflows.spec.ts](tests/e2e/tests/question-maker/all-roles-workflows.spec.ts) | Advance through the new-question wizard after a rate-limited probe and confirm the AI-step chip remains green with an Online tooltip when the fleet is operational. |
 ## Sidebar course context for AI Tutor/Question Maker links (#2351)
 
 [`getRouteCourseId`](apps/core/app/tests/unit/route-course.test.ts) covers reading the current course off a course detail route's loader data (`course.id`) and a chat route's transcript (`transcript.chat.courseId`), preferring the course shape when both match, checking every matched route rather than only the last, and returning `null` for a route with neither shape or an empty/non-string id.
@@ -2525,3 +2534,9 @@ npx playwright test tests/core/student-preview.spec.ts tests/cross-service/stude
 ```
 
 The default configuration starts readiness checks for all extension services. Use the matching E2E suite selection when running only one spec. The Core E2E image builds with the AI Tutor browser URL from `AI_TUTOR_URL`, which defaults to `http://localhost:3001`. The localhost stack shares cookies across ports. To verify the shared-domain cookie, repeat the signed-in handoff on the separate Core and AI Tutor hostnames.
+
+## Core policy audit browser-test isolation
+
+| Test | Coverage |
+|---|---|
+| [core-admin-unitadmin-instructor-ui.spec.ts](tests/e2e/tests/core/core-admin-unitadmin-instructor-ui.spec.ts) | Writes a policy's existing value to produce an audit event without disabling permissions used by parallel tests. Filters security logs by the test request's IP and checks its unique request ID; retries reads until the asynchronous audit write is visible. |

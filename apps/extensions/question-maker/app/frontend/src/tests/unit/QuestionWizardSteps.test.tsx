@@ -359,6 +359,20 @@ describe("WizardAIPanel", () => {
     hasGenerated: false,
   };
 
+  it("keeps the AI-step UBC chip green when only the legacy probe fails", () => {
+    renderInRouter(
+      <WizardAIPanel
+        {...panelProps}
+        mode="question"
+        status="error"
+        fleetStatus={{ ubc: { state: "operational" }, cloud: { state: "unknown" }, stale: false }}
+      />,
+    );
+    expect(
+      screen.getByLabelText("UBC-hosted AI status").querySelector("span[aria-hidden]"),
+    ).toHaveClass("bg-emerald-500");
+  });
+
   it("appends quick-add text to the prompt on its own line", () => {
     expect(appendToPrompt("", "Make it harder.")).toBe("Make it harder.");
     expect(appendToPrompt("Loops  ", "Use a real-world example.")).toBe(
