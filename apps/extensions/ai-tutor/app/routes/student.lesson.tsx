@@ -322,7 +322,9 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const canPrev = idx > 0;
 
   const questionChunks = useMemo(
-    () => (activity?.question || "").split(/\n/),
+    // Blank lines separate paragraphs; single newlines and indentation stay
+    // inside a chunk so code keeps its shape.
+    () => (activity?.question || "").split(/\n\s*\n/).filter((chunk) => chunk.trim()),
     [activity?.question],
   );
 

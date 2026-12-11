@@ -94,6 +94,11 @@ type LessonActivityViewProps = {
  * Renders the current activity's question, answer input, submit/guide
  * actions, immediate result, and post-submission feedback prompt.
  */
+/** Questions are plain text; an indented line or a line ending in ; { or } marks a code snippet. */
+export function looksLikeCode(chunk: string): boolean {
+  return /^[ \t]+\S|[;{}][ \t]*$/m.test(chunk);
+}
+
 export function LessonActivityView({
   activity,
   questionChunks,
@@ -166,14 +171,23 @@ export function LessonActivityView({
             {activity.mainTopic.name}
           </p>
         )}
-        {questionChunks.map((line, index) => (
-          <p
-            key={index}
-            className="wrap-anywhere text-xl leading-snug font-medium tracking-tight text-pretty text-foreground sm:text-[1.375rem]"
-          >
-            {line}
-          </p>
-        ))}
+        {questionChunks.map((chunk, index) =>
+          looksLikeCode(chunk) ? (
+            <pre
+              key={index}
+              className="wrap-anywhere whitespace-pre-wrap rounded-md bg-muted/50 px-3 py-2 font-mono text-sm leading-relaxed text-foreground sm:text-base"
+            >
+              {chunk}
+            </pre>
+          ) : (
+            <p
+              key={index}
+              className="wrap-anywhere whitespace-pre-line text-xl leading-snug font-medium tracking-tight text-pretty text-foreground sm:text-[1.375rem]"
+            >
+              {chunk}
+            </p>
+          ),
+        )}
         {activity?.figure && <QuestionFigure figure={activity.figure} className="pt-1" />}
         {hints.length > 0 && (
           <div className="space-y-2">
