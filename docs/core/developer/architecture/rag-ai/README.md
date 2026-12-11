@@ -1,11 +1,6 @@
 # HELPME / EduAI RAG and AI
 
-This folder is the maintained documentation for the RAG and AI behavior in
-EduAI Core. The implementation is authoritative: when code, configuration,
-tests, and prose disagree, fix the prose or call out the implementation gap.
-The documents here describe current contracts and repeatable maintenance
-procedures; they do not preserve old sprint status reports or one-time
-investigations.
+Core uses course materials to ground chat responses. These pages describe how Core indexes and retrieves those materials and how applications select and route models.
 
 ## Start here
 
@@ -15,12 +10,12 @@ investigations.
 | Understand indexing, embeddings, pgvector, and re-embedding | [`embeddings.md`](embeddings.md) |
 | Understand how an uploaded material is stored, fails, retries, and is deleted or re-uploaded | [`embeddings.md`](embeddings.md#material-lifecycle-storage-failure-retry-delete-and-re-upload) |
 | Understand Auto model selection and the vLLM fleet | [`model-routing.md`](model-routing.md) |
-| Operate a vLLM host or fleet | [`vllm.md`](vllm.md) |
-| Run the shared development deployment | [`shared-dev-server.md`](shared-dev-server.md) |
-| Measure current behavior without relying on old numbers | [`performance.md`](performance.md) |
+| Operate a vLLM host or fleet | [Shared inference runbook](../../../../../infra/inference/README.md) and [vLLM configuration](vllm.md) |
+| Run the shared development deployment | [s378 go-live runbook](../../../../../infra/s378/GO-LIVE.md) and [shared development RAG checks](shared-dev-server.md) |
+| Measure a deployment | [`performance.md`](performance.md) |
 | Run RAG, embedding, and fleet checks | [`testing.md`](testing.md) |
 | Review possible, not-yet-implemented HELPME upgrades | [`future-work.md`](future-work.md) |
-| Review historical fleet-router benchmark numbers | [`performance.md`](performance.md#historical-fleet-router-reports) — restored by deployment PR [#1707](https://github.com/EduAI-Lab/EduAI/pull/1707); not a current capacity guarantee |
+| Review dated benchmark results | [August 2026 latency and throughput reports](performance.md#historical-fleet-router-reports) and [retained performance baselines](../../../../perf/) |
 
 ## Current invariants
 
@@ -38,9 +33,7 @@ investigations.
   Service-key integrations are ephemeral, and admin chat may omit a course.
 - Retrieval is fail-closed. A provider or database retrieval failure is not
   equivalent to “no relevant chunks”; callers receive an error response.
-- Student retrieval applies material visibility, publish, exclusion, and
-  availability filters. Staff retrieval does not apply those student-only
-  filters.
+- Student retrieval applies material and accepted-topic visibility, publish, exclusion, and availability filters. See [query retrieval](embeddings.md#query-retrieval) for their scope.
 - The help assistant's documentation corpus (#1819) is embedded by the same
   configured provider but stored separately in `help_doc_chunks`, so a docs
   question never reads course material and vice versa. Its retrieval is
@@ -68,16 +61,12 @@ investigations.
 ## Fixtures
 
 The three Markdown files under [`fixtures/`](../../../../rag-ai/fixtures) are executable input
-fixtures for `seed-rag-ingestion-fixtures.ts`, not prose documentation. Keep
-their content stable unless the ingestion test itself changes. The test script
-currently discovers those files and also contains a slide-marker assertion;
-see [`testing.md`](testing.md) for the exact limitation.
+fixtures for `seed-rag-ingestion-fixtures.ts`. Keep their content stable unless the ingestion test changes. See [RAG test coverage](testing.md) for the fixture checks.
 
 ## Maintenance rule
 
 When changing RAG or AI behavior, update the closest document in the same
 change and include the relevant code path, environment variable, test, or
-operational check. Do not add a dated incident report here when the useful
-result is a durable rule. Put proposals in [`future-work.md`](future-work.md)
+operational check. Put proposals in [`future-work.md`](future-work.md)
 and label them as potential upgrades until they have shipped implementation,
 tests, and configuration.

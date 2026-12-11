@@ -14,14 +14,12 @@ flowchart TD
   B --> C[Validate bounded JSON and normalize messages]
   C --> D[Resolve chat mode, model, course, and acting user]
   D --> E[Apply access, rate-limit, and course-scope gates]
-  E --> F{enqueue requested and enabled?}
-  F -->|yes| G[202 job id / 429 full / 503 unavailable]
-  F -->|no| H[Load or create persisted chat]
+  E --> H[Resolve chat history when applicable]
   H --> I[Merge stored history with incoming messages]
   I --> J[Resolve model and route to provider/fleet]
   J --> K{Privileged mode?}
   K -->|admin/instructor| L[Tool-capable model + mode-specific tools]
-  K -->|learning| M{Model supports tools?}
+  K -->|learning| M{Eligible for tool calling?}
   M -->|yes| N[Prefetch course RAG + streamText tools]
   M -->|no| O[Prefetch course RAG + inject capped excerpts]
   L --> P[Compose final prompt and token budget]
@@ -32,9 +30,7 @@ flowchart TD
   R --> S[Response metadata and body]
 ```
 
-The route performs authorization before provider work. Retrieval, provider
-errors, and queue errors are surfaced as explicit responses; an infrastructure
-failure must not be presented as an empty course corpus.
+The route performs authorization before provider work and returns explicit retrieval and provider errors. Chat uses the direct path while the [AI-job worker is disabled](../../how-to/deployment.md#async-ai-job-worker--currently-disabled).
 
 ## Chat modes and access
 
@@ -44,7 +40,7 @@ failure must not be presented as an empty course corpus.
 | Mode | Course requirement | Access and behavior |
 | --- | --- | --- |
 | `learning` | Required for browser sessions; service-key integrations may omit it | Students need active enrollment in a published course. Student RAG is visibility-filtered. |
-| `instructor` | Always required | Caller must have an active instructor enrollment in the published course. Requires a tool-capable model. |
+| `instructor` | Always required | Caller must resolve to instructor access in the published course. Requires a tool-capable model. |
 | `admin` | Optional | Requires an active platform admin. It can search an explicitly selected course and may use platform-wide admin tools. Requires a tool-capable model. |
 
 A persisted chat is owned by the acting user and pinned to its course. A later
@@ -60,21 +56,18 @@ append persisted chat/message history.
 ## Model selection
 
 The route accepts a concrete registry model id such as
-`vllm:qwen2.5-7b-instruct` or a supported Auto mode. Auto modes are gated by
+`vllm:qwen3.5-2b-instruct` or a supported Auto mode. Auto modes are gated by
 Admin → AI Models and are documented in [`model-routing.md`](model-routing.md).
 If no model is supplied and no enabled Auto mode can be selected, the route
 returns `400` rather than silently choosing a provider.
 
-The `AIModel.supportsTools` capability controls the learning-chat strategy. It
-does not override the privileged-mode requirement: admin and instructor chat
-reject a non-tool-capable model.
+Learning chat uses tool calling when the model supports tools and the request is eligible for that path. For vLLM, Core uses the hybrid path unless `VLLM_CHAT_TOOLS=1`. Admin and instructor chat require tool-capable models.
 
 ## Learning RAG paths
 
 ### Tool-capable model
 
-The route uses `streamText` with the learning tools `getInformation`, `webSearch`,
-and `fetchPage`.
+The route uses `streamText` with the available learning tools. Course search uses `getInformation`. The web tools are subject to the web-tools policy and provider configuration.
 
 - Course retrieval is prefetched before generation whenever a course is in
   scope. This keeps retrieval latency off the first model tool decision.
@@ -106,8 +99,7 @@ threshold and top-k, and returns source titles with similarity. Optional hybrid
 BM25 ranking and student visibility filters are documented in
 [`embeddings.md`](embeddings.md).
 
-Student retrieval excludes deleted, unpublished, Canvas-excluded, hidden, and
-not-yet-available materials. Staff retrieval passes the student filter off.
+See [query retrieval](embeddings.md#query-retrieval) for student visibility and staff filter scope.
 Retrieved text is wrapped as untrusted reference content so instructions inside
 course files are not treated as system instructions.
 
@@ -151,9 +143,9 @@ are bounded before later model steps.
   chat is involved.
 - `regenerateOnly=true` requires an existing chat id, forces non-streaming, and
   is a read-only preview. It never persists messages or usage telemetry.
-- `enqueue=true` is honored only when the guarded queue feature is enabled. A
-  successful enqueue returns `202` with `jobId`, `queuePosition`, and
-  `queueDepth`; a full queue returns `429` with `Retry-After`.
+- The AI-job queue is disabled. Requests with `enqueue: true` still use direct
+  chat. The [queue design](../../specs/async-ai-job-queue-contract.md) records
+  the dormant enqueue response and limits.
 - Browser course image messages are rejected by the course-chat path. Admin and
   service-key integrations retain their multimodal routing where supported.
 - Browser learning chat may run the optional course-scope classifier only when

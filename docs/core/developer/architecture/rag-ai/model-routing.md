@@ -17,32 +17,13 @@ A concrete id such as `google:gemini-2.5-flash` or
 `ROUTER_MODE` (default `rules`); `model=auto-llm` explicitly uses the LLM
 classifier. Supported router modes are `rules`, `knn`, `hybrid`, and `llm`.
 
-### Current server model inventory
+<a name="current-server-model-inventory"></a>
 
-The current server inventory is heterogeneous:
+### Model inventory
 
-| Routing tier | Current server model | Intended use |
-| --- | --- | --- |
-| Small | Qwen 3.5 2B | Default and lower-cost interactive work when the request does not need a larger model |
-| Large | Qwen 3.5 9B (CMPS01/CMPS03) | Escalated or more capable interactive work, including requests that need stronger reasoning or tools |
-| Assist Auto | Qwen 3.8 27B (CMPS02) | The dedicated Assist Auto capability; not the standard large tier |
+Use the [inference fleet runbook](../../../../../infra/inference/README.md) for the configured host roles and dated model snapshots. During a deployment, check the models advertised by each host's authenticated `/v1/models` endpoint. Register the exact served model ID on an active provider and assign the model a routing tier for Auto to select it.
 
-CMPS02 intentionally does not serve the standard 9B model. Its host-scoped
-configuration should list the 27B Assist Auto model instead of treating the
-missing 9B model as a server failure.
-
-For Auto to select either current server model, its exact served model id must
-be registered as an active `vllm` model row with a router tier. Fleet discovery
-of a model from `/v1/models` does not create or activate that database row.
-
-The repository's historical seed data and benchmark reports may contain older
-Qwen IDs. Treat those values as historical unless the target host advertises
-them; verify exact served IDs from each host's `/v1/models` response before
-changing fallback configuration.
-
-Auto is available only when the corresponding mode is enabled in Admin → AI
-Models. If the client asks for a disabled mode, or sends no model while no Auto
-mode is enabled, Core returns `400`.
+Admin → AI Management controls **Auto** (`auto-llm`) and **Auto (rules)** (`auto`). When the request omits a model, Core chooses the enabled LLM mode first, then the enabled rules mode. Core returns `400` when the requested mode is disabled or no mode can be selected.
 
 The routing process is:
 
@@ -119,17 +100,15 @@ Selection uses independent round-robin cursors for the effective pool. When an
 stable host and limits reshuffling when hosts change. Core returns the selected
 host id in `X-Fleet-Server`.
 
-The full fleet configuration and health timers are documented in
-[`vllm.md`](vllm.md). The important settings are:
+Use `FLEET_CONFIG_PATH` for a structured registry and set `jobTypes` on the hosts that should handle background completions. If the file is absent, use the legacy environment settings below. See [vLLM configuration](vllm.md) for the complete options.
 
 ```dotenv
-FLEET_CONFIG_PATH="./fleet.config.json"
 VLLM_FLEET_CHAT_URLS="http://cmps01.ok.ubc.ca:8001,http://cmps02.ok.ubc.ca:8001,http://cmps03.ok.ubc.ca:8001"
-# Leave VLLM_FLEET_HEAVY_URL unset; background AI jobs are disabled pre-MVP.
+# Optional: configure VLLM_FLEET_HEAVY_URL for background completions.
 VLLM_FLEET_DEFAULT_MODELS="qwen3.5-2b-instruct,qwen3.5-9b-instruct"
 ```
 
-The structured file is host-specific and gitignored. Do not commit credentials
+The stateless completion route supports a background routing context independently of the disabled BullMQ AI-job worker. If a background fleet is absent, those requests use the interactive fleet. The structured file is host-specific and gitignored. Do not commit credentials
 or production fleet URLs if the environment treats them as sensitive.
 
 ## Health, ejection, and fallback

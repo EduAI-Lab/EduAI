@@ -112,7 +112,9 @@ Re-uploading the exact same **bytes** while an earlier upload of them is still
 stranded or failed reclaims that row instead (`reclaimProvisionalRow`); while it
 is still processing, the upload answers `409`.
 
-### Behaviour that is intended but can surprise
+<a name="behaviour-that-is-intended-but-can-surprise"></a>
+
+### Duplicate and restore behavior
 
 - Duplicates match on extracted text, so a renamed copy of a file is the same
   material and a restore keeps the original title.
@@ -224,9 +226,7 @@ The global threshold defaults to `RAG_SIMILARITY_THRESHOLD` or `0.5`. A course's
 `ragTopK` and `ragSimilarityThreshold` override caller/global defaults.
 
 When `restrictToStudentVisible` is true, retrieval additionally requires the
-material to be visible, available now, published, and not excluded by Canvas.
-Deleted materials are excluded for every caller. Staff paths pass the student
-filter off.
+material to be visible and available now. The query excludes unpublished Canvas materials, Canvas exclusions, and files assigned to a hidden, accepted, non-fallback topic. Deleted materials are excluded for every caller. Staff paths omit the student visibility filter.
 
 ### Pure vector and hybrid search
 
