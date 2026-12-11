@@ -31,7 +31,7 @@ EduAI has three parts:
 This guide walks a **happy path** from your invitation email through a first useful setup in each app. Troubleshooting is at the end.
 
 Throughout, Core's left navigation bar starts with **Switch app** (the Core icon) and **Account**, then holds **Dashboard**, **Courses**, and **Help**; **Report a bug** is under **Help**. The header has search (`Ctrl+K` / `Cmd+K`), a platform status indicator, and the theme control.
-**Course Chat** is part of Core but opens like its own app from **Switch app**. Its navigation bar holds **New chat**, **History**, **Courses** (the course to chat about), and **Course Assistant** once you teach a published course.
+**Course Chat** opens from **Switch app**. Its navigation bar includes **New chat**, **History**, and **Courses**. **Course Assistant** appears when you have an active instructor enrollment in an eligible published course. Platform administrators do not see it. For unit administrators, a course is eligible only if it falls outside their authorized units.
 
 ---
 
@@ -63,7 +63,7 @@ Do this in Canvas, not in EduAI:
 
 1. Open the Canvas global navigation on the left, choose **Account**, then **Settings**.
 2. Scroll to **Approved Integrations** and choose **+ New Access Token**.
-3. Fill in **Purpose** (for example `EduAI`). Leave the expiration fields blank for a token that does not expire, or set a date past the end of your pilot. Choose **Generate Token**.
+3. Fill in **Purpose** (for example `EduAI`). Set an expiration date that covers your pilot, if Canvas allows it. Choose **Generate Token**.
 4. The **Access Token Details** dialog shows the token once. **Copy it now** — once you leave that page Canvas will not show it again, and you would have to regenerate it.
 
 The token needs permission to read the courses you teach.
@@ -117,7 +117,7 @@ Each file can have up to three topics, shown as tags under its name on the **Mat
   - Select **Confirm** on the file to keep its topics as they are, or **Edit topics** to change them. Either way the tags go, and automatic matching leaves the file alone from then on.
 - **Your choice:** select **Add topic** or **Edit topics** on a file, or on each file in the upload dialog, to pick from your topics or type a new one. Search the list to find a topic quickly. A name that matches an existing topic apart from capitals or a plural uses that topic. EduAI never changes topics you set yourself.
 - **From the topic's side:** on the **Topics** tab, each approved topic lists its files. Select **✕** on a file to unlink it, or **Link files** to tick the files that belong under the topic. A topic added this way goes after a file's existing topics, so its main topic stays the same. A file that already has three topics can't take another until you remove one. Topics with no files are marked **No files yet**, and the tab says how many there are.
-- **Suggest topics:** on the **Topics** tab, **Suggest topics** reads all of the course's files and your topics, and suggests only the topics the course is missing. The suggestions open in their own **Review topic suggestions** window, apart from your approved topics; later you can reopen it from the "topic suggestions to review" banner. Approve, rename, merge or dismiss each one there. Core and course chat hide suggestions from students until you approve them; AI Tutor's course page can still list them, even after you dismiss one (a known bug, [#1956](https://github.com/EduAI-Lab/EduAI/issues/1956)). Approving one files the files it lists under it, up to three topics per file. A dismissed suggestion is never suggested again.
+- **Suggest topics:** on the **Topics** tab, **Suggest topics** reads all of the course's files and your topics, and suggests only the topics the course is missing. The suggestions open in their own **Review topic suggestions** window, apart from your approved topics; later you can reopen it from the "topic suggestions to review" banner. Approve, rename, merge or dismiss each one there. Core and course chat hide suggestions from students until you approve them; AI Tutor's course page may still show unapproved suggestions, including [ones you dismissed](https://github.com/EduAI-Lab/EduAI/issues/1956). Approving one files the files it lists under it, up to three topics per file. A dismissed suggestion is never suggested again.
 
 ### What students see
 
@@ -177,7 +177,7 @@ As in AI Tutor, the courses you teach appear on their own — there is no import
 
 ### Open the course workspace
 
-Select your course. The workspace has **Overview**, **Questions**, **Assessments**, and **Canvas** tabs.
+Select your course. The workspace shows **Overview**, **Questions**, and the staff actions available for your course access. To import or export through Canvas, connect your Canvas account in **Settings** and open a course already fetched from Canvas in Core.
 
 ### Create a question, then generate an AI variant
 
@@ -207,7 +207,7 @@ Onboarding-specific problems:
 | No courses after fetching from Canvas | Re-check the token's permissions, then retry the fetch |
 | Course in Core but not yet in AI Tutor or Question Maker | Wait about a minute and reload — see [Known limitations](#8-known-limitations) |
 | Publish option missing | Ask your admin about the instructor publish policy |
-| Question Maker shows access denied | Question Maker is instructor-only; confirm your role |
+| Question Maker shows access denied | Confirm your staff role or active TA access to an assigned course. Canvas and assessment authoring require instructor-level course access. |
 
 The [user guide's troubleshooting table](../user-guide.md#troubleshooting) covers the rest of the platform, for all roles.
 
@@ -215,7 +215,7 @@ The [user guide's troubleshooting table](../user-guide.md#troubleshooting) cover
 
 ## 8. Known limitations
 
-Honest limits for the current pilot:
+These behaviors may affect your workflow.
 
 - **Cross-app sync is not instant.** Core is the source of truth. The course list each extension mirrors refreshes at most once a minute per user, and rosters refresh on about a 30-second cycle. If a change you made in Core is not visible yet, wait a minute and reload rather than signing out.
 - **Canvas sync edge cases.** Sync is under active improvement. Roster or publish state from Canvas may occasionally disagree with Core, and files removed in Canvas can still appear in AI answers until materials are refreshed.
@@ -228,7 +228,7 @@ Honest limits for the current pilot:
 
 ## 9. Walkthrough checklist (team dry-run)
 
-Internal QA only — not part of instructor onboarding. Have a teammate act as a **new instructor** and check each box, or file a follow-up issue:
+Use this checklist to verify a pilot course from sign-in through the extension workflows.
 
 - [ ] Accepted invite and signed in on Core
 - [ ] Created a Canvas access token and connected it in Settings → Canvas
@@ -239,7 +239,7 @@ Internal QA only — not part of instructor onboarding. Have a teammate act as a
 - [ ] Opened AI Tutor via Switch app and confirmed the course was already there
 - [ ] Added and published a module
 - [ ] In Question Maker: confirmed the course was already there, created a question, generated and approved an AI variant
-- [ ] Captured confusion points and any step whose wording no longer matches the UI
+- [ ] Noted any step that needs help from the pilot coordinator
 
 ---
 

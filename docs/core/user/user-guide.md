@@ -4,20 +4,12 @@ This guide explains how to move around EduAI and complete the most common workfl
 
 Setting up a course for the first time? Follow the step-by-step [instructor onboarding walkthrough](admin/instructor-onboarding.md) instead, then come back here as a reference.
 
-This guide reflects the current repository and the technically traced actor workflows in the [use-case documentation](../developer/reference/use-cases/README.md):
-
-- [Core actor scenarios](../developer/reference/use-cases) cover admins, unit admins, instructors, TAs, students, unauthenticated visitors, and service callers.
-- [AI Tutor actor scenarios](../../ai-tutor/developer/reference/use-cases) cover the same actor and trust boundaries for tutoring, course authoring, grading, and oversight.
-- [Question Maker actor scenarios](../../question-maker/developer/reference/use-cases) cover question authoring, assessments, variants, Canvas, and the product's authorization boundaries.
-
-A scenario explicitly marked as a bug is evidence of unintended behavior, not a supported workflow.
-
 ## The applications
 
 | Application | Use it for | Main places to look |
 | --- | --- | --- |
 | **EduAI Core** | Signing in, finding courses, course materials, account settings, and platform administration | Dashboard, Courses, Settings |
-| **Course Chat** | Asking questions answered from one course's materials (part of Core, opened like an app) | New chat, History, Courses, Course Assistant for instructors |
+| **Course Chat** | Asking questions answered from one course's materials (part of Core, opened like an app) | New chat, History, Courses, Course Assistant when you have an eligible published course |
 | **AI Tutor** | Working through structured learning activities with guided AI help | Dashboard, Courses, course content, activity chat |
 | **Question Maker** | Creating questions, assessments, exam variants, and Canvas imports/exports | Dashboard, Courses, Question Library, course workspace |
 
@@ -42,9 +34,9 @@ You remain signed in because Core provides the shared session for all three appl
 When an administrator has turned it on, **Penny** sits in the bottom-right corner of every page in EduAI Core, AI Tutor and Question Maker. On Core's chat pages and AI Tutor lessons it moves to an **Ask Penny** button in the header so it does not cover the message box. Your conversation is kept separately in each app.
 
 - Ask how to do something in EduAI — for example "How do I join a course?" or "How do I report a bug?". Penny answers from the user guide and instructor onboarding guide, filtered to your role, and links the guide pages it used.
-- Inside a course, Penny can also answer questions about that course's materials. Staff previewing a material can choose **Ask Penny about this** to ask about that file. The panel header always says which course or material it is looking at.
+- When course answers are available for your role and enabled for the course, Penny can also answer questions from course materials you can access. Staff previewing a material can choose **Ask Penny about this** to ask about that file. Check the panel header for the course or material in context.
 - Platform how-to questions still work inside a course: Penny always searches the guide as well.
-- If the guide does not cover your question, Penny says so instead of guessing. If it says it is temporarily unavailable, the search service is down; try again later.
+- Penny tells you when the guide does not cover an answer. If it says guide search is temporarily unavailable, try again later.
 - Conversations are kept only in this browser tab. Opening a different course or material starts a new conversation.
 - Open the **gear** in Penny's header to choose which AI provider and model answer you, or to save your own API key for that provider. A saved key is never shown again — only its last four characters. Penny never accepts a key typed into a question. In AI Tutor and Question Maker the gear links to Core, where these settings are changed.
 
@@ -152,7 +144,7 @@ Do not put passwords, API keys, private student information, or other secrets in
 - Instructors choose which files students can see in the course's **Settings** tab, under **What students see**: every file at once, by topic, or one file at a time, with an optional date for each file. A hidden file is not used to answer students in course chat.
 - **Materials are course learning materials only:** lecture notes, slides, readings and assignments. Don't upload rosters, grades or admin documents. Course chat, Penny and topic matching read every file here.
 - PNG, JPEG and WebP images are transcribed by a vision model before indexing. Check the transcription and retrieval with real examples; handwriting and charts can be misread. A scanned PDF without a text layer still needs OCR or conversion to a supported image.
-- A file may be linked to up to three approved topics. Automatic matching uses existing accepted topics; it does not invent new topics on upload. Instructors can change the links on the file. Use **Topics → Suggest topics** to request new suggestions, then review them. Core and course chat show students approved topics only, never suggestions or Uncategorized. AI Tutor's course page can still list suggestions that were never approved, and keeps listing one after it is dismissed; this is a known bug ([#1956](https://github.com/EduAI-Lab/EduAI/issues/1956)).
+- A file may be linked to up to three approved topics. Automatic matching uses existing accepted topics; it does not invent new topics on upload. Instructors can change the links on the file. Use **Topics → Suggest topics** to request new suggestions, then review them. Core and course chat show students approved topics only, never suggestions or Uncategorized. AI Tutor's course page may still show unapproved suggestions, including [ones you dismissed](https://github.com/EduAI-Lab/EduAI/issues/1956).
 - Uploaded material is processed and indexed before it becomes useful to course-aware chat. A processing failure means the file may not be available to retrieval.
 - If Canvas is unavailable or a sync is rate-limited, wait and retry rather than starting multiple simultaneous syncs.
 
@@ -204,7 +196,7 @@ The full link is shown **once**, when you create it. Copy it then; EduAI stores 
 
 ### Instructor: the Course Assistant
 
-Once you teach at least one published course, **Course Assistant** appears in Course Chat's navigation bar, below **Courses**, whatever your platform role.
+**Course Assistant** appears below **Courses** when you have an active instructor enrollment in an eligible published course. Platform administrators do not see it. For unit administrators, a course is eligible only if it falls outside their authorized units.
 It is a read-only helper for *running* one of your published courses — it can answer questions about that course's roster, enrollments, and topics, and nothing else.
 
 1. Open **Course Assistant** and pick one of your published courses.
@@ -239,7 +231,7 @@ The **Administration** sidebar group provides:
 **Turn on Penny, the help assistant, for everyone:** Penny is off until an administrator turns it on.
 
 1. Open **Administration → Settings** and switch on **Enable Penny, the help assistant** in the **Help assistant (Penny)** card. It then appears on every signed-in page of Core, AI Tutor and Question Maker, for every role.
-2. In the same card, **Students can ask about course material** decides whether students can also ask about the course they are viewing. Instructors and administrators can always ask about their own courses while Penny is on.
+2. In the same card, **Students can ask about course material** decides whether students can ask about the course they are viewing. Instructors and administrators can ask about materials they have permission to view when the course allows Penny, even when the student setting is off.
 3. Penny answers with the AI providers and models enabled under **Administration → AI Management**. Each user can save their own key in Penny's gear menu; anyone without one uses the platform's configured key. Under **Help assistant tuning** on the AI Management page you can choose the **Default answer model** and how many guide pages one answer may draw on.
 4. To stop Penny during a cost or provider incident, switch off **Enable Penny, the help assistant**. This stops every Penny question, documentation and course material alike, for everyone, administrators included.
 

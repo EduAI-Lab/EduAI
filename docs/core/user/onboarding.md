@@ -54,7 +54,7 @@ Task: Find a guide and learn how to report a bug
 
 Staff task: Find the instructor guide and reporting tools
 
-1. **Read the guide** — Use Help for instructions matched to your role. Penny, when enabled, answers platform how-to questions from the indexed guides.
+1. **Read the guide** — Use Help for instructions matched to your role. When enabled, Penny answers platform how-to questions using the guide pages available to your role.
 2. **Report a problem** — Use Report a bug under Help in the left navigation bar. Include the app, page, expected result and actual result; diagnostics are optional. Never include passwords or API keys.
 
 ## ai-tutor.courses: Open a course
@@ -118,7 +118,7 @@ Task: Review the course workspace
 
 Staff task: Review the course workspace
 
-1. **Choose a workspace tab** — Overview summarizes the course. Questions contains its question bank, Assessments groups questions, and Canvas offers supported import and export flows.
+1. **Choose a workspace tab** — Overview summarizes the course. Questions contains its question bank, Assessments groups questions, and Canvas offers import and export for eligible staff in a linked course.
 2. **Keep topics aligned** — Use course topics when organizing questions. If approval fails after a topic changes, refresh the course data and check the mapping.
 
 ## question-maker.question: Create a question
