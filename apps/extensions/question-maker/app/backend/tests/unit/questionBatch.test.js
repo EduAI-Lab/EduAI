@@ -26,40 +26,6 @@ describe("2B question batch recovery", () => {
     expect(generate).toHaveBeenCalledTimes(1 + questionBatchRefillLimit(params.model, 5));
   });
 
-  it("fills five long-answer slots despite a duplicate and a declined angle", async () => {
-    const generate = vi
-      .fn()
-      .mockResolvedValueOnce([question("Question 1")])
-      .mockResolvedValueOnce([question("Question 1")])
-      .mockRejectedValueOnce(
-        Object.assign(new Error("Model declined"), {
-          reasonCode: "PROVIDER_GENERATION_DECLINED",
-        }),
-      );
-    for (const index of [2, 3, 4, 5]) {
-      generate.mockResolvedValueOnce([question(`Question ${index}`)]);
-    }
-
-    const result = await generateQuestionBatch(generate, { ...params, questionType: "LA" });
-
-    expect(result).toHaveLength(5);
-    expect(generate).toHaveBeenCalledTimes(7);
-    expect(new Set(generate.mock.calls.map(([request]) => request.refillDirection)).size).toBe(7);
-    for (const [request] of generate.mock.calls) {
-      expect(request).toMatchObject({
-        questionType: "LA",
-        numQuestions: 1,
-        difficultyDistribution: { easy: 0, medium: 1, hard: 0 },
-      });
-    }
-    expect(generate.mock.calls[6][0].avoidQuestions).toEqual([
-      "Question 1",
-      "Question 2",
-      "Question 3",
-      "Question 4",
-    ]);
-  });
-
   it("fills a five-question request when the provider only returns one per call", async () => {
     let next = 0;
     const generate = vi.fn(async () => [question(`Question ${++next}`)]);

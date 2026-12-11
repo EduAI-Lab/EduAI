@@ -196,7 +196,7 @@ describe("progressive generation HTTP", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it.each(["SA", "LA"])("streams five %s drafts with written answers", async (questionType) => {
+  it.each(["SA"])("streams five %s drafts with written answers", async (questionType) => {
     let next = 0;
     generate.mockImplementation(async () => [
       {

@@ -426,3 +426,202 @@ describe("extractQuestionsFromText chunk scheduling (#2344)", () => {
     });
   });
 });
+
+const vehicleChoices = [
+  { letter: "A", text: "Access speed in its own instance methods." },
+  { letter: "B", text: "Access speed only through Vehicle.speed." },
+  { letter: "C", text: "Access speed only if it is static." },
+  { letter: "D", text: "Never access speed." },
+];
+
+const vehicleMcq = (overrides) => ({
+  content: "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+  description: "Protected field access from a subclass",
+  difficulty: "easy",
+  type: "MCQ",
+  choices: vehicleChoices,
+  ...overrides,
+});
+
+describe("extractQuestionsFromText inline MCQ answers", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+  });
+
+  /** Runs one extraction whose provider returns `row`, and gives back the one question. */
+  const extractOne = async (row) => {
+    generateQuestions.mockResolvedValue([row]);
+    const out = await extractQuestionsFromText("1. Some exam question text.", 7, "m", {});
+    expect(out).toHaveLength(1);
+    return out[0];
+  };
+
+  it("asks the model for the choice letter alone as an MCQ answer", async () => {
+    await extractOne(vehicleMcq({ answer: "A" }));
+    const { systemPromptOverride } = generateQuestions.mock.calls[0][0];
+    expect(systemPromptOverride).toMatch(/MCQ[^\n]*answer[^\n]*letter/i);
+  });
+
+  it("keeps only the letter when the model returns the letter with the choice text", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        answer:
+          "A — Access speed in its own instance methods.. A protected instance field is accessible from subclass code.",
+      }),
+    );
+    expect(question.answer).toBe("A");
+  });
+
+  it("keeps only the letter when a lowercase letter comes with the choice text", async () => {
+    const question = await extractOne(
+      vehicleMcq({ answer: "b. Access speed only through Vehicle.speed — subclass code only." }),
+    );
+    expect(question.answer).toBe("B");
+  });
+
+  it("does not read a sentence that starts with a capital A as choice A", async () => {
+    const question = await extractOne(
+      vehicleMcq({ answer: "A protected instance field is accessible from subclass code." }),
+    );
+    expect(question.answer).toBeNull();
+  });
+
+  it("reads a lowercase letter in parentheses as that choice", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "(b)" }));
+    expect(question.answer).toBe("B");
+  });
+
+  it("maps an answer given as a choice's text to that choice's letter", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "never access speed" }));
+    expect(question.answer).toBe("D");
+  });
+
+  it("drops an MCQ answer whose letter is not one of the choices", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "E" }));
+    expect(question.answer).toBeNull();
+  });
+
+  it("takes the answer from an Answer line left in the question text", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: A — Access speed in its own instance methods.. A protected instance field is accessible from subclass code.",
+        answer: null,
+      }),
+    );
+    expect(question.answer).toBe("A");
+    expect(question.question).toBe(
+      "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+    );
+  });
+
+  it("removes an Answer line from the question text even when the answer is set", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: A",
+        answer: "A",
+      }),
+    );
+    expect(question.question).not.toMatch(/Answer:/);
+    expect(question.answer).toBe("A");
+  });
+
+  it("does not take a blank Answer line for students to write on as the answer", async () => {
+    const question = await extractOne({
+      content: "3. Name the keyword that calls a superclass constructor.\nAnswer: ____________",
+      difficulty: "easy",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.answer).toBeNull();
+  });
+
+  it("keeps every part of a question whose parts each have a blank Answer line", async () => {
+    const question = await extractOne({
+      content:
+        "5. Consider class Car.\n(a) Explain what protected means.\nAnswer: ________\n(b) Write a constructor for Car.\nAnswer: ________",
+      difficulty: "medium",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.question).toBe(
+      "5. Consider class Car.\n(a) Explain what protected means.\n(b) Write a constructor for Car.",
+    );
+    expect(question.answer).toBeNull();
+  });
+
+  it("takes the answer from a filled Answer line after a blank one", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: ____\n\nAnswer: A",
+        answer: null,
+      }),
+    );
+    expect(question.answer).toBe("A");
+    expect(question.question).toBe(
+      "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+    );
+  });
+
+  it("moves each part's filled Answer line out of the question text and into the answer", async () => {
+    const question = await extractOne({
+      content:
+        "6. Consider class Car.\n(a) What does protected mean?\nAnswer: Visible to subclasses.\n(b) Can Car read speed?\nAnswer: Yes, through inheritance.\nIt is declared protected.",
+      difficulty: "medium",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.question).toBe(
+      "6. Consider class Car.\n(a) What does protected mean?\n(b) Can Car read speed?",
+    );
+    expect(question.answer).toBe(
+      "Visible to subclasses.\nYes, through inheritance.\nIt is declared protected.",
+    );
+  });
+
+  it("keeps a written answer's full text", async () => {
+    const question = await extractOne({
+      content: "2. Explain why constructors are not inherited.",
+      difficulty: "medium",
+      type: "SA",
+      answer: "C — they are invoked with super(...), not inherited.",
+    });
+    expect(question.answer).toBe("C — they are invoked with super(...), not inherited.");
+  });
+});
+
+describe("extractQuestionsFromText question types", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+  });
+
+  it("stores a long-answer (LA) question as a written response (SA)", async () => {
+    generateQuestions.mockResolvedValue([
+      { content: "4. Explain dynamic dispatch.", difficulty: "hard", type: "LA", answer: "…" },
+    ]);
+    const [question] = await extractQuestionsFromText("4. Explain dynamic dispatch.", 7, "m", {});
+    expect(question.type).toBe("SA");
+  });
+
+  it("asks the model for MCQ or SA types only", async () => {
+    generateQuestions.mockResolvedValue([{ content: "1. Q", type: "SA" }]);
+    await extractQuestionsFromText("1. Q", 7, "m", {});
+    const { systemPromptOverride } = generateQuestions.mock.calls[0][0];
+    expect(systemPromptOverride).toContain('"type": "MCQ/SA"');
+    expect(systemPromptOverride).not.toMatch(/\bLA\b/);
+  });
+});

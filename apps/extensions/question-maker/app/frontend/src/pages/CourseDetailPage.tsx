@@ -84,7 +84,6 @@ type PendingExtractionReview = { courseId: number; drafts: ExtractedDrafts };
 const TYPE_COLORS = {
   MCQ: "var(--color-series-3)",
   SA: "var(--color-series-7)",
-  LA: "var(--color-series-8)",
 } satisfies Record<QuestionType, string>;
 // Shared difficulty tokens (index.css) — keeps meters consistent + dark-mode aware.
 const DIFF_COLORS = {
@@ -549,7 +548,7 @@ export const CourseDetailPage = () => {
 
     if (!courseQuestionStats) return empty;
 
-    const typeCounts = { MCQ: 0, SA: 0, LA: 0 } satisfies Record<QuestionType, number>;
+    const typeCounts = { MCQ: 0, SA: 0 } satisfies Record<QuestionType, number>;
     for (const row of courseQuestionStats.typeStats) {
       typeCounts[row.type] = row.count;
     }
@@ -558,7 +557,7 @@ export const CourseDetailPage = () => {
     );
     const used = new Set(courseQuestionStats.usedTopicIds);
     const topicsCovered = courseTopics.filter((t) => used.has(String(t.id))).length;
-    const typeComposition = (["MCQ", "SA", "LA"] as const)
+    const typeComposition = (["MCQ", "SA"] as const)
       .map((t) => ({
         label: questionTypeLabels[t],
         value: typeCounts[t] ?? 0,

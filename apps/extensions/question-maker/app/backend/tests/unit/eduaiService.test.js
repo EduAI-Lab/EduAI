@@ -819,7 +819,8 @@ describe("generateQuestions", () => {
     const out = await eduaiService.generateQuestions(baseParams);
     expect(out[0].difficulty).toBe("medium");
     expect(out[0].reasoning_level).toBe("factual");
-    expect(out[0].type).toBe("LA");
+    // Long answer was folded into written response (SA).
+    expect(out[0].type).toBe("SA");
   });
 
   it("extracts a JSON array embedded in surrounding prose", async () => {
@@ -939,55 +940,6 @@ describe("generateQuestions", () => {
   it("throws when the parsed response is not a question array", async () => {
     axios.post.mockResolvedValue({ status: 200, data: { content: { foo: "bar" } } });
     await expect(eduaiService.generateQuestions(baseParams)).rejects.toThrow(/generation failed/i);
-  });
-
-  it("repairs a letter-only long answer and keeps the written response", async () => {
-    const content = "Explain what a Python for loop does with a list.";
-    const answer = "It visits each element of the list in order and runs the body for each one.";
-    axios.post
-      .mockResolvedValueOnce({
-        status: 200,
-        data: { content: JSON.stringify([{ type: "LA", content, answer: "A" }]) },
-      })
-      .mockResolvedValueOnce({
-        status: 200,
-        data: {
-          content: JSON.stringify([
-            { type: "MCQ", content: "Pick the output.", answer: "A", choices: ["A", "B"] },
-            {
-              type: "Long Answer",
-              content,
-              answer,
-              difficulty: "hard",
-              reasoning_level: "factual",
-            },
-          ]),
-        },
-      });
-
-    const result = await eduaiService.generateQuestions({
-      ...baseParams,
-      prompt: "for loop",
-      model: "vllm:qwen3.5-2b-instruct",
-      questionType: "LA",
-      numQuestions: 1,
-      difficultyDistribution: { easy: 0, medium: 1, hard: 0 },
-      reasoningDistribution: { factual: 0, analytical: 100, application: 0 },
-    });
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({
-      content,
-      answer,
-      type: "LA",
-      difficulty: "medium",
-      reasoning_level: "analytical",
-    });
-    expect(axios.post).toHaveBeenCalledTimes(2);
-    expect(axios.post.mock.calls[0][1].systemPrompt).toContain('"type": "LA"');
-    expect(axios.post.mock.calls[0][1].systemPrompt).toContain("Write at medium difficulty.");
-    expect(axios.post.mock.calls[0][1].systemPrompt).toContain("Use analytical reasoning.");
-    expect(axios.post.mock.calls[1][1].systemPrompt).toContain("full written explanation");
   });
 
   it("accepts the 2B model's wrapped singleton with a question text alias", async () => {

@@ -38,6 +38,7 @@ import {
   getUserProviderSettingsFromCore,
   upsertUserProviderSettingOnCore,
 } from "../services/coreApiService.js";
+import { toQuestionType } from "../utils/questionType.js";
 
 const router = express.Router();
 
@@ -430,9 +431,8 @@ router.post("/generate-questions", qmAiUserRateLimit, generationAdmission, async
     const mcqN = normalizeMcqChoiceCount(mcqRequiredChoiceCount);
 
     // Older deployed clients express their selection in the composer metadata.
-    const questionType = ["MCQ", "SA", "LA"].includes(req.body.questionType)
-      ? req.body.questionType
-      : inferComposerQuestionType(budget.prompt);
+    const questionType =
+      toQuestionType(req.body.questionType) ?? inferComposerQuestionType(budget.prompt);
     const generateParams = {
       prompt: budget.prompt,
       questionType,

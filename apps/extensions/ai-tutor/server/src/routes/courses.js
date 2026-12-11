@@ -733,7 +733,7 @@ router.post(
  * Only EduAI-imported courses have a bank; a native course returns 400 rather
  * than a misleading empty list.
  * Returns `{ questions, hasMore, nextOffset }`. The service reads as many Core
- * pages as it needs to fill `limit` *usable* rows, so a run of long-answer or
+ * pages as it needs to fill `limit` *usable* rows, so a run of
  * select-all-that-apply questions no longer returns an empty picker (#1652
  * review). `hasMore` can only ever say "there may be more" — never an exact
  * remaining count, since the filter runs after Core already paged, and no
@@ -785,7 +785,7 @@ router.get(
  * Auth and course checks match the list route above.
  * Returns `{ question }` in the list item shape; 404 when Core has no such
  * question, it belongs to another course, or it is not shared; 422 with a
- * plain-English reason for long-answer or select-all-that-apply questions.
+ * plain-English reason for select-all-that-apply questions.
  */
 router.get(
   "/courses/:courseId/bank-questions/:questionId",

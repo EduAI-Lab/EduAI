@@ -32,6 +32,10 @@ describe("inferGeneratedType", () => {
     expect(inferGeneratedType(gen({ type: "ESSAY" as any }))).toBe("MCQ");
     expect(inferGeneratedType(gen({ type: "SA" }))).toBe("SA");
   });
+
+  it("reads a legacy long answer (LA) as a written response (SA)", () => {
+    expect(inferGeneratedType(gen({ type: "LA" as any }))).toBe("SA");
+  });
 });
 
 describe("applyGeneratedQuestion (create)", () => {

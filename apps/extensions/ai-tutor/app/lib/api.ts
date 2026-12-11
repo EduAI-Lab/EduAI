@@ -855,8 +855,8 @@ export const api = {
     }),
   /**
    * Shared bank questions available to build an activity from (Task 2). The
-   * server already excludes long-answer AND select-all-that-apply questions
-   * (an activity's single `correctIndex` cannot represent either), so this
+   * server already excludes select-all-that-apply questions
+   * (an activity's single `correctIndex` cannot represent them), so this
    * must not re-filter. The server fills the page across as many Core pages as
    * it needs, so a full run of unusable questions no longer yields an empty
    * result. `hasMore` is surfaced as-is, never turned into a count, and

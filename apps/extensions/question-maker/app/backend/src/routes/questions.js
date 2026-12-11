@@ -62,6 +62,7 @@ import {
   validateGenerationBudget,
 } from "../middleware/aiAdmission.js";
 import { chunkByQuestionBlocks, normalizeExtractText } from "../services/extractionUtils.js";
+import { QUESTION_TYPES, toQuestionType } from "../utils/questionType.js";
 
 const router = express.Router();
 
@@ -171,16 +172,16 @@ router.post(
     try {
       const rawDescription = req.body.description ?? req.body.content;
       const rawPrimaryTopicId = req.body.primaryTopicId;
-      const type = req.body.type || "MCQ";
+      const requestedType = req.body.type || "MCQ";
       const questionOrder = req.body.questionOrder;
       const isAiGenerated = req.body.isAiGenerated;
       const isDraft = req.body.isDraft;
 
-      const allowedTypes = ["MCQ", "SA", "LA"];
-      if (type && !allowedTypes.includes(type)) {
+      const type = toQuestionType(requestedType);
+      if (!type) {
         return res.status(400).json({
           success: false,
-          error: `Invalid question type. Allowed values: ${allowedTypes.join(", ")}`,
+          error: `Invalid question type. Allowed values: ${QUESTION_TYPES.join(", ")}`,
         });
       }
 
@@ -535,14 +536,14 @@ router.put(
       }
 
       if (type !== undefined) {
-        const allowedTypes = ["MCQ", "SA", "LA"];
-        if (!allowedTypes.includes(type)) {
+        const storedType = toQuestionType(type);
+        if (!storedType) {
           return res.status(400).json({
             success: false,
-            error: `Invalid question type. Allowed values: ${allowedTypes.join(", ")}`,
+            error: `Invalid question type. Allowed values: ${QUESTION_TYPES.join(", ")}`,
           });
         }
-        updates.type = type;
+        updates.type = storedType;
       }
 
       if (questionOrder !== undefined) {

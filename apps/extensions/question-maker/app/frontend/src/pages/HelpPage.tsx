@@ -116,8 +116,8 @@ const ARTICLES: HelpArticle[] = [
             <li>Select a course.</li>
             <li>Click “Add Question”.</li>
             <li>
-              Fill in the question details: Primary Topic (optional), Description, Type (MCQ / SA /
-              LA).
+              Fill in the question details: Primary Topic (optional), Description, Type (Multiple
+              choice / Written response).
             </li>
             <li>
               Fill variant details (every question needs at least one variant): Question Text

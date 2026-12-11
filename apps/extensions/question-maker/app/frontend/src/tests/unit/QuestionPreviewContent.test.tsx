@@ -12,7 +12,7 @@ describe("formatted question preview", () => {
       "The output is:\n\n```text\n0\n1\n```\n\n### Reasoning\n\n- `range(2)` starts at zero.\n- Each value is printed on its own line.";
     render(
       <QuestionPreviewContent
-        questionType="LA"
+        questionType="SA"
         questionText={content}
         answer={answer}
         choices={[]}

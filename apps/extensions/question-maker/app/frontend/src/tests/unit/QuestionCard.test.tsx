@@ -79,7 +79,7 @@ describe("QuestionCard", () => {
     expect(incorrectChoice.closest('[class*="success"]')).toBeNull();
   });
 
-  it.each(["MCQ", "SA", "LA"] as const)(
+  it.each(["MCQ", "SA"] as const)(
     "clamps the %s prompt and hides answers in the initial preview",
     (questionType) => {
       const base = baseEntry();

@@ -9,15 +9,14 @@ import {
 } from "@/pages/assessments/assessmentViewTypes";
 
 describe("assessmentViewTypes", () => {
-  it("exposes the three question types", () => {
-    expect(QUESTION_TYPES).toEqual(["MCQ", "SA", "LA"]);
+  it("exposes multiple choice and written response", () => {
+    expect(QUESTION_TYPES).toEqual(["MCQ", "SA"]);
   });
 
   it("maps every question type to a human label", () => {
     expect(QUESTION_TYPE_LABELS).toEqual({
       MCQ: "Multiple Choice",
-      SA: "Short Answer",
-      LA: "Long Answer",
+      SA: "Written Response",
     });
   });
 

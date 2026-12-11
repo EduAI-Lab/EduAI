@@ -16,6 +16,7 @@ import {
   validateGenerationBudget,
 } from "../middleware/aiAdmission.js";
 import { toStableUpstreamError, safeRequestLogFields } from "../utils/safeLogging.js";
+import { choiceLetterByText, mcqAnswerLetter } from "../utils/mcqAnswerLetter.js";
 import {
   normalizeExtractText,
   chunkText,
@@ -258,9 +259,61 @@ const buildDifficultyCounts = (total) => {
   };
 };
 
+/** An "Answer: …" or "Solution: …" line, when a source prints answers under its questions. */
+const INLINE_ANSWER_LINE_RE = /^[ \t]*(?:correct\s+)?(?:answer|solution)\s*:[ \t]*(.*)$/i;
+
+/** A blank "Answer: ______" line is space for the student, not an answer. */
+const hasAnswerText = (text) => /[\p{L}\p{N}]/u.test(text);
+
+/**
+ * Takes Answer lines out of a question's text so they never reach students,
+ * and returns what they held. The last filled Answer line keeps the lines
+ * after it as a rationale; an earlier one (one per part) is a single line, so
+ * the parts that follow it stay in the question. The first line is never an
+ * Answer line, so a block can't be emptied.
+ */
+const splitInlineAnswers = (rawContent) => {
+  const lines = rawContent.split("\n");
+  const answerLineIndexes = lines.flatMap((line, index) =>
+    index > 0 && INLINE_ANSWER_LINE_RE.test(line) ? [index] : [],
+  );
+  const lastFilled = answerLineIndexes.findLast((index) =>
+    hasAnswerText(lines[index].match(INLINE_ANSWER_LINE_RE)[1]),
+  );
+  const contentLines = [];
+  const answers = [];
+  for (const [index, line] of lines.entries()) {
+    if (lastFilled !== undefined && index > lastFilled) {
+      answers.push(line);
+      continue;
+    }
+    const answerText = answerLineIndexes.includes(index)
+      ? line.match(INLINE_ANSWER_LINE_RE)[1].trim()
+      : null;
+    if (answerText === null) contentLines.push(line);
+    else if (hasAnswerText(answerText)) answers.push(answerText);
+  }
+  const answer = answers.join("\n").trim();
+  return { content: contentLines.join("\n").trim(), inlineAnswer: answer || null };
+};
+
+/**
+ * Reduces an MCQ answer to the letter of one of its choices, or null. Models
+ * often echo the source line ("A — choice text. Rationale…"); the review UI
+ * and Canvas export need the bare letter. Without choices, only A–E count.
+ */
+const normalizeMcqAnswer = (answer, choices) => {
+  const letter = choiceLetterByText(choices, answer) ?? mcqAnswerLetter(answer);
+  if (!letter) return null;
+  const choiceLetters = choices ? choices.map((choice) => choice.letter) : null;
+  if (choiceLetters ? !choiceLetters.includes(letter) : !/^[A-E]$/.test(letter)) return null;
+  return letter;
+};
+
 /** Cleans and normalizes EduAI question objects into the format expected by uploads. */
 const sanitizeEduAIQuestion = (question) => {
-  const content = typeof question?.content === "string" ? question.content.trim() : "";
+  const rawContent = typeof question?.content === "string" ? question.content.trim() : "";
+  const { content, inlineAnswer } = splitInlineAnswers(rawContent);
   if (!content) return null;
   const summarySource =
     typeof question?.description === "string" && question.description.trim().length > 0
@@ -271,7 +324,8 @@ const sanitizeEduAIQuestion = (question) => {
     ? question.difficulty.toLowerCase()
     : "medium";
 
-  const type = question?.type === "MCQ" ? "MCQ" : question?.type === "LA" ? "LA" : "SA";
+  // Anything but MCQ is a written response (SA); long answer (LA) was folded into it.
+  const type = question?.type === "MCQ" ? "MCQ" : "SA";
   const primaryTopicId =
     Number.isInteger(question?.primary_topic_id) && question.primary_topic_id > 0
       ? Number(question.primary_topic_id)
@@ -302,11 +356,13 @@ const sanitizeEduAIQuestion = (question) => {
     if (choices.length < 2) choices = null;
   }
 
-  // Preserve answer (letter for MCQ, full text for SA/LA)
-  const answer =
+  // Preserve answer (letter for MCQ, full text for a written response)
+  const modelAnswer =
     typeof question?.answer === "string" && question.answer.trim().length > 0
       ? question.answer.trim()
       : null;
+  const rawAnswer = modelAnswer ?? inlineAnswer;
+  const answer = type === "MCQ" ? normalizeMcqAnswer(rawAnswer, choices) : rawAnswer;
 
   return {
     summary: summarySource,
@@ -424,6 +480,8 @@ ${continuationNote}Requirements:
 - Preserve numbering, sub-parts, and instructions exactly as in the source. Use \\n for line breaks inside the question text.
 - Provide a concise "description" (<= 12 words) that summarizes the question without repeating it verbatim.
 - Set answer to null if unknown. Do NOT fabricate answers.
+- For MCQ, the answer is the correct choice letter only (e.g. "A"), never the choice text. For SA (written response), the answer is the answer text.
+- If the source prints an "Answer:" or "Solution:" line under a question, use it as that question's answer and leave that line out of content.
 - Assign primary_topic_id and secondary_topic_ids from the course topics in the user message when relevant.
 - Always set "reasoning_level" to one of: factual, analytical, application (use "factual" if unsure).
 
@@ -433,8 +491,8 @@ Format each question as a JSON object with these exact fields:
     "description": "Brief summary (<= 12 words)",
     "difficulty": "easy/medium/hard",
     "reasoning_level": "factual/analytical/application",
-    "type": "MCQ/SA/LA",
-    "answer": null or "answer text",
+    "type": "MCQ/SA",
+    "answer": null, "A" (MCQ choice letter) or "answer text" (SA),
     "primary_topic_id": number | null,
     "secondary_topic_ids": number[],
     "choices": [{"letter": "A", "text": "..."}, ...]  // REQUIRED for MCQ only
@@ -449,7 +507,7 @@ Source material:
 ${chunk}
 """`;
 
-    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear. Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (or null), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
+    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear, otherwise SA (written response). Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (MCQ: the choice letter only; SA: the answer text; null if the source shows none), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
 
     const extractionRetryUserPrompt = `Extract all questions from:\n"""${chunk}"""`;
 
@@ -595,7 +653,7 @@ Return a JSON array (no additional text). Each object must follow this shape exa
   "instructions": "Optional teaching notes or context (string, omit or set to null if not available)",
   "difficulty": "easy | medium | hard",
   "answer": "Optional short answer text or null",
-  "type": "MCQ | SA | LA"
+  "type": "MCQ | SA"
 }
 
 Guidelines:
@@ -660,8 +718,7 @@ const sanitizeExtractedQuestion = (raw) => {
   const difficulty = typeof raw.difficulty === "string" ? raw.difficulty.toLowerCase().trim() : "";
 
   const allowedDifficulty = ["easy", "medium", "hard"].includes(difficulty) ? difficulty : "medium";
-  const type =
-    typeof raw.type === "string" && ["MCQ", "SA", "LA"].includes(raw.type) ? raw.type : "SA";
+  const type = raw.type === "MCQ" ? "MCQ" : "SA";
 
   return {
     summary,

@@ -332,7 +332,8 @@ describe("POST /api/eduai/generate-questions", () => {
   it.each([
     ["Multiple choice", "MCQ"],
     ["Short answer", "SA"],
-    ["Long answer", "LA"],
+    ["Long answer", "SA"],
+    ["Written response", "SA"],
   ])("infers %s from legacy composer metadata", async (label, questionType) => {
     const { config } = await import("../../src/config/settings.js");
     const originalLimit = config.qmGeneratePromptMaxChars;
@@ -357,10 +358,10 @@ describe("POST /api/eduai/generate-questions", () => {
       config.qmGeneratePromptMaxChars = originalLimit;
     }
   });
-  it("forwards the composer's selected long-answer format", async () => {
+  it("forwards a legacy long-answer (LA) selection as a written response (SA)", async () => {
     authAs(INSTRUCTOR);
     accessibleCourse();
-    eduaiService.generateQuestions.mockResolvedValue([{ type: "LA" }]);
+    eduaiService.generateQuestions.mockResolvedValue([{ type: "SA" }]);
 
     const res = await request(app)
       .post("/api/eduai/generate-questions")
@@ -369,7 +370,7 @@ describe("POST /api/eduai/generate-questions", () => {
 
     expect(res.status).toBe(200);
     expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
-      expect.objectContaining({ questionType: "LA" }),
+      expect.objectContaining({ questionType: "SA" }),
     );
   });
 

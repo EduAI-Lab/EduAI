@@ -166,8 +166,15 @@ describe("Send to AI Tutor", () => {
     expect(screen.getByText("Review this question first.")).toBeTruthy();
   });
 
+  it("shares a written-response question", async () => {
+    renderEntry({ questionType: "SA" });
+
+    const button = await sendButton();
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(screen.queryByText(/can't become AI Tutor activities/)).toBeNull();
+  });
+
   it.each([
-    [{ questionType: "LA" }, "Long-answer questions can't become AI Tutor activities yet."],
     [
       { questionType: "MCQ", selectAllThatApply: true },
       "Select-all-that-apply questions can't become AI Tutor activities yet.",
