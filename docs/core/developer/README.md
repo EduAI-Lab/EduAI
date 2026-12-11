@@ -3,7 +3,7 @@
 - [Core documentation](../README.md)
 - [All documentation](../../README.md)
 
-Platform-wide contracts are owned by Core. Existing specs, research protocols and dated verification ledgers retain their original status and limitations.
+Core owns platform-wide contracts. The specifications, research protocols, and dated verification ledgers below record their own status and limitations.
 
 - [Canonical test inventory](../../../TESTS.md)
 - [Application README and code map](../../../apps/core/README.md)
@@ -76,22 +76,22 @@ Platform-wide contracts are owned by Core. Existing specs, research protocols an
 
 ## Specifications and plans
 
-- [Edge-case testing audit — design (issue #225) — design](specs/225-edge-case-audit-design.md)
+- [Edge-case testing audit design (#225)](specs/225-edge-case-audit-design.md)
 - [Issue #914 — AI-Job Enqueue Producer — Implementation Plan — historical plan](specs/914-ai-job-enqueue-producer-plan.md)
-- [EduAI Platform — Cron Job & Automated Data Lifecycle Specification — legacy spec unverified](specs/cron-job-data-lifecycle-spec.md)
-- [Implementation brief: site-wide AI help assistant ("Penny") — implementation brief unverified](specs/ai-help-assistant-brief.md)
-- [Async AI-Job Queue — Contract — frozen design disabled pre mvp](specs/async-ai-job-queue-contract.md)
+- [EduAI Platform — Cron Job & Automated Data Lifecycle Specification — legacy retention design with partial implementation](specs/cron-job-data-lifecycle-spec.md)
+- [Implementation brief: site-wide AI help assistant ("Penny") — implementation brief and acceptance context](specs/ai-help-assistant-brief.md)
+- [Async AI-Job Queue — Contract — frozen design, disabled pre-MVP](specs/async-ai-job-queue-contract.md)
 - [Auth Pipeline Centralization — Architecture Plan — historical plan](specs/auth-pipeline-centralization-plan.md)
 - [Canvas Roster Sync — Detailed Design (Draft) — draft](specs/canvas-roster-sync-design.md)
 - [Extension platform: template and integration plan (#2000) — proposal](specs/2000-extension-platform/design.md)
 - [Extension platform review: decisions and evidence — proposal review evidence](specs/2000-extension-platform/review.md)
-- [Lightweight completion endpoint (`POST /api/completion`) — implemented claimed with design history](specs/lightweight-completion-endpoint.md)
-- [LTI 1.3 Integration — Schema Design Changes — proposal pending review](specs/lti-schema-changes.md)
+- [Lightweight completion endpoint (`POST /api/completion`) — implemented endpoint with design history](specs/lightweight-completion-endpoint.md)
+- [LTI 1.3 schema changes — draft proposal pending review](specs/lti-schema-changes.md)
 - [EduAICore Integration Tests — test plan unverified](specs/planned-core-integration-tests.md)
 - [EduAICore Tests — legacy test plan](specs/planned-core-tests.md)
 - [EduAI RBAC Permission Matrix — target design with legacy gap claims](specs/rbac-matrix.md)
 - [EduAI Unified Database Schema Design — target design](specs/schema-design.md)
-- [EduAI production deployment plan — in progress plan](specs/production-deployment-plan.md)
+- [EduAI production deployment plan — deployment plan and historical context](specs/production-deployment-plan.md)
 
 ## Colocated references and retained evidence
 

@@ -3,7 +3,7 @@
 - [Question Maker documentation](../README.md)
 - [All documentation](../../README.md)
 
-Platform-wide contracts are owned by Core. Existing specs, research protocols and dated verification ledgers retain their original status and limitations.
+Platform-wide contracts are owned by Core. Check each specification, research protocol, and dated verification ledger for its status and limitations before relying on it.
 
 - [Canonical test inventory](../../../TESTS.md)
 - [Application README and code map](../../../apps/extensions/question-maker/README.md)
@@ -46,8 +46,8 @@ Platform-wide contracts are owned by Core. Existing specs, research protocols an
 
 ## Specifications and plans
 
-- [Future work — future ideas](specs/future-work.md)
-- [OCR / Question Extraction — Robustness Plan — mixed implemented and future work](specs/ocr-improvement-plan.md)
+- [Future work proposals](specs/future-work.md)
+- [OCR / Question Extraction — Robustness Plan — implementation notes and historical failure analysis](specs/ocr-improvement-plan.md)
 
 ## Colocated references and retained evidence
 
