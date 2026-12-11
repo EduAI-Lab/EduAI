@@ -75,7 +75,7 @@ test.describe("AI Tutor TA — learner surface", () => {
 
       await page.getByText("Spine lesson").first().click();
       await expect(page.getByText(seeded.question)).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText("Your answer")).toBeVisible();
+      await expect(page.getByRole("radiogroup", { name: "Answer choices" })).toBeVisible();
     } finally {
       await seeded.dispose();
     }
@@ -89,7 +89,7 @@ test.describe("AI Tutor TA — learner surface", () => {
     try {
       await gotoAiTutor(page, `/student/lesson/${seeded.lessonId}`);
       await expect(page.getByText(seeded.question)).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText("Your answer")).toBeVisible();
+      await expect(page.getByRole("radiogroup", { name: "Answer choices" })).toBeVisible();
       await expect(page.getByText("AI study buddy", { exact: true })).toBeVisible();
       // Both quiz controls are disabled for a TA — recording an attempt and the
       // study buddy are STUDENT paths (U-TA-1 / #1626) — with one label, instead

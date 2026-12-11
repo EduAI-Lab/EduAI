@@ -1,5 +1,5 @@
 import * as React from "react";
-import { IconBug, IconX } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 
 import { Avatar } from "../avatar";
 import { RoleBadge } from "../role-badge";
@@ -230,29 +230,17 @@ export function AdminTrayPanel({ model }: { model: NavShellModel }) {
   );
 }
 
-export function HelpTrayPanel({
-  model,
-  onReportBug,
-}: {
-  model: NavShellModel;
-  /** Set when the app takes bug reports; the shell closes the tray first. */
-  onReportBug?: () => void;
-}) {
+/**
+ * Only reached if some caller's "help" entry doesn't set `href` (every app
+ * today does, since there's always exactly one help link — #2351 — so the
+ * rail renders it as a direct link instead of opening this tray). Report a
+ * bug isn't offered here any more: it's always its own separate rail tile
+ * now, so repeating it in this tray would just duplicate it.
+ */
+export function HelpTrayPanel({ model }: { model: NavShellModel }) {
   return (
     <ul className="flex flex-col">
       <TrayLinkList links={model.helpLinks} pathname={model.pathname} />
-      {onReportBug && (
-        <li>
-          <button
-            type="button"
-            onClick={onReportBug}
-            className={`${TRAY_LINK} w-full cursor-pointer text-left`}
-          >
-            <IconBug size={18} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-            Report a bug
-          </button>
-        </li>
-      )}
     </ul>
   );
 }
