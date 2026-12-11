@@ -98,6 +98,7 @@ function renderView() {
   const view = createElement(CourseDetailManagerView, {
     course: COURSE,
     access: "admin" as const,
+    canPreviewAsStudent: false,
     topics: [],
     enrollments: [],
     materials: [],

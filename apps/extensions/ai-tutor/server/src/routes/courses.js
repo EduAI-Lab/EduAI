@@ -51,6 +51,8 @@
  */
 
 import express from "express";
+import { z } from "zod";
+import { loadStudentPreview } from "../services/studentPreview.js";
 import { prisma } from "../config/database.js";
 import { requireRole, isCourseAdmin } from "../middleware/auth.js";
 import {
@@ -85,6 +87,7 @@ import {
   listCoreAdminUsers,
   listEduAiCourseEnrollmentsServiceKey,
   listEduAiCourses,
+  validateCoreStudentPreview,
 } from "../services/eduaiClient.js";
 import {
   indexCoreCoursesById,
@@ -125,6 +128,51 @@ import {
 const router = express.Router();
 
 router.use("/courses/:courseId", gateCourseById());
+
+const positivePreviewId = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .pipe(z.number().int().min(1).max(2147483647));
+const previewQuery = z
+  .object({
+    moduleId: positivePreviewId.optional(),
+    lessonId: positivePreviewId.optional(),
+    figureId: positivePreviewId.optional(),
+    page: positivePreviewId.refine((page) => page <= 1000).optional(),
+  })
+  .refine(
+    ({ moduleId, lessonId, figureId }) =>
+      (!lessonId || Boolean(moduleId)) && (!figureId || Boolean(lessonId)),
+  );
+
+router.get("/student-preview/:coreOfferingId", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const query = previewQuery.safeParse(req.query);
+  if (!query.success) return res.status(400).json({ error: "Invalid preview request" });
+  try {
+    const course = await validateCoreStudentPreview(
+      req.params.coreOfferingId,
+      getEduAiCookieForRequest(req),
+    );
+    if (!course) {
+      return res.status(410).json({ error: "Return to Core and restart Student Preview." });
+    }
+    const result = await loadStudentPreview(course, {
+      ...query.data,
+      page: query.data.page ?? 1,
+    });
+    if (result.status === 404)
+      return res.status(404).json({ error: "Preview unavailable for this course" });
+    if (result.figure) {
+      res.set({ "Content-Type": result.figure.mimeType, "X-Content-Type-Options": "nosniff" });
+      return res.send(result.figure.bytes);
+    }
+    return res.json(result.data);
+  } catch (error) {
+    return sendSafeError(res, error, "Unable to load student preview");
+  }
+});
 
 const COURSE_COLLECTION_AUTH_UNAVAILABLE_CODE = "COURSE_COLLECTION_AUTH_UNAVAILABLE";
 const COURSE_COLLECTION_AUTH_UNAVAILABLE_MESSAGE = "Course collection authorization unavailable";

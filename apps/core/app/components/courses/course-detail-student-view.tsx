@@ -28,10 +28,11 @@ import {
 
 interface Props {
   course: CourseDetail;
-  topics: CourseTopic[];
-  tas?: CourseTA[];
+  topics: Pick<CourseTopic, "name">[];
+  tas?: { id: CourseTA["id"]; user: Pick<CourseTA["user"], "name"> }[];
   /** This course in AI Tutor, or null where AI Tutor isn't available to the viewer. */
   aiTutorUrl?: string | null;
+  preview?: { files: ReactNode; chatHref?: string };
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -77,12 +78,12 @@ function StudyCard({
  * the two ways to study it (course chat, then AI Tutor), its topics, and who
  * teaches it. Files are listed only where the course shares them (#2002).
  */
-export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }: Props) {
+export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl, preview }: Props) {
   // #1841: every instructor of record, falling back to the single legacy field.
   const displayInstructors = resolveDisplayInstructors(course);
 
   const { getCoursePreference, setCoursePreference } = useCourseCardPreferences();
-  const cardPreference = getCoursePreference(course.id);
+  const cardPreference = preview ? undefined : getCoursePreference(course.id);
   const accentColor = resolveCourseAccentColor(course.id, cardPreference);
   const displayName = getCourseDisplayName(course.name, cardPreference);
 
@@ -101,13 +102,15 @@ export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }
         badges={<BannerBadge>Enrolled</BannerBadge>}
         topics={topics.map((t) => t.name)}
         menu={
-          <CourseCardCustomizePopover
-            courseName={course.name}
-            courseCode={course.code}
-            preference={cardPreference}
-            onApply={(update) => setCoursePreference(course.id, update)}
-            currentColor={accentColor}
-          />
+          preview ? undefined : (
+            <CourseCardCustomizePopover
+              courseName={course.name}
+              courseCode={course.code}
+              preference={cardPreference}
+              onApply={(update) => setCoursePreference(course.id, update)}
+              currentColor={accentColor}
+            />
+          )
         }
       />
 
@@ -118,11 +121,23 @@ export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }
               tool={COURSE_CHAT_TOOL}
               description="Ask questions and get answers based on what your instructor has shared."
               action={
-                <Button asChild size="sm">
-                  <Link to={`/chat?courseId=${encodeURIComponent(course.id)}`}>
-                    Chat about this course
-                  </Link>
-                </Button>
+                preview ? (
+                  preview.chatHref ? (
+                    <Button asChild size="sm">
+                      <a href={preview.chatHref}>Preview Course Chat</a>
+                    </Button>
+                  ) : (
+                    <Button size="sm" disabled>
+                      Chat unavailable in preview
+                    </Button>
+                  )
+                ) : (
+                  <Button asChild size="sm">
+                    <Link to={`/chat?courseId=${encodeURIComponent(course.id)}`}>
+                      Chat about this course
+                    </Link>
+                  </Button>
+                )
               }
             />
             {aiTutorUrl && (
@@ -131,7 +146,7 @@ export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }
                 description="Work through guided lessons and practice on this course's topics."
                 action={
                   <Button asChild size="sm" variant="outline">
-                    <a href={aiTutorUrl}>Open AI Tutor</a>
+                    <a href={aiTutorUrl}>{preview ? "Preview AI Tutor" : "Open AI Tutor"}</a>
                   </Button>
                 }
               />
@@ -152,9 +167,12 @@ export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }
             </p>
           </Section>
 
-          {course.studentFilesVisible && (
-            <StudentCourseMaterials key={course.id} courseId={course.id} />
-          )}
+          {course.studentFilesVisible &&
+            (preview ? (
+              preview.files
+            ) : (
+              <StudentCourseMaterials key={course.id} courseId={course.id} />
+            ))}
         </div>
 
         <aside className="flex flex-col gap-6">
