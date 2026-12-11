@@ -10,7 +10,9 @@
 - [Shared getting-started checklist and page tours](../../core/user/onboarding.md)
 - [Cross-module instructor onboarding](../../core/user/admin/instructor-onboarding.md)
 
-## Shared guides
+<a name="shared-guides"></a>
 
-- [Canvas LMS Export Guide — current claimed](admin/how-to/canvas-export.md)
-- [Canvas LMS Import Guide — implemented claimed](admin/how-to/canvas-import-assessment.md)
+## Staff Canvas how-tos
+
+- [Export a Question Maker assessment to Canvas](admin/how-to/canvas-export.md)
+- [Import Canvas quizzes and question banks](admin/how-to/canvas-import-assessment.md)

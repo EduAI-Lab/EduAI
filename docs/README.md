@@ -1,7 +1,5 @@
 # Documentation
 
-Choose a module and audience. Existing documents keep their original claims, dates and caveats; relocation does not verify application behavior.
-
 | Module and topic owner | Agents | Developers | Users | Staff | Students |
 | --- | --- | --- | --- | --- | --- |
 | [Core](core/README.md): platform contracts, identity, shared help (Penny), RAG and shared packages | [Agent](core/agent/README.md) | [Developer](core/developer/README.md) | [User](core/user/README.md) | [Staff](core/user/admin/README.md) | [Student](core/user/student/README.md) |
