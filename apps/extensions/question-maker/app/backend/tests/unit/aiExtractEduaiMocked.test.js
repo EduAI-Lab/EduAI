@@ -478,6 +478,20 @@ describe("extractQuestionsFromText inline MCQ answers", () => {
     expect(question.answer).toBe("A");
   });
 
+  it("keeps only the letter when a lowercase letter comes with the choice text", async () => {
+    const question = await extractOne(
+      vehicleMcq({ answer: "b. Access speed only through Vehicle.speed — subclass code only." }),
+    );
+    expect(question.answer).toBe("B");
+  });
+
+  it("does not read a sentence that starts with a capital A as choice A", async () => {
+    const question = await extractOne(
+      vehicleMcq({ answer: "A protected instance field is accessible from subclass code." }),
+    );
+    expect(question.answer).toBeNull();
+  });
+
   it("reads a lowercase letter in parentheses as that choice", async () => {
     const question = await extractOne(vehicleMcq({ answer: "(b)" }));
     expect(question.answer).toBe("B");

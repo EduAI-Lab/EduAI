@@ -6,6 +6,7 @@ import axios from "axios";
 import { config } from "../config/settings.js";
 import { logger } from "../utils/logger.js";
 import { safeRequestLogFields, toStableUpstreamError } from "../utils/safeLogging.js";
+import { choiceLetterByText, mcqAnswerLetter } from "../utils/mcqAnswerLetter.js";
 import {
   generationBudgetError,
   validateGenerationBudget,
@@ -39,22 +40,9 @@ READABLE QUESTION AND ANSWER TEXT:
 - Encode all text as valid JSON strings, escaping newlines, backslashes, and quotation marks as required. After JSON parsing, paragraph breaks and code indentation must be preserved.
 - Return only the required JSON array (or the specified error object). Do not wrap the JSON response in Markdown fences or add commentary outside it.`;
 
-/** Formats like "B", "B)", "B.", "(B)", "B: text" — not "Binary", which only starts with a letter. */
-const MCQ_ANSWER_LETTER_PATTERN = /^\(?([A-Za-z])(?:[).:\]]|$)/;
-
-const normalizeChoiceText = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
-
 function resolveMcqAnswerLetter(question, choices) {
-  const findLetterByText = (text) => {
-    if (typeof text !== "string" || !text.trim()) return null;
-    const target = normalizeChoiceText(text);
-    const matches = choices.filter((choice) => normalizeChoiceText(choice.text) === target);
-    return matches.length === 1 ? matches[0].letter : null;
-  };
-
-  const answerText = typeof question.answer === "string" ? question.answer.trim() : "";
-  const statedLetter = answerText.match(MCQ_ANSWER_LETTER_PATTERN)?.[1].toUpperCase() ?? null;
-  const textLetter = findLetterByText(question.correct_choice_text);
+  const statedLetter = mcqAnswerLetter(question.answer);
+  const textLetter = choiceLetterByText(choices, question.correct_choice_text);
 
   if (textLetter) {
     if (statedLetter && statedLetter !== textLetter) {
@@ -62,7 +50,7 @@ function resolveMcqAnswerLetter(question, choices) {
     }
     return textLetter;
   }
-  return statedLetter ?? findLetterByText(answerText);
+  return statedLetter ?? choiceLetterByText(choices, question.answer);
 }
 
 function perCallAbortSignal(parentSignal, timeoutMs) {

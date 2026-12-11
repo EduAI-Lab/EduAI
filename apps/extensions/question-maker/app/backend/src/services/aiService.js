@@ -16,6 +16,7 @@ import {
   validateGenerationBudget,
 } from "../middleware/aiAdmission.js";
 import { toStableUpstreamError, safeRequestLogFields } from "../utils/safeLogging.js";
+import { choiceLetterByText, mcqAnswerLetter } from "../utils/mcqAnswerLetter.js";
 import {
   normalizeExtractText,
   chunkText,
@@ -268,21 +269,12 @@ const INLINE_ANSWER_LINE_RE = /\n[ \t]*(?:correct\s+)?(?:answer|solution)\s*:[ \
 /**
  * Reduces an MCQ answer to the letter of one of its choices, or null. Models
  * often echo the source line ("A — choice text. Rationale…"); the review UI
- * and Canvas export need the bare letter. A lowercase letter counts only on
- * its own ("b", "(b)") so prose like "a protected field…" is never read as A.
+ * and Canvas export need the bare letter. Without choices, only A–E count.
  */
 const normalizeMcqAnswer = (answer, choices) => {
-  if (!answer) return null;
+  const letter = choiceLetterByText(choices, answer) ?? mcqAnswerLetter(answer);
+  if (!letter) return null;
   const choiceLetters = choices ? choices.map((choice) => choice.letter) : null;
-  const byText = choices?.find(
-    (choice) =>
-      choice.text.replace(/[.\s]+$/, "").toLowerCase() ===
-      answer.replace(/[.\s]+$/, "").toLowerCase(),
-  );
-  if (byText) return byText.letter;
-  const match = answer.match(/^\(?([A-Z])(?=[).:\s—–-]|$)/) ?? answer.match(/^\(?([a-z])\)?\.?$/);
-  if (!match) return null;
-  const letter = match[1].toUpperCase();
   if (choiceLetters ? !choiceLetters.includes(letter) : !/^[A-E]$/.test(letter)) return null;
   return letter;
 };
