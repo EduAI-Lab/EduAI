@@ -16,28 +16,23 @@ A tutoring model asked directly "just tell me the answer" will often do exactly 
 - Does the student's thinking for them instead of guiding them there.
 
 ### How it works
+```mermaid
+flowchart TB
+  Message[<b>Student sends message</b>]
+  DraftResponse[<b>Tutor Drafts Response</b>]
+  SupervisorReview["<b>Supervisor reviews it</b><br />(sees answer key; the student and tutor never do)"]
+  Return["<b>Return to student</b>"]
+  Redraft["<b>Tutor Redrafts</b><br />The supervisor's feedback is prepended to its next message"]
+  Fallback[<b>Still rejected after <code>maxSupervisorIterations</code></b><br />Return the supervisor's own safe fallback text]
+
+  Message --> DraftResponse --> SupervisorReview
+  SupervisorReview -- "Approved" --> Return
+  SupervisorReview -- "Rejected" --> Redraft
+  Redraft -- "Rejected" --> Fallback
+  Redraft -- "Accepted" --> Return
 
 ```
-Student sends a message
-        |
-        v
-  Tutor drafts a response
-        |
-        v
-  Supervisor reviews it (sees the answer key; the student and tutor never do)
-        |
-    +---+---+
-    |       |
- Approved  Rejected
-    |       |
-    v       v
- Return    Tutor redrafts, with the supervisor's
- to          feedback prepended to its next message
- student            |
-                     v
-              Still rejected after maxSupervisorIterations passes:
-              return the supervisor's own safe fallback text
-```
+
 
 This lives almost entirely in one file: [`server/src/services/aiGuidance.js`](../../../../apps/extensions/ai-tutor/server/src/services/aiGuidance.js). Every claim below was checked against that file directly — line numbers aren't cited because they drift with every edit, but the exported function names are stable.
 
