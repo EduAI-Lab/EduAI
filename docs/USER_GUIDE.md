@@ -345,7 +345,7 @@ Only use custom AI prompts that support the learning objective. Do not include s
 
 The **Question Library** in the main sidebar provides a cross-course view.
 
-On the **Questions** tab, and in the Question Library once a course is picked, you can filter by **Bank**. A question card's menu offers **Move to bank…** and **Add to bank…**; banks that already hold the question can't be picked.
+On the **Questions** tab, and in the Question Library once a course is picked, you can filter by **Bank**. Use **Edit banks…** in a question card’s menu to choose every bank that should contain the question and its variants. Current memberships are checked when the editor opens.
 
 ### Create and approve an AI-assisted question variant
 
