@@ -43,7 +43,9 @@ test.describe("AI Tutor STUDENT — course → module → lesson drill-down", ()
         timeout: 20_000,
       });
       // The lesson player is up.
-      await expect(page.getByText("Your answer")).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole("radiogroup", { name: "Answer choices" })).toBeVisible({
+        timeout: 20_000,
+      });
     } finally {
       await seeded.dispose();
     }
