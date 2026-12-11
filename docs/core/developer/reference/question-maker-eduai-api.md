@@ -1,40 +1,34 @@
 # EduAI
 
-A production-ready chat platform with Retrieval-Augmented Generation (RAG) capabilities designed for plug-and-play usage. Seamlessly integrate course-aware Q&A functionality with support for multiple AI providers including Ollama, Google Gemini, and OpenAI.
-
-> **Scope note:** this document describes EduAI Core's own API generally. It predates this
-> repository's move into the EduAI monorepo and some of it (notably the chat endpoint path below) no
-> longer matches how Core is actually deployed alongside Question Maker. For what Question Maker's own
-> backend actually calls — verified against `app/backend/src/services/eduaiService.js` in this
-> extension — see **"How Question Maker calls EduAI"** below; treat the rest of this file as background
-> on Core, not as QM's own contract.
+Question Maker's Express backend calls EduAI Core for account identity, course and topic data, question banks, Canvas access, and AI completion. The [Core extension contracts](extension-contracts.md) explain shared credentials and authorization. Use this page to trace the calls from Question Maker to Core.
 
 ## How Question Maker calls EduAI
 
-Question Maker's backend (`app/backend/src/services/eduaiService.js`) is a thin client around Core.
-It never talks to a course's vector index directly — everything below goes through Core's HTTP API,
-authenticated with `Authorization: Bearer <EDUAI_API_KEY>`, the caller's forwarded session cookie, or
-both at once (Core needs the cookie to resolve a per-user Core-stored provider key even on a
-service-key-authenticated call).
+The [Core API client](../../../../apps/extensions/question-maker/app/backend/src/services/coreApiService.js) uses `CORE_URL`. The [AI client](../../../../apps/extensions/question-maker/app/backend/src/services/eduaiService.js) uses `EDUAI_API_URL` for completion and its companion calls. See the [Question Maker configuration](../../../../apps/extensions/question-maker/app/backend/src/config/settings.js) and [Core route map](../../../../apps/core/app/routes.ts) for the concrete settings and route modules.
 
-| QM calls | Purpose |
-|---|---|
-| `POST {EDUAI_API_URL}/api/completion` | The actual chat/generation endpoint (`eduaiService.chat()`). Stateless: QM sends `{ systemPrompt, messages, model, apiKeys, streaming, routingContext: { feature: "question-maker", jobType: "background" }, courseId?, courseCode? }` on every call and reconstructs no history — there is no `chatId` concept on QM's side. `generateQuestions()` builds a generation- or extraction-specific system prompt and calls this same endpoint. |
-| `GET {EDUAI_API_URL}/api/ai-models?page=1&pageSize=200` | Model catalog (`listAIModels()`); QM falls back to a small hardcoded list (Gemini 2.5 Flash + the two campus vLLM sizes) if Core's catalog is empty or unreachable. |
-| `GET {EDUAI_API_URL}/api/courses?...` | Course listing/search, used for the EduAI course picker and course-code resolution (paginated per Core's `#1041` contract — QM always sends `page`/`pageSize`, capped at 200). |
-| `GET {EDUAI_API_URL}/api/courses/:courseId/topics` | Topic catalog for a linked course. |
-| `GET/POST/DELETE /api/eduai/provider-settings` (proxied 1:1 from `app/frontend`) | Session-cookie-authenticated CRUD for a user's own AI provider key, stored and encrypted in Core (`services/coreApiService.js`'s `getUserProviderSettingsFromCore`/`upsertUserProviderSettingOnCore`). |
-| Canvas `/api/canvas/*` routes | Not AI, but the same Core base URL/auth pattern — see [canvas-export.md](../../../question-maker/user/admin/how-to/canvas-export.md). |
+| Question Maker caller | Core API | Purpose and caller scope |
+| --- | --- | --- |
+| [Session middleware](../../../../apps/extensions/question-maker/app/backend/src/middleware/auth.js) and [auth routes](../../../../apps/extensions/question-maker/app/backend/src/routes/auth.js) | `POST /api/sessions/validate`, `GET /api/me`, `POST /api/auth/sign-out` | Validate the cookie with the service key, read the caller's profile, and forward sign-out to Core. The [local user service](../../../../apps/extensions/question-maker/app/backend/src/services/authService.js) maintains a local record linked to Core identity for Question Maker relations. |
+| [Course routes](../../../../apps/extensions/question-maker/app/backend/src/routes/course.js), [course list service](../../../../apps/extensions/question-maker/app/backend/src/services/courseListService.js), and [course access middleware](../../../../apps/extensions/question-maker/app/backend/src/middleware/courseAccess.js) | `GET /api/courses`, `GET /api/courses/:id`, `GET /api/courses/:id/enrollments` | Resolve Core course metadata and check access to linked courses. The user course picker uses the session path for its catalog. Privileged roster reads support server-side course access checks. |
+| [Topic routes](../../../../apps/extensions/question-maker/app/backend/src/routes/topics.js) and [Core question wiring](../../../../apps/extensions/question-maker/app/backend/src/services/coreWiringService.js) | `GET /api/courses/:id/topics`, `POST /api/courses/:id/topics`, `POST /api/questions`, `PATCH /api/questions/:id` | Read and sync Core topics and publish question variants. Question creation forwards the caller's session for authorship and authorization. The service key on that request satisfies Core's origin guard. |
+| [Reconciliation job](../../../../apps/extensions/question-maker/app/backend/src/jobs/reconcile.js) | `GET /api/questions/:id` | Check Core records linked from local variants. |
+| [Bug report routes](../../../../apps/extensions/question-maker/app/backend/src/routes/bug-reports.js) | `/api/bug-reports` and `/api/admin/bug-reports/*` | Submit reports and proxy administrator triage operations to Core. |
+| [Question bank service](../../../../apps/extensions/question-maker/app/backend/src/services/questionBankService.js) | `/api/courses/:courseId/banks` and its bank and question subpaths | Manage Core-backed banks, including the external-question records used for Canvas imports. |
+| [Canvas routes](../../../../apps/extensions/question-maker/app/backend/src/routes/canvas.js) | `/api/canvas/*` | Use the caller's Core Canvas connection to list Canvas data, import quizzes or banks, and export quizzes. The proxy forwards the session cookie and adds the service key on writes for the origin guard. See the [Core Canvas guide](../how-to/canvas-api-integration-guide.md). |
+| [AI routes](../../../../apps/extensions/question-maker/app/backend/src/routes/eduai.js) and [question routes](../../../../apps/extensions/question-maker/app/backend/src/routes/questions.js) | `POST /api/completion` | Request stateless chat, question generation, extraction, or a provider-key test. The AI client sends messages, model and prompt settings, and Question Maker routing context. It sends the configured service key and, when available, the session cookie so Core can resolve the caller and their saved provider settings. |
+| [AI routes](../../../../apps/extensions/question-maker/app/backend/src/routes/eduai.js) | `GET /api/ai-models?page=1&pageSize=200`, `GET /api/ai-status`, `GET /api/ai-status/history?hours=72` | Load the picker catalog and the caller's AI status. The catalog client tries the cookie first when present. Core requires an admin session on that path, and Question Maker can try key-based credentials. Question Maker uses its fallback catalog when the upstream result is empty or fails for a reason other than authorization. A final `401` or `403` is returned to the caller. Status calls use the session. |
+| [AI routes](../../../../apps/extensions/question-maker/app/backend/src/routes/eduai.js) | `GET/POST/DELETE /api/user-provider-settings` | Read or change the caller's provider settings through Question Maker's `/api/eduai/provider-settings` proxy. Core stores the settings. |
 
-QM's own AI routes (`POST /api/eduai/chat`, `POST /api/eduai/generate-questions`,
-`POST /api/questions/extract`, `POST /api/questions/generate`) all funnel through the calls above; see
-[onboarding.md](../../../question-maker/developer/onboarding.md) for the route-to-service map and
-`middleware/aiAdmission.js` for the caller-scoped rate limit / provider-call budget / deadline every
-one of them enforces before making a Core call.
+Course vectors stay in Core. Question Maker sends completion requests through Core's API. See [Question Maker developer onboarding](../../../question-maker/developer/onboarding.md) for local route and service entry points.
 
 ---
 
-## Core's general API (background, may not reflect the current deployment exactly)
+<a name="cores-general-api-background-may-not-reflect-the-current-deployment-exactly"></a>
+
+## Historical Core API examples
+
+These examples predate the monorepo integration. The setup commands, endpoint paths, credentials, and payloads describe the earlier Core project. Use the [current caller map](#how-question-maker-calls-eduai) and linked handlers when changing Question Maker.
+
 
 ## Table of Contents
 

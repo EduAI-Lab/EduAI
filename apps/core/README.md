@@ -23,7 +23,7 @@ Core listens at **http://localhost:3000**. Do not treat this package as a standa
 - Canvas LMS integration (`app/lib/canvas/`, 18 modules): roster sync, module/quiz/material sync, instructor token storage (AES-256-GCM), term normalization, student-number linking
 - Chat + RAG (`POST /api/chat`), embeddings (pgvector, `ivfflat` ANN index on `material_embeddings` tunable via `RAG_IVFFLAT_PROBES` — see [`embeddings.md`](../../docs/core/developer/architecture/rag-ai/embeddings.md#pure-vector-and-hybrid-search)), AI provider catalog
 - Agentic chat tools (`app/lib/agent-tools/`): distinct tool sets for learning, instructor, and admin chat modes (Canvas reads/writes, invitations, platform mutations, write-confirmation flow)
-- Background job queue (`app/lib/queue/`, BullMQ-based): chat-turn processing, concurrency/availability/ETA tracking, worker stats
+- AI-job queue code (`app/lib/queue/`, BullMQ-based), disabled pre-MVP. Redis still supports direct chat and completion rate limiting.
 - Question banks (`app/lib/question-banks/`) and topic data model backing Question Maker
 - Disciplines/departments (`app/lib/disciplines/`) and user invitations (`app/lib/invitations/`, token-hash based, same pattern as the admin bootstrap flow below)
 - Outbound-request hardening (`app/lib/net/`): SSRF guard, bounded response bodies, pinned dispatcher for calls to AI providers/Canvas
@@ -46,7 +46,7 @@ Copy from `.env.example` (root `npm install` also auto-copies if missing). Criti
 | `BETTER_AUTH_URL` | `http://localhost:3000` in local dev |
 | `ENCRYPTION_KEY` | Required for Canvas token storage (AES-256-GCM) |
 | `EDUAI_API_KEY` | Same value as AI Tutor server + Question Maker |
-| `REDIS_URL` | Shared queue transport and cross-instance `/api/chat` + `/api/completion` rate-limit state |
+| `REDIS_URL` | Redis connection for cross-instance rate limiting on `/api/chat` and `/api/completion`. The BullMQ queue is disabled pre-MVP. |
 | `CHAT_RATE_LIMIT` / `CHAT_RATE_LIMIT_WINDOW_MS` | Completion sliding-window limit (defaults `100` requests / `60000` ms); full semantics in [`environment.md`](../../docs/core/developer/reference/environment.md) |
 | `EMBEDDING_PROVIDER` / `VLLM_EMBEDDING_BASE_URL` / `VLLM_EMBEDDING_MODEL` | Embeddings path — see [`embeddings.md`](../../docs/core/developer/architecture/rag-ai/embeddings.md) |
 | `RAG_IVFFLAT_PROBES` | ANN index recall/latency tuning for `material_embeddings` (default `10`, clamped `[1, 100]`) — see [`embeddings.md#pure-vector-and-hybrid-search`](../../docs/core/developer/architecture/rag-ai/embeddings.md#pure-vector-and-hybrid-search) |
@@ -72,7 +72,7 @@ Browser-level load testing (k6 + Grafana, up to 500 concurrent users): `npm run 
 
 Route handlers under `app/routes/` (API under `app/routes/api/`). Auth guards: `app/lib/auth/`. Permission checks (`canX()` functions, nav construction, `resolveCourseAccess`): `app/lib/rbac/`, which shares its `AccessLevel` type with the older `app/lib/auth/course-access.server.ts`.
 
-Do not maintain a curl cookbook — use ARCHITECTURE §6 and §7 plus route modules.
+Use the [Core route map](app/routes.ts) and [extension contracts](../../docs/core/developer/reference/extension-contracts.md) to locate API handlers and check their authentication requirements.
 
 Sustainability-aware tier routing lives under `app/lib/ai/routing/`. Administrators control the chat picker's **Auto** (LLM classifier) and **Auto (rules)** entries from **Administration → AI Management**. `Auto` is enabled by default; `Auto (rules)` is disabled by default. Configure routing algorithms via `ROUTER_MODE`, carbon policy via `ROUTING_CARBON_MODE`, and the classifier via `ROUTING_LLM_CLASSIFIER_MODEL`.
 

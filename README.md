@@ -4,7 +4,7 @@ Monorepo for the EduAI platform — a suite of AI-powered educational tools buil
 
 ## Repository structure
 
-Quick map of the monorepo. For the full layout, Core internals, routes, schema, and RBAC, see [`overview.md` §7](docs/core/developer/architecture/overview.md#7-codebase-walkthrough-where-to-look).
+Quick map of the monorepo. For Core internals, see [Core API discovery](apps/core/README.md#api-discovery) and the [architecture overview](docs/core/developer/architecture/overview.md).
 
 ```text
 EduAI/
@@ -61,7 +61,7 @@ RAG-powered chat platform and the central API layer for the EduAI ecosystem. Han
 
 Core and its extensions use the shared EduAI graduation-cap mark for in-app branding and browser-tab favicons. The canonical SVG assets live in each app's `public/` directory so they remain available to static hosting and deployments.
 
-Core's admin list endpoints (`/api/users`, `/api/courses`, `/api/ai-models`, `/api/ai-providers`) require `page` and `pageSize` on every request and answer `400 PAGINATION_REQUIRED` without them, returning a `{ data, total, page, pageSize }` envelope. `/api/users` and `/api/courses` also take `?ids=a,b,c` (max 200, mutually exclusive with paging) to resolve a known set without page-looping, plus `?search=`. `/api/courses` additionally accepts repeatable `?status=` (published|draft), `?term=<code>::<year>`, and `?department=` filters that narrow the complete role-scoped dataset before pagination (never just the current page), and a role-scoped `GET /api/courses/facets` returns the status/term/department option values for the caller's whole accessible set. See [`extension-onboarding.md`](docs/core/developer/how-to/extension-onboarding.md) for the full contract and the consumer-migration checklist.
+Core's admin list endpoints (`/api/users`, `/api/courses`, `/api/ai-models`, `/api/ai-providers`) require `page` and `pageSize` on every request and answer `400 PAGINATION_REQUIRED` without them, returning a `{ data, total, page, pageSize }` envelope. `/api/users` and `/api/courses` also take `?ids=a,b,c` (max 200, mutually exclusive with paging) to resolve a known set without page-looping, plus `?search=`. `/api/courses` additionally accepts repeatable `?status=` (published|draft), `?term=<code>::<year>`, and `?department=` filters that narrow the complete role-scoped dataset before pagination (never just the current page), and a role-scoped `GET /api/courses/facets` returns the status/term/department option values for the caller's whole accessible set. See [Core extension contracts](docs/core/developer/reference/extension-contracts.md#calling-core-apis) for caller scope and paging.
 
 To discover which AI models are usable rather than to administer them, use `GET /api/models` instead of `/api/ai-models`. It needs no pagination, accepts the same credentials as `POST /api/completion` (admin `x-api-key`, an ordinary session, or the `Bearer` service key), and returns `{ models: [{ id, provider, name, supportsTools, supportsImages, maxTokens }] }` where `id` is the `provider:modelId` string to pass as `model`.
 
@@ -70,7 +70,7 @@ A course may have **several instructors of record**, and every surface that show
 
 Core conversations are pinned to a single course so their history and RAG context cannot mix across courses. Selecting another course from an existing conversation starts a fresh chat with that course selected.
 
-Async AI jobs expose `GET /api/ai-jobs/:jobId` for owner-scoped status polling. The response includes a live `queuePosition` and an advisory time-to-completion `etaSeconds` derived from worker-sized waves and recent completions in the job's persisted pool; the estimate is null until that pool has usable timing history.
+The queue worker and chat enqueueing are disabled pre-MVP. The `GET /api/ai-jobs/:jobId` handler still reads existing job records for the session owner or the service account. It calculates queue position and estimated completion time from persisted job data when available.
 
 Course enrollment pickers use the paginated `/api/users` contract with a managed `courseId`, `role=STUDENT`, `isActive=true`, and `exclude=enrolled` or `exclude=ta`. This narrowly scoped mode is available to course managers only, filters candidates on the server, and does not expose the general user directory.
 
@@ -119,7 +119,7 @@ Start at the [documentation index](docs/README.md), organized by Core, AI Tutor 
 | [`production-deployment-plan.md`](docs/core/developer/specs/production-deployment-plan.md) | Production scope, host inventory, phased rollout, and the running deployment change log |
 | [`discord-dev-bot.md`](docs/core/developer/how-to/discord-dev-bot.md) | `/dev-status` and `/dev-branch` bot for the shared dev server — setup, allowlisting, safety behaviour |
 | [`multi-instructor-enrollment.md`](docs/core/developer/how-to/multi-instructor-enrollment.md) | Adding a second or third instructor to an existing course without demoting the current one — the **Add instructor** control, the console fallback, and what an `INSTRUCTOR` enrollment does *not* buy an ADMIN account |
-| [`overview.md`](docs/core/developer/architecture/overview.md) | Core vs hosted services, provider keys, RAG/chat flows, and **codebase walkthrough** (§7 — full repo layout, routes, schema, RBAC) |
+| [`overview.md`](docs/core/developer/architecture/overview.md) | Core, extensions, and shared request flows |
 | [`instructor-onboarding.md`](docs/core/user/admin/instructor-onboarding.md) | Pilot instructor guide — login, Canvas, Core course setup, AI Tutor, Question Maker |
 | [`onboarding.md`](docs/core/user/onboarding.md) | Source of the in-app Getting started checklist and ▶ page-tour copy — run `npm run onboarding:generate` after editing (`onboarding:check` runs in CI). After editing the user guide or instructor guide, run `npm run help-docs:generate -w edu-ai` so Penny uses the same text |
 | [`extension-onboarding.md`](docs/core/developer/how-to/extension-onboarding.md) | Step-by-step guide for connecting a new extension to Core — session validation, auth middleware, RBAC, app-switcher registration, and local dev verification checklist |

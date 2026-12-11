@@ -165,7 +165,7 @@ Vite `VITE_*` variables are build-time values. Restart the dev server after chan
 
 - Validate at the request boundary using the library already used by the app.
 - Return `401` for a missing or invalid identity and `403` for an authenticated user without permission.
-- **Known gap:** AI Tutor and Question Maker currently also return `401` when Core cannot be reached for session validation because their auth middleware collapses fetch failures into the same response. Clients can consequently redirect to login during a Core outage. Preserve this behavior in documentation and tests until the middleware is intentionally changed to a distinct `503` contract.
+- Extension auth middleware reports a Core validation timeout as `504` and an unavailable Core as `503`. Both extensions preserve upstream `403` and `429`. Check the response code when diagnosing sign-in failures.
 - Verify identifiers against the authenticated actor's resolved course access.
 - Prefer explicit response shapes and shared mapping functions at frontend/backend seams.
 - Keep service-key operations narrowly scoped. Possession of the shared key is not proof of an end user's role.
@@ -175,7 +175,7 @@ Vite `VITE_*` variables are build-time values. Restart the dev server after chan
 - Commit schema changes and their migration together.
 - Make seed changes idempotent; normal restarts should not duplicate data.
 - Update fixtures and integration tests when a schema or default changes.
-- Preserve Core IDs as cross-product anchors and follow the live read-through rules described in [Architecture](architecture/overview.md).
+- Preserve Core IDs as cross-product anchors and follow the live read-through rules in the [Core extension contracts](reference/extension-contracts.md#course-read-through).
 - Treat cascade deletes as best-effort distributed operations: make handlers authenticated, idempotent, and safe to retry.
 
 ### Logging and privacy
@@ -217,7 +217,7 @@ When adding or moving tests, update [TESTS.md](../../../TESTS.md), which is the 
 | Core route/page | `apps/core/app/routes/` |
 | Core auth/RBAC | `apps/core/app/lib/auth/`, `apps/core/app/lib/rbac/` |
 | Core course logic | `apps/core/app/lib/courses/` |
-| Core chat/RAG | `apps/core/app/routes/api/chat.ts`, `apps/core/app/lib/ai/`, `docs/rag-ai/` |
+| Core chat/RAG | `apps/core/app/routes/api/chat.ts`, `apps/core/app/lib/ai/`, `docs/core/developer/architecture/rag-ai/` |
 | Core chat tools / agents | `apps/core/app/lib/agent-tools/`, `apps/core/app/lib/agent-readiness/manifest.ts` |
 | Core model routing / fleet | `apps/core/app/lib/ai/routing/` |
 | Core logging & audit | `apps/core/app/lib/logging.server.ts`, `db.auditlog.server.ts`, `db.systemlog.server.ts` |
@@ -242,7 +242,7 @@ Read the documents relevant to the subsystem before implementation:
 | --- | --- |
 | [User guide](../user/user-guide.md) | Product vocabulary and supported user workflows |
 | [Actor use cases](reference/use-cases/README.md) | Technically traced expected, failure, misuse, and security scenarios by product and role |
-| [Architecture](architecture/overview.md) | System topology, RAG flow, codebase walkthrough, RBAC, and extension data flow |
+| [Architecture](architecture/overview.md) | System topology, RAG flow, and links to the code map and extension contracts |
 | [Environment variables](reference/environment.md) | Complete env-file and variable reference |
 | [Extension onboarding](how-to/extension-onboarding.md) | Core session validation, role enforcement, API calls, and app registration |
 | [Deployment](how-to/deployment.md) | Development/production topology, reverse proxy, TLS, cookies, and CORS |

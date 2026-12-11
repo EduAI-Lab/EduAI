@@ -14,7 +14,7 @@ Platform-wide contracts are owned by Core. Existing specs, research protocols an
 - [Chat History — current claimed](architecture/chat-history.md)
 - [rag system diagram — conceptual core background](architecture/question-maker-rag/rag-system-diagram.md)
 - [Retrieval-Augmented Generation (RAG) System: High-Level Overview — conceptual core background](architecture/question-maker-rag/rag-system-overview.md)
-- [EduAI — Architecture guide — current claimed](architecture/overview.md)
+- [EduAI architecture and request flows](architecture/overview.md)
 - [Canvas Integration — Technical Research — completed research lti deferred](architecture/canvas/canvas-lti-vs-api-key-research.md)
 - [EduAI Canvas Integration Report — decision report lti deferred](architecture/canvas/lti-canvas-integration-report.md)
 - [Chat and RAG pipeline — current claimed](architecture/rag-ai/chat-rag-pipeline.md)
@@ -33,7 +33,7 @@ Platform-wide contracts are owned by Core. Existing specs, research protocols an
 - [Local Canvas LMS Setup — current claimed](how-to/local-canvas-setup.md)
 - [Cron Jobs — current claimed](how-to/cron-jobs.md)
 - [EduAI deployment guide — current claimed](how-to/deployment.md)
-- [Extension Onboarding Guide — current claimed](how-to/extension-onboarding.md)
+- [Set up and verify an extension](how-to/extension-onboarding.md)
 - [ADHD Assist Pilot — Facilitator Sheet — research protocol](how-to/research/adhd-pilot-facilitator-sheet.md)
 - [Canvas API Key Integration Guide — current claimed](how-to/canvas-api-integration-guide.md)
 - [Server backup cron — local testing (Windows / WSL / macOS) — current claimed](how-to/server-backup-cron-local-testing.md)
@@ -45,7 +45,8 @@ Platform-wide contracts are owned by Core. Existing specs, research protocols an
 ## References and verification
 
 - [API hook wiring — current claimed](reference/api-hook-wiring.md)
-- [EduAI — mixed current caller contract and legacy core background](reference/question-maker-eduai-api.md)
+- [Core extension contracts](reference/extension-contracts.md)
+- [Question Maker calls to Core and historical API examples](reference/question-maker-eduai-api.md)
 - [Agent readiness — endpoint & tool coverage — current claimed](reference/agent-readiness.md)
 - [EduAI developer guide — current claimed](onboarding.md)
 - [Environment variables — current claimed](reference/environment.md)
