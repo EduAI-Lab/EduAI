@@ -1,10 +1,8 @@
 # Question Maker production deployment
 
-This guide deploys Question Maker from the EduAI monorepo's reviewed
-`development` branch. The production stack is defined in
-`apps/extensions/question-maker/docker-compose.yml` and must be built from the
-monorepo root so npm workspaces, the root lockfile, and shared packages are
-available.
+Use this procedure for the standalone Question Maker Compose stack defined in [docker-compose.yml](../../../../../apps/extensions/question-maker/docker-compose.yml). Build from the monorepo root so npm can resolve the lockfile and shared workspaces.
+
+For shared production, follow the [platform production runbook](../../../../../infra/production/README.md). For shared development, follow the [s378 go-live runbook](../../../../../infra/s378/GO-LIVE.md). Those environments have their own systemd and Apache procedures. The commands on this page describe the Compose setup.
 
 ## Release contract
 
@@ -30,12 +28,11 @@ available.
    git clone --branch development git@github.com:ORG/EduAI.git /srv/www/EduAI
    ~~~
 
-3. Configure `origin` with a read-only deploy key or credential helper and test
-   it without printing credentials:
+3. Configure `origin` with a read-only deploy key or credential helper, then
+   check that you can fetch the deployment branch.
 
    ~~~sh
    cd /srv/www/EduAI
-   git remote -v
    git fetch origin development
    ~~~
 
@@ -112,16 +109,22 @@ unredacted rendered configuration into tickets or logs.
 
 ## Deploy
 
-The checked-in deployment script performs the clean-checkout, fast-forward,
-build, restart, and health-check sequence:
+For the initial deployment, start the stack from the monorepo root after the preflight build.
+
+~~~sh
+docker compose -f apps/extensions/question-maker/docker-compose.yml \
+  up -d --wait --wait-timeout 120
+~~~
+
+Use the checked-in deployment script for later releases. It checks the checkout, fast-forwards, builds, restarts the stack, and waits for readiness.
 
 ~~~sh
 cd /srv/www/EduAI
 PROJECT_DIR=/srv/www/EduAI BRANCH=development \
-  apps/extensions/question-maker/scripts/daily-deploy.sh
+  bash apps/extensions/question-maker/scripts/daily-deploy.sh
 ~~~
 
-It should report all services healthy. Verify the application independently:
+If the checkout is already current, the script exits before restarting the stack. After a release, verify the application independently.
 
 ~~~sh
 docker compose -f apps/extensions/question-maker/docker-compose.yml ps

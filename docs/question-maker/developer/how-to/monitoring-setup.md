@@ -1,5 +1,7 @@
 # Production Monitoring Setup Guide
 
+These scripts target a standalone Question Maker Compose installation with the checked-in container names. The example crontab is an installation option. Confirm the checkout path, database identity, ports, and effective schedule on the target host before use. For shared production and s378, follow the [platform deployment guide](../../../core/developer/how-to/deployment.md) and [shared backup runbook](../../../../infra/cron/README.md).
+
 This guide explains how to set up automated monitoring, backups, and health checks for the Question Maker production environment.
 
 ## Overview
@@ -21,21 +23,14 @@ The monitoring system consists of:
 
 ### 1. Copy Scripts to Server
 
-Copy all scripts from `scripts/` directory to the server:
+The source scripts are under `apps/extensions/question-maker/scripts/` in the EduAI monorepo. The examples below copy the four monitoring scripts to `/srv/www/questionmaker.ok.ubc.ca/scripts/`. Backup, disk monitoring, and health checks have `PROJECT_DIR` set to `/srv/www/questionmaker.ok.ubc.ca` in the scripts themselves. If you use a different path, update those assignments and the commands and cron entries below. The deploy script uses the full EduAI checkout at `/srv/www/EduAI` by default. Keep its `PROJECT_DIR` pointed at the monorepo root.
 
 ```bash
-# From your local machine (PowerShell)
-cd "C:\Users\SyedS\Documents\UBCO Courses\honors\question-maker"
-scp scripts\*.sh [yourcwl]@questionmaker.ok.ubc.ca:/srv/www/questionmaker.ok.ubc.ca/scripts/
+scp apps/extensions/question-maker/scripts/{backup-database,monitor-disk-space,health-check,restore-database}.sh \
+  user@host:/srv/www/questionmaker.ok.ubc.ca/scripts/
 ```
 
-**Note**: After copying, fix Windows line endings on the server:
-```bash
-# On the server
-cd /srv/www/questionmaker.ok.ubc.ca/scripts
-sed -i 's/\r$//' *.sh
-chmod +x *.sh
-```
+If the source checkout uses Windows line endings, convert the copied scripts to LF before running them.
 
 ### 2. Make Scripts Executable
 
@@ -64,7 +59,7 @@ crontab -e
 Add these entries (adjust times as needed):
 
 ```cron
-# Database backup - Daily at 1 AM (before daily deployment at 2 AM)
+# Database backup - Daily at 1 AM
 0 1 * * * /srv/www/questionmaker.ok.ubc.ca/scripts/backup-database.sh >> /var/log/question-maker/cron-backup.log 2>&1
 
 # Disk space monitoring - Every 6 hours
@@ -82,6 +77,13 @@ crontab -l
 
 ## Script Details
 
+Check the installed script configuration against these checked-in sources before scheduling any job. The backup script requires the expected Docker container and database. Verify a dump by restoring to an isolated database before relying on it for recovery.
+
+- [Backup script](../../../../apps/extensions/question-maker/scripts/backup-database.sh)
+- [Restore script](../../../../apps/extensions/question-maker/scripts/restore-database.sh)
+- [Health check](../../../../apps/extensions/question-maker/scripts/health-check.sh)
+- [Disk monitor](../../../../apps/extensions/question-maker/scripts/monitor-disk-space.sh)
+
 ### backup-database.sh
 
 **Purpose**: Creates compressed database backups with automatic cleanup
@@ -89,7 +91,7 @@ crontab -l
 **Features**:
 - Creates timestamped backups: `eduquery_backup_YYYYMMDD_HHMMSS.sql.gz`
 - Automatic retention (keeps 7 days by default)
-- Verifies backup integrity
+- Checks that the compressed backup file is nonempty
 - Logs all operations
 
 **Configuration**:
@@ -109,7 +111,7 @@ ls -lh /srv/www/questionmaker.ok.ubc.ca/backups/
 
 ### monitor-disk-space.sh
 
-**Purpose**: Monitors disk usage and alerts when thresholds are exceeded
+**Purpose**: Reports disk threshold breaches through logs and exit codes
 
 **Features**:
 - Checks root filesystem usage
@@ -134,11 +136,15 @@ cd /srv/www/questionmaker.ok.ubc.ca
 
 ### health-check.sh
 
-**Purpose**: Monitors container and application health
+The script changes to its configured `PROJECT_DIR` before running `docker compose ps`. For a monorepo checkout, set `COMPOSE_FILE` to the absolute path of the Compose file used to start the stack. Supply it in the cron environment as well as when testing manually. For the example checkout, add this before the cron commands.
+
+```cron
+COMPOSE_FILE=/srv/www/EduAI/apps/extensions/question-maker/docker-compose.yml
+```
 
 **Checks**:
 - PostgreSQL container status and readiness
-- Backend API health endpoint
+- Backend `/healthz` liveness endpoint. Use `/readyz` to check Compose backend readiness.
 - Frontend health endpoint
 - Apache service status
 - Disk space usage
@@ -150,12 +156,12 @@ cd /srv/www/questionmaker.ok.ubc.ca
 **Manual Execution**:
 ```bash
 cd /srv/www/questionmaker.ok.ubc.ca
-./scripts/health-check.sh
+COMPOSE_FILE=/srv/www/EduAI/apps/extensions/question-maker/docker-compose.yml ./scripts/health-check.sh
 ```
 
 ### restore-database.sh
 
-**Purpose**: Restores database from a backup file
+The restore script targets the configured `eduquery-postgres` container and `eduquery` database. The dump may replace existing database objects. Verify backups on an isolated restore target. Use the script against the live database only as part of an authorized recovery.
 
 **Usage**:
 ```bash
@@ -267,13 +273,13 @@ sudo chown $USER:$USER /var/log/question-maker
 
 ### Health Check Failures
 
-1. Check container status: `docker compose ps`
+1. Check container status in the deployed stack using `docker compose -f /srv/www/EduAI/apps/extensions/question-maker/docker-compose.yml ps` with the path for your checkout.
 2. Test endpoints manually:
    ```bash
    curl http://localhost:8000/healthz
    curl http://localhost:3005/healthz.html
    ```
-3. Review container logs: `docker compose logs`
+3. Review the same stack with `docker compose -f /srv/www/EduAI/apps/extensions/question-maker/docker-compose.yml logs`.
 
 ## Best Practices
 
@@ -285,19 +291,6 @@ sudo chown $USER:$USER /var/log/question-maker
 
 ## Integration with Daily Deployments
 
-The monitoring system is designed to work alongside daily deployments:
+The monitoring example schedules backup at 1 a.m., health checks every 15 minutes, and disk checks every six hours. The [optional deployment cron entry](deployment/cron.md#cron-alternative) runs at 2 a.m. The checked-in systemd release timer schedules deployment around local midnight with up to an hour of random delay. Confirm the effective schedule and backup ordering on the target host.
 
-- **1:00 AM**: Database backup runs
-- **2:00 AM**: Daily deployment runs (can use fresh backup if needed)
-- **Every 15 minutes**: Health checks run
-- **Every 6 hours**: Disk space monitoring
-
-This ensures backups are created before deployments, and health is monitored throughout the day.
-
----
-
-**Last Updated**: January 26, 2026  
-**Status**: ✅ All scripts deployed and verified on production server  
-**Scripts Location**: `/srv/www/questionmaker.ok.ubc.ca/scripts/`  
-**Logs Location**: `/var/log/question-maker/`  
-**Backups Location**: `/srv/www/questionmaker.ok.ubc.ca/backups/`
+The January 26, 2026 source recorded the scripts under `/srv/www/questionmaker.ok.ubc.ca/scripts/`, logs under `/var/log/question-maker/`, and backups under the project’s `backups/` directory. Verify those paths on the target installation.
