@@ -27,7 +27,7 @@ import {
   OUT_OF_UNIT_DEPARTMENT,
   type UnitAdminFixture,
 } from "../helpers/at-unit-admin";
-import { errorBoundary, openBugReport, sidebarLink } from "../helpers/at-ui";
+import { confirmBugReportSent, errorBoundary, openBugReport, sidebarLink } from "../helpers/at-ui";
 
 let ua: UnitAdminFixture;
 
@@ -52,7 +52,7 @@ test.describe("UNIT_ADMIN and the admin console", () => {
 
     // Nothing from the console leaks through the boundary — not the heading,
     // not the tab set, not the copy that used to be narrowed for this role.
-    await expect(page.getByRole("heading", { name: "Admin console" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "AI oversight" })).toHaveCount(0);
     await expect(page.getByText("Review AI tutoring activity in your unit.")).toHaveCount(0);
     await expect(page.getByRole("tab")).toHaveCount(0);
@@ -140,9 +140,8 @@ test.describe("UNIT_ADMIN and the admin console", () => {
 
     await dialog.getByRole("button", { name: "Submit report" }).click();
 
-    // The dialog closes only on a resolved submit — an error would keep it open
-    // with an inline message, so this is the write actually landing.
-    await expect(dialog).toHaveCount(0);
+    // "Report sent" shows only on a resolved submit; an error keeps the form open.
+    await confirmBugReportSent(page);
 
     // Filing is open to this role; triage is not. Both halves in one test, so
     // the asymmetry cannot silently drift into "unit admins can do neither".

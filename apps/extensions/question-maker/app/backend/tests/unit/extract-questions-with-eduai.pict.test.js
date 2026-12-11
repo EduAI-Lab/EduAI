@@ -82,15 +82,14 @@ describe.each(rows.map((row, index) => ({ row, index })))(
       const chunks = row.ChunkCount === "one" ? ["CHUNK_1_TEXT"] : ["CHUNK_1_TEXT", "CHUNK_2_TEXT"];
       chunkByQuestionBlocks.mockReturnValue({ chunks, blockCountsPerChunk: chunks.map(() => 1) });
 
-      // The real code only reaches chunk 2 if chunk 1 didn't abort the whole
-      // call (retry-fails throws out of the loop) — mirror that here so the
-      // mock queue never expects a call that wouldn't actually happen.
-      const queue = [...planChunkAttempts(row.Chunk1Outcome, chunk1Content)];
-      if (row.ChunkCount === "two" && row.Chunk1Outcome !== "retry-fails") {
-        queue.push(...planChunkAttempts(row.Chunk2Outcome, chunk2Content));
-      }
-      let callIndex = 0;
-      generateQuestions.mockImplementation(async () => queue[callIndex++]);
+      // Chunks run concurrently (#2344), so calls from the two chunks
+      // interleave. Answer each call from its own chunk's attempt queue,
+      // keyed by the chunk text the call carries as its prompt.
+      const queues = {
+        CHUNK_1_TEXT: planChunkAttempts(row.Chunk1Outcome, chunk1Content),
+        CHUNK_2_TEXT: planChunkAttempts(row.Chunk2Outcome, chunk2Content),
+      };
+      generateQuestions.mockImplementation(async ({ prompt }) => queues[prompt].shift() ?? []);
 
       const expected = extractQuestionsWithEduAiOracle(row);
 

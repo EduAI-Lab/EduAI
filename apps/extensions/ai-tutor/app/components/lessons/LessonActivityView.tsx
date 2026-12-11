@@ -15,28 +15,16 @@
  */
 import {
   IconBulb,
+  IconMessageCircle,
   IconChevronLeft,
   IconChevronRight,
   IconCircleCheck,
   IconInfoCircle,
-  IconPencil,
-  IconRefresh,
-  IconSparkles,
 } from "@tabler/icons-react";
-import {
-  AnswerOption,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-  Input,
-  courseThemeVars,
-  type CourseAccentColor,
-} from "@eduai/ui";
+import { Link } from "react-router";
+import { AnswerOption, Badge, Button, Card, Input } from "@eduai/ui";
 import StudentActivityFeedbackCard from "~/components/StudentActivityFeedbackCard";
+import { QuestionFigure } from "~/components/QuestionFigure";
 import { Spinner } from "@eduai/ui";
 import type { Activity } from "~/lib/types";
 import { cn } from "~/lib/utils";
@@ -57,9 +45,8 @@ type LessonActivityViewProps = {
   questionChunks: string[];
   questionNumber: number;
   questionCount: number;
-  /** Course accent — ties the question card back to its parent course, matching
-   * the lesson/module cards. Falls back to the brand primary. */
-  accentColor?: CourseAccentColor;
+  lessonTitle?: string;
+  className?: string;
 
   mcq: number | null;
   onSelectMcq: (index: number) => void;
@@ -96,11 +83,6 @@ type LessonActivityViewProps = {
   hintsRevealed: boolean;
   onToggleHints: () => void;
 
-  canPrev: boolean;
-  canNext: boolean;
-  onPrev: () => void;
-  onNext: () => void;
-
   feedback: LessonActivityFeedbackState;
   onFeedbackRating: (rating: number) => void;
   onFeedbackNote: (note: string) => void;
@@ -110,15 +92,15 @@ type LessonActivityViewProps = {
 
 /**
  * Renders the current activity's question, answer input, submit/guide
- * actions, immediate result, and post-submission feedback prompt — plus a
- * footer that always shows where the student is in the lesson.
+ * actions, immediate result, and post-submission feedback prompt.
  */
 export function LessonActivityView({
   activity,
   questionChunks,
   questionNumber,
   questionCount,
-  accentColor,
+  lessonTitle,
+  className,
   mcq,
   onSelectMcq,
   text,
@@ -135,18 +117,12 @@ export function LessonActivityView({
   onGuideMe,
   hintsRevealed,
   onToggleHints,
-  canPrev,
-  canNext,
-  onPrev,
-  onNext,
   feedback,
   onFeedbackRating,
   onFeedbackNote,
   onFeedbackSubmit,
   onFeedbackDismiss,
 }: LessonActivityViewProps) {
-  const accent = accentColor ?? "var(--primary)";
-  const orderLabel = String(questionNumber).padStart(2, "0");
   const canSubmitAnswers = submitState === "allowed";
   // Label shown under the (disabled) Submit + Guide me actions when the quiz is
   // withheld. Pending and unverified are the fail-closed states for an
@@ -160,9 +136,9 @@ export function LessonActivityView({
       : submitState === "unverified"
         ? "Couldn't verify your access. Reload to try again."
         : "Only students of this course can interact with quizzes.";
-  // Render the whole quiz (question + answer cards) visually disabled once a
+  // Render the whole quiz visually disabled once a
   // resolved non-STUDENT role — or an unconfirmable one — means it is not
-  // interactive (#1626). The Prev/Next footer stays full-strength and enabled so
+  // interactive (#1626). The question navigation stays full-strength and enabled so
   // a TA can still page through and review every question as course content. We
   // deliberately do NOT mute during "pending": a real STUDENT briefly hits that
   // state on every lesson load while the breadcrumb resolves, and should not see
@@ -172,312 +148,311 @@ export function LessonActivityView({
   const hintsId = activity ? `activity-${activity.id}-hints` : undefined;
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Question card — carries the course-accent language of the lesson/module
-          cards one level down: an accent gradient rail, a ghosted order-number
-          watermark, and a ringed accent chip + uppercase kicker. */}
-      <Card
-        data-tour="student-question-card"
+    <Card
+      className={cn(
+        "shrink-0 gap-5 rounded-[0.875rem] p-4 sm:px-6 sm:py-5",
+        quizMuted && "opacity-60 transition-opacity",
+        className,
+      )}
+    >
+      <section
+        aria-label={`Question ${questionNumber} of ${questionCount}`}
         aria-disabled={quizMuted || undefined}
-        className={cn(
-          "group relative overflow-hidden",
-          quizMuted && "opacity-60 transition-opacity",
-        )}
-        style={courseThemeVars(accent)}
+        data-tour="student-question-card"
+        className="reading-surface space-y-2.5"
       >
-        {/* Accent gradient rail */}
-        <div
-          className="h-1 w-full shrink-0 opacity-80 transition-opacity duration-200 group-hover:opacity-100"
-          style={{
-            background:
-              "linear-gradient(90deg, var(--course-accent), color-mix(in oklch, var(--course-accent) 55%, transparent))",
-          }}
-          aria-hidden="true"
-        />
-
-        {/* Ghosted order-number watermark, pinned to the right edge. */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-3 top-1/2 -translate-y-1/2 select-none text-[6rem] font-black leading-none tabular-nums"
-          style={{ color: "color-mix(in oklch, var(--course-accent) 9%, transparent)" }}
-        >
-          {orderLabel}
-        </span>
-
-        <CardHeader className="relative pb-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="inline-flex min-w-0 items-center gap-2.5">
-              <span
-                className="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-lg)] text-sm font-bold tabular-nums"
-                style={{
-                  background: "color-mix(in oklch, var(--course-accent) 14%, transparent)",
-                  color: "var(--course-accent)",
-                  boxShadow:
-                    "inset 0 0 0 1px color-mix(in oklch, var(--course-accent) 26%, transparent)",
-                }}
+        {activity?.mainTopic?.name && activity.mainTopic.name !== lessonTitle && (
+          <p className="wrap-anywhere text-xs font-medium text-muted-foreground">
+            {activity.mainTopic.name}
+          </p>
+        )}
+        {questionChunks.map((line, index) => (
+          <p
+            key={index}
+            className="wrap-anywhere text-xl leading-snug font-medium tracking-tight text-pretty text-foreground sm:text-[1.375rem]"
+          >
+            {line}
+          </p>
+        ))}
+        {activity?.figure && <QuestionFigure figure={activity.figure} className="pt-1" />}
+        {hints.length > 0 && (
+          <div className="space-y-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onToggleHints}
+              aria-expanded={hintsRevealed}
+              aria-controls={hintsId}
+            >
+              <IconBulb className="mr-1 h-4 w-4" aria-hidden="true" />
+              {`${hintsRevealed ? "Hide" : "Show"} hint${hints.length > 1 ? "s" : ""}`}
+            </Button>
+            {hintsRevealed && (
+              <div
+                id={hintsId}
+                className="rounded-[var(--radius-lg)] border border-border bg-muted/40 p-4 text-sm text-foreground"
               >
-                {questionNumber}
-              </span>
-              <span
-                className="text-[11px] font-bold uppercase tracking-[0.16em]"
-                style={{
-                  color: "color-mix(in oklch, var(--course-accent) 78%, var(--muted-foreground))",
-                }}
-              >
-                Question {questionNumber} of {questionCount}
-              </span>
-            </span>
-            {activity?.mainTopic && (
-              <Badge variant="outline" size="sm" className="shrink-0">
-                {activity.mainTopic.name}
-              </Badge>
+                {hints.length === 1 ? (
+                  <p className="whitespace-pre-wrap">{hints[0]}</p>
+                ) : (
+                  <ol className="list-decimal list-inside space-y-1">
+                    {hints.map((hint, index) => (
+                      <li key={index} className="whitespace-pre-wrap">
+                        {hint}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
             )}
           </div>
-        </CardHeader>
-        <CardContent className="reading-surface relative space-y-3 pt-1">
-          {questionChunks.map((line, index) => (
-            <p key={index} className="text-lg leading-relaxed text-foreground">
-              {line}
-            </p>
-          ))}
-          {hints.length > 0 && (
-            <div className="space-y-2 pt-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onToggleHints}
-                aria-expanded={hintsRevealed}
-                aria-controls={hintsId}
-              >
-                <IconBulb className="mr-1 h-4 w-4" aria-hidden="true" />
-                {`${hintsRevealed ? "Hide" : "Show"} hint${hints.length > 1 ? "s" : ""}`}
-              </Button>
-              {hintsRevealed && (
-                <div
-                  id={hintsId}
-                  className="rounded-[var(--radius-lg)] border border-border bg-muted/40 p-4 text-sm text-foreground"
-                >
-                  {hints.length === 1 ? (
-                    <p className="whitespace-pre-wrap">{hints[0]}</p>
-                  ) : (
-                    <ol className="list-decimal list-inside space-y-1">
-                      {hints.map((hint, index) => (
-                        <li key={index} className="whitespace-pre-wrap">
-                          {hint}
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-        {activity?.secondaryTopics && activity.secondaryTopics.length > 0 && (
-          <CardFooter className="relative flex flex-wrap items-center gap-1.5 border-t border-border">
-            <span className="text-xs font-medium text-muted-foreground">Also covers</span>
-            {activity.secondaryTopics.map((topic) => (
-              <Badge key={topic.id} variant="outline" size="sm">
-                {topic.name}
-              </Badge>
-            ))}
-          </CardFooter>
         )}
-      </Card>
 
-      {/* Answer card */}
-      <Card
+        {activity?.secondaryTopics && activity.secondaryTopics.length > 0 && (
+          <p className="wrap-anywhere text-xs text-muted-foreground">
+            Also covers {activity.secondaryTopics.map((topic) => topic.name).join(", ")}
+          </p>
+        )}
+      </section>
+
+      <div
         data-tour="student-answer-card"
         aria-disabled={quizMuted || undefined}
-        className={cn(quizMuted && "opacity-60 transition-opacity")}
-        style={courseThemeVars(accent)}
+        className="space-y-3"
       >
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <span
-              className="size-2 shrink-0 rounded-full"
-              style={{ background: "var(--course-accent)" }}
-              aria-hidden="true"
-            />
-            Your answer
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          {activity?.type === "MCQ" ? (
-            Array.isArray(activity?.options?.choices) ? (
-              <div className="space-y-3" role="radiogroup" aria-label="Answer choices">
-                {activity.options.choices.map((choice, i) => {
-                  const graded = result !== null && !awaitingReview;
-                  const state = graded
-                    ? mcq === i
-                      ? wasCorrect
-                        ? "correct"
-                        : "incorrect"
-                      : "default"
-                    : mcq === i
-                      ? "selected"
-                      : "default";
-                  return (
-                    <AnswerOption
-                      key={i}
-                      letter={String.fromCharCode(65 + i)}
-                      state={state}
-                      selected={mcq === i}
-                      disabled={submitting || wasCorrect || answerLocked || !canSubmitAnswers}
-                      onSelect={() => onSelectMcq(i)}
-                    >
-                      {choice}
-                    </AnswerOption>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="rounded-[var(--radius-lg)] bg-destructive/10 p-4 text-sm text-destructive">
-                This question's options are misconfigured.
-              </div>
-            )
-          ) : (
-            <Input
-              value={text}
-              onChange={(e) => onTextChange(e.target.value)}
-              placeholder="Type your answer…"
-              className="text-lg"
-              disabled={!canSubmitAnswers || answerLocked}
-            />
-          )}
-
-          {/* Actions — both quiz controls are STUDENT-in-this-course only, so
-              they are disabled together when the quiz is withheld (#1626). */}
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            {answerLocked && !wasCorrect ? (
-              // Resubmitting a restored answer is a deliberate step (#2030).
-              <Button variant="primary" size="lg" onClick={onRetry} disabled={!canSubmitAnswers}>
-                {awaitingReview ? (
-                  <>
-                    <IconPencil className="mr-1 h-4 w-4" aria-hidden="true" />
-                    Edit answer
-                  </>
-                ) : (
-                  <>
-                    <IconRefresh className="mr-1 h-4 w-4" aria-hidden="true" />
-                    Try again
-                  </>
-                )}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="lg"
-                onClick={onSubmit}
-                disabled={
-                  !canSubmitAnswers ||
-                  submitting ||
-                  wasCorrect ||
-                  (activity?.type === "MCQ" ? mcq === null : text.trim() === "")
-                }
-              >
-                {submitting ? (
-                  <>
-                    <Spinner className="mr-1" />
-                    Submitting…
-                  </>
-                ) : (
-                  <>
-                    <IconCircleCheck className="mr-1 h-4 w-4" aria-hidden="true" />
-                    Submit answer
-                  </>
-                )}
-              </Button>
-            )}
-
-            <Button
-              variant="secondary"
-              size="lg"
-              onClick={onGuideMe}
-              disabled={!canSubmitAnswers || wasCorrect || !isUserReady}
-              data-tour="student-guide-button"
-            >
-              <IconSparkles className="mr-1 h-4 w-4" aria-hidden="true" />
-              Guide me
-            </Button>
-          </div>
-
-          {!canSubmitAnswers && (
-            <p
-              role="note"
-              className={cn(
-                "rounded-[var(--radius-lg)] px-3 py-2 text-sm",
-                // Stronger contrast when the card is muted so the reason stays
-                // legible through the reduced opacity.
-                quizMuted ? "bg-muted text-foreground" : "bg-muted/60 text-muted-foreground",
-              )}
-            >
-              {withheldNote}
-            </p>
-          )}
-
-          {/* Result feedback */}
-          {result && (
-            <div
-              data-result-state={wasCorrect ? "correct" : awaitingReview ? "pending" : "incorrect"}
-              className={cn(
-                "flex items-center gap-3 rounded-[var(--radius-lg)] p-4",
-                wasCorrect
-                  ? "border border-[var(--color-success-500)] bg-[var(--color-success-100)] text-[var(--color-success-700)]"
-                  : awaitingReview
-                    ? "border border-border bg-muted/60 text-foreground"
-                    : "border border-destructive/40 bg-destructive/10 text-destructive",
-              )}
-            >
-              {wasCorrect ? (
-                <IconCircleCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
-              ) : (
-                <IconInfoCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-              )}
-              <span className="font-medium">{result}</span>
-              {awaitingReview && (
-                <Badge variant="muted" size="sm" className="ml-auto shrink-0">
-                  Awaiting review
-                </Badge>
-              )}
+        {activity?.type === "MCQ" ? (
+          Array.isArray(activity?.options?.choices) ? (
+            <div className="grid gap-2" role="radiogroup" aria-label="Answer choices">
+              {activity.options.choices.map((choice, i) => {
+                const graded = result !== null && !awaitingReview;
+                const state = graded
+                  ? mcq === i
+                    ? wasCorrect
+                      ? "correct"
+                      : "incorrect"
+                    : "default"
+                  : mcq === i
+                    ? "selected"
+                    : "default";
+                return (
+                  <AnswerOption
+                    key={i}
+                    letter={String.fromCharCode(65 + i)}
+                    state={state}
+                    size="compact"
+                    letterVariant="plain"
+                    className={cn(
+                      "min-h-11 items-center rounded-xl px-3",
+                      state === "default" &&
+                        "border-transparent bg-muted/35 hover:bg-muted/65 disabled:hover:bg-muted/35",
+                      state === "selected" && "border-secondary/40 bg-secondary/10 ring-0",
+                    )}
+                    selected={mcq === i}
+                    disabled={submitting || wasCorrect || answerLocked || !canSubmitAnswers}
+                    onSelect={() => onSelectMcq(i)}
+                  >
+                    {choice}
+                  </AnswerOption>
+                );
+              })}
             </div>
+          ) : (
+            <div className="rounded-[var(--radius-lg)] bg-destructive/10 p-4 text-sm text-destructive">
+              This question's options are misconfigured.
+            </div>
+          )
+        ) : (
+          <Input
+            aria-label="Your answer"
+            value={text}
+            onChange={(e) => onTextChange(e.target.value)}
+            placeholder="Type your answer…"
+            className="rounded-xl text-base"
+            disabled={!canSubmitAnswers || answerLocked}
+          />
+        )}
+
+        {/* Actions — both quiz controls are STUDENT-in-this-course only, so
+              they are disabled together when the quiz is withheld (#1626). */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          {answerLocked && !wasCorrect ? (
+            // Resubmitting a restored answer is a deliberate step (#2030).
+            <Button
+              variant="primary"
+              size="sm"
+              className="rounded-full px-4"
+              onClick={onRetry}
+              disabled={!canSubmitAnswers}
+            >
+              {awaitingReview ? "Edit answer" : "Try again"}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              className="rounded-full px-4"
+              onClick={onSubmit}
+              disabled={
+                !canSubmitAnswers ||
+                submitting ||
+                wasCorrect ||
+                (activity?.type === "MCQ" ? mcq === null : text.trim() === "")
+              }
+            >
+              {submitting ? (
+                <>
+                  <Spinner className="mr-1" />
+                  Submitting…
+                </>
+              ) : (
+                "Submit answer"
+              )}
+            </Button>
           )}
 
-          {activity &&
-            feedback.promptShown &&
-            !feedback.dismissed &&
-            (feedback.promptVisible || feedback.submitted) && (
-              <StudentActivityFeedbackCard
-                rating={feedback.rating}
-                note={feedback.note}
-                saving={feedback.saving}
-                submitted={feedback.submitted}
-                error={feedback.error}
-                onSelectRating={onFeedbackRating}
-                onNoteChange={onFeedbackNote}
-                onSubmit={onFeedbackSubmit}
-                onDismiss={onFeedbackDismiss}
-              />
-            )}
-        </CardContent>
-      </Card>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onGuideMe}
+            disabled={!canSubmitAnswers || wasCorrect || !isUserReady}
+            data-tour="student-guide-button"
+            className="gap-2 rounded-full px-3 text-primary-text hover:bg-secondary/10"
+          >
+            Guide me
+            <IconMessageCircle className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
 
-      {/* Prev / next navigation — always visible so the student's position in
-          the lesson is never ambiguous. */}
-      <div className="flex items-center justify-between gap-3 px-1">
-        <Button variant="ghost" size="sm" disabled={!canPrev} onClick={onPrev}>
-          <IconChevronLeft className="mr-1 h-4 w-4" aria-hidden="true" />
-          Previous
-        </Button>
-        <span className="text-xs font-medium text-muted-foreground">
-          Question {questionNumber} of {questionCount}
-        </span>
-        <Button variant="ghost" size="sm" disabled={!canNext} onClick={onNext}>
-          Next
-          <IconChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
-        </Button>
+        {!canSubmitAnswers && (
+          <p
+            role="note"
+            className={cn(
+              "rounded-[var(--radius-lg)] px-3 py-2 text-sm",
+              // Stronger contrast when the card is muted so the reason stays
+              // legible through the reduced opacity.
+              quizMuted ? "bg-muted text-foreground" : "bg-muted/60 text-muted-foreground",
+            )}
+          >
+            {withheldNote}
+          </p>
+        )}
+
+        {/* Result feedback */}
+        {result && (
+          <div
+            role="status"
+            data-result-state={wasCorrect ? "correct" : awaitingReview ? "pending" : "incorrect"}
+            className={cn(
+              "flex items-center gap-3 rounded-[var(--radius-lg)] p-4",
+              wasCorrect
+                ? "border border-[var(--color-success-500)] bg-[var(--color-success-100)] text-[var(--color-success-700)]"
+                : awaitingReview
+                  ? "border border-border bg-muted/60 text-foreground"
+                  : "border border-destructive/40 bg-destructive/10 text-destructive",
+            )}
+          >
+            {wasCorrect ? (
+              <IconCircleCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
+            ) : (
+              <IconInfoCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+            )}
+            <span className="font-medium">{result}</span>
+            {awaitingReview && (
+              <Badge variant="muted" size="sm" className="ml-auto shrink-0">
+                Awaiting review
+              </Badge>
+            )}
+          </div>
+        )}
+
+        {activity &&
+          feedback.promptShown &&
+          !feedback.dismissed &&
+          (feedback.promptVisible || feedback.submitted) && (
+            <StudentActivityFeedbackCard
+              rating={feedback.rating}
+              note={feedback.note}
+              saving={feedback.saving}
+              submitted={feedback.submitted}
+              error={feedback.error}
+              onSelectRating={onFeedbackRating}
+              onNoteChange={onFeedbackNote}
+              onSubmit={onFeedbackSubmit}
+              onDismiss={onFeedbackDismiss}
+            />
+          )}
       </div>
-    </div>
+    </Card>
+  );
+}
+
+type LessonQuestionNavProps = {
+  questionNumber: number;
+  questionCount: number;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  /** Shown in place of the disabled Next button on the last question. */
+  lessonEnd?: { href: string; label: string };
+};
+
+export function LessonQuestionNav({
+  questionNumber,
+  questionCount,
+  canPrev,
+  canNext,
+  onPrev,
+  onNext,
+  lessonEnd,
+}: LessonQuestionNavProps) {
+  return (
+    <nav
+      aria-label="Question navigation"
+      className="mx-auto grid w-full max-w-2xl shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1"
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        className="min-w-0 justify-self-start gap-1 px-2"
+        disabled={!canPrev}
+        onClick={onPrev}
+      >
+        <IconChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+        <span className="max-[360px]:sr-only">Previous</span>
+      </Button>
+      <span
+        aria-live="polite"
+        aria-atomic="true"
+        className="text-xs font-medium tabular-nums text-muted-foreground"
+      >
+        Question {questionNumber} of {questionCount}
+      </span>
+      {lessonEnd && questionNumber === questionCount ? (
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="h-auto min-h-8 min-w-0 justify-self-end gap-1 px-2 text-right whitespace-normal"
+        >
+          <Link to={lessonEnd.href}>
+            {lessonEnd.label}
+            <IconChevronRight className="size-4 shrink-0" aria-hidden="true" />
+          </Link>
+        </Button>
+      ) : (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-w-0 justify-self-end gap-1 px-2"
+          disabled={!canNext}
+          onClick={onNext}
+        >
+          Next
+          <IconChevronRight className="size-4 shrink-0" aria-hidden="true" />
+        </Button>
+      )}
+    </nav>
   );
 }
 

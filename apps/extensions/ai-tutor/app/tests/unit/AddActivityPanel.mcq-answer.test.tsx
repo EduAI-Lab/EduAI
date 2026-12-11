@@ -121,7 +121,7 @@ describe("AddActivityPanel — an MCQ cannot be saved with no correct answer", (
   it("leaves a SHORT_TEXT activity unaffected by the MCQ answer gate", () => {
     renderPanel();
     pickMainTopic();
-    fireEvent.click(screen.getByRole("radio", { name: "Short answer" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Written response" }));
     fillQuestion();
     fireEvent.change(screen.getByLabelText(/Reference answer/), { target: { value: "Paris" } });
 
@@ -239,5 +239,19 @@ describe("AddActivityPanel — removing a choice keeps the answer key honest", (
       options: { choices: ["Paris", "Madrid"] },
       answer: { correctIndex: 0 },
     });
+  });
+});
+
+describe("AddActivityPanel — the model-answer step follows the reference answer", () => {
+  it("stays to do after typing only the question, and is done once an answer is typed", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("radio", { name: "Written response" }));
+    fillQuestion("Name the capital of France.");
+
+    const step = () => screen.getByText(/Add a model answer/);
+    expect(step()).toHaveTextContent("(to do)");
+
+    fireEvent.change(screen.getByLabelText(/Reference answer/), { target: { value: "Paris" } });
+    expect(step()).toHaveTextContent("(done)");
   });
 });

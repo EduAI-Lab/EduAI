@@ -34,6 +34,15 @@ export const AI_TUTOR_TOURS = {
         placement: "bottom",
       },
       {
+        // #2305: testers came here looking for the course Q&A.
+        id: "student-journey-ask-ai",
+        title: "Have a question about your course?",
+        body: "Ask AI answers it from your course's own materials. AI Tutor, where you are now, is for guided lessons and practice.",
+        target: "ask-ai",
+        route: "/student",
+        placement: "right",
+      },
+      {
         id: "student-journey-dashboard",
         title: "This is your home base",
         body: "Your courses live here, along with your progress so you can jump back in without hunting around.",

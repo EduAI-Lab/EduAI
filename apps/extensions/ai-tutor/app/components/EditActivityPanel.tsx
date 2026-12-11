@@ -1,5 +1,5 @@
-import type { FormEvent } from "react";
-import { useMemo, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   IconPlus,
   IconX,
@@ -8,7 +8,9 @@ import {
   IconTag,
   IconSparkles,
   IconDeviceFloppy,
+  IconPhoto,
 } from "@tabler/icons-react";
+import { findFigureReference, FIGURE_IMAGE_MIME_TYPES } from "@eduai/types";
 import { Button, Input, Label, SegmentedControl, Textarea } from "@eduai/ui";
 import { cn } from "~/lib/utils";
 import type { Activity } from "../lib/types";
@@ -16,29 +18,34 @@ import {
   activityToFormValues,
   buildUpdatePayload,
   ensureChoiceSlots,
+  figureFileError,
+  sameFigure,
   type ActivityFormValues,
+  type ActivityUpdatePayload,
 } from "../lib/activityForm";
+import { FigureReferenceWarning, QuestionFigure } from "./QuestionFigure";
 
 const TYPE_OPTIONS = [
   { value: "MCQ" as const, label: "MCQ" },
-  { value: "SHORT_TEXT" as const, label: "Short answer" },
+  { value: "SHORT_TEXT" as const, label: "Written response" },
 ];
 
 type EditActivityPanelProps = {
   activity: Activity;
   busy?: boolean;
   error?: string | null;
-  onSubmit: (payload: {
-    title: string | null;
-    instructionsMd: string;
-    question: string;
-    type: "MCQ" | "SHORT_TEXT";
-    options: string[] | null;
-    answer: any;
-    hints: string[];
-  }) => Promise<void> | void;
+  onSubmit: (payload: ActivityUpdatePayload) => Promise<void> | void;
   onCancel: () => void;
 };
+
+function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function EditActivityPanel({
   activity,
@@ -49,12 +56,15 @@ export default function EditActivityPanel({
 }: EditActivityPanelProps) {
   const [values, setValues] = useState<ActivityFormValues>(() => activityToFormValues(activity));
   const [formError, setFormError] = useState<string | null>(null);
+  const [figureError, setFigureError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [prevActivity, setPrevActivity] = useState(activity);
 
   if (prevActivity !== activity) {
     setPrevActivity(activity);
     setValues(activityToFormValues(activity));
     setFormError(null);
+    setFigureError(null);
   }
 
   const paddedChoices = useMemo(() => ensureChoiceSlots(values.choices), [values.choices]);
@@ -62,6 +72,27 @@ export default function EditActivityPanel({
     () => paddedChoices.map((_, index) => String.fromCharCode(65 + index)),
     [paddedChoices],
   );
+
+  const figureReference = values.figure ? null : findFigureReference(values.question);
+  const fieldId = (name: string) => `activity-${activity.id}-${name}`;
+
+  const handleFigureFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const fileError = figureFileError(file);
+    if (fileError) {
+      setFigureError(fileError);
+      return;
+    }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setFigureError(null);
+      setValues((prev) => ({ ...prev, figure: { dataUrl, alt: prev.figure?.alt ?? "" } }));
+    } catch {
+      setFigureError("Could not read that image. Try another file.");
+    }
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -71,6 +102,8 @@ export default function EditActivityPanel({
       return;
     }
     setFormError(null);
+    // Don't re-upload an unchanged image on every save.
+    if (sameFigure(payload.figure, activity.figure)) delete payload.figure;
     await onSubmit(payload);
   };
 
@@ -103,6 +136,82 @@ export default function EditActivityPanel({
           onChange={(event) => setValues((prev) => ({ ...prev, question: event.target.value }))}
           rows={4}
         />
+        {figureReference && <FigureReferenceWarning reference={figureReference} />}
+      </div>
+
+      <div className="space-y-2">
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          <IconPhoto className="size-3.5 text-secondary" aria-hidden="true" />
+          Figure <span className="font-normal text-muted-foreground">(optional)</span>
+        </span>
+        {values.figure ? (
+          <div className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-background p-3">
+            <QuestionFigure figure={values.figure} />
+            <div className="space-y-1.5">
+              <Label htmlFor={fieldId("figure-alt")}>
+                Alt text <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id={fieldId("figure-alt")}
+                value={values.figure.alt}
+                maxLength={500}
+                onChange={(event) =>
+                  setValues((prev) =>
+                    prev.figure
+                      ? { ...prev, figure: { ...prev.figure, alt: event.target.value } }
+                      : prev,
+                  )
+                }
+                placeholder="Describe what the figure shows for screen-reader users"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Replace image
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                onClick={() => {
+                  setFigureError(null);
+                  setValues((prev) => ({ ...prev, figure: null }));
+                }}
+              >
+                Remove figure
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <IconPhoto className="size-4" aria-hidden="true" />
+            Attach figure
+          </Button>
+        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={FIGURE_IMAGE_MIME_TYPES.join(",")}
+          className="hidden"
+          aria-label="Figure image file"
+          data-testid={fieldId("figure-file")}
+          onChange={handleFigureFile}
+        />
+        <p className="text-xs text-muted-foreground">
+          PNG, JPEG, GIF, or WebP up to 2 MB. Students see it with the question.
+        </p>
+        {figureError && <p className="text-xs text-destructive">{figureError}</p>}
       </div>
 
       <SegmentedControl
@@ -254,7 +363,7 @@ export default function EditActivityPanel({
             aria-describedby={`activity-${activity.id}-answer-help`}
           />
           <p id={`activity-${activity.id}-answer-help`} className="text-xs text-muted-foreground">
-            Not used for auto-grading. Short answers go to Needs grading for staff to mark.
+            Not used for auto-grading. Written responses go to Needs grading for staff to mark.
           </p>
         </div>
       )}

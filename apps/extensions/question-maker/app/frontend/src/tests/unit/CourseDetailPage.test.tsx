@@ -10,6 +10,9 @@ import type { Question, Assessment } from "@/types/question";
 
 afterEach(cleanup);
 
+// Read only at click time, after hoisting, so a plain `let` is safe here.
+let addAssessmentResult: Promise<unknown> | undefined;
+
 // `vi.mock` factories are hoisted above every other top-level statement in this
 // file (including imports), so anything a factory references must itself be
 // created inside `vi.hoisted` — a plain `const` here throws a TDZ
@@ -176,16 +179,13 @@ vi.mock("@/components/question-bank/QuestionBank", () => ({
       <button disabled={props.disableUpload} onClick={props.onUploadQuestions}>
         upload-questions
       </button>
-      <button onClick={props.onOpenProfile}>open-profile</button>
+      <button onClick={props.onStartTour}>start-tour</button>
       {props.variants[0] && (
         <>
           <button onClick={() => props.onViewVariant(props.variants[0])}>view-variant</button>
           <button onClick={() => props.onCreateVariant(props.variants[0])}>create-variant</button>
           {props.onMoveToBank && (
             <button onClick={() => props.onMoveToBank(props.variants[0])}>move-to-bank</button>
-          )}
-          {props.onAddToBank && (
-            <button onClick={() => props.onAddToBank(props.variants[0])}>add-to-bank</button>
           )}
         </>
       )}
@@ -198,7 +198,15 @@ vi.mock("@/components/assessments/AssessmentSection", () => ({
     <div data-testid="assessment-section">
       <span data-testid="as-loading">{String(props.isLoading)}</span>
       <span data-testid="as-error">{props.loadError}</span>
-      <button onClick={() => props.onAddAssessment({ name: "New A" })}>add-assessment</button>
+      <span data-testid="as-create-open">{String(props.createModalOpen)}</span>
+      <button
+        onClick={() => {
+          addAssessmentResult = props.onAddAssessment({ name: "New A" });
+          addAssessmentResult?.catch(() => {});
+        }}
+      >
+        add-assessment
+      </button>
       <button onClick={props.onImportFromCanvas}>import-canvas</button>
       {props.assessments.map((a: Assessment) => (
         <div key={a.id}>
@@ -266,13 +274,26 @@ vi.mock("@/pages/course-detail/CourseCanvasTab", () => ({
 vi.mock("@/components/question-bank/QuestionUploadDialog", () => ({
   QuestionUploadDialog: (props: any) =>
     props.open ? (
-      <div data-testid="upload-dialog">
+      <div
+        data-testid="upload-dialog"
+        data-save-target={props.saveTarget}
+        data-allow-assessment={String(Boolean(props.allowAssessmentOption))}
+      >
         <button onClick={props.onClose}>close-upload</button>
         <button onClick={() => props.onQuestionsSaved([])}>save-empty</button>
         <button
           onClick={() => props.onQuestionsSaved([{ id: 99, courseId: 5, createdAt: "2024-01-01" }])}
         >
           save-questions
+        </button>
+        <button
+          onClick={() =>
+            props.onQuestionsSaved([{ id: 98, courseId: 5, createdAt: "2024-01-02" }], {
+              assessmentId: 300,
+            })
+          }
+        >
+          save-with-assessment
         </button>
         <button
           onClick={() =>
@@ -323,12 +344,10 @@ vi.mock("@/components/question-bank/MoveQuestionToBankDialog", () => ({
   MoveQuestionToBankDialog: (props: any) =>
     props.open ? (
       <div data-testid="bank-action-dialog">
-        <span>
-          {props.mode}:{props.currentBankId ?? "none"}:{props.questionId}
-        </span>
+        <span>edit:{props.questionId}</span>
         <button
           onClick={() => {
-            props.onSuccess({ id: "bank-3", courseId: 5, name: "Final", isDefault: false });
+            props.onEdited(["bank-3"]);
             props.onOpenChange(false);
           }}
         >
@@ -507,7 +526,7 @@ describe("CourseDetailPage main content", () => {
     fireEvent.click(screen.getByText("upload-questions"));
     expect(await screen.findByTestId("upload-dialog")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("open-profile"));
+    fireEvent.click(screen.getByText("start-tour"));
     expect(tour.startTour).toHaveBeenCalledWith("main");
   });
 
@@ -575,6 +594,56 @@ describe("CourseDetailPage main content", () => {
     await screen.findByTestId("question-bank");
     fireEvent.click(screen.getByText("upload-questions"));
     fireEvent.click(await screen.findByText("save-questions"));
+    await waitFor(() => expect(screen.queryByTestId("upload-dialog")).not.toBeInTheDocument());
+  });
+
+  it("opens the upload dialog in bank mode without the assessment option for non-managers", async () => {
+    setDefaultMocks({ tab: "questions" });
+    render(<CourseDetailPage />);
+    await screen.findByTestId("question-bank");
+    fireEvent.click(screen.getByText("upload-questions"));
+    const dialog = await screen.findByTestId("upload-dialog");
+    expect(dialog).toHaveAttribute("data-save-target", "bank");
+    expect(dialog).toHaveAttribute("data-allow-assessment", "false");
+  });
+
+  it("offers the assessment option to assessment managers", async () => {
+    setDefaultMocks({ tab: "questions" });
+    useQmPermissionsForCourseMock.mockReturnValue({
+      canCreateQuestion: true,
+      canManageCanvas: true,
+      canManageAssessment: true,
+      hasCourseAccess: true,
+      accessLoading: false,
+    });
+    render(<CourseDetailPage />);
+    await screen.findByTestId("question-bank");
+    fireEvent.click(screen.getByText("upload-questions"));
+    expect(await screen.findByTestId("upload-dialog")).toHaveAttribute(
+      "data-allow-assessment",
+      "true",
+    );
+  });
+
+  it("does not refetch assessments after a bank-only upload", async () => {
+    setDefaultMocks({ tab: "questions" });
+    render(<CourseDetailPage />);
+    await screen.findByTestId("question-bank");
+    await waitFor(() => expect(assessmentService.getAssessmentsPage).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText("upload-questions"));
+    fireEvent.click(await screen.findByText("save-questions"));
+    await waitFor(() => expect(screen.queryByTestId("upload-dialog")).not.toBeInTheDocument());
+    expect(assessmentService.getAssessmentsPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("refetches assessments when the upload also created an assessment", async () => {
+    setDefaultMocks({ tab: "questions" });
+    render(<CourseDetailPage />);
+    await screen.findByTestId("question-bank");
+    await waitFor(() => expect(assessmentService.getAssessmentsPage).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText("upload-questions"));
+    fireEvent.click(await screen.findByText("save-with-assessment"));
+    await waitFor(() => expect(assessmentService.getAssessmentsPage).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId("upload-dialog")).not.toBeInTheDocument());
   });
 
@@ -686,22 +755,20 @@ describe("CourseDetailPage question filters", () => {
     });
   }
 
-  it("offers Add to bank for all questions and Move to bank once a bank is selected", async () => {
+  it("opens the same membership editor from unfiltered and bank-filtered questions", async () => {
     setDefaultMocks({ tab: "questions" });
     withBankWrites();
     vi.mocked(questionBankService.listBanks).mockResolvedValue([BANK_2]);
     render(<CourseDetailPage />);
-    await screen.findByText("add-to-bank");
-    expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("add-to-bank"));
-    expect(await screen.findByText("add:none:1")).toBeInTheDocument();
+    fireEvent.click(await screen.findByText("move-to-bank"));
+    expect(await screen.findByText("edit:1")).toBeInTheDocument();
     fireEvent.click(screen.getByText("confirm-bank-action"));
-    expect(toastFn).toHaveBeenCalledWith("Added to bank", expect.anything());
+    expect(toastFn).toHaveBeenCalledWith("Banks updated", expect.anything());
 
+    await waitFor(() => expect(screen.getByTestId("qb-bank-options")).toHaveTextContent("Midterm"));
     fireEvent.click(screen.getByText("filter-bank"));
-    await screen.findByText("move-to-bank");
-    expect(screen.queryByText("add-to-bank")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByText("move-to-bank"));
+    expect(await screen.findByText("edit:1")).toBeInTheDocument();
   });
 
   it("refetches the page after a move", async () => {
@@ -712,12 +779,12 @@ describe("CourseDetailPage question filters", () => {
     await waitFor(() => expect(screen.getByTestId("qb-bank-options")).toHaveTextContent("Midterm"));
     fireEvent.click(screen.getByText("filter-bank"));
     fireEvent.click(await screen.findByText("move-to-bank"));
-    expect(await screen.findByText("move:bank-2:1")).toBeInTheDocument();
+    expect(await screen.findByText("edit:1")).toBeInTheDocument();
 
     const callsBefore = questionService.getQuestionsPage.mock.calls.length;
     fireEvent.click(screen.getByText("confirm-bank-action"));
 
-    expect(toastFn).toHaveBeenCalledWith("Moved to bank", expect.anything());
+    expect(toastFn).toHaveBeenCalledWith("Banks updated", expect.anything());
     await waitFor(() =>
       expect(questionService.getQuestionsPage.mock.calls.length).toBeGreaterThan(callsBefore),
     );
@@ -744,7 +811,6 @@ describe("CourseDetailPage question filters", () => {
     setDefaultMocks({ tab: "questions" });
     render(<CourseDetailPage />);
     await screen.findByText("view-variant");
-    expect(screen.queryByText("add-to-bank")).not.toBeInTheDocument();
     expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
   });
 
@@ -759,7 +825,6 @@ describe("CourseDetailPage question filters", () => {
     });
     render(<CourseDetailPage />);
     await screen.findByText("view-variant");
-    expect(screen.queryByText("add-to-bank")).not.toBeInTheDocument();
     expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
   });
 });
@@ -774,18 +839,21 @@ describe("CourseDetailPage assessments tab", () => {
     assessmentService.createAssessment.mockResolvedValue({ ...assessment, id: 200, name: "New A" });
     fireEvent.click(screen.getByText("add-assessment"));
     await waitFor(() => expect(assessmentService.createAssessment).toHaveBeenCalled());
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/courses/5/assessments/200"));
 
     fireEvent.click(screen.getByText("next-assessments"));
     await waitFor(() => expect(assessmentService.getAssessmentsPage).toHaveBeenCalledTimes(2));
   });
 
-  it("reports an assessment-creation failure", async () => {
+  it("rethrows an assessment-creation failure so the modal can show it inline", async () => {
     assessmentService.createAssessment.mockRejectedValue(new Error("fail"));
     setDefaultMocks({ tab: "assessments" });
     render(<CourseDetailPage />);
     await screen.findByTestId("assessment-section");
     fireEvent.click(screen.getByText("add-assessment"));
-    await waitFor(() => expect(toastFn.error).toHaveBeenCalled());
+    await expect(addAssessmentResult).rejects.toThrow("fail");
+    expect(toastFn.error).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 
   it("handles an assessments-loading failure", async () => {
@@ -899,6 +967,20 @@ describe("CourseDetailPage overview tab actions", () => {
 
     fireEvent.click(screen.getByText("overview-import-canvas"));
     expect(await screen.findByTestId("canvas-import-dialog")).toBeInTheDocument();
+  });
+
+  it("opens the create-assessment modal directly from the overview quick action", async () => {
+    setSearchParamsMock.mockImplementationOnce(
+      (update: (prev: URLSearchParams) => URLSearchParams) => {
+        searchParamsBox.current = update(searchParamsBox.current);
+      },
+    );
+    render(<CourseDetailPage />);
+    await screen.findByTestId("overview-tab");
+    fireEvent.click(screen.getByText("overview-new-assessment"));
+
+    expect(searchParamsBox.current.get("tab")).toBe("assessments");
+    expect(await screen.findByTestId("as-create-open")).toHaveTextContent("true");
   });
 
   it("changes topics via the hero topics action", async () => {

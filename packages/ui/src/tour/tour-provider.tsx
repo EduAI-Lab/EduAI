@@ -1,6 +1,12 @@
 import * as React from "react";
 
-import { hasSeenTour, markTourSeen, readTourRoute, waitForTourTarget } from "./tour-dom";
+import {
+  findTourTarget,
+  hasSeenTour,
+  markTourSeen,
+  readTourRoute,
+  waitForTourTarget,
+} from "./tour-dom";
 import {
   findAvailableStep,
   isOnRoute,
@@ -9,6 +15,7 @@ import {
   type TourDefinition,
   type TourLocation,
   type TourRoutes,
+  type TourStep,
 } from "./tour-engine";
 import { TourOverlay } from "./tour-overlay";
 
@@ -26,6 +33,8 @@ interface TourRun {
   backFrom?: number;
   /** Bumped per run so stale async step resolutions are ignored. */
   token: number;
+  /** Step indexes skipped so far, so the counter only counts steps the reader sees. */
+  skipped: ReadonlySet<number>;
 }
 
 /** A step resolved on the page, with the routes it captured (applied on Next). */
@@ -34,6 +43,8 @@ interface ShownStep {
   index: number;
   element: HTMLElement | null;
   routes: TourRoutes;
+  /** Later steps on this page whose target isn't rendered, left out of the total up front (#2325). */
+  missingAhead: ReadonlySet<number>;
 }
 
 export interface TourContextValue {
@@ -131,7 +142,7 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
       tokenRef.current += 1;
       navigatedForRef.current = null;
       setShown(null);
-      setRun({ tour, index, direction: 1, routes, token: tokenRef.current });
+      setRun({ tour, index, direction: 1, routes, token: tokenRef.current, skipped: new Set() });
     },
     [tours],
   );
@@ -143,17 +154,18 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
     if (!run) return;
     const step = run.tour.steps[run.index];
     const stepKey = `${run.token}:${run.index}`;
+    const skipping = (r: TourRun): TourRun => ({ ...r, skipped: new Set(r.skipped).add(r.index) });
     const route = resolveStepRoute(step, run.routes);
 
     if (route === null) {
-      goTo(run, run.routes, run.index + run.direction, run.direction);
+      goTo(skipping(run), run.routes, run.index + run.direction, run.direction);
       return;
     }
     if (route !== undefined && !isOnRoute(route, { pathname, search })) {
       setShown(null);
       if (navigatedForRef.current === stepKey) {
         // Already navigated for this step and landed elsewhere (a redirect).
-        goTo(run, run.routes, run.index + run.direction, run.direction);
+        goTo(skipping(run), run.routes, run.index + run.direction, run.direction);
         return;
       }
       navigatedForRef.current = stepKey;
@@ -165,7 +177,13 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
       const routes = step.captureRoute
         ? { ...run.routes, [step.captureRoute]: readTourRoute(element) }
         : run.routes;
-      setShown({ token: run.token, index: run.index, element, routes });
+      setShown({
+        token: run.token,
+        index: run.index,
+        element,
+        routes,
+        missingAhead: findMissingAhead(run.tour.steps, routes, run.index, { pathname, search }),
+      });
     };
 
     if (!step.target) {
@@ -180,23 +198,44 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
     void waitForTourTarget(step, timeout, controller.signal).then((match) => {
       if (controller.signal.aborted) return;
       if (match.kind === "target") show(match.element);
-      else goTo(run, run.routes, run.index + run.direction, run.direction);
+      else goTo(skipping(run), run.routes, run.index + run.direction, run.direction);
     });
     return () => controller.abort();
   }, [run, pathname, search, navigate, goTo]);
 
-  const visible = run && shown && shown.token === run.token && shown.index === run.index;
-  const step = visible ? run.tour.steps[run.index] : null;
+  const visible = run !== null && shown !== null && shown.token === run.token;
+  const step = visible ? run.tour.steps[shown.index] : null;
+  // Buttons and the counter follow the step actually on screen. While the next
+  // target is still loading, `run.index` is already ahead of `shown.index`.
+  const shownIndex = visible ? shown.index : (run?.index ?? null);
+  // A step skipped earlier can reappear later, so the current index never counts as skipped.
+  // Keyed off `shown.index`, not `run.index` — the step actually on screen,
+  // which the Back/Next/Done state (and the counter) must match while the
+  // next target is still loading and `run.index` is already ahead.
+  const otherSkipped =
+    run && shownIndex !== null ? [...run.skipped].filter((i) => i !== shownIndex) : [];
+  const uncounted = new Set([...otherSkipped, ...(visible ? shown.missingAhead : [])]);
+
+  // Same-page steps missing when this one was shown don't count, so Done can appear early.
+  const isLast =
+    !!visible &&
+    !run.tour.steps.some(
+      (s, i) =>
+        i > shown.index && !shown.missingAhead.has(i) && resolveStepRoute(s, shown.routes) !== null,
+    );
 
   const handleNext = React.useCallback(() => {
     if (!run || !shown) return;
-    goTo(run, shown.routes, run.index + 1, 1);
-  }, [run, shown, goTo]);
+    // Honour the Done the card offered, even if a missing target has rendered
+    // since. Advance from the step on screen (shown.index), not run.index.
+    if (isLast) finish(run.tour);
+    else goTo(run, shown.routes, shown.index + 1, 1);
+  }, [run, shown, isLast, finish, goTo]);
 
   const handleBack = React.useCallback(() => {
-    if (!run) return;
-    goTo({ ...run, backFrom: run.index }, run.routes, run.index - 1, -1);
-  }, [run, goTo]);
+    if (!run || !shown) return;
+    goTo({ ...run, backFrom: shown.index }, run.routes, shown.index - 1, -1);
+  }, [run, shown, goTo]);
 
   const value = React.useMemo<TourContextValue>(
     () => ({
@@ -219,10 +258,10 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
         <TourOverlay
           step={step}
           target={shown.element}
-          stepNumber={run.index + 1}
-          totalSteps={run.tour.steps.length}
-          canGoBack={findAvailableStep(run.tour.steps, run.routes, run.index - 1, -1) !== null}
-          isLast={findAvailableStep(run.tour.steps, shown.routes, run.index + 1, 1) === null}
+          stepNumber={shown.index + 1 - otherSkipped.filter((i) => i < shown.index).length}
+          totalSteps={run.tour.steps.length - uncounted.size}
+          canGoBack={findAvailableStep(run.tour.steps, run.routes, shown.index - 1, -1) !== null}
+          isLast={isLast}
           onNext={handleNext}
           onBack={handleBack}
           onClose={stopTour}
@@ -230,6 +269,27 @@ export function TourProvider({ tours, location, navigate, children }: TourProvid
       ) : null}
     </TourContext.Provider>
   );
+}
+
+/**
+ * Steps after `index` that stay on the current page but whose target isn't
+ * rendered, so the counter doesn't drop them mid-tour ("2 of 7", then "3 of 6").
+ * Steps on other pages can't be checked yet and still drop out when reached.
+ */
+function findMissingAhead(
+  steps: readonly TourStep[],
+  routes: TourRoutes,
+  index: number,
+  location: TourLocation,
+): Set<number> {
+  const missing = new Set<number>();
+  for (let i = index + 1; i < steps.length; i++) {
+    const step = steps[i];
+    const route = resolveStepRoute(step, routes);
+    if (route === null || (route !== undefined && !isOnRoute(route, location))) continue;
+    if (step.target && !findTourTarget(step.target)) missing.add(i);
+  }
+  return missing;
 }
 
 export function useTour(): TourContextValue {

@@ -20,7 +20,8 @@ import type {
   UploadOutcome,
 } from "~/hooks/api/use-course-materials";
 import { useCourseTAs } from "~/hooks/api/use-course-tas";
-import { termLabel } from "@eduai/ui";
+import { termLabel, visibleAppsForRole } from "@eduai/ui";
+import { getLauncherApps } from "~/lib/apps";
 import { usePolicyGate } from "~/components/policy/policy-gate";
 import {
   COURSE_TAB_PARAM,
@@ -33,6 +34,7 @@ import type {
   UploadItem,
 } from "~/components/course-materials-upload";
 import type { CourseDetail } from "~/hooks/api/use-course-detail";
+import { canStartStudentPreview } from "~/lib/courses/student-preview.server";
 import { resolveCourseAccess } from "~/lib/rbac/resolve-course-access.server";
 import type { CourseAccess, RbacUser } from "~/lib/rbac";
 import { canViewMaterial } from "~/lib/rbac/permissions";
@@ -171,6 +173,9 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     // role=TA); the course query no longer includes a CourseTA relation.
     user,
     access,
+    canPreviewAsStudent:
+      (access === "admin" || access === "unit" || access === "instructor") &&
+      (await canStartStudentPreview(user.id, course.id)),
     courseInstructors,
     assistantMaterialScope,
   };
@@ -243,7 +248,7 @@ export function shouldRevalidate({
 }
 
 export default function CourseDetailPage() {
-  const { course, user, access, courseInstructors, assistantMaterialScope } =
+  const { course, user, access, courseInstructors, assistantMaterialScope, canPreviewAsStudent } =
     useLoaderData<typeof loader>();
   const { isEnabled } = usePolicyGate();
   const [searchParams] = useSearchParams();
@@ -562,6 +567,7 @@ export default function CourseDetailPage() {
               // The staff branch above always includes this non-null DB field.
               course={course as CourseDetailManagerCourse}
               access={access}
+              canPreviewAsStudent={canPreviewAsStudent}
               topics={topics}
               enrollments={enrollments}
               enrollmentsLoading={enrollmentsLoading}
@@ -598,6 +604,7 @@ export default function CourseDetailPage() {
               onAddInstructor={handleAddInstructor}
               onRemoveInstructor={handleRemoveInstructor}
               onSetPrimaryInstructor={handleSetPrimaryInstructor}
+              onCourseUpdated={() => revalidator.revalidate()}
               onAddTA={addTA}
               onRemoveTA={removeTA}
               onRefreshMaterials={refetchMaterials}
@@ -641,7 +648,16 @@ export default function CourseDetailPage() {
               }}
             />
           ) : (
-            <CourseDetailStudentView course={course} topics={topics} tas={tas} />
+            <CourseDetailStudentView
+              course={course}
+              topics={topics}
+              tas={tas}
+              aiTutorUrl={
+                visibleAppsForRole(getLauncherApps(course.id), user.role ?? "STUDENT").find(
+                  (app) => app.id === "ai-tutor",
+                )?.url || null
+              }
+            />
           )}
         </div>
       </div>

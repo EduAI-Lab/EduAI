@@ -1,8 +1,11 @@
 import type { JsonValue } from "~/lib/json-value";
 import { z } from "zod";
+import { BUG_REPORT_SCREENSHOT_MAX_CHARS } from "@eduai/ui/bug-report-limits";
 import { jsonObjectSchema } from "~/lib/json-value";
 import { Prisma, BugReportType } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
+import { sendEmail } from "~/lib/email/mailer.server";
+import { buildBugReportUpdateEmail } from "~/lib/email/templates/bug-report-update";
 import { redactDiagnosticLogString, sanitizeSensitiveData } from "~/lib/redact.server";
 
 const VALID_SOURCES = ["CORE", "AI_TUTOR", "QUESTION_MAKER"] as const;
@@ -24,7 +27,7 @@ export const BUG_REPORT_FIELD_LIMITS = {
   consoleLogs: 100_000,
   networkLogs: 100_000,
   /** Dropped (not truncated) when oversized — truncating base64 corrupts the image. */
-  screenshot: 512_000,
+  screenshot: BUG_REPORT_SCREENSHOT_MAX_CHARS,
   pageUrl: 2048,
   userAgent: 512,
   contextJson: 8_192,
@@ -273,7 +276,33 @@ type ListBugReportRow = {
   hasScreenshot: boolean;
   userEmail: string | null;
   userName: string | null;
+  reporterNoteSubject: string | null;
+  reporterNote: string | null;
+  reporterNoteUpdatedAt: Date | null;
+  reporterNoteEmailedAt: Date | null;
+  archivedAt: Date | null;
 };
+
+/**
+ * The admin's status note, as the triage view shows it. `reporterReachable`
+ * says whether a note can be emailed at all (the reporter's account still
+ * exists and has an address) without revealing an anonymous reporter's email.
+ */
+function reporterNoteFields(r: {
+  reporterNoteSubject: string | null;
+  reporterNote: string | null;
+  reporterNoteUpdatedAt: Date | null;
+  reporterNoteEmailedAt: Date | null;
+  reporterEmail: string | null;
+}) {
+  return {
+    reporterNoteSubject: r.reporterNoteSubject,
+    reporterNote: r.reporterNote,
+    reporterNoteUpdatedAt: r.reporterNoteUpdatedAt,
+    reporterNoteEmailedAt: r.reporterNoteEmailedAt,
+    reporterReachable: Boolean(r.reporterEmail),
+  };
+}
 
 /**
  * GET /api/admin/bug-reports (#304, §11) — admin listing with source/status
@@ -287,15 +316,18 @@ type ListBugReportRow = {
 export async function listBugReports(params: {
   source?: (typeof ADMIN_LIST_SOURCES)[number];
   status?: BugReportStatus;
+  /** true: archived only; false: active only; omitted: both (#2210). */
+  archived?: boolean;
   limit?: number;
   offset?: number;
 }) {
-  const { source, status, limit = 50, offset = 0 } = params;
+  const { source, status, archived, limit = 50, offset = 0 } = params;
   const clampedLimit = Math.min(Math.max(limit, 1), 200);
 
   const where = {
     ...(source !== undefined && { source }),
     ...(status !== undefined && { status }),
+    ...(archived !== undefined && { archivedAt: archived ? { not: null } : null }),
   };
 
   const conditions: Prisma.Sql[] = [];
@@ -304,6 +336,11 @@ export async function listBugReports(params: {
   }
   if (status !== undefined) {
     conditions.push(Prisma.sql`br.status = ${status}::"BugReportStatus"`);
+  }
+  if (archived !== undefined) {
+    conditions.push(
+      archived ? Prisma.sql`br."archivedAt" IS NOT NULL` : Prisma.sql`br."archivedAt" IS NULL`,
+    );
   }
   const whereSql =
     conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.sql``;
@@ -327,7 +364,12 @@ export async function listBugReports(params: {
         (br."networkLogs" IS NOT NULL AND br."networkLogs" <> '') AS "hasNetworkLogs",
         (br.screenshot IS NOT NULL AND br.screenshot <> '') AS "hasScreenshot",
         u.email AS "userEmail",
-        u.name AS "userName"
+        u.name AS "userName",
+        br."reporterNoteSubject",
+        br."reporterNote",
+        br."reporterNoteUpdatedAt",
+        br."reporterNoteEmailedAt",
+        br."archivedAt"
       FROM bug_reports br
       LEFT JOIN "user" u ON u.id = br."userId"
       ${whereSql}
@@ -359,6 +401,8 @@ export async function listBugReports(params: {
       context: r.context,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
+      archivedAt: r.archivedAt,
+      ...reporterNoteFields({ ...r, reporterEmail: r.userEmail }),
     })),
     total,
     limit: clampedLimit,
@@ -395,6 +439,90 @@ export async function getBugReportById(id: string) {
     context: r.context,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
+    archivedAt: r.archivedAt,
+    ...reporterNoteFields({ ...r, reporterEmail: r.user?.email ?? null }),
+  };
+}
+
+/** Limits on the admin's note, matching the columns. */
+export const REPORTER_NOTE_LIMITS = { subject: 200, body: 5000 } as const;
+
+export const reporterNoteSchema = z.object({
+  subject: z.string().trim().min(1, "required").max(REPORTER_NOTE_LIMITS.subject),
+  body: z.string().trim().min(1, "required").max(REPORTER_NOTE_LIMITS.body),
+});
+
+/**
+ * - `sent`: the reporter was emailed.
+ * - `no-recipient`: saved, but there is no one to email (the account was
+ *   deleted or has no address).
+ * - `not-sent`: saved, but the email didn't go out (SMTP unset or failing).
+ */
+export type ReporterNoteDelivery = "sent" | "no-recipient" | "not-sent";
+
+/**
+ * PATCH /api/admin/bug-reports/:id with `reporterNote` — saves the admin's one
+ * status note on the report (replacing the last one) and emails it to the
+ * reporter from the server's address, the same sender as the disk-usage
+ * alerts. The note is kept even when the email can't be sent.
+ *
+ * Anonymous reporters are emailed too: anonymity hides who they are from the
+ * admin, and the address never leaves the server.
+ */
+export async function saveReporterNote(
+  id: string,
+  note: z.infer<typeof reporterNoteSchema>,
+  now: Date = new Date(),
+) {
+  const report = await prisma.bugReport.findUnique({
+    where: { id },
+    select: { description: true, createdAt: true, user: { select: { email: true } } },
+  });
+  if (!report) return null;
+
+  await prisma.bugReport.update({
+    where: { id },
+    data: {
+      reporterNoteSubject: note.subject,
+      reporterNote: note.body,
+      reporterNoteUpdatedAt: now,
+      reporterNoteEmailedAt: null,
+    },
+  });
+
+  const to = report.user?.email ?? null;
+  let delivery: ReporterNoteDelivery = "no-recipient";
+  if (to) {
+    delivery = "not-sent";
+    try {
+      const { delivered } = await sendEmail(
+        buildBugReportUpdateEmail({
+          to,
+          subject: note.subject,
+          body: note.body,
+          reportDescription: report.description,
+          reportedAt: report.createdAt,
+        }),
+      );
+      if (delivered) delivery = "sent";
+    } catch {
+      // sendEmail already records the failure in Admin → Logs; the note stays saved.
+    }
+  }
+
+  const emailedAt = delivery === "sent" ? now : null;
+  if (emailedAt) {
+    await prisma.bugReport.update({ where: { id }, data: { reporterNoteEmailedAt: emailedAt } });
+  }
+
+  return {
+    id,
+    delivery,
+    reporterNoteSubject: note.subject,
+    reporterNote: note.body,
+    reporterNoteUpdatedAt: now,
+    reporterNoteEmailedAt: emailedAt,
+    reporterReachable: Boolean(to),
   };
 }
 
@@ -403,7 +531,8 @@ export async function updateBugReportStatus(id: string, status: BugReportStatus)
   try {
     return await prisma.bugReport.update({
       where: { id },
-      data: { status },
+      // Reopening un-archives, so an archived row never counts as open (#2210).
+      data: { status, ...(status !== "RESOLVED" && { archivedAt: null }) },
       select: { id: true, status: true },
     });
   } catch (err) {
@@ -412,6 +541,56 @@ export async function updateBugReportStatus(id: string, status: BugReportStatus)
     }
     throw err;
   }
+}
+
+/** PATCH /api/admin/bug-reports/:id with `archived` — archive or unarchive one report (#2210). */
+export async function setBugReportArchived(id: string, archived: boolean, now: Date = new Date()) {
+  try {
+    return await prisma.bugReport.update({
+      where: { id },
+      data: { archivedAt: archived ? now : null },
+      select: { id: true, archivedAt: true },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * POST /api/admin/bug-reports `{ archiveResolved: true }` (#2210) — archives every
+ * active RESOLVED report, optionally for one source, and returns their ids.
+ */
+export async function archiveResolvedBugReports(
+  params: { source?: (typeof ADMIN_LIST_SOURCES)[number] },
+  now: Date = new Date(),
+) {
+  const where = {
+    status: "RESOLVED" as const,
+    archivedAt: null,
+    ...(params.source !== undefined && { source: params.source }),
+  };
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.bugReport.findMany({ where, select: { id: true } });
+    let ids = rows.map((row) => row.id);
+    if (ids.length > 0) {
+      // Re-apply the filter so a row reopened since the read is skipped.
+      const { count } = await tx.bugReport.updateMany({
+        where: { ...where, id: { in: ids } },
+        data: { archivedAt: now },
+      });
+      if (count < ids.length) {
+        const archived = await tx.bugReport.findMany({
+          where: { id: { in: ids }, archivedAt: now },
+          select: { id: true },
+        });
+        ids = archived.map((row) => row.id);
+      }
+    }
+    return { ids, archivedAt: now };
+  });
 }
 
 /** GET /api/bug-reports?mine=true (#304, §11) — own reports for any user. */

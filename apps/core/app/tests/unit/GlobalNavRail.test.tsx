@@ -103,26 +103,31 @@ function railLabels(rail: HTMLElement): string[] {
 }
 
 describe("GlobalNavRail — entries", () => {
-  it("lists the student's entries in Canvas order, with no Administration", () => {
+  it("lists the student's entries in Canvas order, with no Admin entry", () => {
     const { rail } = renderRail("STUDENT");
-    expect(railLabels(rail)).toEqual(["Account", "Dashboard", "Courses", "Help"]);
+    // #2105: Course Chat sits in the learner's rail, extensions after it.
+    // Extension entries depend on which VITE_*_URL vars the env sets.
+    const labels = railLabels(rail).filter((l) => l !== "AI Tutor");
+    expect(labels).toEqual(["Account", "Dashboard", "Courses", "Ask AI", "Help", "Report a bug"]);
   });
 
-  it("adds Administration and Admin Chatbot for ADMIN, in order", () => {
+  it("adds Admin and Admin Chatbot for ADMIN, in order", () => {
     const { rail } = renderRail("ADMIN");
     expect(railLabels(rail)).toEqual([
       "Account",
       "Dashboard",
       "Courses",
-      "Administration",
+      "Admin",
+      "Ask AI",
       "Admin Chatbot",
       "Help",
+      "Report a bug",
     ]);
   });
 
-  it.each(["INSTRUCTOR", "TA", "UNIT_ADMIN"])("shows no Administration entry for %s", (role) => {
+  it.each(["INSTRUCTOR", "TA", "UNIT_ADMIN"])("shows no Admin entry for %s", (role) => {
     renderRail(role);
-    expect(screen.queryByRole("button", { name: "Administration" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
   });
 
   it("marks the current page's link with aria-current", () => {
@@ -130,11 +135,24 @@ describe("GlobalNavRail — entries", () => {
     expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("leaves Course Chat and Course Assistant to the Course Chat app (#1996)", () => {
+  it("puts Course Chat and Course Assistant in an instructor's rail (#2105)", () => {
     renderRail("INSTRUCTOR", { rootData: { canUseCourseAssistant: true } });
-    expect(screen.queryByRole("link", { name: "Course Chat" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Course Assistant" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("href", "/chat");
+    // #2305: the dashboard tour points at it.
+    expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("data-tour", "ask-ai");
+    expect(screen.getByRole("link", { name: "Course Assistant" })).toHaveAttribute(
+      "href",
+      "/instructor/chat",
+    );
   });
+
+  it.each(["ADMIN", "UNIT_ADMIN"])(
+    "shows Ask AI for %s too — it's a normal Core page for every role (#2351)",
+    (role) => {
+      renderRail(role);
+      expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("href", "/chat");
+    },
+  );
 
   it("shows the UNIT_ADMIN Invitations entry as a link when unitAdmins.canInvite is on", () => {
     renderRail("UNIT_ADMIN", { policies: { "unitAdmins.canInvite": true } });
@@ -153,31 +171,35 @@ describe("GlobalNavRail — entries", () => {
 });
 
 describe("GlobalNavRail — trays", () => {
-  it("opens the Administration tray with the admin links and focuses into it", async () => {
-    renderRail("ADMIN");
-    const trigger = screen.getByRole("button", { name: "Administration" });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-
-    fireEvent.click(trigger);
-
-    const tray = await screen.findByRole("dialog", { name: "Administration" });
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    for (const name of ["User Management", "AI Management", "Bug Reports", "Cron Jobs"]) {
-      expect(within(tray).getByRole("link", { name })).toBeInTheDocument();
-    }
-    await waitFor(() => expect(tray.contains(document.activeElement)).toBe(true));
+  it("takes Admin straight to User Management instead of opening a tray", () => {
+    renderRail("ADMIN", { path: "/dashboard" });
+    const admin = screen.getByRole("link", { name: "Admin" });
+    expect(admin).toHaveAttribute("href", "/admin/users");
+    expect(admin).not.toHaveAttribute("aria-current");
+    expect(screen.queryByRole("button", { name: "Admin" })).not.toBeInTheDocument();
   });
 
-  it("closes on Escape and hands focus back to its trigger", async () => {
-    renderRail("ADMIN");
-    const trigger = screen.getByRole("button", { name: "Administration" });
+  it("keeps Admin active on every admin page", () => {
+    renderRail("ADMIN", { path: "/admin/logs" });
+    expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("opens a tray focused, and closes it on Escape with focus back on its trigger", async () => {
+    // Courses, not Help (#2351) — Help goes straight to Help & guide now, so
+    // it no longer opens a tray; Courses still does and serves this generic
+    // open/focus/Escape-close behavior just as well.
+    renderRail("STUDENT");
+    const trigger = screen.getByRole("button", { name: "Courses" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(trigger);
-    const tray = await screen.findByRole("dialog", { name: "Administration" });
+    const tray = await screen.findByRole("dialog", { name: "Courses" });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(tray.contains(document.activeElement)).toBe(true));
 
     fireEvent.keyDown(tray, { key: "Escape" });
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Administration" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: "Courses" })).not.toBeInTheDocument(),
     );
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(document.activeElement).toBe(trigger);
@@ -185,9 +207,9 @@ describe("GlobalNavRail — trays", () => {
 
   it("closes from its X button", async () => {
     renderRail("STUDENT");
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
-    fireEvent.click(within(tray).getByRole("button", { name: "Close Help menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Courses" }));
+    const tray = await screen.findByRole("dialog", { name: "Courses" });
+    fireEvent.click(within(tray).getByRole("button", { name: "Close Courses menu" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -205,16 +227,14 @@ describe("GlobalNavRail — trays", () => {
     );
   });
 
-  it("offers Help & guide and Report a bug in the Help tray", async () => {
+  it("sends Help straight to Help & guide, and keeps Report a bug as its own tile (#2351)", () => {
     const { onReportBug } = renderRail("STUDENT");
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
+    const rail = screen.getByRole("navigation", { name: "Global" });
 
-    expect(within(tray).getByRole("link", { name: "Help & guide" })).toHaveAttribute(
-      "href",
-      "/help",
-    );
-    fireEvent.click(within(tray).getByRole("button", { name: "Report a bug" }));
+    expect(within(rail).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/help");
+    expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(rail).getByRole("button", { name: "Report a bug" }));
     expect(onReportBug).toHaveBeenCalledOnce();
   });
 

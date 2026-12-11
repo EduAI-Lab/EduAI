@@ -23,6 +23,7 @@ import { EduaiDiagram } from "~/components/chat/diagrams/eduai-diagram";
 import { splitEduaiDiagrams } from "~/components/chat/diagrams/split-eduai-diagrams";
 import { cn } from "~/lib/utils";
 import { stripModelSourceCitations } from "~/lib/chat/material-citations";
+import { stripThinking } from "~/lib/ai/strip-thinking";
 import { ChatAttachmentChips } from "./chat-attachment-chips";
 // Streamdown CSS, scoped to this chunk instead of the global sheet (#1222).
 // Every Core surface that renders markdown reaches ChatMessage, so importing here
@@ -41,15 +42,20 @@ export interface ChatMessageProps {
   showContinue?: boolean;
   onContinue?: () => void;
   continueDisabled?: boolean;
+  /** Offer a "More detail" follow-up under this reply (#2244). */
+  showMoreDetail?: boolean;
+  onMoreDetail?: () => void;
   /**
-   * Course materials retrieved for this turn, from server metadata (#1936).
-   * Listed under the reply; undefined when the turn ran no course retrieval.
+   * Course materials retrieved for this turn, from server metadata (#1936), shown
+   * as "Based on" under the reply (#2304); undefined when no retrieval ran.
    */
   materialSources?: string[];
-  /** Topics this student turn shows in place of file titles (#1963); undefined on staff turns. */
+  /** Accepted topics a student turn also shows (#1963); undefined on staff turns. */
   materialTopics?: string[];
   /** The user is a student in this chat's course: course-material searches show as a status chip (#1963). */
   learnerView?: boolean;
+  /** A saved reply that was cut off mid-stream (#2269). */
+  incomplete?: boolean;
 }
 
 /**
@@ -115,9 +121,12 @@ function ChatMessageBody({
   showContinue = false,
   onContinue,
   continueDisabled = false,
+  showMoreDetail = false,
+  onMoreDetail,
   materialSources,
   materialTopics,
   learnerView = false,
+  incomplete = false,
 }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
   // Only turns the server tagged with retrieved sources (course retrieval ran)
@@ -130,13 +139,14 @@ function ChatMessageBody({
 
   const handleCopy = async () => {
     // Extract text content from all text parts
-    const textContent =
+    const rawText =
       message.parts
         ?.filter((part) => part != null && part.type === "text")
         .map((part) => (part as any).text as string)
         .join("\n") ||
       coerceMessageContent(message.content) ||
       "";
+    const textContent = message.role === "assistant" ? stripThinking(rawText) : rawText;
 
     // Copy what the student sees: no invented citation on a course turn (#1936).
     await navigator.clipboard.writeText(
@@ -205,10 +215,12 @@ function ChatMessageBody({
   const rawTextContent = rawTextFromParts || coerceMessageContent(message.content);
   // #1936: a model's own "(Source: …)" can name a file that doesn't exist; the
   // retrieved materials are listed below the reply from metadata instead.
+  // #2204: hide reasoning while streaming (an orphan `</think>` arrives late) and in older replies.
+  const visibleTextContent = isUser ? rawTextContent : stripThinking(rawTextContent);
   const normalizedContent = isUser
     ? rawTextContent
     : normalizeMathMarkdown(
-        stripsCitations ? stripModelSourceCitations(rawTextContent) : rawTextContent,
+        stripsCitations ? stripModelSourceCitations(visibleTextContent) : visibleTextContent,
       );
   // #699: relabel Assistive policy headings at display time only (non-user).
   // #1171: progressive mid-stream relabel (Top summary → TLDR, Next? → Continue);
@@ -238,7 +250,7 @@ function ChatMessageBody({
     // User message - flat transcript layout: right-aligned muted bubble, no avatar
     return (
       <div className={cn("flex justify-end mb-4", highlightClass)}>
-        <div className="rounded-2xl bg-muted/60 px-4 py-3 max-w-[80%] min-w-0">
+        <div className="rounded-2xl bg-muted/60 px-4 py-3 max-w-[80%] min-w-0 text-foreground dark:bg-muted dark:ring-1 dark:ring-border">
           <ChatAttachmentChips
             className="mb-2"
             items={(message.experimental_attachments ?? [])
@@ -334,6 +346,10 @@ function ChatMessageBody({
               </MessageContent>
             )}
 
+            {incomplete ? (
+              <p className="text-xs text-muted-foreground px-1">This reply was cut off.</p>
+            ) : null}
+
             {showContinue && onContinue && (
               <div>
                 <Button
@@ -348,9 +364,17 @@ function ChatMessageBody({
               </div>
             )}
 
+            {showMoreDetail && onMoreDetail && (
+              <div>
+                <Button type="button" variant="outline" size="sm" onClick={onMoreDetail}>
+                  More detail
+                </Button>
+              </div>
+            )}
+
             {materialSources && materialSources.length > 0 ? (
               <p className="text-xs text-muted-foreground px-1">
-                Sources: {materialSources.join(", ")}
+                Based on: {materialSources.join("; ")}
               </p>
             ) : null}
 

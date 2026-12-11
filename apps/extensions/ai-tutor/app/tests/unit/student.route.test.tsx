@@ -56,12 +56,12 @@ describe("StudentHome (#746 review: TA preview must stay student-shaped)", () =>
 
   it("renders the student course grid for a STUDENT", () => {
     renderStudentHome("STUDENT", courses as Course[]);
-    expect(screen.getByText("Course 1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /· Course 1$/ })).toBeInTheDocument();
   });
 
   it("renders the same student course grid for a TA previewing /student", () => {
     renderStudentHome("TA", courses as Course[]);
-    expect(screen.getByText("Course 1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /· Course 1$/ })).toBeInTheDocument();
   });
 });
 
@@ -80,5 +80,24 @@ describe("StudentHome — empty course list tour anchor (#1746)", () => {
     expect(
       screen.getByText("No courses yet").closest('[data-tour="student-courses-empty"]'),
     ).not.toBeNull();
+  });
+});
+
+describe("StudentHome — missing course notice (#2158)", () => {
+  it("tells the student the course isn't published yet, with a link back to EduAI", () => {
+    renderStudentHome("STUDENT", [], { missingCoreCourseId: "core-404" });
+
+    expect(screen.getByText("This course isn't open in AI Tutor yet.")).toBeInTheDocument();
+    expect(screen.getByText("Your instructor hasn't published it.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to the course in EduAI" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/\/courses\/core-404$/),
+    );
+  });
+
+  it("shows no notice on a plain visit", () => {
+    renderStudentHome("STUDENT", []);
+
+    expect(screen.queryByTestId("missing-course-notice")).not.toBeInTheDocument();
   });
 });

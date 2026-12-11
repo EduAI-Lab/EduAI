@@ -24,6 +24,7 @@ import {
 } from "@eduai/ui";
 
 import { CORE_HELP } from "~/components/help/help-hints";
+import { formatDate, useFormatScope } from "~/lib/hydration-format";
 
 interface CourseStudentVisibilitySettingsProps {
   courseId: string;
@@ -152,7 +153,7 @@ export function revealDescription(
   const parts: string[] = [];
   if (revealed > 0) {
     parts.push(
-      `${revealed === 1 ? "1 hidden file" : `${revealed} hidden files`} will be shown to students, and course chat will be able to use ${revealed === 1 ? "it to answer students. Make sure it should not stay private, like an answer key." : "them to answer students. Make sure none of them should stay private, such as answer keys."}`,
+      `${revealed === 1 ? "1 hidden file" : `${revealed} hidden files`} will be shown to students, and Ask AI will be able to use ${revealed === 1 ? "it to answer students. Make sure it should not stay private, like an answer key." : "them to answer students. Make sure none of them should stay private, such as answer keys."}`,
     );
   }
   if (topicsShown > 0) {
@@ -202,6 +203,7 @@ export function CourseStudentVisibilitySettings({
   courseId,
   onSaved,
 }: CourseStudentVisibilitySettingsProps) {
+  const formatScope = useFormatScope();
   const [state, setState] = useState<StudentVisibilityState | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -396,7 +398,7 @@ export function CourseStudentVisibilitySettings({
         title: "Hide all materials from students?",
         description: `Students won't see any of this course's ${
           state.files.length > 0 ? files(state.files.length) : "topics"
-        }, and course chat won't use them to answer students. Instructors and TAs still see every file. You can show them again at any time.`,
+        }, and Ask AI won't use them to answer students. Instructors and TAs still see every file. You can show them again at any time.`,
         confirmLabel: "Hide all materials",
         destructive: true,
         changes: { fileGroup: { scope: "all", visibleToStudents: false } },
@@ -504,7 +506,7 @@ export function CourseStudentVisibilitySettings({
                     <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                       <IconClock className="h-3 w-3" />
                       From{" "}
-                      {new Date(file.availableAt ?? "").toLocaleDateString(undefined, {
+                      {formatDate(file.availableAt ?? "", formatScope, {
                         month: "short",
                         day: "numeric",
                       })}
@@ -557,7 +559,7 @@ export function CourseStudentVisibilitySettings({
         </div>
         <CardDescription>
           Choose which course files students can see. A hidden file is not shown to students, and
-          course chat won&apos;t use it to answer them. Instructors and TAs always see every file.
+          Ask AI won&apos;t use it to answer them. Instructors and TAs always see every file.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -621,7 +623,8 @@ export function CourseStudentVisibilitySettings({
             <Label htmlFor={browseId}>Let students browse files</Label>
             <p className="text-xs text-muted-foreground">
               Off by default. When on, students can list and preview the shown files on the course
-              page. Course chat uses the shown files either way and never names a file to a student.
+              page. Ask AI uses the shown files either way, and each answer lists the shown files it
+              is based on.
             </p>
           </div>
           <Switch

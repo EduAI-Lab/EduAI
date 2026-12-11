@@ -34,10 +34,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
+  DropdownMenuWithTooltip,
   Select,
   SelectContent,
   SelectItem,
@@ -56,11 +55,15 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@eduai/ui";
 import { CoreAppShell } from "~/components/layout/core-app-shell";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { notFound } from "~/lib/not-found.server";
 import { asPresentText } from "~/lib/json-value";
+import { formatDate, useFormatScope, type FormatScope } from "~/lib/hydration-format";
 
 // Unit admins may invite instructors and students only.
 type InviteRole = "INSTRUCTOR" | "STUDENT";
@@ -78,9 +81,12 @@ type Invitation = {
   isExpired: boolean;
 };
 
+// #2162: unit admins mostly invite instructors.
+const DEFAULT_INVITE_ROLE: InviteRole = "INSTRUCTOR";
+
 const ROLE_OPTIONS: { value: InviteRole; label: string }[] = [
-  { value: "STUDENT", label: "Student" },
   { value: "INSTRUCTOR", label: "Professor (Instructor)" },
+  { value: "STUDENT", label: "Student" },
 ];
 
 const ROLE_LABEL = {
@@ -97,12 +103,16 @@ export async function loader({ request }: LoaderFunctionArgs) {
   return { user: session.user };
 }
 
-const formatDate = (s: string) =>
-  new Date(s).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+const formatInviteDate = (s: string, scope: FormatScope) =>
+  formatDate(
+    s,
+    { ...scope, locale: "en-US" },
+    {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    },
+  );
 
 function StatusBadge({ invite }: { invite: Invitation }) {
   if (invite.status === "PENDING" && invite.isExpired) {
@@ -144,7 +154,8 @@ export default function UnitAdminInvitationsPage() {
   // Invite form
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [role, setRole] = useState<InviteRole>("STUDENT");
+  const formatScope = useFormatScope();
+  const [role, setRole] = useState<InviteRole>(DEFAULT_INVITE_ROLE);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -180,7 +191,7 @@ export default function UnitAdminInvitationsPage() {
   const resetForm = () => {
     setEmail("");
     setName("");
-    setRole("STUDENT");
+    setRole(DEFAULT_INVITE_ROLE);
     setFormError(null);
   };
 
@@ -209,7 +220,7 @@ export default function UnitAdminInvitationsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFormError(errorMessage(data?.error, res.status, data?.details));
+        setFormError(errorMessage(data?.error, res.status, data?.fields ?? data?.details));
         return;
       }
       setDialogOpen(false);
@@ -280,7 +291,7 @@ export default function UnitAdminInvitationsPage() {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to="/dashboard">Home</Link>
+                <Link to="/dashboard">EduAI</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
@@ -295,21 +306,10 @@ export default function UnitAdminInvitationsPage() {
         <div className="@container/main flex flex-1 flex-col gap-2">
           <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
             <div className="px-4 lg:px-6">
-              <div className="flex items-start justify-between gap-4">
-                <PageHeading
-                  heading="Invitations"
-                  subheading="Invite instructors and students to the platform"
-                />
-                <Button
-                  onClick={() => {
-                    resetForm();
-                    setDialogOpen(true);
-                  }}
-                >
-                  <IconPlus className="-ms-1 opacity-60" size={16} aria-hidden="true" />
-                  Invite User
-                </Button>
-              </div>
+              <PageHeading
+                heading="Invitations"
+                subheading="Invite instructors and students to the platform"
+              />
             </div>
 
             {notice && (
@@ -324,13 +324,18 @@ export default function UnitAdminInvitationsPage() {
                 >
                   <div className="flex items-center justify-between gap-3">
                     <span>{notice.message}</span>
-                    <button
-                      className="text-muted-foreground hover:text-foreground"
-                      onClick={() => setNotice(null)}
-                      aria-label="Dismiss"
-                    >
-                      ✕
-                    </button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          className="text-muted-foreground hover:text-foreground"
+                          onClick={() => setNotice(null)}
+                          aria-label="Dismiss"
+                        >
+                          ✕
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Dismiss</TooltipContent>
+                    </Tooltip>
                   </div>
                   {notice.link && (
                     <div className="mt-2 flex items-center gap-2">
@@ -349,11 +354,22 @@ export default function UnitAdminInvitationsPage() {
 
             <div className="px-4 lg:px-6">
               <Card>
-                <CardHeader>
-                  <CardTitle>Pending & past invitations</CardTitle>
-                  <CardDescription>
-                    Resend to issue a fresh link, or cancel to disable a pending invite
-                  </CardDescription>
+                <CardHeader className="flex-row flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <CardTitle>Pending & past invitations</CardTitle>
+                    <CardDescription>
+                      Resend to issue a fresh link, or cancel to disable a pending invite
+                    </CardDescription>
+                  </div>
+                  <Button
+                    onClick={() => {
+                      resetForm();
+                      setDialogOpen(true);
+                    }}
+                  >
+                    <IconPlus className="-ms-1 opacity-60" size={16} aria-hidden="true" />
+                    Invite User
+                  </Button>
                 </CardHeader>
                 <CardContent>
                   {fetchError ? (
@@ -403,15 +419,16 @@ export default function UnitAdminInvitationsPage() {
                                   <StatusBadge invite={invite} />
                                 </TableCell>
                                 <TableCell className="text-sm">
-                                  {formatDate(invite.createdAt)}
+                                  {formatInviteDate(invite.createdAt, formatScope)}
                                 </TableCell>
                                 <TableCell className="text-sm">
-                                  {formatDate(invite.expiresAt)}
+                                  {formatInviteDate(invite.expiresAt, formatScope)}
                                 </TableCell>
                                 <TableCell className="text-right">
                                   {invite.status === "PENDING" && (
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
+                                    <DropdownMenuWithTooltip
+                                      tooltip="Invitation actions"
+                                      trigger={
                                         <Button
                                           size="sm"
                                           variant="ghost"
@@ -420,7 +437,8 @@ export default function UnitAdminInvitationsPage() {
                                         >
                                           <IconDots className="h-4 w-4" />
                                         </Button>
-                                      </DropdownMenuTrigger>
+                                      }
+                                    >
                                       <DropdownMenuContent align="end">
                                         <DropdownMenuItem
                                           onClick={() => handleResend(invite)}
@@ -437,7 +455,7 @@ export default function UnitAdminInvitationsPage() {
                                           Cancel invitation
                                         </DropdownMenuItem>
                                       </DropdownMenuContent>
-                                    </DropdownMenu>
+                                    </DropdownMenuWithTooltip>
                                   )}
                                 </TableCell>
                               </TableRow>
@@ -548,6 +566,7 @@ function errorMessage(code: JsonValue, status: number, details?: JsonValue): str
       return "A user with that email already exists.";
     case "FORBIDDEN_ROLE":
       return "You can only invite instructors and students.";
+    case "VALIDATION_ERROR":
     case "Invalid input":
       // Surface the specific field reason (e.g. the UBC-email gate) when present.
       return firstFieldError(details) ?? "Please check the fields and try again.";

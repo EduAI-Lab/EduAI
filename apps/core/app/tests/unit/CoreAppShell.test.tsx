@@ -102,7 +102,13 @@ function renderShell({
   courseNav,
   path = "/courses/c1?tab=materials",
   chatApp,
-}: { courseNav?: CourseNavConfig; path?: string; chatApp?: CourseChatNavOptions } = {}) {
+  user = USER,
+}: {
+  courseNav?: CourseNavConfig;
+  path?: string;
+  chatApp?: CourseChatNavOptions;
+  user?: User;
+} = {}) {
   const router = createMemoryRouter(
     [
       {
@@ -111,7 +117,7 @@ function renderShell({
           <ThemeProvider>
             <PolicyProvider policies={{}}>
               <CoreAppShell
-                user={USER}
+                user={user}
                 title="Intro Biology"
                 courseNav={courseNav}
                 chatApp={chatApp}
@@ -207,52 +213,166 @@ describe("CoreAppShell — course pages (desktop)", () => {
     expect(screen.queryByRole("button", { name: /course menu/ })).not.toBeInTheDocument();
   });
 
-  it("opens the bug report from the Help tray", async () => {
+  it("opens the bug report from the rail's own Report a bug tile (#2351)", async () => {
+    // Not the Help tray (#2351): Help goes straight to Help & guide now, so
+    // Report a bug is only ever its own separate rail tile or the header icon.
     renderShell({ path: "/dashboard" });
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
-    fireEvent.click(within(tray).getByRole("button", { name: "Report a bug" }));
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Report a bug" }));
     expect(await screen.findByRole("dialog", { name: "Report a bug" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument();
+  });
+
+  it("opens the bug report from the header's icon button (#2020)", async () => {
+    renderShell({ path: "/dashboard" });
+    // Help tray and drawer are closed, so this is the header button.
+    fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
+    expect(await screen.findByRole("dialog", { name: "Report a bug" })).toBeInTheDocument();
   });
 
   it("closes an open tray on navigation", async () => {
+    // Courses, not Help (#2351) — Help goes straight to Help & guide now, so
+    // it no longer opens a tray; Courses still does.
     const router = renderShell({ path: "/dashboard" });
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    await screen.findByRole("dialog", { name: "Help" });
+    fireEvent.click(screen.getByRole("button", { name: "Courses" }));
+    await screen.findByRole("dialog", { name: "Courses" });
     await act(() => router.navigate("/help"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });
 
 describe("CoreAppShell — Course Chat as its own app (#1996)", () => {
-  const history: CourseChatNavOptions["history"] = {
-    chats: [],
-    isLoading: false,
-    error: null,
-    activeChatId: null,
-    onSelect: vi.fn(),
-    onNewChat: vi.fn(),
-    onRefresh: vi.fn().mockResolvedValue(undefined),
-  };
-
-  it("presents Course Chat as the current app on its pages, with a History tray", () => {
-    renderShell({ path: "/chat", chatApp: { history } });
+  it("presents Course Chat as the current app on its pages, without a History tray (#2208)", () => {
+    renderShell({ path: "/chat", chatApp: {} });
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: Course Chat" }),
-    ).toBeInTheDocument();
-    expect(within(rail).getByRole("button", { name: "History" })).toBeInTheDocument();
+    // #2351 (round 4): the permanent EduAI top tile is highlighted instead of
+    // a switcher button — Course Chat is still Core's side either way.
+    expect(within(rail).getByRole("link", { name: "EduAI" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
     expect(within(rail).queryByRole("link", { name: "Dashboard" })).toBeNull();
+  });
+
+  it("keeps Core's rail for a student, without a History tray (#2105, #2208)", () => {
+    const onNewChat = vi.fn();
+    renderShell({
+      path: "/chat",
+      chatApp: { onNewChat },
+      user: { ...USER, role: "STUDENT" },
+    });
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    expect(within(rail).getByRole("link", { name: "EduAI" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+    expect(within(rail).queryByRole("link", { name: "New chat" })).toBeNull();
+    expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
+
+    // Course Chat starts a new chat in place instead of reloading the page.
+    fireEvent.click(within(rail).getByRole("link", { name: "Ask AI" }));
+    expect(onNewChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives a student's Course Chat entry a plain link when the page has no new-chat handler", () => {
+    renderShell({ path: "/chat", chatApp: {}, user: { ...USER, role: "STUDENT" } });
+    const rail = screen.getByRole("navigation", { name: "Global" });
+    expect(within(rail).getByRole("link", { name: "Ask AI" })).toHaveAttribute("href", "/chat");
   });
 
   it("stays Core everywhere else", () => {
     renderShell({ path: "/dashboard" });
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(
-      within(rail).getByRole("button", { name: "Switch app, current app: EduAI Core" }),
-    ).toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: "EduAI" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(within(rail).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+  });
+});
+
+/** What the stubbed endpoints answer: the badge counts, cron statuses, or an empty list. */
+type StubBody =
+  | { unhandledBugReports: number; pendingInvitations: number }
+  | { jobs: Array<{ name: string; lastRun: { status: string } }> }
+  | { data: never[] };
+
+/** A fetch answering the admin badge endpoints, everything else with an empty list. */
+function stubAdminFetch() {
+  const json = (body: StubBody) => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ "Content-Type": "application/json" }),
+    json: () => Promise.resolve(body),
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => {
+      if (url === "/api/admin/nav-counts") {
+        return Promise.resolve(json({ unhandledBugReports: 6, pendingInvitations: 0 }));
+      }
+      if (url === "/api/admin/cron-jobs") {
+        return Promise.resolve(
+          json({
+            jobs: [
+              { name: "backup-nightly", lastRun: { status: "ERROR" } },
+              { name: "ai-status-probe", lastRun: { status: "SUCCESS" } },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(json({ data: [] }));
+    }),
+  );
+}
+
+describe("CoreAppShell — Administration menu", () => {
+  beforeEach(stubAdminFetch);
+
+  it("stays beside every admin page with the current page marked", () => {
+    renderShell({ path: "/admin/logs" });
+    const menu = screen.getByRole("navigation", { name: "Administration" });
+    const links = within(menu).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "User Management",
+      "AI Management",
+      "Bug Reports",
+      "Invitations",
+      "Cron Jobs",
+      "Logs",
+      "API Access",
+      "Settings",
+    ]);
+    expect(within(menu).getByRole("link", { name: "Logs" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("button", { name: "Hide Administration menu" })).toBeInTheDocument();
+  });
+
+  it("shows the unhandled and failed counts, and no badge for a zero count", async () => {
+    renderShell({ path: "/admin/users" });
+    const menu = screen.getByRole("navigation", { name: "Administration" });
+    expect(await within(menu).findByLabelText("6 unhandled")).toBeInTheDocument();
+    expect(await within(menu).findByLabelText("1 failed")).toBeInTheDocument();
+    expect(within(menu).queryByLabelText(/pending/)).not.toBeInTheDocument();
+  });
+
+  it("is not drawn off the admin pages", () => {
+    renderShell({ path: "/dashboard" });
+    expect(screen.queryByRole("navigation", { name: "Administration" })).not.toBeInTheDocument();
+  });
+
+  it("opens as an overlay drawer on tablets", async () => {
+    renderShell({ path: "/admin/cron-jobs" });
+    setViewportWidth(900);
+    fireEvent.click(screen.getByRole("button", { name: "Show Administration menu" }));
+    const drawer = await screen.findByRole("dialog", { name: "Administration menu" });
+    expect(within(drawer).getByRole("link", { name: /Cron Jobs/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });
 
@@ -297,18 +417,19 @@ describe("CoreAppShell — mobile drawer", () => {
     expect(drawer).toHaveAttribute("aria-modal", "true");
     expect(within(drawer).getByText("Test User")).toBeInTheDocument();
     expect(within(drawer).getByText("test@eduai.test")).toBeInTheDocument();
-    expect(within(drawer).getByText("Admin")).toBeInTheDocument();
+    // The role badge (its label is a text-xs span), not the "Admin" rail entry's accordion.
+    expect(within(drawer).getByText("Admin", { selector: "span.text-xs" })).toBeInTheDocument();
     expect(within(drawer).getByRole("button", { name: /mode$/ })).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: "Settings" })).toBeInTheDocument();
     expect(within(drawer).getByRole("button", { name: "Log out" })).toBeInTheDocument();
   });
 
-  it("expands Administration and Help inline as accordions", async () => {
+  it("expands Admin and Help inline as accordions", async () => {
     renderShell({ path: "/dashboard" });
     setViewportWidth(375);
     const { drawer } = await openDrawer();
 
-    const admin = within(drawer).getByRole("button", { name: "Administration" });
+    const admin = within(drawer).getByRole("button", { name: "Admin" });
     expect(admin).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(admin);
     expect(admin).toHaveAttribute("aria-expanded", "true");

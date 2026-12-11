@@ -20,7 +20,7 @@ export const ONBOARDING_PAGES = {
   },
   "core.course": {
     "title": "Check your course",
-    "task": "Find your course chat",
+    "task": "Find Ask AI for your course",
     "staffTask": "Review the course's materials and topics",
     "steps": [
       {
@@ -41,14 +41,14 @@ export const ONBOARDING_PAGES = {
     ]
   },
   "core.chat": {
-    "title": "Try course chat",
+    "title": "Try Ask AI",
     "task": "Ask a course-aware question",
     "staffTask": "Test a question against your course materials",
     "steps": [
       {
         "id": "core.chat.Choose the context",
         "title": "Choose the context",
-        "body": "Select the course before asking a question. Course Chat uses processed learning materials; Course Assistant is a separate staff tool for course administration."
+        "body": "Select the course before asking a question. Ask AI uses processed learning materials; Course Assistant is a separate staff tool for course administration."
       },
       {
         "id": "core.chat.Ask and check",
@@ -150,12 +150,12 @@ export const ONBOARDING_PAGES = {
   "ai-tutor.lesson": {
     "title": "Work through an activity",
     "task": "Submit an answer and try guided help",
-    "staffTask": "Review an activity and its tutoring modes",
+    "staffTask": "Review an activity's question and hints",
     "steps": [
       {
         "id": "ai-tutor.lesson.Read the activity",
         "title": "Read the activity",
-        "body": "Read the question and the instructions before answering. Staff can review the configured activity and available guidance modes."
+        "body": "Read the question and the instructions before answering. Staff can review the configured activity; instructors also choose its tutoring modes."
       },
       {
         "id": "ai-tutor.lesson.Use guided help",
@@ -165,7 +165,7 @@ export const ONBOARDING_PAGES = {
       {
         "id": "ai-tutor.lesson.Check your submission",
         "title": "Check your submission",
-        "body": "Submit your answer and check its status. Short answers without an answer key need staff review; an ungraded answer is not evidence that your response was wrong."
+        "body": "Submit your answer and check its status. Written responses need staff review; an ungraded answer is not evidence that your response was wrong."
       }
     ]
   },
@@ -211,7 +211,7 @@ export const ONBOARDING_PAGES = {
       {
         "id": "question-maker.course.Choose a workspace tab",
         "title": "Choose a workspace tab",
-        "body": "Overview summarizes the course. Questions contains its question bank, Assessments groups questions, and Canvas offers import and export for eligible staff in a linked course."
+        "body": "Overview summarizes the course. Questions and Banks hold its questions, and Assessments groups them. In a Canvas-linked course, eligible staff can import and export from the Canvas tab."
       },
       {
         "id": "question-maker.course.Keep topics aligned",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "@eduai/ui";
-import { IconLink, IconTrash } from "@tabler/icons-react";
+import { IconTrash } from "@tabler/icons-react";
 
 import {
   connectCanvas,
@@ -10,10 +10,15 @@ import {
 } from "~/lib/canvas/client";
 import { Badge } from "@eduai/ui";
 import { Button } from "@eduai/ui";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@eduai/ui";
 import { Checkbox } from "@eduai/ui";
 import { Input } from "@eduai/ui";
 import { Label } from "@eduai/ui";
+import {
+  SettingsActions,
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+} from "~/components/settings/settings-rows";
 
 const PRODUCTION_CANVAS_URL = "https://canvas.ubc.ca";
 const LOCAL_CANVAS_URL = "http://localhost:8080";
@@ -102,34 +107,32 @@ export function CanvasIntegrationSettings() {
     canvasUrl.trim().length > 0 && (isTestMode || apiKey.trim().length > 0) && !connecting;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <IconLink className="h-5 w-5" />
-          Canvas Integration
-        </CardTitle>
-        <CardDescription>
-          Connect your Canvas personal access token so EduAI can sync courses and rosters. The token
-          is encrypted on the server and never returned to the browser after saving.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {loading ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+    <SettingsSection
+      title="Canvas Integration"
+      description="Connect your Canvas personal access token so EduAI can sync courses and rosters. The token is encrypted on the server and never returned to the browser after saving."
+    >
+      {loading ? (
+        <SettingsNote>
+          <div className="flex items-center gap-2 text-muted-foreground">
             <Spinner />
             Loading Canvas status…
           </div>
-        ) : (
-          <>
-            {integration && (
-              <div className="p-3 border rounded-md flex items-center justify-between gap-3">
-                <div className="space-y-1 min-w-0">
+        </SettingsNote>
+      ) : (
+        <>
+          {integration && (
+            <SettingsRow
+              label={
+                <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="secondary">Connected</Badge>
                     {integration.isTestMode && <Badge variant="outline">Test mode</Badge>}
                   </div>
-                  <p className="text-sm font-mono break-all">{integration.canvasUrl}</p>
+                  <p className="font-mono text-sm font-normal break-all">{integration.canvasUrl}</p>
                 </div>
+              }
+            >
+              <div>
                 <Button
                   size="sm"
                   variant="outline"
@@ -141,52 +144,64 @@ export function CanvasIntegrationSettings() {
                   {disconnecting ? <Spinner /> : <IconTrash className="h-4 w-4" />}
                 </Button>
               </div>
-            )}
-
-            <div className="space-y-2">
-              <Label htmlFor="canvas-url">Canvas instance URL</Label>
-              <Input
-                id="canvas-url"
-                placeholder="https://canvas.ubc.ca"
-                value={canvasUrl}
-                onChange={(e) => setCanvasUrl(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
+            </SettingsRow>
+          )}
+          <SettingsRow
+            label={<Label htmlFor="canvas-url">Canvas instance URL</Label>}
+            hint={
+              <>
                 Site root only — no trailing slash or <span className="font-mono">/api/v1</span>.
                 Local dev: <span className="font-mono">http://localhost:8080</span>
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="canvas-api-key">Personal access token</Label>
-              <Input
-                id="canvas-api-key"
-                type="password"
-                placeholder={integration ? "Enter a new token to update" : "Paste Canvas API token"}
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                disabled={isTestMode}
-                autoComplete="off"
-              />
-              <p className="text-xs text-muted-foreground">
-                Create under Canvas → Settings → Approved Integrations → New Access Token.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
+              </>
+            }
+          >
+            <Input
+              id="canvas-url"
+              placeholder="https://canvas.ubc.ca"
+              value={canvasUrl}
+              onChange={(e) => setCanvasUrl(e.target.value)}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label={<Label htmlFor="canvas-api-key">Personal access token</Label>}
+            hint="Create under Canvas → Settings → Approved Integrations → New Access Token."
+          >
+            <Input
+              id="canvas-api-key"
+              type="password"
+              placeholder={integration ? "Enter a new token to update" : "Paste Canvas API token"}
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              disabled={isTestMode}
+              autoComplete="off"
+            />
+          </SettingsRow>
+          <SettingsRow
+            label={
+              <Label htmlFor="canvas-test-mode" className="font-normal">
+                Test mode (no real Canvas token required)
+              </Label>
+            }
+          >
+            <div>
               <Checkbox
                 id="canvas-test-mode"
                 checked={isTestMode}
                 onCheckedChange={(checked) => setIsTestMode(checked === true)}
               />
-              <Label htmlFor="canvas-test-mode" className="font-normal cursor-pointer">
-                Test mode (no real Canvas token required)
-              </Label>
             </div>
-
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            {success && <p className="text-sm text-green-700 dark:text-green-400">{success}</p>}
-
+          </SettingsRow>
+          {error && (
+            <SettingsNote>
+              <p className="text-destructive">{error}</p>
+            </SettingsNote>
+          )}
+          {success && (
+            <SettingsNote>
+              <p className="text-green-700 dark:text-green-400">{success}</p>
+            </SettingsNote>
+          )}
+          <SettingsActions>
             <Button onClick={() => void handleConnect()} disabled={!canConnect}>
               {connecting ? (
                 <>
@@ -199,9 +214,9 @@ export function CanvasIntegrationSettings() {
                 "Connect Canvas"
               )}
             </Button>
-          </>
-        )}
-      </CardContent>
-    </Card>
+          </SettingsActions>
+        </>
+      )}
+    </SettingsSection>
   );
 }

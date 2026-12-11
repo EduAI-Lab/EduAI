@@ -77,7 +77,7 @@ test.describe("AI Tutor TA — Settings", () => {
       await expect(page.getByText("Model providers", { exact: true })).toBeVisible({
         timeout: 20_000,
       });
-      await expect(page.getByText(/stored securely in Core for this account/)).toBeVisible();
+      await expect(page.getByText(/stored securely in EduAI for this account/)).toBeVisible();
       await expect(page.getByText("Gemini", { exact: true })).toBeVisible();
       await expect(page.getByText("OpenAI", { exact: true })).toBeVisible();
     } finally {

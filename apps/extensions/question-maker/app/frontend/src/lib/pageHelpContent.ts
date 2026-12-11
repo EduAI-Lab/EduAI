@@ -171,7 +171,7 @@ export function getQmPageHelp(pathname: string, search = ""): PageHelpContent {
 export const QM_ACCESS_HELP: PageHelpContent = {
   title: "Access restricted",
   summary:
-    "Question Maker is for instructors, administrators and assigned teaching assistants. Students use EduAI Core and AI Tutor for coursework.",
+    "Question Maker is for instructors, administrators and assigned teaching assistants. Students use EduAI and AI Tutor for coursework.",
   tips: [
     "Use Back to EduAI in the Account menu to return to your dashboard.",
     "If you teach a course and expected access, ask an administrator to check your role.",

@@ -14,6 +14,7 @@ import {
 import { resolveReEmbedJobStatus } from "./re-embed-job-status";
 import { isInfrastructureError, toQueueUnavailable } from "~/lib/queue/errors.server";
 import { providerErrorDiagnostic } from "~/lib/ai/provider-errors.server";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 
 export { resolveReEmbedJobStatus } from "./re-embed-job-status";
 
@@ -214,6 +215,8 @@ export async function acquireReEmbedJob(
   options: ReEmbedJobStartOptions = {},
 ): Promise<AcquireReEmbedJobResult> {
   const idempotencyKey = options.idempotencyKey?.trim() || undefined;
+  // Read outside the transaction: getPolicy uses the global client, which would need a second pool connection.
+  const cloudAllowed = await areCloudProvidersEnabled();
 
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<Array<{ id: string }>>`
@@ -372,7 +375,7 @@ export async function acquireReEmbedJob(
         lastEmbeddedAt: true,
       },
     });
-    const settings = resolveEffectiveEmbeddingSettings(course);
+    const settings = resolveEffectiveEmbeddingSettings(course, cloudAllowed);
     const created = await client.create({
       data: {
         courseId,

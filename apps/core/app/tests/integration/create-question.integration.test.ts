@@ -136,7 +136,8 @@ describe.each(rows.map((row, index) => [index, row] as const))(
             where: { id: result.id },
             include: { secondaryTopics: true },
           });
-          expect(persisted.type).toBe(row.Type);
+          // Long answer (LA) is still accepted, and stored as written response (SA).
+          expect(persisted.type).toBe(row.Type === "LA" ? "SA" : row.Type);
           expect(persisted.secondaryTopics.length).toBe(body.secondaryTopicIds.length);
         }
       } else {

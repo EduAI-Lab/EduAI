@@ -1,9 +1,8 @@
 # Performance measurement
 
-This document describes repeatable measurements for current behavior. It does
-not publish old latency numbers: those depend on model, host load, prompt,
-database state, and deployment configuration, so a dated result is not a
-current guarantee.
+Use this guide to measure current behavior. The linked latency reports document
+past test environments. Compare the model, host load, prompt, database state,
+and deployment configuration before comparing results.
 
 ## What to measure
 
@@ -68,8 +67,8 @@ and embedded material only after the caller sets
 explicit override is supplied. The script refuses to overwrite an existing
 fixture.
 
-The setup prints the course id. After testing, clean up with the same reserved
-code and:
+The setup prints the course ID. After testing, use that ID to clean up from
+`apps/core`.
 
 ```bash
 FLEET_STRESS_FIXTURE_ALLOW_MUTATION=1 \
@@ -77,9 +76,7 @@ FLEET_STRESS_FIXTURE_COURSE_ID=<course-id> \
 npx tsx scripts/fleet-rag-fixture.ts --cleanup
 ```
 
-Check the script's package entry point before running this command on a branch;
-the TypeScript helper may also be invoked directly with the repository's normal
-`tsx` runner. Never point mutation helpers at production data.
+Keep mutation helpers pointed at the isolated test database.
 
 ## Interpreting results
 
@@ -111,9 +108,6 @@ host. Record both outcome and instrumentation.
   that check as a known failing/unfinished test seam, not evidence of complete
   slide coverage.
 
-These gaps are recorded so a future developer can fix the harnesses without
-mistaking them for production behavior.
-
 ## Historical Fleet Router reports
 
 Deployment PR [#1707](https://github.com/EduAI-Lab/EduAI/pull/1707) restores these
@@ -122,8 +116,8 @@ distribution, and RAG-correctness numbers remain useful historical evidence.
 They describe the August 18–19, 2026 test environment and are not a current
 capacity guarantee. Use the harness and conditions above for a new measurement.
 
-- [`FLEET_ROUTER_STRESS_2026-08-18.md`](../../../../rag-ai/latency/eduai-summer-2026/FLEET_ROUTER_STRESS_2026-08-18.md)
-- [`FLEET_ROUTER_DATA_REPORT_2026-08-19.md`](../../../../rag-ai/latency/eduai-summer-2026/FLEET_ROUTER_DATA_REPORT_2026-08-19.md)
+- [`FLEET_ROUTER_STRESS_2026-08-18.md`](../../../../rag-ai/latency/FLEET_ROUTER_STRESS_2026-08-18.md)
+- [`FLEET_ROUTER_DATA_REPORT_2026-08-19.md`](../../../../rag-ai/latency/FLEET_ROUTER_DATA_REPORT_2026-08-19.md)
 
 ## Code map
 

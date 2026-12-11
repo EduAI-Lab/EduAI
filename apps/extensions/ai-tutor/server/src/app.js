@@ -21,6 +21,9 @@ import internalRoutes from "./routes/internal.js";
 import { corsOptions } from "./config/cors.js";
 import { prisma } from "./config/database.js";
 
+const ACTIVITY_AUTHORING_PATH = /^\/api\/(?:lessons\/[^/]+\/activities|activities\/[^/]+)\/?$/;
+const activityAuthoringJson = express.json({ limit: "3mb" });
+
 function isAllowedAdminPath(path) {
   return (
     path === "/me" ||
@@ -63,6 +66,12 @@ export async function createApp(options = {}) {
   app.use(cors(corsOptions));
   app.use("/api", requireSameOriginMutation);
 
+  // Bug reports carry a screenshot data URL (Core accepts up to 512k) plus logs.
+  app.use("/api/bug-reports", express.json({ limit: "2mb" }));
+  // Activity create/update can carry a figure data URL (≤ 2 MB image, base64-inflated).
+  app.use((req, res, next) =>
+    ACTIVITY_AUTHORING_PATH.test(req.path) ? activityAuthoringJson(req, res, next) : next(),
+  );
   // JSON parser for our own routes
   app.use(express.json());
 
@@ -122,7 +131,11 @@ export async function createApp(options = {}) {
     if (req.path === "/ai-status" || req.path.startsWith("/ai-status/")) return next();
     if (!req.user) return next();
     if (req.user.role === "ADMIN") {
-      if (isAllowedAdminPath(req.path)) return next();
+      if (
+        isAllowedAdminPath(req.path) ||
+        (req.method === "GET" && /^\/student-preview\/[^/]+\/?$/.test(req.path))
+      )
+        return next();
       return res.status(403).json({ error: "Admins can only access admin endpoints" });
     }
     if (req.user.role === "UNIT_ADMIN") {

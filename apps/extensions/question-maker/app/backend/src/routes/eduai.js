@@ -3,8 +3,17 @@
  * All routes require authentication and delegate to eduaiService for actual API interactions.
  */
 import express from "express";
+import {
+  DEFAULT_GENERATION_DIFFICULTY,
+  normalizeMcqChoiceCount,
+  validateComposerGeneration,
+} from "../services/progressiveGeneration.js";
+import { attachProgressiveGeneration } from "./progressiveGenerationRoute.js";
+import { config } from "../config/settings.js";
 import { authenticateToken } from "../middleware/auth.js";
 import eduaiService from "../services/eduaiService.js";
+import { questionMaterialContext } from "../services/questionMaterialContext.js";
+import { inferComposerQuestionType } from "../services/composerQuestionType.js";
 import {
   resolveAccessForCourse,
   resolveCourseAccessWithCourse,
@@ -14,12 +23,13 @@ import {
 import { findCoursesByProjectedCode, listCoursesForUser } from "../services/courseListService.js";
 import { prisma } from "../config/database.js";
 import { safeRequestLogFields } from "../utils/safeLogging.js";
+import { FALLBACK_GENERATION_MODEL } from "../services/modelCatalog.js";
+import { generateQuestionBatch, questionBatchRefillLimit } from "../services/questionBatch.js";
 import {
   qmAiUserRateLimit,
   qmAiProviderCallAdmission,
   validateChatAdmission,
   validateTestApiKeyAdmission,
-  validateGenerationBudget,
   isQmAiDeadlineError,
   assertQmAiDeadline,
 } from "../middleware/aiAdmission.js";
@@ -28,6 +38,7 @@ import {
   getUserProviderSettingsFromCore,
   upsertUserProviderSettingOnCore,
 } from "../services/coreApiService.js";
+import { toQuestionType } from "../utils/questionType.js";
 
 const router = express.Router();
 
@@ -237,11 +248,9 @@ const testApiKeyAdmission = qmAiProviderCallAdmission({
 });
 
 const generationAdmission = qmAiProviderCallAdmission({
+  getDeadlineMs: () => config.qmGenerateDeadlineMs ?? 240_000,
   validate: (body) => {
-    const budget = validateGenerationBudget({
-      prompt: body?.prompt,
-      numQuestions: body?.numQuestions,
-    });
+    const budget = validateComposerGeneration(body);
     if (budget.status) {
       // Prompt errors win over missing identifier (#1362 validation order)
       if (budget.code === "QM_PROMPT_REQUIRED" || budget.code === "QM_PROMPT_TOO_LARGE") {
@@ -271,12 +280,29 @@ const generationAdmission = qmAiProviderCallAdmission({
 
     // generateQuestions makes one provider call and may make one bounded
     // JSON-repair call, so reserve the complete worst-case fanout up front.
-    return { ...budget, providerCalls: 2 };
+    const refillLimit = questionBatchRefillLimit(body?.model, budget.numQuestions);
+    return { ...budget, providerCalls: 2 * (1 + refillLimit) };
   },
   getCost: (req) => req.aiAdmission.providerCalls,
 });
 
 function sendStableAiFailure(res, error, fallbackCode, fallbackMessage) {
+  if (error?.isMaterialContextError) {
+    return res
+      .status(error.status)
+      .json({ success: false, error: error.message, code: error.code });
+  }
+  if (
+    fallbackCode === "EDUAI_GENERATION_FAILED" &&
+    ["PROVIDER_QUESTION_SCHEMA_INVALID", "PROVIDER_MALFORMED_JSON"].includes(error?.reasonCode)
+  ) {
+    return res.status(422).json({
+      success: false,
+      error:
+        "The model returned an unusable question format. Try a smaller batch or another model.",
+      code: "QM_GENERATION_INVALID_RESPONSE",
+    });
+  }
   const statusCode = Number(error?.statusCode ?? error?.status);
   // A rejected PROVIDER credential is the caller's own key being refused, not a
   // QM fault, and the browser has to know: it caches a save-time verdict per
@@ -330,7 +356,7 @@ router.post("/chat", qmAiUserRateLimit, chatAdmission, async (req, res) => {
     // Call EduAI service — prefer Core courseId when the QM course is linked.
     const response = await eduaiService.chat({
       messages,
-      model: model || "google:gemini-2.5-flash",
+      model: model || FALLBACK_GENERATION_MODEL,
       apiKeys: apiKeys || {},
       courseId: coreCourseId,
       courseCode: resolvedCourseCode,
@@ -361,6 +387,14 @@ router.post("/chat", qmAiUserRateLimit, chatAdmission, async (req, res) => {
 });
 
 /** POST /api/eduai/generate-questions – requests generated questions from EduAI using the provided prompt and options. */
+attachProgressiveGeneration(router, {
+  resolveCourse: resolveEduAiCourse,
+  courseFields: resolvedCourseFields,
+  getMaterialContext:
+    typeof questionMaterialContext === "function" ? questionMaterialContext : undefined,
+  sendFailure: sendStableAiFailure,
+});
+
 router.post("/generate-questions", qmAiUserRateLimit, generationAdmission, async (req, res) => {
   try {
     const {
@@ -386,19 +420,30 @@ router.post("/generate-questions", qmAiUserRateLimit, generationAdmission, async
     const { resolvedCourseCode, coreCourseId } = resolvedCourseFields(qmCourse, fallbackCourseCode);
 
     // Call EduAI service to generate questions
-    const mcqN =
-      mcqRequiredChoiceCount != null && Number.isFinite(Number(mcqRequiredChoiceCount))
-        ? Math.min(26, Math.max(2, Math.floor(Number(mcqRequiredChoiceCount))))
-        : undefined;
+    const materialSources = await questionMaterialContext({
+      qmCourseId: qmCourse.id,
+      coreCourseId,
+      topicIds: req.body.topicIds,
+      prompt: budget.prompt,
+      cookie: req.headers.cookie ?? "",
+      signal: req.aiOperation?.signal,
+    });
+    const mcqN = normalizeMcqChoiceCount(mcqRequiredChoiceCount);
 
+    // Older deployed clients express their selection in the composer metadata.
+    const questionType =
+      toQuestionType(req.body.questionType) ?? inferComposerQuestionType(budget.prompt);
     const generateParams = {
       prompt: budget.prompt,
+      questionType,
+      materialSources,
       courseCode: resolvedCourseCode,
       courseId: coreCourseId,
-      model: model || "google:gemini-2.5-flash",
+      model: model || FALLBACK_GENERATION_MODEL,
       apiKeys: apiKeys || {},
       numQuestions: budget.numQuestions,
-      difficultyDistribution: difficultyDistribution || { easy: 1, medium: 2, hard: 2 },
+      timeoutMs: config.qmGenerateProviderTimeoutMs ?? 120_000,
+      difficultyDistribution: difficultyDistribution || DEFAULT_GENERATION_DIFFICULTY,
       reasoningDistribution: reasoningDistribution || {
         factual: 40,
         analytical: 30,
@@ -412,12 +457,27 @@ router.post("/generate-questions", qmAiUserRateLimit, generationAdmission, async
     // to its own default instead of seeing an explicit "no value".
     if (mcqN !== undefined) generateParams.mcqRequiredChoiceCount = mcqN;
 
-    const questions = await eduaiService.generateQuestions(generateParams);
+    const questions = await generateQuestionBatch(
+      (params) => eduaiService.generateQuestions(params),
+      generateParams,
+    );
+    if (
+      questionBatchRefillLimit(generateParams.model, budget.numQuestions) &&
+      questions.length === 0
+    ) {
+      return res.status(422).json({
+        success: false,
+        code: "QM_GENERATION_INCOMPLETE",
+        error:
+          "The model did not produce any usable questions. Try a smaller batch or another model.",
+      });
+    }
 
     res.json({
       success: true,
       data: {
         questions,
+        sources: materialSources.map(({ text, ...source }) => source),
         count: questions.length,
         course: {
           id: qmCourse.id,
@@ -517,12 +577,8 @@ router.get("/courses/:courseId/topics", async (req, res) => {
 });
 
 /**
- * POST /api/eduai/test-api-key – validates AI connectivity. Accepts an optional
- * `apiKeys` body carrying the caller's browser-stored provider keys (e.g. Google)
- * so the check validates the cloud provider rather than the (possibly offline)
- * UBC-hosted provider. An optional `provider` pins the probe to a specific path
- * (e.g. `'ollama'` for the independent UBC status chip). Echoes back `provider`
- * so the UI can report which path is live.
+ * POST /api/eduai/test-api-key – validates AI connectivity against the UBC-hosted
+ * model only (#2275); `apiKeys`/`provider` are admission-checked but never select a cloud probe.
  */
 router.post(
   "/test-api-key",
@@ -583,36 +639,21 @@ router.post(
 );
 
 /**
- * Minimal cloud/local model catalog used when EduAI Core's model list is
- * unreachable. Lets the picker stay usable (especially the cloud Google model,
- * which only needs the caller's own API key) instead of rendering empty.
+ * UBC-hosted models served when Core's model list is unreachable, so the picker
+ * isn't empty. Ids match Core's vLLM catalog (apps/core/prisma/ai-model-catalog.ts); no cloud models (#2275).
  */
 const FALLBACK_AI_MODELS = [
   {
-    provider: "google",
-    modelId: "gemini-2.5-flash",
-    name: "Gemini 2.5 Flash",
-    description: "Cloud model — uses your own Google API key.",
-    isActive: true,
-  },
-  {
-    provider: "opencode",
-    modelId: "deepseek-v4-flash",
-    name: "DeepSeek V4 Flash (OpenCode Go)",
-    description: "Requires your own OpenCode Go subscription and API key.",
-    isActive: true,
-  },
-  {
     provider: "vllm",
     modelId: "qwen3.5-2b-instruct",
-    name: "Qwen3.5 2B Instruct (UBC hosted)",
+    name: "Qwen 3.5 2B (vLLM)",
     description: "UBC-hosted vLLM. Requires UBC network/VPN. Fast connectivity probe.",
     isActive: true,
   },
   {
     provider: "vllm",
     modelId: "qwen3.5-9b-instruct",
-    name: "Qwen3.5 9B Instruct (UBC hosted)",
+    name: "Qwen 3.5 9B (vLLM)",
     description: "UBC-hosted vLLM. Requires UBC network/VPN. Preferred for extraction.",
     isActive: true,
   },
@@ -625,8 +666,7 @@ router.get("/ai-models", requireQmAuthoringOrLiveTa, async (req, res) => {
     if (Array.isArray(models) && models.length > 0) {
       return res.json(models);
     }
-    // Core catalog empty/unreachable — fall back to a minimal list so the picker
-    // stays usable (the cloud model works with the caller's own provider key).
+    // Core catalog empty/unreachable — fall back to the UBC-hosted list so the picker stays usable.
     console.warn(
       "EduAI model list empty — serving fallback catalog. Check Core session or EDUAI_API_KEY",
     );

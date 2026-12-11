@@ -18,10 +18,11 @@ import { AI_TUTOR_API_URL, AI_TUTOR_URL, CORE_URL } from "../../playwright.confi
 import { DEFAULT_PASSWORD, signOut } from "../helpers/auth";
 import {
   gotoAiTutor,
-  openAppSwitcher,
+  confirmBugReportSent,
   openBugReport,
   openHelpTourEntry,
   openRailTray,
+  platformTiles,
   sidebar,
 } from "../helpers/at-ui";
 import { registerStudent, seedPublishedCourseAndEnroll } from "../helpers/at-student-fixtures";
@@ -70,7 +71,7 @@ test.describe("AI Tutor TA — sign-in and landing", () => {
 });
 
 test.describe("AI Tutor TA — sidebar navigation", () => {
-  test("sidebar offers Dashboard, Courses, and Help — no Admin, and Courses is the staff shell", async ({
+  test("sidebar offers Dashboard, Ask AI, Courses, and Help — no Admin, and Courses is the staff shell", async ({
     page,
     playwright,
   }) => {
@@ -78,17 +79,12 @@ test.describe("AI Tutor TA — sidebar navigation", () => {
     try {
       await gotoAiTutor(page, "/dashboard");
       const nav = sidebar(page);
-      for (const label of ["Dashboard", "Courses", "Help"]) {
-        // Courses and Help open trays, so they are buttons; the rest are links.
-        await expect(
-          nav
-            .getByRole(label === "Courses" || label === "Help" ? "button" : "link", {
-              name: label,
-              exact: true,
-            })
-            .first(),
-        ).toBeVisible();
+      // Ask AI is a regular link (#2351 review) — it isn't one of the
+      // permanent top platform tiles.
+      for (const label of ["Dashboard", "Ask AI", "Help"]) {
+        await expect(nav.getByRole("link", { name: label, exact: true }).first()).toBeVisible();
       }
+      await expect(nav.getByRole("button", { name: "Courses", exact: true }).first()).toBeVisible();
       // A TA is course teaching staff, so their single "Courses" entry is the
       // instructor shell (`usesInstructorShell`), never the admin console.
       await expect(nav.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
@@ -176,20 +172,23 @@ test.describe("AI Tutor TA — command palette", () => {
 });
 
 test.describe("AI Tutor TA — suite switcher and chrome", () => {
-  test("the app launcher lists the suite and marks AI Tutor as current", async ({
+  test("the permanent top tiles list the suite and mark AI Tutor as current (#2351)", async ({
     page,
     playwright,
   }) => {
     const { seeded } = await signInAsTa(page, playwright, "TSW");
     try {
       await gotoAiTutor(page, "/dashboard");
-      const menu = await openAppSwitcher(page);
-      await expect(menu.getByRole("link", { name: /EduAI Core/ })).toHaveAttribute(
+      const rail = platformTiles(page);
+      await expect(rail.getByRole("link", { name: "EduAI", exact: true })).toHaveAttribute(
         "href",
         /localhost:3000/,
       );
-      // The current app is listed but is not a link.
-      await expect(menu.locator('[aria-current="page"]', { hasText: "AI Tutor" })).toBeVisible();
+      // The current app's own tile is still a link, just marked aria-current.
+      await expect(rail.getByRole("link", { name: "AI Tutor", exact: true })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
     } finally {
       await seeded.dispose();
     }
@@ -219,7 +218,7 @@ test.describe("AI Tutor TA — suite switcher and chrome", () => {
       await page.locator('[role="option"]').first().click();
       await dialog.getByTestId("bug-description").fill(`E2E TA bug probe ${Date.now()}`);
       await dialog.getByRole("button", { name: /submit report/i }).click();
-      await expect(dialog).toBeHidden({ timeout: 20_000 });
+      await confirmBugReportSent(page);
     } finally {
       await seeded.dispose();
     }

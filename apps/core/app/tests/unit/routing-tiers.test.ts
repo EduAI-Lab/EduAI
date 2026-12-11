@@ -3,14 +3,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
-  aIModel: { findMany: vi.fn() },
+  aIModel: { findMany: vi.fn(), findFirst: vi.fn() },
 }));
 
 vi.mock("~/lib/prisma.server", () => ({ default: prismaMock }));
 
+const cloudEnabled = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("~/lib/ai/cloud-providers.server", () => ({ areCloudProvidersEnabled: cloudEnabled }));
+
 import {
   getCachedTierModels,
   invalidateTierModelCache,
+  isActiveChatModel,
   numToRouterTier,
   pickFromCandidates,
   pickModelForSpec,
@@ -263,5 +267,77 @@ describe("pickModelForSpec", () => {
 
     const picked = await pickModelForSpec({ kind: "exactTier", tier: 3, tieBreak: "energy" });
     expect(picked).toBeNull();
+  });
+
+  it("skips cloud tier models while cloud providers are off (#2275)", async () => {
+    delete process.env.VLLM_BASE_URL;
+    const cloudRow = {
+      ...tierRow("gemini-2.5-flash", "TIER_3"),
+      provider: { name: "google" },
+      estEnergyJoulesPerToken: 0.1,
+    };
+    prismaMock.aIModel.findMany.mockResolvedValue([
+      cloudRow,
+      tierRow("qwen2.5-32b-instruct", "TIER_3"),
+    ]);
+    const spec = { kind: "exactTier", tier: 3, tieBreak: "energy" } as const;
+
+    cloudEnabled.mockResolvedValueOnce(false);
+    expect((await pickModelForSpec(spec))?.registryId).toBe("vllm:qwen2.5-32b-instruct");
+
+    cloudEnabled.mockResolvedValueOnce(true);
+    expect((await pickModelForSpec(spec))?.registryId).toBe("google:gemini-2.5-flash");
+  });
+});
+
+describe("isActiveChatModel (#2238)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateTierModelCache();
+  });
+
+  afterEach(() => {
+    delete process.env.VLLM_BASE_URL;
+  });
+
+  it("caches the lookup until the tier cache is invalidated", async () => {
+    prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
+
+    expect(await isActiveChatModel("vllm:qwen-27b")).toBe(true);
+    expect(await isActiveChatModel("vllm:qwen-27b")).toBe(true);
+    expect(prismaMock.aIModel.findFirst).toHaveBeenCalledTimes(1);
+
+    invalidateTierModelCache();
+    prismaMock.aIModel.findFirst.mockResolvedValue(null);
+    expect(await isActiveChatModel("vllm:qwen-27b")).toBe(false);
+    expect(prismaMock.aIModel.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one query between concurrent lookups", async () => {
+    prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
+
+    const results = await Promise.all([
+      isActiveChatModel("vllm:qwen-27b"),
+      isActiveChatModel("vllm:qwen-27b"),
+    ]);
+
+    expect(results).toEqual([true, true]);
+    expect(prismaMock.aIModel.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a cloud model while cloud providers are off (#2275)", async () => {
+    cloudEnabled.mockResolvedValueOnce(false);
+    prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
+
+    expect(await isActiveChatModel("openai:gpt-4o")).toBe(false);
+    expect(prismaMock.aIModel.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("refuses a non-vLLM model while routing is local-vLLM-only", async () => {
+    process.env.VLLM_BASE_URL = "http://vllm.test";
+    prismaMock.aIModel.findFirst.mockResolvedValue({ id: "m1" });
+
+    expect(await isActiveChatModel("openai:gpt-4o")).toBe(false);
+    expect(prismaMock.aIModel.findFirst).not.toHaveBeenCalled();
   });
 });

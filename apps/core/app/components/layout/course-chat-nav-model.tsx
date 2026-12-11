@@ -1,8 +1,7 @@
 import { useRouteLoaderData } from "react-router";
-import { IconBooks, IconHelp, IconHistory, IconMessagePlus, IconRobot } from "@tabler/icons-react";
+import { IconBooks, IconHelp, IconMessagePlus, IconRobot } from "@tabler/icons-react";
 
 import type { NavShellEntry, NavShellModel } from "@eduai/ui";
-import { ChatHistoryList, type ChatHistoryListProps } from "~/components/chat/chat-history-list";
 import { loadNavCourses, useSharedNavParts } from "~/components/layout/core-nav-model";
 import type { User } from "~/lib/auth/types";
 import type { loader as rootLoader } from "~/root";
@@ -19,26 +18,31 @@ export function isCourseChatPath(pathname: string): boolean {
 }
 
 export type CourseChatNavOptions = {
-  /** The chat page's history list, shown as the rail's History tray. */
-  history?: Omit<ChatHistoryListProps, "className">;
   /** Starts a new chat in place; without it New chat is a plain link to `/chat`. */
   onNewChat?: () => void;
+  /**
+   * The open conversation's course, from `ChatChromeBridge` (review on
+   * #2360) — feeds `useSharedNavParts`' `coreCourseId` so an admin's AI
+   * Tutor/Question Maker top tiles deep-link into the course actually open,
+   * the same way they already do from `/courses/:id`.
+   */
+  courseId?: string | null;
 };
 
 const loadChatNavCourses = () =>
   loadNavCourses((courseId) => `/chat?courseId=${encodeURIComponent(courseId)}`);
 
 /**
- * Course Chat's rail: New chat, History (when the page has it), Courses (each
+ * Course Chat's rail: New chat, Courses (each
  * opens a chat about that course), Course Assistant for the staff the root
  * loader allows, and Help. No Dashboard or Administration: those are Core's.
  */
 export function useCourseChatNavModel(
   user: User,
   onReportBug: (() => void) | undefined,
-  { history, onNewChat }: CourseChatNavOptions,
+  { onNewChat, courseId }: CourseChatNavOptions,
 ): NavShellModel {
-  const shared = useSharedNavParts(user, onReportBug);
+  const shared = useSharedNavParts(user, onReportBug, courseId);
   const rootData = useRouteLoaderData<typeof rootLoader>("root");
 
   const entries: NavShellEntry[] = [
@@ -58,23 +62,6 @@ export function useCourseChatNavModel(
       },
     },
   ];
-  if (history) {
-    entries.push({
-      kind: "panel",
-      key: "history",
-      label: "History",
-      icon: IconHistory,
-      render: (close) => (
-        <ChatHistoryList
-          {...history}
-          onSelect={(chatId) => {
-            close();
-            history.onSelect(chatId);
-          }}
-        />
-      ),
-    });
-  }
   entries.push({ kind: "tray", tray: "courses", label: "Courses", icon: IconBooks });
   if (rootData?.canUseCourseAssistant) {
     entries.push({
@@ -87,7 +74,9 @@ export function useCourseChatNavModel(
       },
     });
   }
-  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelp });
+  // Goes straight to Help & guide (#2351) — Report a bug is its own
+  // separate rail tile, so a tray here would just duplicate it.
+  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelp, href: "/help" });
 
   return {
     ...shared,

@@ -15,16 +15,18 @@
  *   - Buffers are bounded: `MAX_CONSOLE_ENTRIES = 200`,
  *     `MAX_NETWORK_ENTRIES = 100`. Older entries fall off the front.
  *   - No screenshot is taken until `captureScreenshot()` is called (the dialog
- *     does so when the reporter opts in, and again on submit to wait for it).
+ *     does so on open for its preview, and on Retake after `clearScreenshot()`).
  *     Repeat calls join the capture in flight or return the cached shot.
  *     `clearScreenshot()` drops it and invalidates any capture still in flight.
- *   - `html2canvas` is imported lazily on first screenshot request so it
+ *   - `html2canvas-pro` (not `html2canvas`, which throws on our oklch colours) is
+ *     imported lazily on first screenshot request so it
  *     never lands in the main JS chunk. This is a subpath export, not part of
  *     the `@eduai/ui` barrel, for the same reason.
  * Related: `bug-report-dialog.tsx`.
  */
 
 import { useCallback, useEffect, useRef } from "react";
+import { BUG_REPORT_SCREENSHOT_MAX_CHARS } from "./bug-reports/limits";
 import { isString } from "./lib/primitive-union";
 import { isBrowser } from "./lib/runtime-env";
 
@@ -46,11 +48,61 @@ type NetworkEntry = {
 const MAX_CONSOLE_ENTRIES = 200;
 const MAX_NETWORK_ENTRIES = 100;
 
-const DIALOG_SLOTS = new Set(["dialog-overlay", "dialog-content"]);
-
-/** html2canvas `ignoreElements`: keep the bug-report modal out of its own screenshot. */
+/** html2canvas `ignoreElements`: keep the bug-report modal out of its own screenshot,
+ *  but not a modal it was opened over. */
 export function isBugReportChrome(el: Element) {
-  return DIALOG_SLOTS.has(el.getAttribute("data-slot") ?? "");
+  return el.hasAttribute("data-bug-report-chrome");
+}
+
+/** The clone replays entry animations from frame 0, so an open modal would render
+ *  at `fade-in-0` (invisible); show every element at its final state instead. */
+export function freezeAnimations(doc: Document) {
+  const style = doc.createElement("style");
+  style.textContent =
+    "*, *::before, *::after { animation: none !important; transition: none !important; }";
+  doc.head.append(style);
+}
+
+/** The scrollbar gutter and dialog scroll-lock margin show as a white strip in a viewport shot. */
+export function dropScrollLockGutter(doc: Document) {
+  const style = doc.createElement("style");
+  style.textContent =
+    "html { scrollbar-gutter: auto !important; } " +
+    "html body[data-scroll-locked] { margin-right: 0 !important; padding-right: 0 !important; }";
+  doc.head.append(style);
+}
+
+const JPEG_QUALITIES = [0.7, 0.5, 0.35];
+const DOWNSCALE_FACTOR = 0.7;
+const MAX_DOWNSCALES = 3;
+
+function downscale(canvas: HTMLCanvasElement) {
+  const next = document.createElement("canvas");
+  next.width = Math.max(1, Math.round(canvas.width * DOWNSCALE_FACTOR));
+  next.height = Math.max(1, Math.round(canvas.height * DOWNSCALE_FACTOR));
+  const ctx = next.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(canvas, 0, 0, next.width, next.height);
+  return next;
+}
+
+/** JPEG data URL that fits Core's screenshot cap: lowers quality, then scale. If
+ *  nothing fits, returns the smallest attempt so the caller can tell the reporter. */
+export function encodeScreenshot(
+  canvas: HTMLCanvasElement,
+  maxChars = BUG_REPORT_SCREENSHOT_MAX_CHARS,
+) {
+  let current: HTMLCanvasElement | null = canvas;
+  let smallest = "";
+  for (let step = 0; current && step <= MAX_DOWNSCALES; step++) {
+    for (const quality of JPEG_QUALITIES) {
+      const url = current.toDataURL("image/jpeg", quality);
+      if (url.length <= maxChars) return url;
+      if (!smallest || url.length < smallest.length) smallest = url;
+    }
+    current = step < MAX_DOWNSCALES ? downscale(current) : null;
+  }
+  return smallest;
 }
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- formats whatever was handed to a patched console.*; the rule's own `cause` hatch is the same case, minus the throwable.
@@ -191,8 +243,7 @@ export function useBugReportCapture(enabled = true) {
   const captureScreenshot = useCallback(async (): Promise<string | null> => {
     if (!enabled || !isBrowser()) return null;
     if (capturePromiseRef.current) return capturePromiseRef.current;
-    // The dialog calls this again on submit to wait for the shot; a cached one
-    // answers that without a second html2canvas pass.
+    // A cached shot answers a repeat call without a second html2canvas pass.
     if (screenshotRef.current) return screenshotRef.current;
 
     const generation = captureGenerationRef.current;
@@ -201,19 +252,30 @@ export function useBugReportCapture(enabled = true) {
       try {
         // Lazy import keeps html2canvas out of the main bundle; it is large
         // and only needed when a user actually files a bug report.
-        const html2canvas = (await import("html2canvas")).default;
+        const html2canvas = (await import("html2canvas-pro")).default;
         const canvas = await html2canvas(document.body, {
           logging: false,
           useCORS: true,
           scale: 0.75,
+          // Just the visible viewport, not the whole scrollable page.
+          x: window.scrollX,
+          y: window.scrollY,
+          width: window.innerWidth,
+          height: window.innerHeight,
+          windowWidth: window.innerWidth,
+          windowHeight: window.innerHeight,
           ignoreElements: isBugReportChrome,
+          onclone: (doc) => {
+            freezeAnimations(doc);
+            dropScrollLockGutter(doc);
+          },
         });
         if (captureGenerationRef.current !== generation) return null;
-        // JPEG, not PNG: a full-page PNG data URL easily exceeds Core's 512k
-        // screenshot cap, and the server drops oversized screenshots (#979).
-        screenshotRef.current = canvas.toDataURL("image/jpeg", 0.7);
+        screenshotRef.current = encodeScreenshot(canvas);
         return screenshotRef.current;
-      } catch {
+      } catch (error) {
+        // Lands in the captured console, so the report shows why it has no screenshot.
+        console.warn("[bug-report] screenshot capture failed", error);
         return captureGenerationRef.current === generation ? screenshotRef.current : null;
       } finally {
         if (capturePromiseRef.current === promise) capturePromiseRef.current = null;

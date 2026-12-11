@@ -25,7 +25,7 @@ import {
   generateEmbedding,
   generateEmbeddings,
   getExpectedEmbeddingDimension,
-  resolveEffectiveEmbeddingSettings,
+  loadEffectiveEmbeddingSettings,
 } from "~/lib/ai/embedding";
 import { formatPgVectorLiteral } from "~/lib/ai/pgvector";
 import { findAllowedHelpPage } from "~/lib/assistant/help-docs/manifest";
@@ -61,8 +61,8 @@ function similarityThreshold(): number {
 }
 
 /** The embedding space the corpus lives in; part of the corpus hash. */
-export function helpDocsEmbeddingSpace(): string {
-  const settings = resolveEffectiveEmbeddingSettings(null);
+export async function helpDocsEmbeddingSpace(): Promise<string> {
+  const settings = await loadEffectiveEmbeddingSettings();
   return `${settings.provider}:${settings.model}:${getExpectedEmbeddingDimension()}`;
 }
 
@@ -111,7 +111,7 @@ async function storedHelpDocsHash(
 export async function rebuildHelpDocsIndex(
   signal?: AbortSignal,
 ): Promise<{ pages: number; chunks: number; hash: string; written: boolean }> {
-  const hash = helpCorpusHash(helpDocsEmbeddingSpace());
+  const hash = helpCorpusHash(await helpDocsEmbeddingSpace());
   const pages = [...resolvedHelpPages().values()];
   const rows = pages.flatMap((page) =>
     chunkHelpPage(page).map((text, chunkIndex) => ({ page, chunkIndex, text })),
@@ -214,7 +214,7 @@ export type HelpDocsIndexState = "fresh" | "rebuilt" | "stale";
  * {@link REBUILD_BACKOFF_MS}, so a provider incident is not a full-corpus embed per question.
  */
 export async function ensureHelpDocsIndex(): Promise<HelpDocsIndexState> {
-  const expected = helpCorpusHash(helpDocsEmbeddingSpace());
+  const expected = helpCorpusHash(await helpDocsEmbeddingSpace());
   const stored = await storedHelpDocsHash();
   if (stored === expected) return "fresh";
 
@@ -305,7 +305,7 @@ export async function retrieveHelpDocs(input: {
 export async function reindexHelpDocsIfStale(
   signal?: AbortSignal,
 ): Promise<{ rebuilt: boolean; pages: number; chunks: number }> {
-  const expected = helpCorpusHash(helpDocsEmbeddingSpace());
+  const expected = helpCorpusHash(await helpDocsEmbeddingSpace());
   if ((await storedHelpDocsHash()) === expected) {
     return { rebuilt: false, pages: resolvedHelpPages().size, chunks: 0 };
   }

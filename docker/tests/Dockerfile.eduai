@@ -82,6 +82,7 @@ ENV PATH="/app/node_modules/.bin:${PATH}"
 # prisma generate does not connect to the DB; placeholder prevents any env check
 ENV DATABASE_URL=postgresql://build:build@build:5432/build
 
+ARG VITE_AI_TUTOR_URL=http://localhost:3001
 WORKDIR /app/apps/core
 RUN npm run build
 

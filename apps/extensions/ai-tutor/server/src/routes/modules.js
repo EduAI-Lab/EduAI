@@ -12,6 +12,7 @@ import {
 import { moveToPosition, parsePositionBody, ReorderError } from "../services/reorder.js";
 import { calculateModuleProgress } from "../services/progressCalculation.js";
 import { isCoursePublishedLive } from "../services/courseResolver.js";
+import { countContent } from "../services/courseManagement.js";
 import { sendSafeError } from "../utils/safeErrors.js";
 import { gateCourseById, gateCourseThrough } from "../middleware/liveCoursePrincipal.js";
 import {
@@ -116,7 +117,14 @@ router.get("/courses/:courseId/modules", async (req, res) => {
     const searchFragment = searchWhere(search, ["title", "description"]);
     const whereClause = searchFragment ? { AND: [scope, searchFragment] } : scope;
 
-    const [total, modules] = await prisma.$transaction([
+    // Staff also get course-wide counts, which a search or page never narrows.
+    const staffCounts = hasElevatedAccess
+      ? [
+          prisma.module.count({ where: scope }),
+          prisma.module.count({ where: { ...scope, isPublished: true } }),
+        ]
+      : [];
+    const [total, modules, unfilteredTotal, publishedTotal] = await prisma.$transaction([
       prisma.module.count({ where: whereClause }),
       prisma.module.findMany({
         where: whereClause,
@@ -124,6 +132,7 @@ router.get("/courses/:courseId/modules", async (req, res) => {
         skip: pageParams.skip,
         take: pageParams.take,
       }),
+      ...staffCounts,
     ]);
 
     // For students, add progress to each module
@@ -139,7 +148,11 @@ router.get("/courses/:courseId/modules", async (req, res) => {
       );
       res.json(paginated(modulesWithProgress, total, pageParams));
     } else {
-      res.json(paginated(modules.map(mapModule), total, pageParams));
+      res.json({
+        ...paginated(modules.map(mapModule), total, pageParams),
+        unfilteredTotal,
+        publishedTotal,
+      });
     }
   } catch (e) {
     if (e instanceof PaginationError) {
@@ -269,7 +282,10 @@ router.get("/modules/:moduleId", async (req, res) => {
       return res.status(403).json({ error: "Module is not published" });
     }
 
-    res.json({ ...mapModule(module), courseOfferingId: module.courseOfferingId });
+    // #2170: staff see setup steps, which need to know whether this module has activities.
+    const contentCounts = hasElevatedAccess ? await countContent({ moduleId }) : undefined;
+
+    res.json({ ...mapModule(module), courseOfferingId: module.courseOfferingId, contentCounts });
   } catch (e) {
     sendSafeError(res, e, "Internal server error");
   }

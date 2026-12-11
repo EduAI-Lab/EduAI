@@ -46,6 +46,11 @@ export function canManageCourseRagSettings(access: AccessLevel | null): boolean 
   return access != null && access.rank >= 2;
 }
 
+/** Topic-grounding passages are available to staff assisting the course. */
+export function canReadTopicMaterialContext(access: AccessLevel | null): boolean {
+  return access !== null && access.rank >= LEVELS.ta.rank;
+}
+
 /**
  * Session users don't carry `authorizedUnits` (not a better-auth additional
  * field) — fetch lazily, only for UNIT_ADMIN callers.

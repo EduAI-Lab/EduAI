@@ -41,166 +41,185 @@ type HelpTopic = {
   points: React.ReactNode[];
 };
 
-const TOPICS: HelpTopic[] = [
-  {
-    id: "getting-started",
-    title: "Getting started",
-    icon: IconRocket,
-    points: [
-      "Your dashboard is home base — it greets you, surfaces quick stats, and lists your courses and recent conversations.",
-      "The navigation bar on the left is your main navigation. Account, Courses, Administration and Help open a panel beside it; collapse the bar to icons with the arrows at its bottom when you want more room.",
-      "Switch between light and dark themes with the sun/moon button in the top-right of every page.",
-      "Click the (?) button in the top-right corner of any page for help with that page, or to start the guided tour.",
-      "Your dashboard has a Getting started checklist, and the main pages have a ▶ Page tour button in the header for a short walkthrough of that page.",
-      "To jump between the EduAI apps you have access to, select the app icon at the top of the navigation bar to open Switch app, then choose an app. On a phone, tap the app icon in the top bar instead.",
-      "Course Chat opens like an app of its own from Switch app. Its navigation bar has New chat, History, Courses (pick the course to chat about) and, for instructors, Course Assistant.",
-    ],
-  },
-  {
-    id: "command-palette",
-    title: "Command palette",
-    icon: IconCommand,
-    points: [
-      <>
-        Press <kbd className="rounded border bg-muted px-1.5 py-0.5 text-xs font-medium">⌘K</kbd>{" "}
-        (or <kbd className="rounded border bg-muted px-1.5 py-0.5 text-xs font-medium">Ctrl K</kbd>{" "}
-        on Windows/Linux) anywhere to open the command palette.
-      </>,
-      "Start typing to jump straight to any page you have access to — no clicking through menus.",
-      "Type a course code or name to hop directly to that course.",
-    ],
-  },
-  {
-    id: "courses",
-    title: "Courses",
-    icon: IconBooks,
-    points: [
-      <>
-        Open{" "}
-        <Link to="/courses" className="text-primary-text hover:underline">
-          Courses
-        </Link>{" "}
-        to browse everything you're enrolled in or teaching.
-      </>,
-      "Inside a course, the course menu beside the page moves between its sections: Overview, Materials, Topics, Enrollments and more. The menu button (☰) in the top bar hides or shows it.",
-      "To jump to another course, open Courses in the navigation bar and pick it from the list.",
-    ],
-  },
-  {
-    id: "chat",
-    title: "AI chatbot",
-    icon: IconRobot,
-    points: [
-      <>
-        Head to{" "}
-        <Link to="/chat" className="text-primary-text hover:underline">
-          Chatbot
-        </Link>{" "}
-        to ask questions grounded in your course materials.
-      </>,
-      "Course Chat conversations are tied to a selected course and use that course's uploaded materials.",
-      "Your conversations are saved — reopen any of them from the dashboard or from History in Course Chat's navigation bar.",
-    ],
-  },
-  {
-    id: "chat-scope",
-    title: "Course chat vs. general chat",
-    icon: IconMessages,
-    points: [
-      "Course Chat is scoped to one course: it searches only that course's uploaded materials and cites them in its answers.",
-      "Switching course in the composer starts a separate conversation, so answers never mix material from two courses.",
-      "Students only get answers from materials their instructor has made visible to them.",
-      "The admin chatbot and the instructors' course assistant are different tools: they help with operational tasks such as enrollments, users and topics, and do not read course materials.",
-    ],
-  },
-  {
-    id: "materials",
-    title: "Course materials",
-    icon: IconFileText,
-    slice: "instructor",
-    points: [
-      "Upload materials in a course's Materials section. Each file is processed so the chatbot can search and cite it.",
-      "Control per-material visibility and scheduled availability so students only see what you've released.",
-    ],
-  },
-  {
-    id: "material-status",
-    title: "Material status",
-    icon: IconProgressCheck,
-    slice: "instructor",
-    points: [
-      <>
-        <strong>Processing</strong>: the file is being read and indexed. Large files can take a few
-        minutes.
-      </>,
-      <>
-        <strong>Embedded</strong>: the file is ready. The course chatbot can search it and cite it
-        in answers.
-      </>,
-      <>
-        <strong>Failed</strong>: the file couldn't be indexed. The row explains why: a duplicate of
-        a file already in the course, a file that couldn't be read, or an indexing error. Retry when
-        the row offers it, otherwise upload a fixed copy.
-      </>,
-    ],
-  },
-  {
-    id: "publishing",
-    title: "Publishing and visibility",
-    icon: IconEye,
-    slice: "instructor",
-    points: [
-      "A new course starts unpublished. Only course staff and administrators can open an unpublished course, and self-enrollment links won't let students join it.",
-      "Publish the course from its Overview section when it's ready. Unpublishing removes student access again without deleting anything.",
-      "Choose which files students can see on the course's Settings tab, under What students see: every file at once, by topic, or one file at a time, with an optional date for each. Hidden and not-yet-available files are also left out of students' chat answers.",
-      "Instructors and TAs always see every material, whatever its visibility.",
-    ],
-  },
-  {
-    id: "administration",
-    title: "Administration",
-    icon: IconShieldLock,
-    slice: "admin",
-    points: [
-      <>
-        Manage platform accounts under{" "}
-        <Link to="/admin/users" className="text-primary-text hover:underline">
-          User Management
-        </Link>{" "}
-        and invite new people from Invitations.
-      </>,
-      "Configure AI providers and models in AI Management to control which models power chat and embeddings.",
-      "Platform policies gate features across roles — review them before turning capabilities on or off.",
-    ],
-  },
-  {
-    id: "ai-models",
-    title: "AI providers and models",
-    icon: IconCpu,
-    slice: "admin",
-    platformAdminOnly: true,
-    points: [
-      "A provider is a service EduAI connects to for AI, such as a cloud API or a campus-hosted server. It holds the endpoint and API key.",
-      "A model belongs to one provider. Chat models appear in the chat model picker; embedding models turn course materials into searchable text.",
-      "Only active models on an active provider are offered. Turning a provider off hides all of its models at once.",
-      "Campus-hosted providers can sync their model list automatically instead of adding models one by one.",
-      "Auto routing and Assist use the models you assign to them on the Models tab.",
-    ],
-  },
-  {
-    id: "platform-policies",
-    title: "Platform policies",
-    icon: IconToggleRight,
-    slice: "admin",
-    platformAdminOnly: true,
-    points: [
-      "Policies are switches on the admin Settings page that decide what each role (instructors, students, TAs, unit admins) may do.",
-      "A switch applies to every course on the platform and takes effect as soon as you flip it. There is no save step.",
-      "Controls that a policy turns off stay visible but disabled, with a tooltip explaining why, so people know the feature exists.",
-      "Check who relies on a capability before turning it off.",
-    ],
-  },
-];
+function helpTopics({
+  role,
+  staffCourseView,
+  seesStaffChats,
+}: {
+  role?: string;
+  staffCourseView: boolean;
+  seesStaffChats: boolean;
+}): HelpTopic[] {
+  return [
+    {
+      id: "getting-started",
+      title: "Getting started",
+      icon: IconRocket,
+      points: [
+        "Your dashboard is home base — it greets you, surfaces quick stats, and lists your courses and recent conversations.",
+        `The navigation bar on the left is your main navigation. Account, Courses and Help open a panel beside it${role === "ADMIN" ? ", and Admin goes to the admin pages" : ""}; collapse the bar to icons with the arrows at its bottom when you want more room.`,
+        "Switch between light and dark themes with the sun/moon button in the top-right of every page.",
+        "Click the (?) button in the top-right corner of any page for help with that page, or to start the guided tour.",
+        "Your dashboard has a Getting started checklist, and the main pages have a ▶ Page tour button in the header for a short walkthrough of that page.",
+        "To jump between the EduAI apps you have access to, select the app icon at the top of the navigation bar to open Switch app, then choose an app. On a phone, tap the app icon in the top bar instead.",
+        canReadHelpSlice(role, "admin")
+          ? "Ask AI opens like an app of its own from Switch app. Its navigation bar has New chat, History, Courses (pick the course to chat about) and, for instructors, Course Assistant."
+          : `Ask AI has its own entry in the navigation bar. While you're in Ask AI, History sits right below it, and selecting Ask AI again starts a new chat.${seesStaffChats ? " If you teach a published course, Course Assistant has its own entry there too." : ""}`,
+      ],
+    },
+    {
+      id: "command-palette",
+      title: "Command palette",
+      icon: IconCommand,
+      points: [
+        <>
+          Press <kbd className="rounded border bg-muted px-1.5 py-0.5 text-xs font-medium">⌘K</kbd>{" "}
+          (or{" "}
+          <kbd className="rounded border bg-muted px-1.5 py-0.5 text-xs font-medium">Ctrl K</kbd> on
+          Windows/Linux) anywhere to open the command palette.
+        </>,
+        "Start typing to jump straight to any page you have access to — no clicking through menus.",
+        "Type a course code or name to hop directly to that course.",
+      ],
+    },
+    {
+      id: "courses",
+      title: "Courses",
+      icon: IconBooks,
+      points: [
+        <>
+          Open{" "}
+          <Link to="/courses" className="text-primary-text hover:underline">
+            Courses
+          </Link>{" "}
+          to browse everything you're enrolled in or teaching.
+        </>,
+        staffCourseView
+          ? "Inside a course, the course menu beside the page moves between its sections: Overview, Materials, Topics, Enrollments and more. The menu button (☰) in the top bar hides or shows it."
+          : "Open a course to see what it covers and who teaches it, and to ask AI about it.",
+        "To jump to another course, open Courses in the navigation bar and pick it from the list.",
+      ],
+    },
+    {
+      id: "chat",
+      title: "Ask AI",
+      icon: IconRobot,
+      points: [
+        <>
+          Head to{" "}
+          <Link to="/chat" className="text-primary-text hover:underline">
+            Ask AI
+          </Link>{" "}
+          to ask questions grounded in your course materials.
+        </>,
+        "Ask AI conversations are tied to a selected course and use that course's uploaded materials.",
+        "Your conversations are saved — reopen any of them from the dashboard or from History in Ask AI's navigation bar.",
+        "Turn on Assistive Mode under the message box to get each answer as a short summary, short steps and a clear next step. Replies may take a little longer. Set it as your default in Settings → Accessibility.",
+      ],
+    },
+    {
+      id: "chat-scope",
+      title: "Ask AI vs. general chat",
+      icon: IconMessages,
+      points: [
+        "Ask AI is scoped to one course: it searches only that course's uploaded materials and cites them in its answers.",
+        "Switching course in the composer starts a separate conversation, so answers never mix material from two courses.",
+        "Students only get answers from materials their instructor has made visible to them.",
+        ...(seesStaffChats
+          ? [
+              "The admin chatbot and the instructors' course assistant are different tools: they help with operational tasks such as enrollments, users and topics, and do not read course materials.",
+            ]
+          : []),
+      ],
+    },
+    {
+      id: "materials",
+      title: "Course materials",
+      icon: IconFileText,
+      slice: "instructor",
+      points: [
+        "Upload materials in a course's Materials section. Each file is processed so the chatbot can search and cite it.",
+        "Control per-material visibility and scheduled availability so students only see what you've released.",
+      ],
+    },
+    {
+      id: "material-status",
+      title: "Material status",
+      icon: IconProgressCheck,
+      slice: "instructor",
+      points: [
+        <>
+          <strong>Processing</strong>: the file is being read and indexed. Large files can take a
+          few minutes.
+        </>,
+        <>
+          <strong>Embedded</strong>: the file is ready. Ask AI can search it and cite it in answers.
+        </>,
+        <>
+          <strong>Failed</strong>: the file couldn't be indexed. The row explains why: a duplicate
+          of a file already in the course, a file that couldn't be read, or an indexing error. Retry
+          when the row offers it, otherwise upload a fixed copy.
+        </>,
+      ],
+    },
+    {
+      id: "publishing",
+      title: "Publishing and visibility",
+      icon: IconEye,
+      slice: "instructor",
+      points: [
+        "A new course starts unpublished. Only course staff and administrators can open an unpublished course, and self-enrollment links won't let students join it.",
+        "Publish the course from its Overview section when it's ready. Unpublishing removes student access again without deleting anything.",
+        "Choose which files students can see on the course's Settings tab, under What students see: every file at once, by topic, or one file at a time, with an optional date for each. Hidden and not-yet-available files are also left out of students' chat answers.",
+        "Instructors and TAs always see every material, whatever its visibility.",
+      ],
+    },
+    {
+      id: "administration",
+      title: "Administration",
+      icon: IconShieldLock,
+      slice: "admin",
+      points: [
+        <>
+          Manage platform accounts under{" "}
+          <Link to="/admin/users" className="text-primary-text hover:underline">
+            User Management
+          </Link>{" "}
+          and invite new people from Invitations.
+        </>,
+        "Configure AI providers and models in AI Management to control which models power chat and embeddings.",
+        "Platform policies gate features across roles — review them before turning capabilities on or off.",
+      ],
+    },
+    {
+      id: "ai-models",
+      title: "AI providers and models",
+      icon: IconCpu,
+      slice: "admin",
+      platformAdminOnly: true,
+      points: [
+        "A provider is a service EduAI connects to for AI, such as a cloud API or a campus-hosted server. It holds the endpoint and API key.",
+        "A model belongs to one provider. Chat models appear in the chat model picker; embedding models turn course materials into searchable text.",
+        "Only active models on an active provider are offered. Turning a provider off hides all of its models at once.",
+        "Campus-hosted providers can sync their model list automatically instead of adding models one by one.",
+        "Auto routing and Assist use the models you assign to them on the Models tab.",
+      ],
+    },
+    {
+      id: "platform-policies",
+      title: "Platform policies",
+      icon: IconToggleRight,
+      slice: "admin",
+      platformAdminOnly: true,
+      points: [
+        "Policies are switches on the admin Settings page that decide what each role (instructors, students, TAs, unit admins) may do.",
+        "A switch applies to every course on the platform and takes effect as soon as you flip it. There is no save step.",
+        "Controls that a policy turns off stay visible but disabled, with a tooltip explaining why, so people know the feature exists.",
+        "Check who relies on a capability before turning it off.",
+      ],
+    },
+  ];
+}
 
 /** Topics a TA can use: they manage materials in their courses (AUTH-08) but aren't platform staff. */
 const TA_TOPICS = new Set(["materials", "material-status"]);
@@ -226,7 +245,10 @@ export function HelpView({
   const { startTour } = useTour();
   // TAs are platform STUDENTs (Enrollment.role carries TA), so their topics
   // come from TA_TOPICS rather than the role's slice.
-  const topics = TOPICS.filter((t) => {
+  // TAs and course-level instructors get the staff course view on the courses they help run.
+  const staffCourseView = canReadHelpSlice(role, "instructor") || isTA || isCourseInstructor;
+  const seesStaffChats = canReadHelpSlice(role, "instructor") || isCourseInstructor;
+  const topics = helpTopics({ role, staffCourseView, seesStaffChats }).filter((t) => {
     if (!t.slice) return true;
     if (t.platformAdminOnly) return role === "ADMIN";
     if (canReadHelpSlice(role, t.slice)) return true;
@@ -236,24 +258,29 @@ export function HelpView({
 
   return (
     <div className="flex flex-col gap-6 px-4 lg:px-6 pt-6 pb-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <PageHeading
-          heading="Help & guide"
-          subheading="How to get around EduAI and make the most of it."
-        />
-        <div className="flex flex-wrap gap-2">
-          {onAskAssistant ? (
-            <Button type="button" size="sm" onClick={onAskAssistant}>
-              <IconSparkles className="size-4" aria-hidden />
-              Ask {ASSISTANT_DISPLAY_NAME} a question
+      <PageHeading
+        heading="Help & guide"
+        subheading="How to get around EduAI and make the most of it."
+        actions={
+          <>
+            {onAskAssistant ? (
+              <Button type="button" size="sm" onClick={onAskAssistant}>
+                <IconSparkles className="size-4" aria-hidden />
+                Ask {ASSISTANT_DISPLAY_NAME} a question
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => startTour("dashboard")}
+            >
+              <IconRocket className="size-4" aria-hidden />
+              Replay guided tour
             </Button>
-          ) : null}
-          <Button type="button" variant="outline" size="sm" onClick={() => startTour("dashboard")}>
-            <IconRocket className="size-4" aria-hidden />
-            Replay guided tour
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-[200px_1fr] lg:items-start">
         {/* Jump-link rail */}

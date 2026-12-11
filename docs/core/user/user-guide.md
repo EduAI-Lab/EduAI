@@ -9,7 +9,7 @@ Setting up a course for the first time? Follow the step-by-step [instructor onbo
 | Application | Use it for | Main places to look |
 | --- | --- | --- |
 | **EduAI Core** | Signing in, finding courses, course materials, account settings, and platform administration | Dashboard, Courses, Settings |
-| **Course Chat** | Asking questions answered from one course's materials (part of Core, opened like an app) | New chat, History, Courses, Course Assistant when you have an eligible published course |
+| **Ask AI** | Asking questions answered from one course's materials (part of Core, opened like an app) | New chat, History, Courses, Course Assistant when you have an eligible published course |
 | **AI Tutor** | Working through structured learning activities with guided AI help | Dashboard, Courses, course content, activity chat |
 | **Question Maker** | Creating questions, assessments, exam variants, and Canvas imports/exports | Dashboard, Courses, Question Library, course workspace |
 
@@ -19,11 +19,11 @@ You remain signed in because Core provides the shared session for all three appl
 ## Navigation shared across the platform
 
 - Use the **navigation bar** on the left for the main sections of the current application; on a phone, open it with the menu button in the top bar.
-- Use the **app switcher** (the app icon at the top of the left navigation bar, or in the top bar on a phone) to open Core, Course Chat, AI Tutor, or Question Maker.
+- Use the **app switcher** (the app icon at the top of the left navigation bar, or in the top bar on a phone) to open Core, Ask AI, AI Tutor, or Question Maker.
 - Use the **search/command button** in the header, or `Ctrl+K` / `Cmd+K`, to find destinations and switch courses quickly.
 - Open **Account** in the left navigation bar for Settings and Log out.
 - Use **Help** for the in-product guide. Some controls also have a small **(i)**: hover over or focus it for a one-line summary, or select it for a short explanation linking to the matching Help section.
-- Each app's dashboard has a five-task **Getting started** checklist. **Open** takes you to a task; tick it yourself when you have finished. Progress is saved for your account in this browser only.
+- Each app's dashboard has a five-task **Getting started** checklist on the right. **Open** takes you to a task; tick its circle yourself when you have finished. **Collapse** shrinks it to its progress bar, and **✕** hides it; the checklist button in the header brings it back from any page. Progress, and whether it is collapsed or hidden, is saved for your account in this browser only.
 - Five main pages in each app have a ▶ **Page tour** button in the header. Tours start only when you press it. On the Core and Question Maker dashboards, ▶ plays the app's overview tour, the same one **(?) → Take the tour** offers. Question Maker's checklist and page tours are for instructors and administrators.
 - Use **Report a bug** under **Help** in the left navigation bar (in the menu on a phone) when something does not work. Core, AI Tutor, and Question Maker all open the same form. Include what you were trying to do.
 - Diagnostics are opt-in in every app: turn on **Include diagnostics** to attach recent console and request logs, the page address, and a screenshot of the page (the bug-report form itself is left out). With it off, nothing but your description, bug type, and anonymity choice is sent.
@@ -68,7 +68,7 @@ EduAI combines a platform role with course-level access.
 
 | Role or access | Typical capabilities |
 | --- | --- |
-| **STUDENT** | View enrolled published courses, use course chat, and complete published AI Tutor activities |
+| **STUDENT** | View enrolled published courses, use Ask AI, and complete published AI Tutor activities |
 | **TA course access** | Student capabilities plus staff access for assigned courses, such as roster/material visibility in Core and grading/oversight in AI Tutor |
 | **INSTRUCTOR** | Manage assigned courses and materials, connect Canvas, author AI Tutor content, and use Question Maker |
 | **UNIT_ADMIN** | Manage courses within authorized departments and use unit-scoped administration |
@@ -118,8 +118,8 @@ If your course already exists in Canvas, you don't need to create it by hand: fe
 
 ### Ask a course-aware question
 
-1. Open **Course Chat** from the app switcher. You can also start it from your dashboard or, as a student, with **Chat about this course** on a course page.
-2. Select the course whose materials should ground the response: open **Courses** in Course Chat's navigation bar, or use the course chip under the message box.
+1. Open **Ask AI** from the app switcher. You can also start it from your dashboard or, as a student, with **Chat about this course** on a course page.
+2. Select the course whose materials should ground the response: open **Courses** in Ask AI's navigation bar, or use the course chip under the message box.
 3. Choose an available model if the interface offers a choice.
 4. Enter a clear question and send it.
 5. Continue in the same chat when asking follow-up questions about the same course.
@@ -128,10 +128,10 @@ Use the attachment control to add up to three PDF, Word, PowerPoint, Excel, UTF-
 
 The selected course controls which material can be retrieved; changing course starts a separate chat. Use **New chat** to start over, and **History** in the navigation bar to reopen an earlier conversation. AI responses can be incomplete or wrong; verify important academic information against course materials and instructor guidance.
 
-**Assistive Mode.** Course Chat has an Assist toggle that reformats answers into a predictable structure (top summary, short stages, an explicit "next?" prompt) for readers who find long unbroken prose hard to work through. Turning it on may switch the request to a larger model, so replies can take longer; the progress indicator shows an expected duration and says so when a reply is taking longer than usual. Toggling Assist on the last reply re-generates that reply in place rather than only restyling it. Set your default in
+**Assistive Mode.** Ask AI has an **Assistive Mode** toggle (the same switch as Settings → Accessibility) that reformats answers into a predictable structure (top summary, short stages, an explicit "next?" prompt) for readers who find long unbroken prose hard to work through. Turning it on may switch the request to a larger model, so replies can take longer; the progress indicator shows an expected duration and says so when a reply is taking longer than usual. Toggling Assistive Mode on the last reply re-generates that reply in place rather than only restyling it. Set your default in
 **Settings → Accessibility**.
 
-**Restrict Course Chat.** Instructors can turn on **Restrict Course Chat to this course** in a course's **Settings** tab so that course chat declines questions unrelated to the course. An administrator can switch the feature off for every course with **Course chat restriction available** in **Administration → Settings**; the course switch then says so.
+**Restrict Ask AI.** Instructors can turn on **Restrict Ask AI to this course** in a course's **Settings** tab so that Ask AI declines questions unrelated to the course. An administrator can switch the feature off for every course with **Ask AI restriction available** in **Admin → Settings**; the course switch then says so.
 
 **Model selection and Auto.** Where the model picker offers **Auto**, EduAI chooses a model per message based on the question. Administrators decide in **AI Management** which Auto modes are available, so the picker may show one, both, or neither. Some models are hosted on UBC hardware; a "degraded" indicator in the header means those machines are busy, not that anything is broken.
 
@@ -139,12 +139,12 @@ Do not put passwords, API keys, private student information, or other secrets in
 
 ### Work with course materials
 
-- Students use course chat rather than the course Materials tab. Course-material files and their names are hidden from students; staff retain materials access according to their course permissions.
-- Instructors and TAs can upload learning materials, several files at once with progress shown for each, and instructors may connect/sync Canvas content. Materials are the reference content used to ground course chat, not a place for student submissions.
-- Instructors choose which files students can see in the course's **Settings** tab, under **What students see**: every file at once, by topic, or one file at a time, with an optional date for each file. A hidden file is not used to answer students in course chat.
-- **Materials are course learning materials only:** lecture notes, slides, readings and assignments. Don't upload rosters, grades or admin documents. Course chat, Penny and topic matching read every file here.
+- Students use Ask AI rather than the course Materials tab. Course-material files and their names are hidden from students; staff retain materials access according to their course permissions.
+- Instructors and TAs can upload learning materials, several files at once with progress shown for each, and instructors may connect/sync Canvas content. Materials are the reference content used to ground Ask AI, not a place for student submissions.
+- Instructors choose which files students can see in the course's **Settings** tab, under **What students see**: every file at once, by topic, or one file at a time, with an optional date for each file. A hidden file is not used to answer students in Ask AI.
+- **Materials are course learning materials only:** lecture notes, slides, readings and assignments. Don't upload rosters, grades or admin documents. Ask AI, Penny and topic matching read every file here.
 - PNG, JPEG and WebP images are transcribed by a vision model before indexing. Check the transcription and retrieval with real examples; handwriting and charts can be misread. A scanned PDF without a text layer still needs OCR or conversion to a supported image.
-- A file may be linked to up to three approved topics. Automatic matching uses existing accepted topics; it does not invent new topics on upload. Instructors can change the links on the file. Use **Topics → Suggest topics** to request new suggestions, then review them. Core and course chat show students approved topics only, never suggestions or Uncategorized. AI Tutor's course page may still show unapproved suggestions, including [ones you dismissed](https://github.com/EduAI-Lab/EduAI/issues/1956).
+- A file may be linked to up to three approved topics. Automatic matching uses existing accepted topics; it does not invent new topics on upload. Instructors can change the links on the file. Use **Topics → Suggest topics** to request new suggestions, then review them. Core and Ask AI show students approved topics only, never suggestions or Uncategorized. AI Tutor's course page may still show unapproved suggestions, including [ones you dismissed](https://github.com/EduAI-Lab/EduAI/issues/1956).
 - Uploaded material is processed and indexed before it becomes useful to course-aware chat. A processing failure means the file may not be available to retrieval.
 - If Canvas is unavailable or a sync is rate-limited, wait and retry rather than starting multiple simultaneous syncs.
 
@@ -194,6 +194,16 @@ The import is **not all-or-nothing**. Each row is processed on its own and you g
 
 The full link is shown **once**, when you create it. Copy it then; EduAI stores only a hash afterwards and cannot show it again. Treat it like a password: anyone holding it can join the course. If it leaks, revoke it and generate a new one.
 
+### Preview a course as a student
+
+From the banner of a course you actively teach, select **View as student**. A separate tab opens with a **Previewing as a student** banner. The button uses your instructor enrollment for that course, so it also works if your platform role is Admin or Student.
+
+- Use **Courses** in the left rail or the course name in the breadcrumb to switch courses. **Course files** appears when students can see shared files. Unpublished courses appear in the list with their content hidden.
+- Select **Preview AI Tutor** to inspect published modules, lessons, and activities, including student-visible hints and figures. Answer submissions and live AI tutoring are unavailable. Select **Exit preview** in AI Tutor to return to Core preview.
+- Select **Preview Course Chat** to ask questions using student-visible course sources. The conversation stays in your tab and clears when you reload or leave the page. Select **Stop** to cancel a pending reply. The question box follows the chat limits configured for the deployment.
+
+Preview leaves your original instructor tab signed in. Select **Exit preview** in Core to end the preview session in both apps. Preview also expires after 30 minutes. If it ends while AI Tutor is open, select **Return to Core preview** to restart or return to the instructor view.
+
 ### Instructor: the Course Assistant
 
 **Course Assistant** appears below **Courses** when you have an active instructor enrollment in an eligible published course. Platform administrators do not see it. For unit administrators, a course is eligible only if it falls outside their authorized units.
@@ -202,7 +212,7 @@ It is a read-only helper for *running* one of your published courses — it can 
 1. Open **Course Assistant** and pick one of your published courses.
 2. Ask about the roster or topics — for example "who enrolled in the last 7 days?" or "list the topics defined for this course".
 
-What it deliberately cannot do: reach another course, look up platform users, triage bug reports, search course materials, or change anything. It is not a tutoring assistant; use Course Chat for that.
+What it deliberately cannot do: reach another course, look up platform users, triage bug reports, search course materials, or change anything. It is not a tutoring assistant; use Ask AI for that.
 
 ### Instructor and unit administrator: chat oversight
 
@@ -215,24 +225,24 @@ Open **Invitations** in Core to invite or manage users within your authorized un
 
 ### Platform administrator
 
-The **Administration** sidebar group provides:
+**Admin** in the sidebar opens **User Management**. Every admin page then lists the others in an **Administration** menu beside it:
 
 - **User Management** — roles, authorized units, and TA course assignments.
 - **AI Management** — AI providers and models.
 - **Bug Reports** — report triage and status updates.
 - **Invitations** — platform invitation management.
-- **Settings** — platform policies and retention/configuration controls.
+- **Cron Jobs** — job status, manual runs, and per-job settings such as how many days deleted course materials are kept before they are purged (**History → Edit settings → Delete after (days)**).
 - **Logs** — audit, security, and system activity.
-- **Cron Jobs** — job status, manual runs, and per-job settings such as how many days deleted course materials are kept before they are purged (**Edit settings → Delete after (days)**).
 - **API Access** — who besides administrators may use an API key, and how much they used in the last 24 hours (see [API access for students and researchers](#api-access-for-students-and-researchers)).
+- **Settings** — platform policies and retention/configuration controls.
 
 **Admin Chatbot** appears separately near the bottom of the navigation bar. It is platform-wide (there is no course selector — name the course in your question) and can both read and change platform state. Any change requires an explicit two-step confirmation: the assistant first previews exactly what it will do, and only applies it after you confirm in a **new** message. A write only succeeded if the assistant reports it did; ask it to re-read the record if you are unsure.
 
 **Turn on Penny, the help assistant, for everyone:** Penny is off until an administrator turns it on.
 
-1. Open **Administration → Settings** and switch on **Enable Penny, the help assistant** in the **Help assistant (Penny)** card. It then appears on every signed-in page of Core, AI Tutor and Question Maker, for every role.
-2. In the same card, **Students can ask about course material** decides whether students can ask about the course they are viewing. Instructors and administrators can ask about materials they have permission to view when the course allows Penny, even when the student setting is off.
-3. Penny answers with the AI providers and models enabled under **Administration → AI Management**. Each user can save their own key in Penny's gear menu; anyone without one uses the platform's configured key. Under **Help assistant tuning** on the AI Management page you can choose the **Default answer model** and how many guide pages one answer may draw on.
+1. Open **Admin → Settings** and switch on **Enable Penny, the help assistant** in the **Help assistant (Penny)** card. With an enabled provider, Penny appears on signed-in pages in Core, AI Tutor and Question Maker.
+2. In the same card, **Students can ask about course material** decides whether students can ask about the course they are viewing. Course staff with instructor-level access can ask about materials they have permission to view when the course allows Penny, even when the student setting is off.
+3. Penny answers with the AI providers and models enabled under **Admin → AI Management**. Each user can save their own key in Penny's gear menu; anyone without one uses the platform's configured key. Under **Help assistant tuning** on the AI Management page you can choose the **Default answer model** and how many guide pages one answer may draw on.
 4. To stop Penny during a cost or provider incident, switch off **Enable Penny, the help assistant**. This stops every Penny question, documentation and course material alike, for everyone, administrators included.
 
 Instructors can keep a course's materials out of Penny with the course's own **Let Penny answer from this course** switch.
@@ -245,14 +255,14 @@ Only administrators can use an EduAI API key until an administrator gives someon
 
 **Give access (administrator):**
 
-1. Open **Administration → API Access** and choose **Give API access**, or open the person's **⋮** menu in **User Management** and choose **Give API access**.
+1. Open **Admin → API Access** and choose **Give API access**, or open the person's **⋮** menu in **User Management** and choose **Give API access**.
 2. Pick the person, enter the purpose (for example the project or course), and choose when access ends. It defaults to the end of the current term.
 3. Set the daily limits. They start at 200 requests and 500,000 tokens, counted over the last 24 hours across all of the person's keys.
 4. Choose **Give access**. The person can now create their own key in **Settings → API Keys**.
 
 The API Access page shows each person's last 24 hours of use against their limits. **Revoke** stops their keys at once and disables them; to give access again later, grant it anew and they create a new key. Access also ends by itself on its end date, and their keys stop working then.
 
-Every request made with an API key is recorded against the person: when, which model, the outcome, and how many tokens it used. The prompt and the answer are never stored. These records are kept as long as audit logs (**Administration → Settings**). A daily email summarises the last 24 hours of use and flags anyone near a limit (see the `api-usage-report` job under **Cron Jobs**).
+Every request made with an API key is recorded against the person: when, which model, the outcome, and how many tokens it used. The prompt and the answer are never stored. These records are kept as long as audit logs (**Admin → Settings**). A daily email summarises the last 24 hours of use and flags anyone near a limit (see the `api-usage-report` job under **Cron Jobs**).
 
 **Use your key (student or researcher):**
 
@@ -266,7 +276,7 @@ Terms of use:
 
 - Keep your key private. Don't commit it to a repository, paste it in a shared notebook, or give it to anyone. If it leaks, delete it in **Settings → API Keys** and create a new one.
 - Don't send participant or personal data unless your ethics approval covers processing it on UBC's EduAI servers.
-- Use stays within your daily limits. Course chat comes first: when the campus models are busy, your request may be turned away for a few seconds.
+- Use stays within your daily limits. Ask AI comes first: when the campus models are busy, your request may be turned away for a few seconds.
 - Every request is recorded against your account (not its content), and administrators review use.
 
 What an API response means:
@@ -304,6 +314,10 @@ For a guided tour, open the **(?)** help button in the page header and choose **
 4. Preview the material.
 5. Publish the required content so students can see it.
 
+A **Next steps** bar on the course, module and lesson pages shows the same path: **Add a module → Add a lesson → Add an activity → Publish for students**. A module is a unit of the course (for example "Intro to Python"); a lesson is one topic inside it (for example "Variables" or "Loops"). Each step opens or links to the place you finish it, and publishing stays the last step until a module, a lesson and an activity exist. **Hide** tucks the bar away; this browser remembers the choice.
+
+The **Add activity** window has its own steps (write the question, mark the answer, pick a main topic, add it). Secondary topics, the AI study buddy modes and the hint are under **More options**.
+
 On a course page, staff may also see:
 
 - **Content** — modules, lessons, activities, cloning, and publishing.
@@ -327,13 +341,14 @@ Only use custom AI prompts that support the learning objective. Do not include s
 2. Select a linked Core course.
 3. Use the course workspace tabs:
    - **Overview** — course summary and question statistics.
-   - **Questions** — create and manage the course question bank.
+   - **Questions** — create, review, and organize questions.
+   - **Banks** — manage the course's question banks.
    - **Assessments** — assemble questions into an assessment.
    - **Canvas** — import from or export to Canvas.
 
 The **Question Library** in the main sidebar provides a cross-course view.
 
-On the **Questions** tab, and in the Question Library once a course is picked, you can filter by **Bank**. A question card's menu offers **Move to bank…** and **Add to bank…**; banks that already hold the question can't be picked.
+On the **Questions** tab, and in the Question Library once a course is picked, you can filter by **Bank**. Use **Edit banks…** in a question card’s menu to choose every bank that should contain the question and its variants. Current memberships are checked when the editor opens.
 
 ### Create and approve an AI-assisted question variant
 

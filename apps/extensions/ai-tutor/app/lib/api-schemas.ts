@@ -114,6 +114,7 @@ export const aiStatusSchema = z
     ubc: serviceStatusSchema,
     checkedAt: z.string().nullable().optional(),
     stale: z.boolean().optional(),
+    cloudEnabled: z.boolean().optional(),
   })
   .passthrough() satisfies z.ZodType<AiServiceStatusPair>;
 
@@ -186,8 +187,10 @@ export const courseSchema = z
 // Decode it at the boundary so a wrong-typed value from a version mismatch is
 // caught, rather than the raw cast silently passing a bad field through and
 // recreating the dead-staff-tab behavior.
+const contentCountsSchema = z.object({ lessons: z.number(), activities: z.number() });
+
 export const courseDetailSchema = courseSchema
-  .extend({ viewerRole: roleSchema.nullish() })
+  .extend({ viewerRole: roleSchema.nullish(), contentCounts: contentCountsSchema.optional() })
   .passthrough() satisfies z.ZodType<Course>;
 
 export const moduleSchema = z
@@ -244,18 +247,21 @@ export const activityAnswerSchema = z
   .nullish()
   .catch(null);
 
+const legacyChoiceIndexSchema = z.number().int().nonnegative();
+
 /**
- * The two fields the activity UI reads, decoded. A missing answer, a legacy
- * scalar answer or a field of the wrong type each yield an absent field rather
- * than a value the caller would have to re-check, so callers can branch on
- * `undefined` alone.
+ * Decode the fields used by the activity editor and details card. Legacy
+ * numeric keys and object keys both identify a zero-based choice index.
  */
 export function readActivityAnswer(
   answer: ActivityAnswer | null | undefined,
 ): ActivityAnswerFields {
   const parsed = activityAnswerSchema.safeParse(answer);
   if (!parsed.success || parsed.data === null || parsed.data === undefined) return {};
-  if (!(parsed.data instanceof Object)) return {};
+  if (!(parsed.data instanceof Object)) {
+    const index = legacyChoiceIndexSchema.safeParse(parsed.data);
+    return index.success ? { correctIndex: index.data } : {};
+  }
   const { correctIndex, text } = parsed.data;
   return { correctIndex, text };
 }
@@ -274,6 +280,7 @@ export const activitySchema = z
       .nullable(),
     answer: activityAnswerSchema,
     hints: z.array(z.string()),
+    figure: z.object({ url: z.string(), alt: z.string() }).nullish().catch(null),
     promptTemplateId: z.number().nullish(),
     promptTemplate: z.object({ id: z.number(), name: z.string() }).passthrough().nullish(),
     mainTopic: topicSchema.nullable(),
@@ -503,6 +510,7 @@ export const adminBugReportRowSchema = z
     moduleTitle: z.string().nullish(),
     lessonTitle: z.string().nullish(),
     activityTitle: z.string().nullish(),
+    archivedAt: z.string().nullish(),
   })
   .passthrough() satisfies z.ZodType<AdminBugReportRow>;
 
@@ -555,6 +563,40 @@ export const importableActivitySchema = z
     courseTitle: z.string().nullish(),
   })
   .passthrough();
+
+/** `GET /api/admin/dashboard` — the ADMIN dashboard's AI Tutor rollup. */
+export const adminDashboardSchema = z.object({
+  content: z.object({ activities: z.number() }),
+  tutoring: z.object({
+    sessions: z.number(),
+    sessionsThisWeek: z.number(),
+    learnersThisWeek: z.number(),
+  }),
+  submissions: z.object({ total: z.number(), toReview: z.number() }),
+  ratings: z.object({ average: z.number().nullable(), count: z.number() }),
+  attention: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      description: z.string(),
+      count: z.number(),
+      severity: z.enum(["warning", "destructive"]),
+      href: z.string(),
+    }),
+  ),
+  health: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      status: z.enum(["ok", "failed", "not-set"]),
+      detail: z.string().nullable(),
+    }),
+  ),
+  weeklySessions: z.array(z.object({ weekStart: z.string(), count: z.number() })),
+});
+export type AdminDashboardData = z.infer<typeof adminDashboardSchema>;
+export type AdminAttentionItem = AdminDashboardData["attention"][number];
+export type AdminHealthItem = AdminDashboardData["health"][number];
 
 export const dashboardStatsSchema = z
   .object({
@@ -673,6 +715,15 @@ export const okWithRoleSchema = z
  * spread-merges them onto the row it already holds, so this must not require
  * the full `adminBugReportRowSchema` shape.
  */
+export const bugReportArchivedSchema = z
+  .object({ id: z.string(), archivedAt: z.string().nullable() })
+  .passthrough();
+
+export const bugReportsArchiveResolvedSchema = z.object({
+  ids: z.array(z.string()),
+  archivedAt: z.string(),
+});
+
 export const bugReportStatusUpdatedSchema = z
   .object({
     id: z.string(),
@@ -718,4 +769,12 @@ export function paginatedSchema<Row extends z.ZodTypeAny>(row: Row) {
       pageSize: z.number(),
     })
     .passthrough();
+}
+
+/** Staff tree lists also carry counts that a search or page never narrows. */
+export function treePageSchema<Row extends z.ZodTypeAny>(row: Row) {
+  return paginatedSchema(row).extend({
+    unfilteredTotal: z.number().optional(),
+    publishedTotal: z.number().optional(),
+  });
 }

@@ -111,15 +111,13 @@ const fetchStatus = async () => {
       });
       clearRetry();
     } else {
-      // Service unreachable. Tailor the guidance: if the user has a cloud key
-      // saved it failed (bad key / network); if not, point them to Settings —
-      // the UBC-hosted model is the only path and it requires UBC network/VPN.
+      // An unsuccessful test alone cannot identify a fleet outage or a VPN problem.
       const cloudKey = await hasCloudKey();
       const provider = result?.provider;
       const message = cloudKey
         ? result?.error ||
           "Your cloud provider key could not be validated. Check the key in Settings or your network."
-        : "UBC-hosted AI is unavailable (needs UBC wifi/VPN). Add a cloud provider API key in Settings to use AI off-network.";
+        : "The AI connection check was unsuccessful. Try again shortly.";
       setState({ status: "error", provider, message });
       scheduleRetryIfNeeded();
     }
@@ -130,7 +128,7 @@ const fetchStatus = async () => {
       provider: undefined,
       message: cloudKey
         ? "Could not reach the AI service. Check your network and try again."
-        : "AI service unavailable. Connect to UBC wifi/VPN, or add a cloud provider API key in Settings.",
+        : "Could not complete the AI connection check. Try again shortly.",
     });
     scheduleRetryIfNeeded();
   }
@@ -155,7 +153,7 @@ export const refreshEduAIStatus = async (opts?: {
   if (!opts?.silent) {
     setState({
       status: "loading",
-      message: "Checking AI service status. Connect to UBC wifi or VPN.",
+      message: "Checking AI service status",
     });
   }
   inflight = fetchStatus().finally(() => {

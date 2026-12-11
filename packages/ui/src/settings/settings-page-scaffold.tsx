@@ -50,6 +50,10 @@ export interface SettingsPageScaffoldProps {
    * than hand-wrapping every tab, which is how its tabs drifted apart.
    */
   renderTabBody?: (content: React.ReactNode, tab: SettingsTab) => React.ReactNode;
+  /** Called with the new tab's value whenever the user switches tab. */
+  onTabChange?: (value: string) => void;
+  /** Tinted panel behind the heading. Core turns this off. */
+  banded?: boolean;
 }
 
 /**
@@ -71,16 +75,25 @@ export function SettingsPageScaffold({
   footer,
   beforeTabs,
   renderTabBody,
+  onTabChange,
+  banded = true,
 }: SettingsPageScaffoldProps) {
   const [activeTab, setActiveTab] = React.useState(defaultTab ?? tabs[0]?.value ?? "");
 
   return (
     <div className={PADDING_CLASSES[padding]}>
-      <PageHeading heading={heading} subheading={subheading} />
+      <PageHeading heading={heading} subheading={subheading} banded={banded} />
 
       {beforeTabs}
 
-      <PageTabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+      <PageTabs
+        value={activeTab}
+        onValueChange={(value) => {
+          setActiveTab(value);
+          onTabChange?.(value);
+        }}
+        className="w-full"
+      >
         <PageTabsList>
           {tabs.map((tab) => {
             const trigger = (

@@ -11,6 +11,7 @@ import {
 } from "~/lib/chat/chat-message-metadata";
 import { decodeTextDataUrl } from "~/lib/chat/chat-attachments";
 import { stripModelSourceCitations } from "~/lib/chat/material-citations";
+import { stripThinking } from "~/lib/ai/strip-thinking";
 import { asPresentText, asText, jsonObjectSchema, parseJsonText } from "~/lib/json-value";
 import type { JsonObject, JsonValue } from "~/lib/json-value";
 
@@ -19,6 +20,8 @@ export type StoredChatMessageMetadata = {
   resolvedModelId?: string;
   wasAutoRouted?: boolean;
   hitLongOutputCap?: boolean;
+  /** The reply was cut off mid-stream and saved as far as it got (#2269). */
+  incomplete?: boolean;
   courseScopeRedirect?: boolean;
   adhdAssist?: boolean;
   ragSources?: string[];
@@ -156,6 +159,7 @@ export function reviveStoredMessage(record: {
     metadata.wasAutoRouted = wasAutoRouted;
   }
   if (hitLongOutputCap) metadata.hitLongOutputCap = true;
+  if (role === "assistant" && isIncompleteReply(parsed)) metadata.incomplete = true;
   if (courseScopeRedirect) metadata.courseScopeRedirect = true;
   if (adhdAssist !== undefined) metadata.adhdAssist = adhdAssist;
   if (ragSources !== undefined) metadata.ragSources = ragSources;
@@ -230,33 +234,107 @@ export function withoutSourceCitations<M extends CitableMessage>(message: M): M 
   return next;
 }
 
+const incompleteReplySchema = z.object({
+  role: z.literal("assistant"),
+  metadata: z.object({ incomplete: z.literal(true) }),
+});
+
+/** A saved assistant reply that was cut off mid-stream (#2269). */
+export function isIncompleteReply(message: { role?: unknown; metadata?: unknown }): boolean {
+  return incompleteReplySchema.safeParse(message).success;
+}
+
+/** Appended to a cut-off reply in the model's history, so it isn't read as a finished answer. */
+export const INCOMPLETE_REPLY_MODEL_NOTE = "[This reply was cut off before it finished.]";
+
+/** A cut-off assistant reply with the model note after its text (#2269); other turns unchanged. */
+export function withIncompleteReplyNote<M extends CitableMessage & { metadata?: unknown }>(
+  message: M,
+): M {
+  if (!isIncompleteReply(message)) return message;
+  const noted = (text: string) => `${text}
+
+${INCOMPLETE_REPLY_MODEL_NOTE}`;
+  let next = message;
+  const content = z.string().safeParse(message.content);
+  if (content.success) next = { ...next, content: noted(content.data) };
+  const parts = z.array(z.unknown()).safeParse(message.parts);
+  if (parts.success) {
+    let lastText = parts.data.length - 1;
+    while (lastText >= 0 && !textPartSchema.safeParse(parts.data[lastText]).success) lastText--;
+    if (lastText >= 0) {
+      next = {
+        ...next,
+        parts: parts.data.map((part, index) => {
+          const text = textPartSchema.safeParse(part);
+          return index === lastText && text.success
+            ? { ...text.data, text: noted(text.data.text) }
+            : part;
+        }),
+      };
+    }
+  }
+  return next;
+}
+
+/** An assistant turn without the model's `<think>` output (#2204), in content or parts. */
+export function withoutModelThinking<M extends CitableMessage>(message: M): M {
+  if (message.role !== "assistant") return message;
+  const stripParts = (parts: unknown[]) =>
+    parts.map((part) => {
+      const text = textPartSchema.safeParse(part);
+      return text.success ? { ...text.data, text: stripThinking(text.data.text) } : part;
+    });
+  let next = message;
+  const content = z.string().safeParse(message.content);
+  const contentParts = z.array(z.unknown()).safeParse(message.content);
+  if (content.success) {
+    next = { ...next, content: stripThinking(content.data) };
+  } else if (contentParts.success) {
+    next = { ...next, content: stripParts(contentParts.data) };
+  }
+  const parts = z.array(z.unknown()).safeParse(message.parts);
+  if (parts.success) {
+    next = { ...next, parts: stripParts(parts.data) };
+  }
+  return next;
+}
+
+/** A "Based on" label's file title: the label minus its " (slides …)"/" (pages …)" suffix. */
+const SOURCE_LOCATION_SUFFIX = / \((?:slides?|pages?) [^()]*\)$/;
+
+function sourceLabelTitle(label: string): string {
+  return label.replace(SOURCE_LOCATION_SUFFIX, "");
+}
+
 /**
- * A transcript as a student may read it (#1963): course file names never leave
- * the server. The model's own citations are cut from every reply's text, since a
- * pre-#1936 turn has no file list and names the file only there. A turn's topics
- * stay, minus any not in `visibleTopics` — the topics shown to students now, so
- * one hidden since the turn was answered (#2002) is not shown from history; a
- * pre-#1963 turn that recorded file names but no topics keeps an empty topic
- * list, so the client still treats it as a course turn.
+ * A transcript as a student may read it. The model's own citations are cut from
+ * every reply's text (#1963). A turn's topics and "Based on" files (#2304) stay,
+ * minus any not shown to students now, so one hidden since the turn (#2002) drops out.
  */
 export function toLearnerTranscript(
   messages: StoredChatMessage[],
   visibleTopics: ReadonlySet<string>,
+  visibleMaterialTitles: ReadonlySet<string>,
 ): StoredChatMessage[] {
   return messages.map((message) => {
-    let scrubbed = withoutSourceCitations(message);
-    const ragTopics = scrubbed.metadata?.ragTopics;
-    if (scrubbed.metadata && ragTopics) {
-      scrubbed = {
-        ...scrubbed,
-        metadata: {
-          ...scrubbed.metadata,
-          ragTopics: ragTopics.filter((topic) => visibleTopics.has(topic)),
-        },
-      };
-    }
-    if (scrubbed.metadata?.ragSources === undefined) return scrubbed;
-    const { ragSources: _ragSources, ...rest } = scrubbed.metadata;
-    return { ...scrubbed, metadata: { ...rest, ragTopics: rest.ragTopics ?? [] } };
+    const scrubbed = withoutSourceCitations(message);
+    const metadata = scrubbed.metadata;
+    if (!metadata || (!metadata.ragTopics && !metadata.ragSources)) return scrubbed;
+    const { ragTopics, ragSources } = metadata;
+    return {
+      ...scrubbed,
+      metadata: {
+        ...metadata,
+        ...(ragTopics && { ragTopics: ragTopics.filter((topic) => visibleTopics.has(topic)) }),
+        ...(ragSources && {
+          ragSources: ragSources.filter(
+            (label) =>
+              visibleMaterialTitles.has(label) ||
+              visibleMaterialTitles.has(sourceLabelTitle(label)),
+          ),
+        }),
+      },
+    };
   });
 }

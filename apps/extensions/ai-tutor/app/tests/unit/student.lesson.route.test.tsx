@@ -55,8 +55,9 @@ vi.mock("~/components/bug-report/useBugReport", () => ({
   }),
 }));
 
+const mockCrumbs = vi.fn();
 vi.mock("~/components/layout/ShellBreadcrumbContext", () => ({
-  useShellBreadcrumbs: () => {},
+  useShellBreadcrumbs: (items: Array<{ label: string; title?: string }>) => mockCrumbs(items),
   ShellBreadcrumbContext: {},
 }));
 vi.mock("~/components/layout/CourseSwitcher", () => ({ CourseSwitcher: () => null }));
@@ -89,9 +90,16 @@ function makeActivity(overrides: Partial<Activity> = {}) {
   };
 }
 
-const lesson = { id: 10, title: "Lesson 1", moduleId: 5, isPublished: true, contentMd: "" };
+const lesson = {
+  id: 10,
+  title: "Lesson 1",
+  moduleId: 5,
+  position: 0,
+  isPublished: true,
+  contentMd: "",
+};
 
-function wrap(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
+function lessonView(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
   const activities = (overrides.activities as unknown[]) ?? [makeActivity()];
   const props = {
     loaderData: {
@@ -101,11 +109,15 @@ function wrap(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
       ...overrides,
     },
   } as unknown as Route.ComponentProps;
-  return render(
+  return (
     <MemoryRouter>
       <StudentLessonPlayer {...props} />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function wrap(overrides: Partial<Route.ComponentProps["loaderData"]> = {}) {
+  return render(lessonView(overrides));
 }
 
 describe("student.lesson — answer submission", () => {
@@ -132,6 +144,99 @@ describe("student.lesson — answer submission", () => {
 
     expect(mockSubmitAnswer).toHaveBeenCalledWith(1, { answerOption: 1 });
     expect(await screen.findByText("Correct!")).toBeInTheDocument();
+  });
+
+  function deferNextAnswer() {
+    let resolve!: (value: { isCorrect: boolean }) => void;
+    let reject!: (error: Error) => void;
+    mockSubmitAnswer.mockReturnValueOnce(
+      new Promise<{ isCorrect: boolean }>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      }),
+    );
+    return { resolve, reject };
+  }
+
+  async function goNextWhileSubmitting() {
+    const pending = deferNextAnswer();
+    const { rerender } = wrap({
+      activities: [makeActivity(), makeActivity({ id: 2, question: "What is 1+2?" })],
+    });
+    const option = screen.getByRole("radio", { name: "Option B" });
+    await waitFor(() => expect(option).toBeEnabled());
+    fireEvent.click(option);
+    fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    expect(mockSubmitAnswer).toHaveBeenCalledExactlyOnceWith(1, { answerOption: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("What is 1+2?")).toBeInTheDocument();
+    return { ...pending, rerender };
+  }
+
+  it("keeps a late correct grade with the question that was submitted (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    await act(async () => first.resolve({ isCorrect: true }));
+
+    expect(screen.queryByText("Correct!")).not.toBeInTheDocument();
+    for (const option of screen.getAllByRole("radio")) {
+      expect(option).toBeEnabled();
+      expect(option).toHaveAttribute("aria-checked", "false");
+    }
+    fireEvent.click(screen.getByRole("radio", { name: "Option A" }));
+    expect(screen.getByRole("button", { name: /submit answer/i })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByText("Correct!")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Option B" })).toHaveAttribute("aria-checked", "true");
+    expect(mockSubmitAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a late submission failure off the next question (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    await act(async () => first.reject(new Error("network down")));
+
+    expect(screen.queryByText("There was a problem submitting.")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Option A" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByText("There was a problem submitting.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Option B" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("keeps the second submission pending when the first finishes (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    const second = deferNextAnswer();
+    fireEvent.click(screen.getByRole("radio", { name: "Option B" }));
+    fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    expect(mockSubmitAnswer).toHaveBeenNthCalledWith(2, 2, { answerOption: 1 });
+
+    await act(async () => first.resolve({ isCorrect: true }));
+    expect(screen.getByRole("button", { name: /submitting/i })).toBeDisabled();
+    expect(screen.queryByText("Correct!")).not.toBeInTheDocument();
+
+    await act(async () => second.resolve({ isCorrect: false }));
+    expect(screen.getByText("Not quite. Keep going!")).toBeInTheDocument();
+  });
+
+  it("shows the submitted choice when returning to a question before its reply (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByRole("button", { name: /submitting/i })).toBeDisabled();
+    await act(async () => first.resolve({ isCorrect: true }));
+
+    expect(screen.getByText("Correct!")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Option B" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("does not count a late submission toward another lesson (#2315)", async () => {
+    const first = await goNextWhileSubmitting();
+    first.rerender(
+      lessonView({ lesson: { ...lesson, id: 11 }, activities: [makeActivity({ id: 3 })] }),
+    );
+    await act(async () => first.resolve({ isCorrect: true }));
+
+    expect(screen.getByText("0 of 1 activities completed")).toBeInTheDocument();
+    expect(screen.queryByText("Correct!")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Option B" })).toBeEnabled());
   });
 
   it("submits an incorrect MCQ answer and shows the retry message", async () => {
@@ -173,6 +278,45 @@ describe("student.lesson — answer submission", () => {
     // Completion isn't cleared and the student can still revise and resubmit.
     expect(screen.getByText("1 of 1 activities completed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /submit answer/i })).toBeEnabled();
+  });
+
+  it("counts a restored ungraded short answer as awaiting review, not completed (#2213)", async () => {
+    wrap({
+      activities: [
+        makeActivity({
+          type: "SHORT_TEXT",
+          options: null,
+          answer: { text: "4" },
+          completionStatus: "incorrect",
+          lastSubmission: {
+            answer: { answerText: "four", answerOption: null },
+            isCorrect: null,
+            score: null,
+            aiFeedback: null,
+            createdAt: "2026-10-01T00:00:00.000Z",
+          },
+        }),
+      ],
+    });
+    expect(
+      await screen.findByText("0 of 1 activities completed · 1 awaiting review"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the awaiting-review count right after submitting a short answer (#2213)", async () => {
+    mockSubmitAnswer.mockResolvedValue({ isCorrect: null });
+    wrap({
+      activities: [makeActivity({ type: "SHORT_TEXT", options: null, answer: { text: "4" } })],
+    });
+    const input = await screen.findByPlaceholderText(/type your answer/i);
+    await waitFor(() => expect(input).toBeEnabled());
+    fireEvent.change(input, { target: { value: "four" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    });
+    expect(
+      await screen.findByText("0 of 1 activities completed · 1 awaiting review"),
+    ).toBeInTheDocument();
   });
 
   it("shows an inline error when submitAnswer rejects", async () => {
@@ -318,6 +462,23 @@ describe("student.lesson — navigation", () => {
     expect(screen.getByRole("button", { name: /previous/i })).not.toBeDisabled();
   });
 
+  it("starts at question 1 when the loader swaps in a shorter lesson (#2213)", async () => {
+    const old = [1, 2, 3].map((id) => makeActivity({ id, question: `Old${id}` }));
+    const fresh = [makeActivity({ id: 11, question: "New1" })];
+    const { rerender } = wrap({ activities: old });
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /^next/i }));
+      });
+    }
+    expect(screen.getByText("Old3")).toBeInTheDocument();
+
+    rerender(lessonView({ lesson: { ...lesson, id: 20 }, activities: fresh }));
+
+    expect(screen.getByText("New1")).toBeInTheDocument();
+    expect(screen.getAllByText(/Question 1 of 1/).length).toBeGreaterThan(0);
+  });
+
   it("prefetches the next page as the student nears the loaded edge and appends it", async () => {
     const activities = Array.from({ length: 3 }, (_, i) =>
       makeActivity({ id: i + 1, question: `Q${i + 1}` }),
@@ -361,6 +522,57 @@ describe("student.lesson — pre-chat knowledge-level modal", () => {
   it("loads breadcrumb ancestry after paint and renders it in place of the skeleton", async () => {
     wrap();
     await waitFor(() => expect(mockLessonBreadcrumb).toHaveBeenCalledWith(10));
+  });
+
+  it("links the last question to the next lesson (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: 11,
+    });
+    wrap();
+    const link = await screen.findByRole("link", { name: /next lesson/i });
+    expect(link).toHaveAttribute("href", "/student/lesson/11");
+  });
+
+  it("links the last question back to the module when there is no next lesson (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: null,
+    });
+    wrap();
+    const link = await screen.findByRole("link", { name: /back to module/i });
+    expect(link).toHaveAttribute("href", "/student/module/5");
+  });
+
+  it("breadcrumb shows the module and lesson names, not the codes (#2213)", async () => {
+    mockLessonBreadcrumb.mockResolvedValue({
+      module: { id: 5, title: "Module 1 — Foundations", courseOfferingId: 1 },
+      course: { id: 1, title: "Course 1", code: "C1" },
+      moduleOrdinal: 1,
+      lessonOrdinal: 1,
+      viewerEnrollmentRole: "STUDENT",
+      nextLessonId: null,
+    });
+    wrap({ lesson: { ...lesson, title: "Lesson 1.1 — Thinking Computationally" } });
+    await waitFor(() =>
+      expect(mockCrumbs).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ label: "Foundations", title: "Module 1 — Foundations" }),
+          expect.objectContaining({
+            label: "Thinking Computationally",
+            title: "Lesson 1.1 — Thinking Computationally",
+          }),
+        ]),
+      ),
+    );
   });
 
   it("keeps skeleton placeholders when the breadcrumb fetch fails", async () => {

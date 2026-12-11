@@ -54,7 +54,7 @@ import {
 } from "@eduai/ui";
 import { LessonReading } from "../components/lessons/LessonReading";
 import { ModuleHero } from "../components/lessons/ModuleHero";
-import { LessonActivityView } from "../components/lessons/LessonActivityView";
+import { LessonActivityView, LessonQuestionNav } from "../components/lessons/LessonActivityView";
 import StudentAiChat, { type StudentAiChatHandle } from "../components/StudentAiChat";
 import api, { ApiHttpError } from "../lib/api";
 import type {
@@ -73,7 +73,7 @@ import { previewRole as resolvePreviewRole, STUDENT_ROUTE_ROLES } from "~/lib/rb
 import { useBugReport } from "~/components/bug-report/useBugReport";
 import { useShellBreadcrumbs } from "~/components/layout/ShellBreadcrumbContext";
 import { CourseSwitcher } from "~/components/layout/CourseSwitcher";
-import { splitTitle } from "~/lib/course-title";
+import { titleName } from "~/lib/course-title";
 import { accentForCourse } from "~/lib/course-display";
 import { KNOWLEDGE_LEVELS } from "~/lib/knowledge-levels";
 import { AI_TUTOR_HELP } from "~/lib/help/help-hints";
@@ -90,7 +90,7 @@ const PLAYER_ACTIVITY_PAGE_SIZE = 50;
 /** Fetch the next page once the student is this close to the loaded end. */
 const PLAYER_PREFETCH_MARGIN = 5;
 
-/** Shown when a submit returns isCorrect=null (short answers wait for staff grading). */
+/** Shown when a submit returns isCorrect=null (written responses wait for staff grading). */
 const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
 
 type StudentFeedbackState = {
@@ -190,6 +190,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   // the withheld note can say the right thing.
   const [crumbsReady, setCrumbsReady] = useState(false);
   const [breadcrumbFailed, setBreadcrumbFailed] = useState(false);
+  const [nextLessonId, setNextLessonId] = useState<number | null>(null);
   const [module, setModule] = useState<ModuleDetail | null>(null);
   const [orderText, setOrderText] = useState<string | undefined>();
   const accentColor = course ? accentForCourse(course) : undefined;
@@ -199,11 +200,12 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const [idx, setIdx] = useState(0);
   const [mcq, setMcq] = useState<number | null>(null);
   const [text, setText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-  const [wasCorrect, setWasCorrect] = useState(false);
-  // Last submit returned isCorrect=null: staff will grade it, not a wrong attempt.
-  const [awaitingReview, setAwaitingReview] = useState(false);
+  // Keep in-flight and failed attempts with their question while the student navigates.
+  // Successful attempts live on the activity's lastSubmission (#2030, #2315).
+  const [attempts, setAttempts] = useState<
+    Partial<Record<number, { answer: ActivityLastSubmission["answer"]; error?: string }>>
+  >({});
+  const [showLastResult, setShowLastResult] = useState(true);
   // A restored answer is read-only until the student chooses to retry (#2030).
   const [answerLocked, setAnswerLocked] = useState(false);
   const [prevActivityId, setPrevActivityId] = useState<number | null>(null);
@@ -217,6 +219,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const [feedbackByActivity, setFeedbackByActivity] = useState<
     Record<number, StudentFeedbackState>
   >({});
+  const activityScrollRef = useRef<HTMLDivElement>(null);
+  const mobileTutorRef = useRef<HTMLDivElement>(null);
   const chatRef = useRef<StudentAiChatHandle>(null);
 
   /**
@@ -248,6 +252,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     setPrevActivities(activities);
     setOrderedActivities(activities ?? []);
     setLoadedPage(1);
+    // The route stays mounted across lessons, so a stale index would land past the new lesson's end.
+    setIdx(0);
     // Orphan any in-flight fetch and release its latch, so the new lesson can
     // prefetch immediately instead of waiting on a response it will discard.
     lessonIdRef.current = lesson.id;
@@ -301,6 +307,14 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   }, [idx, orderedActivities.length, activitiesTotal]);
 
   const activity = orderedActivities[idx];
+  const attempt = activity && attempts[activity.id];
+  const submitting = !!attempt && attempt.error === undefined;
+  const grade = showLastResult && !attempt ? activity?.lastSubmission?.isCorrect : undefined;
+  const wasCorrect = grade === true;
+  const awaitingReview = grade === null;
+  const result = showLastResult
+    ? (attempt?.error ?? (grade === undefined ? null : resultMessage(grade)))
+    : null;
   // Never advance past the loaded slice. Prefetch normally keeps this enabled;
   // on a slow request it briefly waits at the boundary instead of rendering an
   // undefined activity and trapping the student on a blank card.
@@ -334,12 +348,11 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     setTempKnowledgeLevel("");
     setShowKnowledgeModal(false);
     const last = activity?.lastSubmission;
-    setMcq(last?.answer.answerOption ?? null);
-    setText(last?.answer.answerText ?? "");
-    setResult(last ? resultMessage(last.isCorrect) : null);
-    setWasCorrect(last?.isCorrect === true);
-    setAwaitingReview(last ? last.isCorrect === null : false);
-    setAnswerLocked(Boolean(last));
+    const answer = attempt?.answer ?? last?.answer;
+    setMcq(answer?.answerOption ?? null);
+    setText(answer?.answerText ?? "");
+    setShowLastResult(true);
+    setAnswerLocked(Boolean(last) && !attempt);
   }
 
   // Answer submission is a STUDENT-only capability scoped to THIS course, not a
@@ -383,38 +396,33 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const submit = async () => {
     // Withhold Submit (U-TA-1); also guards the path even if the button is ever
     // reached programmatically for a non-submitter in this course.
-    if (!activity || !user || !canSubmitAnswers) return;
-    setSubmitting(true);
+    if (!activity || !user || !canSubmitAnswers || submitting) return;
+    const isMcq = activity.type === "MCQ";
+    if (isMcq ? mcq === null : !text.trim()) return;
+    const answer = { answerOption: isMcq ? mcq : null, answerText: isMcq ? null : text };
+    setAttempts((prev) => ({ ...prev, [activity.id]: { answer } }));
+    setShowLastResult(true);
     try {
-      let res;
-      if (activity.type === "MCQ") {
-        if (mcq === null) return;
-        res = await api.submitAnswer(activity.id, { answerOption: mcq });
-      } else {
-        if (!text.trim()) return;
-        res = await api.submitAnswer(activity.id, { answerText: text });
-      }
+      const res = await api.submitAnswer(
+        activity.id,
+        answer.answerOption !== null ? { answerOption: answer.answerOption } : { answerText: text },
+      );
       const isCorrect = res.isCorrect ?? null;
       const pendingReview = isCorrect === null;
-      setAwaitingReview(pendingReview);
-      setResult(resultMessage(isCorrect));
 
       // Keep the answer on the row so leaving and returning restores it (#2030).
       // A pending answer isn't a wrong attempt, so leave the prior status alone;
       // completion is sticky like the server's (#1187).
       const lastSubmission: ActivityLastSubmission = {
-        answer: {
-          answerText: activity.type === "MCQ" ? null : text,
-          answerOption: activity.type === "MCQ" ? mcq : null,
-        },
+        answer,
         isCorrect,
         score: null,
         aiFeedback: null,
         createdAt: new Date().toISOString(),
       };
       setOrderedActivities((prev) =>
-        prev.map((a, i) => {
-          if (i !== idx) return a;
+        prev.map((a) => {
+          if (a.id !== activity.id) return a;
           const updated: Activity = { ...a, lastSubmission };
           if (!pendingReview) {
             updated.completionStatus =
@@ -424,8 +432,11 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
         }),
       );
 
-      // Not graded yet (#1982): leave wasCorrect untouched.
-      if (!pendingReview) setWasCorrect(Boolean(isCorrect));
+      setAttempts((prev) => {
+        const next = { ...prev };
+        delete next[activity.id];
+        return next;
+      });
 
       setFeedbackByActivity((prev) => {
         const current = prev[activity.id] ?? createFeedbackState();
@@ -457,34 +468,18 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       // resolved role) instead of the bare status code keeps a genuine
       // STUDENT/TA from seeing "this is a read-only preview" for one of the
       // other two, unrelated 403s.
-      setResult(
+      const error =
         e instanceof ApiHttpError && e.status === 403 && previewRole
           ? "Only enrolled students can submit answers — this is a read-only preview."
-          : "There was a problem submitting.",
-      );
-      setWasCorrect(false);
-      setAwaitingReview(false);
-    } finally {
-      setSubmitting(false);
+          : "There was a problem submitting.";
+      setAttempts((prev) => ({ ...prev, [activity.id]: { answer, error } }));
     }
   };
-
-  const resetForNavigation = useCallback(() => {
-    setMcq(null);
-    setText("");
-    setResult(null);
-    setWasCorrect(false);
-    setAwaitingReview(false);
-    setAnswerLocked(false);
-    setTempKnowledgeLevel("");
-  }, []);
 
   // Deliberate resubmission: unlock the restored answer for editing (#2030).
   const handleRetry = useCallback(() => {
     setAnswerLocked(false);
-    setResult(null);
-    setWasCorrect(false);
-    setAwaitingReview(false);
+    setShowLastResult(false);
   }, []);
 
   // Direct set from the chat's inline chips — no dialog, no wall.
@@ -512,6 +507,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const handleGuideMe = useCallback(() => {
     if (!activity || wasCorrect) return;
     chatRef.current?.sendGuidePrompt();
+    mobileTutorRef.current?.focus({ preventScroll: true });
+    mobileTutorRef.current?.scrollIntoView({ block: "start" });
   }, [activity, wasCorrect]);
 
   const updateFeedbackState = useCallback(
@@ -657,15 +654,13 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     ...(module && lesson
       ? [
           {
-            label: splitTitle(module.title).label,
+            label: titleName(module.title),
             title: module.title,
             href: `/student/module/${lesson.moduleId}`,
           },
         ]
       : [{ label: "Module" }]),
-    lesson?.title
-      ? { label: splitTitle(lesson.title).label, title: lesson.title }
-      : { label: "Lesson" },
+    lesson?.title ? { label: titleName(lesson.title), title: lesson.title } : { label: "Lesson" },
   ];
 
   // #1334: placeholder crumbs first; after paint fetch ancestry and upgrade.
@@ -680,6 +675,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     setModule(null);
     setViewerEnrollmentRole(null);
     setOrderText(undefined);
+    setNextLessonId(null);
 
     const frameId = requestAnimationFrame(() => {
       api
@@ -690,6 +686,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
           setCourse(breadcrumb.course);
           setViewerEnrollmentRole(breadcrumb.viewerEnrollmentRole ?? null);
           setOrderText(`${breadcrumb.moduleOrdinal}.${breadcrumb.lessonOrdinal}`);
+          setNextLessonId(breadcrumb.nextLessonId);
           setCrumbsReady(true);
         })
         .catch(() => {
@@ -714,24 +711,40 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
     { label: "Courses", href: "/student" },
     { label: "…" },
     { label: "…" },
-    lesson?.title
-      ? { label: splitTitle(lesson.title).label, title: lesson.title }
-      : { label: "Lesson" },
+    lesson?.title ? { label: titleName(lesson.title), title: lesson.title } : { label: "Lesson" },
   ];
 
   useShellBreadcrumbs(crumbsReady ? breadcrumbItems : skeletonBreadcrumbItems);
 
   const goPrev = useCallback(() => {
+    if (activityScrollRef.current) activityScrollRef.current.scrollTop = 0;
     setIdx((i) => Math.max(0, i - 1));
-    resetForNavigation();
-  }, [resetForNavigation]);
+  }, []);
 
   // Clamped to the lesson's true length, not the loaded slice — the next page
   // is fetched as the index approaches the boundary (#1207).
   const goNext = useCallback(() => {
+    if (activityScrollRef.current) activityScrollRef.current.scrollTop = 0;
     setIdx((i) => Math.min(activitiesTotal - 1, i + 1));
-    resetForNavigation();
-  }, [activitiesTotal, resetForNavigation]);
+  }, [activitiesTotal]);
+
+  const questionNavigation = activitiesTotal > 0 && (
+    <LessonQuestionNav
+      questionNumber={idx + 1}
+      questionCount={activitiesTotal}
+      canPrev={canPrev}
+      canNext={canNext}
+      onPrev={goPrev}
+      onNext={goNext}
+      lessonEnd={
+        !crumbsReady || breadcrumbFailed
+          ? undefined
+          : nextLessonId != null
+            ? { href: `/student/lesson/${nextLessonId}`, label: "Next lesson" }
+            : { href: `/student/module/${lesson.moduleId}`, label: "Back to module" }
+      }
+    />
+  );
 
   const activityView = (
     <LessonActivityView
@@ -739,16 +752,15 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       questionChunks={questionChunks}
       questionNumber={idx + 1}
       questionCount={activitiesTotal}
-      accentColor={accentColor}
+      lessonTitle={titleName(lesson.title)}
+      className={isMobile ? undefined : "rounded-none border-0 bg-transparent shadow-none"}
       mcq={mcq}
       onSelectMcq={(i) => {
         setMcq(i);
         // #1644: clear a prior wrong grade when the student re-picks an option,
         // so the new choice doesn't render already red before they resubmit.
         // (A correct grade disables the options, so this never clears one.)
-        setResult(null);
-        setWasCorrect(false);
-        setAwaitingReview(false);
+        setShowLastResult(false);
       }}
       text={text}
       onTextChange={setText}
@@ -764,10 +776,6 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       onGuideMe={handleGuideMe}
       hintsRevealed={hintsRevealed}
       onToggleHints={() => setHintsRevealed((open) => !open)}
-      canPrev={canPrev}
-      canNext={canNext}
-      onPrev={goPrev}
-      onNext={goNext}
       feedback={currentFeedback}
       onFeedbackRating={handleFeedbackRating}
       onFeedbackNote={handleFeedbackNote}
@@ -796,7 +804,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   );
 
   return (
-    <div className="flex h-[calc(100vh-var(--header-height)-2.5rem)] min-h-[640px] flex-col gap-4 px-4 pt-6 pb-6 lg:px-6">
+    <div className="flex h-[calc(100dvh-var(--header-height))] min-h-[32rem] flex-col gap-4 px-4 py-4 max-md:h-[calc(100dvh-var(--header-height)-3.5rem)] lg:px-6">
       {/* #1660: shrink-0 like the hero below it — grows this fixed-height
           layout's header area rather than eating into the flex-1 activity/
           chat split, which assumes it gets whatever space the header leaves. */}
@@ -807,6 +815,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       )}
       <div className="flex shrink-0 flex-col gap-4" data-tour="student-lesson-progress">
         <ModuleHero
+          compact
           orderText={orderText}
           eyebrow="Lesson"
           title={lesson?.title || "Lesson"}
@@ -832,6 +841,9 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
               ? {
                   completed: orderedActivities.filter((a) => a.completionStatus === "correct")
                     .length,
+                  pending: orderedActivities.filter(
+                    (a) => a.completionStatus !== "correct" && a.lastSubmission?.isCorrect === null,
+                  ).length,
                   total: activitiesTotal,
                 }
               : null
@@ -844,24 +856,45 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       </div>
 
       {/* The AI study buddy gets equal billing with the question, not a
-          cramped sidebar — a resizable 55/45 split on desktop, both panels
+          cramped sidebar — a resizable split on desktop, both panels
           filling the available height. Below the mobile breakpoint the split
           collapses to a single stacked column instead of squeezing two panes
           side by side. */}
       {isMobile ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-2">
-          {activityView}
-          <div className="flex h-[600px] shrink-0 flex-col">{aiTutorPanel}</div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2">
+          {questionNavigation}
+          <div
+            ref={activityScrollRef}
+            className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-2"
+          >
+            {activityView}
+            <div
+              ref={mobileTutorRef}
+              tabIndex={-1}
+              className="flex h-[600px] shrink-0 flex-col rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {aiTutorPanel}
+            </div>
+          </div>
         </div>
       ) : (
         <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1 gap-3">
-          <ResizablePanel defaultSize={55} minSize={35} className="min-w-0">
-            <div className="h-full overflow-y-auto pr-1 pb-2">
+          <ResizablePanel
+            defaultSize={48}
+            minSize={35}
+            className="flex min-w-0 flex-col rounded-[0.875rem] border border-border bg-linear-to-b from-muted/35 to-card"
+          >
+            {questionNavigation && (
+              <div className="mx-4 flex min-h-[54px] shrink-0 items-center border-b border-border/70">
+                {questionNavigation}
+              </div>
+            )}
+            <div ref={activityScrollRef} className="min-h-0 flex-1 overflow-y-auto pb-2">
               <div className="mx-auto max-w-2xl">{activityView}</div>
             </div>
           </ResizablePanel>
           <ResizableHandle withHandle />
-          <ResizablePanel defaultSize={45} minSize={30} className="min-w-0">
+          <ResizablePanel defaultSize={52} minSize={30} className="min-w-0">
             {aiTutorPanel}
           </ResizablePanel>
         </ResizablePanelGroup>

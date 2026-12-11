@@ -33,6 +33,8 @@ import {
   activitySchema,
   adminAiModelPolicyResponseSchema,
   adminBugReportRowSchema,
+  bugReportArchivedSchema,
+  bugReportsArchiveResolvedSchema,
   adminEnrollmentDataSchema,
   adminUserPageSchema,
   aiModelSchema,
@@ -44,6 +46,7 @@ import {
   chatMessagesSchema,
   chatSessionRowSchema,
   courseDetailSchema,
+  adminDashboardSchema,
   courseFacetsSchema,
   courseSchema,
   dashboardStatsSchema,
@@ -60,6 +63,7 @@ import {
   okSchema,
   okWithRoleSchema,
   paginatedSchema,
+  treePageSchema,
   studentMetricRowSchema,
   submissionRowSchema,
   suggestedPromptSchema,
@@ -76,6 +80,7 @@ import type {
   ActivityAnalyticsRow,
   ActivityFeedbackRow,
   ActivityFeedbackResult,
+  ActivityFigureInput,
   AiModel,
   BugReportCreatePayload,
   BugReportStatus,
@@ -336,10 +341,10 @@ function pageQuery(params?: ListParams): string {
 /**
  * Hard ceiling for the session probe `/api/me`. If the AT API is up but its
  * upstream Core `/api/sessions/validate` hangs, a bare `/api/me` would never
- * settle — stranding loaders and leaving the "Initializing your workspace"
- * spinner running forever. Applied opt-in via `timeoutMs` on that call (below),
- * NOT globally: most of the API surface (imports, sync) may legitimately run
- * longer and hasn't been audited against a blanket cutoff.
+ * settle — stranding loaders and leaving the home-route loader running
+ * forever. Applied opt-in via `timeoutMs` on that call (below), NOT globally:
+ * most of the API surface (imports, sync) may legitimately run longer and
+ * hasn't been audited against a blanket cutoff.
  */
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -522,7 +527,7 @@ async function http(path: string, init?: RequestInit & { timeoutMs?: number }) {
   // Optional chaining: some lightweight test doubles for `Response` omit
   // `headers` entirely — a real `fetch` Response always has it.
   if (res.headers?.get?.(CORE_STATUS_HEADER) === "unavailable") {
-    toast.warning("EduAI Core is unavailable — course data may be out of date.", {
+    toast.warning("Course data couldn't be refreshed and may be out of date.", {
       id: "core-unavailable",
     });
   }
@@ -566,6 +571,7 @@ export type ActivityUpdateBody = {
   options?: { choices?: string[] } | string[] | null;
   answer?: any;
   hints?: string[];
+  figure?: ActivityFigureInput | null;
   promptTemplateId?: number | null;
   customPrompt?: string | null;
   customPromptTitle?: string | null;
@@ -605,11 +611,44 @@ function withWireTopicId<Params extends { topicId?: string | number }>(
 
 let meInFlight: Promise<{ user: User | null }> | null = null;
 
+const studentPreviewSchema = z.object({
+  course: courseDetailSchema,
+  topics: z.array(z.string()),
+  modulesTotal: z.number(),
+  module: z.object({ id: z.number(), title: z.string() }).nullable(),
+  lesson: z
+    .object({ id: z.number(), title: z.string(), contentMd: z.string().nullable() })
+    .nullable(),
+  rows: z.array(
+    z.object({
+      id: z.number(),
+      title: z.string().nullable(),
+      description: z.string().nullable().optional(),
+      instructionsMd: z.string().optional(),
+      hints: z.array(z.string()).optional(),
+      figure: z.object({ url: z.string(), alt: z.string() }).nullish(),
+      question: z.string().optional(),
+      options: z
+        .object({ choices: z.array(z.string()) })
+        .nullable()
+        .optional(),
+    }),
+  ),
+  page: z.number(),
+  hasNextPage: z.boolean(),
+});
+
 export const api = {
+  studentPreview: (coreOfferingId: string, search: URLSearchParams) =>
+    decode(
+      http(`/api/student-preview/${encodeURIComponent(coreOfferingId)}?${search}`),
+      studentPreviewSchema,
+    ),
+
   me: () => {
     if (meInFlight) return meInFlight;
     // #446: bound the session probe so a hung upstream can't strand the
-    // "Initializing your workspace" spinner forever (surfaced as ApiTimeoutError).
+    // home-route loader forever (surfaced as ApiTimeoutError).
     meInFlight = decode(http("/api/me", { timeoutMs: REQUEST_TIMEOUT_MS }), meSchema).finally(
       () => {
         meInFlight = null;
@@ -660,7 +699,7 @@ export const api = {
       http(
         `/api/courses/${courseId}/modules${pageQuery({ page: 1, pageSize: TREE_PAGE_SIZE, ...params })}`,
       ),
-      paginatedSchema(moduleSchema),
+      treePageSchema(moduleSchema),
     ),
   moduleById: (moduleId: number) => http(`/api/modules/${moduleId}`),
   createModule: (courseId: number, payload: ModuleCreatePayload) =>
@@ -700,7 +739,7 @@ export const api = {
       http(
         `/api/modules/${moduleId}/lessons${pageQuery({ page: 1, pageSize: TREE_PAGE_SIZE, ...params })}`,
       ),
-      paginatedSchema(lessonSchema),
+      treePageSchema(lessonSchema),
     ),
   createLesson: (
     moduleId: number,
@@ -748,7 +787,7 @@ export const api = {
       http(
         `/api/lessons/${lessonId}/activities${pageQuery({ page: 1, pageSize: TREE_PAGE_SIZE, ...params })}`,
       ),
-      paginatedSchema(activitySchema),
+      treePageSchema(activitySchema),
     ),
   createActivity: (
     lessonId: number,
@@ -816,8 +855,8 @@ export const api = {
     }),
   /**
    * Shared bank questions available to build an activity from (Task 2). The
-   * server already excludes long-answer AND select-all-that-apply questions
-   * (an activity's single `correctIndex` cannot represent either), so this
+   * server already excludes select-all-that-apply questions
+   * (an activity's single `correctIndex` cannot represent them), so this
    * must not re-filter. The server fills the page across as many Core pages as
    * it needs, so a full run of unusable questions no longer yields an empty
    * result. `hasMore` is surfaced as-is, never turned into a count, and
@@ -838,6 +877,29 @@ export const api = {
       nextOffset: z.number().safeParse(data.nextOffset).data,
     }));
   },
+  /**
+   * One shared bank question, for Question Maker's "Send to AI Tutor" link.
+   * The server 404s a question that is not shared or belongs to another course,
+   * and 422s one an activity can't hold (long answer, select-all). On an error
+   * the thrown message is the server's own `error` sentence, so callers can
+   * show it as-is.
+   */
+  getBankQuestion: (courseId: number, questionId: string): Promise<BankQuestion> =>
+    http(`/api/courses/${courseId}/bank-questions/${encodeURIComponent(questionId)}`).then(
+      // SAFETY: the server sends the same item shape as listBankQuestions, cast the same way.
+      (data) => data.question as BankQuestion,
+      (error) => {
+        if (!(error instanceof ApiHttpError)) throw error;
+        let serverMessage: string | undefined;
+        try {
+          serverMessage = z.object({ error: z.string() }).safeParse(JSON.parse(error.message))
+            .data?.error;
+        } catch {
+          // Not JSON: keep the raw body text.
+        }
+        throw new ApiHttpError(error.status, serverMessage ?? error.message);
+      },
+    ),
   submitAnswer: (activityId: number, payload: SubmitAnswerPayload) =>
     decode(
       http(`/api/questions/${activityId}/answer`, {
@@ -1071,6 +1133,19 @@ export const api = {
       }),
       bugReportStatusUpdatedSchema,
     ),
+  setAdminBugReportArchived: (reportId: string, archived: boolean) =>
+    decode(
+      http(`/api/admin/bug-reports/${reportId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ archived }),
+      }),
+      bugReportArchivedSchema,
+    ),
+  archiveResolvedAdminBugReports: () =>
+    decode(
+      http("/api/admin/bug-reports/archive-resolved", { method: "POST" }),
+      bugReportsArchiveResolvedSchema,
+    ),
   setEduAiApiKey: (apiKey: string) =>
     decode(
       http("/api/admin/settings/eduai-api-key", {
@@ -1192,6 +1267,8 @@ export const api = {
   moduleContext: (moduleId: number) =>
     decode(http(`/api/modules/${moduleId}/context`), moduleContextSchema),
   dashboardStats: () => decode(http("/api/me/dashboard-stats"), dashboardStatsSchema),
+  /** ADMIN only: content, tutoring, attention, AI health and weekly sessions. */
+  adminDashboard: () => decode(http("/api/admin/dashboard"), adminDashboardSchema),
   adminAiTraces: (params?: { unit?: string; courseId?: string | number; limit?: number }) => {
     const search = new URLSearchParams();
     if (params?.unit) search.set("unit", params.unit);

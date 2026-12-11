@@ -39,7 +39,12 @@
  */
 import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
 import { Spinner } from "@eduai/ui";
-import { useNavigation, useParams, useSearchParams } from "react-router";
+import {
+  type ShouldRevalidateFunctionArgs,
+  useNavigation,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { toast } from "sonner";
 import {
   IconArrowsSort,
@@ -54,12 +59,23 @@ import {
   IconSchool,
   IconRoute,
   IconWand,
+  IconWorldOff,
+  IconWorldUpload,
 } from "@tabler/icons-react";
 import AddActivityPanel from "../components/AddActivityPanel";
 import ActivityDetailsCard from "../components/ActivityDetailsCard";
 import EditActivityPanel from "../components/EditActivityPanel";
 import { LessonReading } from "../components/lessons/LessonReading";
-import { ModuleHero } from "../components/lessons/ModuleHero";
+import { PublishConfirmDialog } from "../components/PublishConfirmDialog";
+import { CourseNextSteps } from "../components/courses/CourseNextSteps";
+import { setupSteps } from "~/lib/setup-steps";
+import { lessonPublishBlockedReason } from "~/lib/publish-cascade";
+import {
+  BANNER_PRIMARY_ACTION_CLASS,
+  BANNER_SECONDARY_ACTION_CLASS,
+  BannerBadge,
+  CourseHeader,
+} from "../components/layout/CourseHeader";
 import { accentForCourse } from "~/lib/course-display";
 import api from "../lib/api";
 import type { ActivityUpdateBody, ImportableActivity } from "../lib/api";
@@ -100,7 +116,7 @@ import {
   DragHandle,
   courseThemeVars,
 } from "@eduai/ui";
-import { splitTitle } from "~/lib/course-title";
+import { splitTitle, titleName } from "~/lib/course-title";
 import { cn } from "~/lib/utils";
 import { useBugReport } from "~/components/bug-report/useBugReport";
 import { PermissionGate } from "@eduai/ui";
@@ -118,6 +134,30 @@ import {
 } from "~/lib/list-params";
 import { SEARCH_DEBOUNCE_MS as IMPORT_SEARCH_DEBOUNCE_MS } from "~/components/common/ListSearchInput";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
+
+function searchWithoutBankQuestion(url: URL): string {
+  const params = new URLSearchParams(url.search);
+  params.delete("bankQuestionId");
+  return params.toString();
+}
+
+/**
+ * Dropping `?bankQuestionId=` (cancel or create in the prefilled dialog) is
+ * UI-only: the loader never reads it, so don't refetch the lesson for it.
+ */
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  const onlyBankParamChanged =
+    !formMethod &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.search !== nextUrl.search &&
+    searchWithoutBankQuestion(currentUrl) === searchWithoutBankQuestion(nextUrl);
+  return onlyBankParamChanged ? false : defaultShouldRevalidate;
+}
 
 /**
  * Loads the lesson and its activities in parallel with the role gate (#1334).
@@ -150,6 +190,7 @@ export async function clientLoader({ params, request }: Route.ClientLoaderArgs) 
     lesson,
     activities: activitiesPage.data,
     activitiesTotal: activitiesPage.total,
+    activityCount: activitiesPage.unfilteredTotal ?? activitiesPage.total,
     page: activitiesPage.page,
     pageSize: activitiesPage.pageSize,
     search,
@@ -158,7 +199,10 @@ export async function clientLoader({ params, request }: Route.ClientLoaderArgs) 
 
 export default function InstructorLessonBuilder({ loaderData }: Route.ComponentProps) {
   const { lessonId } = useParams();
-  const [, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Set by the course page's "Add here" (Question Maker's "Send to AI Tutor"):
+  // open the Add activity dialog already filled in from that question.
+  const bankQuestionId = searchParams.get("bankQuestionId");
   const navigation = useNavigation();
   const numericLessonId = lessonId ? Number(lessonId) : null;
   const perms = useAtPermissions();
@@ -166,6 +210,7 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
     lesson,
     activities: initialActivities,
     activitiesTotal: initialActivitiesTotal,
+    activityCount: initialActivityCount,
     page,
     pageSize,
     search,
@@ -179,6 +224,8 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
   // duplicate all change the list, so the truncation flag has to move with them
   // or it goes stale and re-enables reorder once the list crosses the bound.
   const [activitiesTotal, setActivitiesTotal] = useState(initialActivitiesTotal);
+  // `activitiesTotal` counts search matches; the banner and heading need the lesson's.
+  const [activityCount, setActivityCount] = useState(initialActivityCount);
   // #1207: reorder works across pages via `PATCH /activities/:id/position`; it
   // is disabled only while a search is active, because a filtered list hides
   // the rows between two visible matches.
@@ -193,7 +240,23 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
   const [updatingModesFor, setUpdatingModesFor] = useState<number | null>(null);
   const [reorderingActivities, setReorderingActivities] = useState(false);
 
-  const [showAddPanel, setShowAddPanel] = useState(false);
+  const [showAddPanel, setShowAddPanel] = useState(bankQuestionId !== null);
+  // Dropped once the dialog closes, so a refresh doesn't reopen it.
+  const clearBankQuestionParam = () => {
+    if (bankQuestionId === null) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("bankQuestionId");
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const closeAddPanel = () => {
+    setShowAddPanel(false);
+    clearBankQuestionParam();
+  };
 
   const [editingActivityId, setEditingActivityId] = useState<number | null>(null);
   const [savingActivityId, setSavingActivityId] = useState<number | null>(null);
@@ -301,12 +364,46 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
     }
   };
 
+  // #2157: publish from the lesson page, same confirm as the module's lesson row.
+  const [lessonPublished, setLessonPublished] = useState(lesson.isPublished);
+  const [prevLesson, setPrevLesson] = useState(lesson);
+  if (lesson !== prevLesson) {
+    setPrevLesson(lesson);
+    setLessonPublished(lesson.isPublished);
+  }
+  const [confirmingPublish, setConfirmingPublish] = useState(false);
+  const [publishingLesson, setPublishingLesson] = useState(false);
+
+  const toggleLessonPublish = async () => {
+    const wasPublished = lessonPublished;
+    setLessonPublished(!wasPublished);
+    setPublishingLesson(true);
+    try {
+      const updated = wasPublished
+        ? await api.unpublishLesson(lesson.id)
+        : await api.publishLesson(lesson.id);
+      setLessonPublished(updated?.isPublished ?? !wasPublished);
+      toast.success(
+        wasPublished
+          ? `"${lesson.title}" is now hidden from students.`
+          : `"${lesson.title}" is now visible to students.`,
+      );
+    } catch (error) {
+      console.error("Failed to toggle lesson publish status", error);
+      setLessonPublished(wasPublished);
+      toast.error(`Could not update "${lesson.title}". Try again.`);
+    } finally {
+      setPublishingLesson(false);
+    }
+  };
+
   // Adjust state during render when loader data changes
   const [prevInitialActivities, setPrevInitialActivities] = useState(initialActivities);
   if (initialActivities !== prevInitialActivities) {
     setPrevInitialActivities(initialActivities);
     setActivities(initialActivities);
     setActivitiesTotal(initialActivitiesTotal);
+    setActivityCount(initialActivityCount);
   }
 
   const beginEditingActivity = (activity: Activity) => {
@@ -332,6 +429,7 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
         options: payload.options,
         answer: payload.answer,
         hints: payload.hints,
+        figure: payload.figure,
       };
 
       const updated = await api.updateActivity(activityId, updatePayload);
@@ -377,6 +475,7 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
       const activityData = await api.activitiesForLesson(numericLessonId, { page, search });
       setActivities(activityData.data);
       setActivitiesTotal(activityData.total);
+      setActivityCount(activityData.unfilteredTotal ?? activityData.total);
     } catch (error) {
       console.error("Failed to refresh activities", error);
     }
@@ -409,11 +508,13 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
         next.delete("search");
+        next.delete("bankQuestionId");
         next.set("page", String(lastPage));
         return next;
       });
       return;
     }
+    clearBankQuestionParam();
     await refreshActivities();
   };
 
@@ -479,6 +580,7 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
       // Keep `total` in step with the local removal so the pager stays accurate
       // without a refetch.
       setActivitiesTotal((prev) => Math.max(0, prev - 1));
+      setActivityCount((prev) => Math.max(0, prev - 1));
       if (editingActivityId === activityId) {
         cancelEditingActivity();
       }
@@ -882,94 +984,158 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
 
   useShellBreadcrumbs(crumbsReady ? breadcrumbItems : skeletonBreadcrumbItems);
 
+  // Ancestry unknown (still loading or failed) leaves the gate to the server.
+  const publishBlockedReason =
+    course && module
+      ? lessonPublishBlockedReason(
+          { title: lesson.title, isPublished: lessonPublished },
+          course,
+          module,
+        )
+      : null;
+  const publishButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className={BANNER_SECONDARY_ACTION_CLASS}
+      disabled={!crumbsReady || publishingLesson || publishBlockedReason !== null}
+      onClick={() => setConfirmingPublish(true)}
+    >
+      {lessonPublished ? (
+        <IconWorldOff className="size-4" aria-hidden="true" />
+      ) : (
+        <IconWorldUpload className="size-4" aria-hidden="true" />
+      )}
+      {publishingLesson ? "Saving…" : lessonPublished ? "Unpublish lesson" : "Publish lesson"}
+    </Button>
+  );
+
   return (
     <CourseTopicsProvider value={courseTopics}>
       <div className="flex flex-col gap-6 px-4 pt-6 pb-8 lg:px-6">
-        <ModuleHero
-          eyebrow="Lesson"
-          orderText={orderText}
-          title={lesson?.title || "Lesson"}
-          // The lesson body renders in full below, as students see it (#2026).
-          description={module?.title || "Activity editor"}
-          accentColor={accentColor}
-          stats={
-            oActivities.length > 0
-              ? [
-                  {
-                    label: oActivities.length === 1 ? "activity" : "activities",
-                    value: oActivities.length,
-                  },
-                ]
-              : undefined
+        <CourseHeader
+          eyebrow={[
+            orderText ? `Lesson ${orderText}` : "Lesson",
+            module?.title && titleName(module.title),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          title={titleName(lesson?.title || "Lesson")}
+          accentColor={accentColor ?? "var(--primary)"}
+          badges={
+            lesson ? (
+              <BannerBadge>{lessonPublished ? "Published" : "Unpublished"}</BannerBadge>
+            ) : undefined
           }
+          meta={`${activityCount} ${activityCount === 1 ? "activity" : "activities"}`}
           actions={
-            <PermissionGate allow={perms.canManageContent}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-                onClick={openImportDialog}
-              >
-                <IconFileImport className="size-4" aria-hidden="true" />
-                Import
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                className="bg-white font-semibold text-[var(--course-accent)] hover:bg-white/90 hover:text-[var(--course-accent)]"
-                onClick={() => setShowAddPanel((open) => !open)}
-              >
-                <IconPlus className="size-4" aria-hidden="true" />
-                {showAddPanel ? "Hide" : "Add activity"}
-              </Button>
-            </PermissionGate>
+            <>
+              <PermissionGate allow={perms.canPublishContent}>
+                {publishBlockedReason ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      {/* A disabled button gets no pointer events; the span carries the hint. */}
+                      <span tabIndex={0}>{publishButton}</span>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-64">{publishBlockedReason}</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  publishButton
+                )}
+              </PermissionGate>
+              <PermissionGate allow={perms.canManageContent}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={BANNER_SECONDARY_ACTION_CLASS}
+                  onClick={openImportDialog}
+                >
+                  <IconFileImport className="size-4" aria-hidden="true" />
+                  Import
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className={BANNER_PRIMARY_ACTION_CLASS}
+                  aria-expanded={showAddPanel}
+                  onClick={() => setShowAddPanel((open) => !open)}
+                >
+                  <IconPlus className="size-4" aria-hidden="true" />
+                  {showAddPanel ? "Hide" : "Add activity"}
+                </Button>
+              </PermissionGate>
+            </>
           }
         />
+
+        {perms.canManageContent && (
+          <CourseNextSteps
+            scope={`lesson-${lessonId}`}
+            doneTitle="Lesson is set up"
+            steps={setupSteps({
+              hasModule: true,
+              hasLesson: true,
+              hasActivity: activityCount > 0,
+              published: lessonPublished,
+              publishDetail: lessonPublished
+                ? "Students can see this lesson."
+                : (publishBlockedReason ?? "Publish this lesson so students can see it."),
+              actions: {
+                activity: { onSelect: () => setShowAddPanel(true) },
+                publish:
+                  perms.canPublishContent && crumbsReady && !publishBlockedReason
+                    ? { onSelect: () => setConfirmingPublish(true) }
+                    : undefined,
+              },
+            })}
+          />
+        )}
 
         {lesson?.contentMd?.trim() && <LessonReading contentMd={lesson.contentMd} />}
 
         <div className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-lg font-semibold text-foreground">Activities</h2>
-            {oActivities.length > 0 && (
-              <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-muted px-2 text-xs font-semibold text-muted-foreground">
-                {oActivities.length}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-foreground">
+              Activities
+              <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+                ({activityCount})
               </span>
-            )}
-          </div>
-
-          <PermissionGate allow={perms.canManageContent}>
-            <Dialog open={showAddPanel} onOpenChange={(open) => setShowAddPanel(open)}>
-              <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
-                {numericLessonId !== null && (
-                  <AddActivityPanel
-                    lessonId={numericLessonId}
-                    courseOfferingId={courseOfferingId}
-                    onActivityCreated={() => {
-                      void revealNewestActivity();
-                      setShowAddPanel(false);
-                    }}
-                    onCancel={() => setShowAddPanel(false)}
-                  />
-                )}
-              </DialogContent>
-            </Dialog>
-          </PermissionGate>
-
-          <div className="mb-4 flex flex-wrap items-center gap-3">
+            </h2>
             <ListSearchInput
               value={search}
               label="Search activities"
               placeholder="Search activities…"
               onSearchChange={setActivitySearch}
             />
-            {searching && perms.canManageContent ? (
-              <p className="text-sm text-muted-foreground">
-                Clear the search to reorder activities.
-              </p>
-            ) : null}
           </div>
+          {searching && perms.canManageContent ? (
+            <p className="text-sm text-muted-foreground">Clear the search to reorder activities.</p>
+          ) : null}
+
+          <PermissionGate allow={perms.canManageContent}>
+            <Dialog
+              open={showAddPanel}
+              onOpenChange={(open) => (open ? setShowAddPanel(true) : closeAddPanel())}
+            >
+              <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+                {numericLessonId !== null && (
+                  <AddActivityPanel
+                    lessonId={numericLessonId}
+                    courseOfferingId={courseOfferingId}
+                    initialBankQuestionId={bankQuestionId}
+                    onActivityCreated={() => {
+                      // Clears ?bankQuestionId= itself: a second setSearchParams here would race its navigation.
+                      void revealNewestActivity();
+                      setShowAddPanel(false);
+                    }}
+                    onCancel={closeAddPanel}
+                  />
+                )}
+              </DialogContent>
+            </Dialog>
+          </PermissionGate>
 
           {oActivities.length === 0 ? (
             <Card>
@@ -1273,18 +1439,23 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
                                         {
                                           key: "teach",
                                           label: "Teach me",
+                                          description:
+                                            "Explains the topic and answers questions directly.",
                                           icon: IconSchool,
                                           enabled: activity.enableTeachMode,
                                         },
                                         {
                                           key: "guide",
                                           label: "Guide me",
+                                          description:
+                                            "Withholds the answer and coaches with hints and questions instead.",
                                           icon: IconRoute,
                                           enabled: activity.enableGuideMode,
                                         },
                                         {
                                           key: "custom",
                                           label: "Custom prompt",
+                                          description: "Follows your own prompt and tab title.",
                                           icon: IconWand,
                                           enabled: activity.enableCustomMode,
                                         },
@@ -1297,6 +1468,7 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
                                           type="button"
                                           disabled={isUpdatingModes}
                                           aria-pressed={mode.enabled}
+                                          title={mode.description}
                                           onClick={() =>
                                             handleActivityModeChange(
                                               activity.id,
@@ -1318,6 +1490,17 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
                                       );
                                     })}
                                   </div>
+                                  <ul className="space-y-0.5 text-xs text-muted-foreground">
+                                    <li>
+                                      <span className="font-medium text-foreground">Teach me</span>{" "}
+                                      explains the topic and answers questions directly.
+                                    </li>
+                                    <li>
+                                      <span className="font-medium text-foreground">Guide me</span>{" "}
+                                      withholds the answer and coaches with hints and questions
+                                      instead.
+                                    </li>
+                                  </ul>
                                   {modeError && (
                                     <p role="alert" className="text-[0.75rem] text-destructive">
                                       {modeError}
@@ -1593,6 +1776,14 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <PublishConfirmDialog
+        target={confirmingPublish ? { title: lesson.title, isPublished: lessonPublished } : null}
+        onCancel={() => setConfirmingPublish(false)}
+        onConfirm={() => {
+          setConfirmingPublish(false);
+          void toggleLessonPublish();
+        }}
+      />
       <ConfirmDialog
         open={pendingDeleteId !== null}
         onOpenChange={(open) => {

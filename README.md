@@ -86,11 +86,17 @@ Instructors can add a course topic directly from the Add Activity modal; the top
 
 ### [Question Maker](apps/extensions/question-maker/)
 
+The question composer uses Core's current fleet snapshot for both its start screen and in-flow UBC status indicators. A failed legacy connection probe alone does not imply an outage or a VPN requirement.
+
 Full-stack tool for building course question banks and assessments. Supports AI-assisted question authoring, OCR upload, Canvas import/export, and assessment variant workflows.
 
 Question authoring surfaces let instructors expand an explicit “Add topic” control when they need to create a Core-synchronized course topic. Authoring toasts appear in the top-right and can be dismissed.
 
+AI question generation uses the processed course files linked to the selected primary and secondary topics. Every selected topic must be synchronized with Core and have usable files; missing or unauthorized material stops generation. In the AI composer, **Save** saves selected drafts and keeps the composer open, while **Save and Exit** saves the selection and returns to the course. Saved drafts leave the pending list, and unsaved drafts remain available. See the [Question Maker README](apps/extensions/question-maker/README.md#ai-question-generation) for retrieval and timeout details and [TESTS.md](TESTS.md#question-maker-selected-topic-file-grounding) for the dedicated test commands.
+
 When creating or editing an assessment, instructors can limit it to chosen course topics. The question picker then offers only questions from those topics, and the backend refuses to add off-topic questions, change a placed question’s topic to one outside the assessment, or narrow the topics while conflicting questions remain. The refusal names the conflicting questions (#1974).
+
+Question Maker banks can have course topics. Those topics initialize the Add questions filters and suggest banks during authoring. In the AI review step, select banks for the batch and customize the selection on individual drafts. Use **Edit banks** to update membership for an existing question and its variants.
 
 Campus AI defaults (as of the Qwen 3.5 fleet generation): generation/OCR prefer `vllm:qwen3.5-9b-instruct`, connectivity probes prefer `vllm:qwen3.5-2b-instruct` (`FALLBACK_GENERATION_MODEL` / `FALLBACK_PROBE_MODEL` in the Question Maker frontend), and both resolve from Core’s live model catalog when available — these ids are only the last resort when that catalog is empty. `vllm` is server-managed (no client API key); legacy `forceProvider=ollama` still maps to campus vLLM. See [Question Maker README](apps/extensions/question-maker/README.md#campus-vllm-defaults).
 

@@ -149,8 +149,10 @@ the current default and should not be introduced into a shared 1024 database.
 
 ### Local mode
 
-Set `EMBEDDING_PROVIDER=local` (the alias `ollama` is accepted). The local model
-defaults to `mxbai-embed-large`.
+Local is the default when `EMBEDDING_PROVIDER` is unset or anything other than
+`cloud` (`local` and the alias `ollama` are accepted). The local model defaults
+to `mxbai-embed-large` (1024 dimensions, matching the column). In production it
+is served from the CMPS fleet edge via `VLLM_EMBEDDING_BASE_URL`.
 
 - If `VLLM_EMBEDDING_BASE_URL` is set, Core uses its OpenAI-compatible `/v1`
   embedding endpoint and `VLLM_EMBEDDING_MODEL` or the course model override.
@@ -165,7 +167,26 @@ defaults to `mxbai-embed-large`.
 
 ### Cloud mode
 
-Cloud mode is the default when the provider is absent or set to `cloud`.
+Cloud mode is used only when the provider is set to `cloud` and an admin has
+turned on **Allow cloud AI providers** (`ai.cloudProvidersEnabled`, off by
+default, #2275). While that switch is off:
+
+- A course or server default of `cloud` resolves to the local model, so new
+  uploads and re-embeds are embedded locally.
+- No query or material text is sent to a cloud embedding API. A re-embed job
+  frozen with a cloud snapshot fails with `CloudEmbeddingsDisabledError`.
+- A course whose vectors were made by a cloud model (`embeddedWithProvider =
+  cloud`, or no record while cloud was requested) skips retrieval and logs a
+  warning, because a local query vector would not match them. Chat still
+  answers, without course materials.
+- Fix: re-embed those courses with the local model, either per course from
+  the course search settings ("Reprocess all materials") or all at once with
+  `npm run re-embed:course -- --mismatched` from `apps/core`.
+
+The same skip applies with cloud on whenever a course's recorded index
+provider differs from the one queries now use, e.g. a deployment that left
+`EMBEDDING_PROVIDER` unset was indexed by cloud before the default moved to
+local. `--mismatched` re-embeds those too.
 
 For the current 1024-dimensional path:
 
@@ -191,7 +212,7 @@ environment reference. The RAG-relevant variables are:
 
 | Variable | Current role |
 | --- | --- |
-| `EMBEDDING_PROVIDER` | `local`/`ollama` or `cloud`; defaults to cloud |
+| `EMBEDDING_PROVIDER` | `local`/`ollama` or `cloud`; defaults to local. `cloud` also needs the admin cloud switch |
 | `EMBEDDING_DIMENSION` | Expected vector size; current schema is 1024 |
 | `VLLM_EMBEDDING_BASE_URL` | Optional OpenAI-compatible local embedding endpoint |
 | `VLLM_EMBEDDING_MODEL` | Model served by that endpoint |

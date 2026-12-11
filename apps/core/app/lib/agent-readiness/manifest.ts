@@ -151,6 +151,13 @@ export const CORE_API_ENDPOINTS: ApiEndpointEntry[] = [
     routeFile: "routes/api/preferences.ts",
   }),
   entry({
+    method: "GET",
+    path: "/api/student-preview/:courseId/session",
+    readiness: "excluded",
+    reason: "Validates the instructor's browser preview session for AI Tutor",
+    routeFile: "routes/api/student-preview-session.ts",
+  }),
+  entry({
     method: "POST",
     path: "/api/sessions/validate",
     readiness: "excluded",
@@ -451,6 +458,14 @@ export const CORE_API_ENDPOINTS: ApiEndpointEntry[] = [
     errorEnvelope: "standard",
     adminChatTool: "listCourseTopics",
     routeFile: "routes/api/courses.topics.$.ts",
+  }),
+  entry({
+    method: "POST",
+    path: "/api/courses/:courseId/topic-material-context",
+    readiness: "excluded",
+    reason: "Question Maker retrieves course passages under the caller's session.",
+    errorEnvelope: "standard",
+    routeFile: "routes/api/courses.topic-material-context.ts",
   }),
   entry({
     method: "GET",
@@ -1142,6 +1157,13 @@ export const CORE_API_ENDPOINTS: ApiEndpointEntry[] = [
     readiness: "ready",
     adminChatTool: "triggerCronJob",
     routeFile: "routes/api/admin.cron-jobs.ts",
+  }),
+  entry({
+    method: "GET",
+    path: "/api/admin/nav-counts",
+    readiness: "excluded",
+    reason: "UI Administration-menu badge counts; not an agent operation",
+    routeFile: "routes/api/admin.nav-counts.ts",
   }),
   entry({
     method: "GET",

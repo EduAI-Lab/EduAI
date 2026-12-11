@@ -381,7 +381,7 @@ describe("ChatMessage — course-material sources", () => {
     expect(screen.getByText("Lab 14 is due Nov 20.")).toBeInTheDocument();
     expect(screen.queryByText(/L15-Data-Cleaning/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("Sources: ZZ-TEST-DATA301-L14-Data-Cleaning, 301_1_Intro"),
+      screen.getByText("Based on: ZZ-TEST-DATA301-L14-Data-Cleaning; 301_1_Intro"),
     ).toBeInTheDocument();
   });
 
@@ -411,6 +411,21 @@ describe("ChatMessage — course-material sources", () => {
     render(<ChatMessage message={citedMessage} materialSources={[]} />);
 
     expect(screen.queryByText(/^Sources:/)).not.toBeInTheDocument();
+  });
+});
+
+describe("ChatMessage — a saved cut-off reply (#2269)", () => {
+  const partial: Message = { id: "6", role: "assistant", content: "Recursion is when" };
+
+  it("notes that the reply was cut off", () => {
+    render(<ChatMessage message={partial} incomplete />);
+    expect(screen.getByText("Recursion is when")).toBeInTheDocument();
+    expect(screen.getByText("This reply was cut off.")).toBeInTheDocument();
+  });
+
+  it("shows no note on a finished reply", () => {
+    render(<ChatMessage message={partial} />);
+    expect(screen.queryByText("This reply was cut off.")).not.toBeInTheDocument();
   });
 });
 
@@ -500,5 +515,33 @@ describe("ChatMessage — a student's course turn (#1963)", () => {
     render(<ChatMessage message={withTool} />);
 
     expect(screen.getByRole("button", { name: /Searching course materials/ })).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// More detail affordance (#2244)
+// ---------------------------------------------------------------------------
+
+describe("ChatMessage — More detail affordance (#2244)", () => {
+  it("shows More detail when requested", () => {
+    render(<ChatMessage message={aiMessage} showMoreDetail onMoreDetail={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "More detail" })).toBeInTheDocument();
+  });
+
+  it("calls onMoreDetail when clicked", () => {
+    const onMoreDetail = vi.fn();
+
+    render(<ChatMessage message={aiMessage} showMoreDetail onMoreDetail={onMoreDetail} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "More detail" }));
+
+    expect(onMoreDetail).toHaveBeenCalledOnce();
+  });
+
+  it("does not show More detail by default", () => {
+    render(<ChatMessage message={aiMessage} onMoreDetail={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: "More detail" })).not.toBeInTheDocument();
   });
 });

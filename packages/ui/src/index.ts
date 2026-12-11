@@ -6,6 +6,7 @@ export { ThemeProvider, useTheme } from "./theme-provider";
 export { initThemeSync, broadcastThemeChange, closeThemeSync } from "./lib/theme-sync";
 export type { Theme as ThemeType } from "./lib/theme-sync";
 export { ThemeSyncInitializer } from "./theme-sync-initializer";
+export { DEFAULT_THEME, THEME_BOOTSTRAP_SCRIPT, THEME_STORAGE_KEY } from "./lib/theme-bootstrap";
 
 // ── Bug report ─────────────────────────────────────────────────────────────
 export { BugReportDialog } from "./bug-report-dialog";
@@ -73,6 +74,11 @@ export { Avatar } from "./avatar";
 export type { AvatarProps } from "./avatar";
 export { PageHeading } from "./page-heading";
 export type { PageHeadingProps } from "./page-heading";
+export { useMenuTooltip } from "./use-menu-tooltip";
+export { DropdownMenuWithTooltip } from "./dropdown-menu-with-tooltip";
+export type { DropdownMenuWithTooltipProps } from "./dropdown-menu-with-tooltip";
+export { CollapsibleSection } from "./collapsible-section";
+export type { CollapsibleSectionProps } from "./collapsible-section";
 export { Spinner } from "./spinner";
 export type { SpinnerProps } from "./spinner";
 export { PageLoader } from "./page-loader";
@@ -89,6 +95,8 @@ export { HeroShell, HERO_GLASS_STYLE } from "./hero-shell";
 export type { HeroShellProps } from "./hero-shell";
 export { CourseCard } from "./course-card";
 export type { CourseCardProps, CourseCardAction } from "./course-card";
+export { CourseTile, CourseTileLinkButton } from "./course-tile";
+export type { CourseTileLink, CourseTileLinkComponent, CourseTileProps } from "./course-tile";
 export {
   CourseListView,
   buildStatusFilterGroup,
@@ -147,6 +155,8 @@ export {
 } from "./app-launcher";
 export type { BrandSwitcherProps, AppSwitcherProps, LauncherApp } from "./app-launcher";
 export { getLauncherApps } from "./launcher-registry";
+export { AI_TUTOR_TOOL, COURSE_CHAT_TOOL, studyToolFor } from "./study-tools";
+export type { StudyTool, StudyToolId } from "./study-tools";
 export type { LauncherAppId, LauncherAppUrls, GetLauncherAppsOptions } from "./launcher-registry";
 export * from "./nav-shell";
 export { CommandPalette, CommandSearchButton, buildAppSwitcherGroup } from "./command-palette";
@@ -193,15 +203,23 @@ export type {
 } from "./hooks/use-ai-service-status";
 export { useHistoryOnOpen } from "./hooks/use-history-on-open";
 export type { UseHistoryOnOpenOptions, UseHistoryOnOpenResult } from "./hooks/use-history-on-open";
-export { AccessibilitySettings } from "./settings/accessibility-settings";
+export { AccessibilitySettings, UI_ACCENT_VALUES } from "./settings/accessibility-settings";
 export type {
   AccessibilitySettingsProps,
+  UiAccent as AccessibilityUiAccent,
   UiDensity as AccessibilityUiDensity,
   UiTheme as AccessibilityUiTheme,
 } from "./settings/accessibility-settings";
 export { BugReportsAdminView } from "./bug-reports/bug-reports-admin-view";
 export type { BugReportsAdminViewProps } from "./bug-reports/bug-reports-admin-view";
-export type { AdminBugReportRow, BugReportStatus, BugReportContext } from "./bug-reports/types";
+export type {
+  AdminBugReportRow,
+  ArchiveResolvedResult,
+  BugReportStatus,
+  BugReportContext,
+  ReporterNoteDelivery,
+  ReporterNoteInput,
+} from "./bug-reports/types";
 export {
   BUG_TYPE_LABELS,
   STATUS_LABELS,
@@ -338,5 +356,6 @@ export type { ComboboxOption, ComboboxProps, MultiSelectProps } from "./ui/combo
 export { DetailPageScaffold } from "./detail-page-scaffold";
 export type { DetailPageScaffoldProps } from "./detail-page-scaffold";
 
-export { OnboardingChecklist, PageTourButton } from "./onboarding/onboarding";
+export { GettingStartedButton, OnboardingChecklist, PageTourButton } from "./onboarding/onboarding";
+export type { OnboardingTask } from "./onboarding/onboarding";
 export type { OnboardingPlatform } from "./onboarding/catalog";

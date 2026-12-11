@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from "~/lib/json-value";
+import { parseJsonText } from "~/lib/json-value";
 import type { Prisma, User } from "@prisma/client";
 import { UserRole } from "@prisma/client";
 import { randomUUID } from "crypto";
@@ -10,6 +11,7 @@ import {
   Output,
   StreamData,
   streamText,
+  wrapLanguageModel,
 } from "ai";
 import {
   createAIProviderRegistry,
@@ -43,7 +45,19 @@ import {
   withAdmissionRelease,
 } from "~/lib/ai/admission.server";
 import { registerActiveChatCancellation } from "~/lib/ai/active-chat-cancellations.server";
+import {
+  CLOUD_PROVIDERS_DISABLED_CODE,
+  CLOUD_PROVIDERS_DISABLED_MESSAGE,
+  isModelBlockedByCloudPolicy,
+} from "~/lib/ai/cloud-providers.server";
 import { createStreamFailure, raceStreamFailure, untilAborted } from "~/lib/ai/until-aborted";
+import { streamErrorPartMiddleware } from "~/lib/ai/stream-error-part";
+import {
+  checkOutputSafety,
+  OUTPUT_SAFETY_BLOCKED_REPLY,
+  outputSafetyTransform,
+  OutputSafetyBlockedError,
+} from "~/lib/ai/output-safety";
 import { isEffectiveToolCallingAvailable } from "~/lib/ai/routing/local-vllm";
 import { isActiveAdminUser } from "~/lib/api-keys/access.server";
 import { coalesceTokenUsage } from "~/lib/ai/routing/telemetry";
@@ -54,6 +68,11 @@ import {
   resolveFleetHostAfterFailure,
 } from "~/lib/ai/routing/fleet/resolve-fleet";
 import { createStreamStartupProbe } from "~/lib/ai/routing/fleet/probe-stream";
+import {
+  aiStreamFirstTokenTimeoutMs,
+  aiStreamStallTimeoutMs,
+  streamStallTimeoutMiddleware,
+} from "~/lib/ai/stream-stall-timeout";
 import { fleetRoutingEnabled } from "~/lib/ai/routing/fleet/registry";
 import { buildFleetRouterFeatures, parseWorkloadFeature } from "~/lib/ai/routing/fleet/types";
 import { parseJobType, type FleetPick } from "~/lib/ai/routing/fleet/types";
@@ -86,7 +105,7 @@ import {
   buildCourseResponseStylePrompt,
   appendCourseStyleToSystemPrompt,
 } from "~/lib/ai/response-style-tags";
-import { needsCourseRag } from "~/lib/ai/chat-intent";
+import { buildRetrievalQuery, needsCourseRag } from "~/lib/ai/chat-intent";
 import { capTokensForLongOutputIntent, didHitAppliedLongOutputCap } from "~/lib/ai/long-output-cap";
 import {
   buildCourseScopePolicyPrompt,
@@ -139,12 +158,26 @@ import {
   pickCourseIdByCandidatePriority,
 } from "~/lib/courses/course-code-candidates";
 import { getCourseTopicNamesCached, type CourseTopicNames } from "~/lib/courses/server";
-import { resolveCourseAccessWithCourse, type AccessLevel } from "~/lib/auth/course-access.server";
+import {
+  accessLevelFor,
+  resolveCourseAccessWithCourse,
+  type AccessLevel,
+} from "~/lib/auth/course-access.server";
 import { enforceAdminIfApiKey, requireServiceKey } from "~/lib/auth/guards.server";
 import { isUbcEmail } from "~/lib/auth/ubc-email";
 import { parseMessageAttachments, toModelMessage } from "~/lib/chat/chat-attachments";
 import { CHAT_MAX_ATTACHMENT_CHARS_DEFAULT } from "~/lib/chat/attachment-types";
-import { withoutSourceCitations } from "~/lib/chat/revive-message.server";
+import {
+  isIncompleteReply,
+  withIncompleteReplyNote,
+  withoutModelThinking,
+  withoutSourceCitations,
+} from "~/lib/chat/revive-message.server";
+import { storeRegeneratedAssistVariant } from "~/lib/chat/assist-variant.server";
+import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
+import { titleFromFirstMessage } from "~/lib/chat/chat-title";
+import { stripThinking, stripThinkingTransform } from "~/lib/ai/strip-thinking";
+import { EmptyModelReplyError, emptyReplyTransform } from "~/lib/ai/empty-reply-guard";
 import { checkRateLimit, getChatRateLimitConfig, parseEnvInt } from "~/lib/auth/rate-limit.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import {
@@ -181,8 +214,14 @@ import {
   capToolResultsInMessages,
   estimateMessageCharsForModel,
   extractMessageText,
+  messageDisplayText,
   messageHasImageParts,
   LATEST_TURN_FOCUS_INSTRUCTION,
+  MISSPELLING_TOLERANCE_INSTRUCTION,
+  FINAL_ANSWER_ONLY_INSTRUCTION,
+  SHORT_FIRST_ANSWER_INSTRUCTION,
+  BROAD_QUESTION_INSTRUCTION,
+  COURSE_CODE_INSTRUCTION,
   prepareBoundedSessionContext,
   resolveMaxContextMessages,
   resolveMaxDigestSourceMessages,
@@ -207,10 +246,18 @@ import {
 } from "~/lib/chat/learner-sources.server";
 import {
   COURSE_MATERIALS_NO_COVERAGE_REPLY,
-  ragSourceTitles,
+  isGeneralProgrammingQuestion,
+  ragSourceLabels,
   resolveNoCoverageReason,
 } from "~/lib/ai/course-grounding";
+import { buildCourseStaffPrompt, buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
+import { topSearchSimilarity, withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
+import { getExpiredPasswordRedirect } from "~/lib/auth/password-expiry.server";
+import { buildPreviewChatHistory } from "~/lib/chat/student-preview-history";
+import { resolvePreviewChatLimits } from "~/lib/chat/student-preview-limits.server";
+import { studentPreviewChatCourse } from "~/lib/chat/student-preview-request.server";
+import { canStartStudentPreview, hasStudentPreview } from "~/lib/courses/student-preview.server";
 import {
   readBoundedChatJson,
   resolveChatInputLimits,
@@ -676,9 +723,51 @@ function rejectProviderFailure(
   return chatApiReject(failure.status, providerFailureBody(failure), trace, headers);
 }
 
+// #2263: unprobed providers (Ollama) fail after the 200 is sent, so this body arrives as a stream
+// error part; fleet vLLM fails in the startup probe and gets it as a JSON rejection instead.
 function providerStreamErrorMessage(provider: string, cause: unknown, trace: ChatTrace): string {
   logStreamError(cause, trace);
+  if (cause instanceof EmptyModelReplyError) {
+    return JSON.stringify({
+      error: cause.message,
+      code: "EMPTY_MODEL_REPLY",
+      retryable: true,
+      provider,
+    });
+  }
+  // #2338: outputSafetyTransform raises this when a live-streamed reply trips
+  // the output safety check mid-stream. Shown verbatim — not a machine code,
+  // so chat-error-copy.ts's generic fallback prints it as-is rather than the
+  // provider-down "something went wrong on our side" message, which would be
+  // misleading (the model didn't fail; the reply was disallowed).
+  if (cause instanceof OutputSafetyBlockedError) {
+    return JSON.stringify({
+      error: OUTPUT_SAFETY_BLOCKED_REPLY,
+      code: "CONTENT_BLOCKED",
+      retryable: false,
+      provider,
+    });
+  }
   return JSON.stringify(providerFailureBody(classifyProviderFailure(provider, cause)));
+}
+
+/**
+ * Review #2338: the non-streaming `response.messages?.length` branch persists
+ * the provider's own structured messages directly (`content` can be a plain
+ * string or an array of typed parts), bypassing the plain-string `text` that
+ * `enforceOutputSafety` already swaps — and checking each message's own raw
+ * content independently (as an earlier version of this fix did) can disagree
+ * with that verdict: a reasoning model's un-stripped `<think>` block can trip
+ * a per-message check the stripped `text` never saw, or the
+ * reconstructed-print-output check (which needs the whole combined text to
+ * see a word spelled across many prints) can trip on `text` while each
+ * message's own fragment of that code looks harmless in isolation. Callers
+ * decide the verdict once, on the same stripped text already checked, and
+ * apply that one verdict to every persisted message uniformly instead.
+ */
+function applyOutputSafetyVerdict(blocked: boolean, message: ChatMessage): ChatMessage {
+  if (!blocked) return message;
+  return { ...message, content: OUTPUT_SAFETY_BLOCKED_REPLY };
 }
 
 function isClientAbort(cause: unknown, signal: AbortSignal): boolean {
@@ -703,13 +792,36 @@ function clientAbortResponse(): Response {
  * - Chat IDs are strictly server-generated (CUID).
  * - Message IDs should be client-generated (UUID v4) for best results.
  */
+const previewMessagesSchema = z
+  .array(
+    z.object({
+      role: z.enum(["user", "assistant"]),
+      content: z.string().trim().min(1),
+    }),
+  )
+  .min(1)
+  .max(25)
+  .refine(
+    (messages) =>
+      messages.every(
+        (message, index) => message.role === (index % 2 === 0 ? "user" : "assistant"),
+      ) && messages.at(-1)?.role === "user",
+  );
+
 export async function action({ request }: ActionFunctionArgs) {
+  const previewCourseId = studentPreviewChatCourse(request);
   // Declared outside the error boundary (assigned deep inside it, below) so the
   // boundary's `headers` thunk can still echo X-Chat-Id when an exception outside
   // the explicit provider-failure gates fires after the user's message has
   // already been persisted (#1621 review) — otherwise the client can't resume the
   // same thread on retry even though nothing was lost server-side.
   let chat: Awaited<ReturnType<typeof prisma.chat.findFirst>> = null;
+  // #2324: true once this request has created a brand-new chat row with no
+  // messages yet. If the turn then fails before any message is persisted
+  // (e.g. Auto routing has no model to answer with), the student is left
+  // looking at an empty "New conversation" in their history for a send that
+  // never produced anything — delete it rather than leave that litter.
+  let chatCreatedFresh = false;
   return withErrorResponse(
     async () => {
       const requestStartMs = Date.now();
@@ -740,6 +852,17 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         }
 
+        if (previewCourseId) {
+          if (
+            isServiceKeyCaller ||
+            apiKeySession ||
+            !(await hasStudentPreview(request, session.session.id)) ||
+            (await getExpiredPasswordRedirect(session.user.id)) ||
+            !(await canStartStudentPreview(session.user.id, previewCourseId))
+          ) {
+            return Response.json({ error: "Student preview is unavailable" }, { status: 403 });
+          }
+        }
         const chatInputLimits = resolveChatInputLimits();
         const bodyResult = await readBoundedChatJson(request, chatInputLimits.maxBodyBytes);
         if (!bodyResult.ok) {
@@ -748,7 +871,36 @@ export async function action({ request }: ActionFunctionArgs) {
             headers: { "Content-Type": "application/json" },
           });
         }
-        const validationResult = validateChatBody(bodyResult.body, chatInputLimits);
+        let input = bodyResult.body;
+        if (previewCourseId) {
+          const previewInput = z.object({ messages: previewMessagesSchema }).safeParse(input);
+          if (!previewInput.success) {
+            return Response.json({ error: "Invalid preview conversation" }, { status: 400 });
+          }
+          const limits = resolvePreviewChatLimits(chatInputLimits);
+          const messages = previewInput.data.messages;
+          const question = messages[messages.length - 1].content;
+          if (question.length > limits.messageChars) {
+            return Response.json(
+              {
+                error: `Use ${limits.messageChars} characters or fewer for this question.`,
+                code: "PREVIEW_QUESTION_TOO_LONG",
+              },
+              { status: 422 },
+            );
+          }
+          input = {
+            courseId: previewCourseId,
+            streaming: false,
+            messages: buildPreviewChatHistory(messages.slice(0, -1), question, limits).map(
+              (message) => ({
+                ...message,
+                id: crypto.randomUUID(),
+              }),
+            ),
+          };
+        }
+        const validationResult = validateChatBody(input, chatInputLimits);
         if (!validationResult.ok) {
           return new Response(JSON.stringify({ error: validationResult.error }), {
             status: validationResult.status,
@@ -841,10 +993,13 @@ export async function action({ request }: ActionFunctionArgs) {
         const courseCode = request_.courseCode;
         // #1246: re-generate the last turn's response under a different ADHD Assist
         // policy for in-place preview (toggling Assist swaps content, not just
-        // styling). Always non-streaming and never persists anything — it requires
+        // styling). Always non-streaming and adds no rows (with `persistVariant` it
+        // replaces the latest reply, #2212) — it requires
         // an existing owned chatId (validated below) and reuses that chat's normal
         // course/RAG/model context, just with `adhdAssist` overridden for this call.
         const regenerateOnly = body.regenerateOnly === true;
+        // #2212: a committed Assistive Mode toggle stores the variant over the latest reply.
+        const persistRegeneratedVariant = regenerateOnly && body.persistVariant === true;
         const streaming = regenerateOnly
           ? false
           : body.streaming === undefined
@@ -887,7 +1042,10 @@ export async function action({ request }: ActionFunctionArgs) {
 
         const hasSystemPromptField = Object.prototype.hasOwnProperty.call(body, "systemPrompt");
         let trimmedSystemPrompt: string | null = null;
-        if (request_.systemPrompt !== undefined) {
+        // A persisted variant uses the chat's stored prompt, never the client's (#2212).
+        if (persistRegeneratedVariant) {
+          trimmedSystemPrompt = null;
+        } else if (request_.systemPrompt !== undefined) {
           trimmedSystemPrompt = sanitizeSystemPrompt(request_.systemPrompt);
         } else if (body.systemPrompt === null) {
           trimmedSystemPrompt = null;
@@ -977,15 +1135,16 @@ export async function action({ request }: ActionFunctionArgs) {
 
         // The client's turns enter the route here: decode each one, then normalize
         // what decoded. Anything that is not a message-shaped object is dropped.
+        // A persisted variant regenerates the stored last user turn, never client text (#2212).
         const normalizedIncomingMessages = filterIncomingClientMessages(
-          rawMessages.flatMap((raw) => {
+          (persistRegeneratedVariant ? [] : rawMessages).flatMap((raw) => {
             const decoded = chatMessageSchema.safeParse(raw);
             if (!decoded.success) return [];
             const normalized = normalizeMessage(decoded.data);
             return normalized === null ? [] : [normalized];
           }),
         );
-        const latestRawUserMessage = extractMessageText(normalizedIncomingMessages.at(-1));
+        let latestRawUserMessage = extractMessageText(normalizedIncomingMessages.at(-1));
 
         // #1902: validate attachments on the client's turns before anything is
         // persisted. Image attachments are skipped here and fall through to the
@@ -1140,7 +1299,7 @@ export async function action({ request }: ActionFunctionArgs) {
               headers: { "Content-Type": "application/json" },
             });
           }
-          if (!access || (access.level === "student" && !course.isPublished)) {
+          if (!access || ((previewCourseId || access.level === "student") && !course.isPublished)) {
             return new Response(JSON.stringify({ error: "Forbidden" }), {
               status: 403,
               headers: { "Content-Type": "application/json" },
@@ -1159,7 +1318,7 @@ export async function action({ request }: ActionFunctionArgs) {
               headers: { "Content-Type": "application/json" },
             });
           }
-          courseAccess = access;
+          courseAccess = previewCourseId ? accessLevelFor("student") : access;
           // Layer A's policy prompt is injected for every course turn (including
           // admin preview), so topics are loaded unconditionally here — gating
           // this fetch the same way the classifier is gated below previously left
@@ -1170,7 +1329,7 @@ export async function action({ request }: ActionFunctionArgs) {
           try {
             courseTopics = await getCourseTopicNamesCached(
               effectiveCourseId,
-              access.level === "student",
+              courseAccess.level === "student",
             );
           } catch (error) {
             console.warn("[course-scope] failed to load course topics", error);
@@ -1213,7 +1372,7 @@ export async function action({ request }: ActionFunctionArgs) {
         // return a durable job id instead of streaming. Placed after the same course
         // access gate as sync chat so an enqueue can never bypass authz. Normal chat
         // skips this entirely; the dispatch worker (#168) drains it later.
-        if (isEnqueueRequested()) {
+        if (!previewCourseId && isEnqueueRequested()) {
           try {
             const { jobId, queuePosition, queueDepth } = await enqueueQuestionGeneration({
               body,
@@ -1283,7 +1442,12 @@ export async function action({ request }: ActionFunctionArgs) {
         // are stateless and have no real User row, so persisting a Chat would violate
         // chats_userId_fkey (P2003). Skip all chat/message persistence for them and
         // run the model against the incoming messages only.
-        const ephemeral = isServiceKeyCaller;
+        const ephemeral = isServiceKeyCaller || Boolean(previewCourseId);
+
+        // A new chat is titled from its first user message (#2302).
+        const autoTitle = titleFromFirstMessage(
+          messageDisplayText(normalizedIncomingMessages.find((m) => m.role === "user")),
+        );
 
         // Persist any system-prompt change onto the chat loaded above.
         // regenerateOnly is a read-only content preview (#1246) — must never write
@@ -1304,6 +1468,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 courseId: effectiveCourseId,
                 systemPrompt: trimmedSystemPrompt,
                 adhdAssist,
+                title: autoTitle,
               },
             });
           }
@@ -1365,8 +1530,10 @@ export async function action({ request }: ActionFunctionArgs) {
               courseId: effectiveCourseId,
               systemPrompt: trimmedSystemPrompt,
               adhdAssist,
+              title: autoTitle,
             },
           });
+          chatCreatedFresh = true;
         }
 
         // Stateless callers get an in-memory chat stub (id: null) so downstream code
@@ -1425,6 +1592,14 @@ export async function action({ request }: ActionFunctionArgs) {
                 }),
               ]);
 
+        // A chat created before its first question (a saved system prompt) is titled
+        // when that question arrives. Only with no stored messages: the client sends
+        // just the latest message, which isn't an older chat's first question (#2302).
+        if (!ephemeral && !regenerateOnly && !chat.title && autoTitle && totalStoredCount === 0) {
+          await prisma.chat.update({ where: { id: chat.id }, data: { title: autoTitle } });
+          chat = { ...chat, title: autoTitle };
+        }
+
         const storedMessages = recentMessageRecords.reverse().map((record) =>
           reviveStoredMessage({
             messageId: record.messageId,
@@ -1432,6 +1607,12 @@ export async function action({ request }: ActionFunctionArgs) {
             content: record.content,
           }),
         );
+
+        // A failed turn's partial can still land while its user message, or a partial, is latest (#2269).
+        const latestStored = storedMessages.at(-1);
+        const lateReplyMayLand =
+          latestStored !== undefined &&
+          (latestStored.role === "user" || isIncompleteReply(latestStored));
 
         // Turns older than the verbatim window still carry content a "summarize
         // everything" request needs. Load that older span (bounded, memory-safe) and
@@ -1460,7 +1641,8 @@ export async function action({ request }: ActionFunctionArgs) {
               });
               // #1963: the digest must not hand a student's model a file name either.
               // Stripped before whitespace is collapsed: citations are line-shaped.
-              const message = isLearnerTurn ? withoutSourceCitations(revived) : revived;
+              const unthought = withIncompleteReplyNote(withoutModelThinking(revived));
+              const message = isLearnerTurn ? withoutSourceCitations(unthought) : unthought;
               return {
                 role: record.role,
                 text: extractMessageText(message).replace(/\s+/g, " ").trim(),
@@ -1476,15 +1658,54 @@ export async function action({ request }: ActionFunctionArgs) {
           incomingCount: normalizedIncomingMessages.length,
         });
 
+        // The reply being replaced is captured now, so a newer one is never overwritten (#2212).
+        let regenerateTargetRowId: string | null = null;
+        if (persistRegeneratedVariant) {
+          const latestRecord = recentMessageRecords.at(-1);
+          let lastUserIndex = storedMessages.length - 1;
+          while (lastUserIndex >= 0 && storedMessages[lastUserIndex].role !== "user") {
+            lastUserIndex--;
+          }
+          if (latestRecord?.role !== "assistant" || lastUserIndex < 0) {
+            return new Response(JSON.stringify({ error: "NOTHING_TO_REGENERATE" }), {
+              status: 409,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          regenerateTargetRowId = latestRecord.id;
+          storedMessages.splice(lastUserIndex + 1);
+          latestRawUserMessage = extractMessageText(storedMessages[lastUserIndex]);
+        }
+
+        // The user turn this request answers; a cut-off reply to it is saved tied to it (#2269).
+        const lastIncoming = normalizedIncomingMessages.at(-1);
+        const turnUserMessageId =
+          lastIncoming?.role === "user" && isPresentText(lastIncoming.id) ? lastIncoming.id : null;
+        // A retry leaves the saved partial out of the model's history; it is deleted when the new reply is saved.
+        const cutOffReply = storedMessages.at(-1);
+        if (
+          turnUserMessageId &&
+          cutOffReply &&
+          isIncompleteReply(cutOffReply) &&
+          storedMessages.at(-2)?.id === turnUserMessageId
+        ) {
+          storedMessages.pop();
+        }
+
         const mergedMessages = mergeMessages(storedMessages, normalizedIncomingMessages);
         const trimmedMessages =
           mergedMessages.length > maxContextMessages
             ? mergedMessages.slice(-maxContextMessages)
             : mergedMessages;
         // #1963: what the model is given back of this history on a student's turn.
+        // #2269: a cut-off reply goes back with a note, so the model doesn't take it as finished.
         const modelHistory = isLearnerTurn
-          ? trimmedMessages.map(withoutSourceCitations)
-          : trimmedMessages;
+          ? trimmedMessages.map((message) =>
+              withIncompleteReplyNote(withoutSourceCitations(withoutModelThinking(message))),
+            )
+          : trimmedMessages.map((message) =>
+              withIncompleteReplyNote(withoutModelThinking(message)),
+            );
 
         // Older turns cut before the digest sees them as *content*: those beyond the
         // digest-source span (loaded above into priorOlderEntries) plus those the
@@ -1575,6 +1796,17 @@ export async function action({ request }: ActionFunctionArgs) {
                 })
                 .filter((turn) => turn.content.trim().length > 0)
             : [];
+        let previousUserTurnText: string | null = null;
+        for (let i = lastUserMessageIndex - 1; i >= 0; i--) {
+          if (trimmedMessages[i].role === "user") {
+            previousUserTurnText = extractMessageText(trimmedMessages[i]);
+            break;
+          }
+        }
+        const retrievalQuery = buildRetrievalQuery(
+          lastUserMessageTextForRouting,
+          previousUserTurnText,
+        );
         const hasCourse = Boolean(effectiveCourseId);
         const courseRagNeeded = needsCourseRag(lastUserMessageTextForRouting, hasCourse);
         const courseScopeContext: CourseScopeContext | null = effectiveCourse
@@ -1600,7 +1832,7 @@ export async function action({ request }: ActionFunctionArgs) {
           return new Response(
             JSON.stringify({
               error: "IMAGE_MESSAGE_UNSUPPORTED",
-              message: "Course Chat does not support image messages.",
+              message: "Ask AI does not support image messages.",
             }),
             {
               status: 400,
@@ -1664,7 +1896,7 @@ export async function action({ request }: ActionFunctionArgs) {
           const ragStartedAt = Date.now();
           try {
             routerRagPrefetch = await findRelevantContent(
-              lastUserMessageTextForRouting,
+              retrievalQuery,
               effectiveCourseId,
               HYBRID_RAG_MAX_CHUNKS,
               undefined,
@@ -1722,8 +1954,45 @@ export async function action({ request }: ActionFunctionArgs) {
               err: fallbackReason,
               requestedAuto: autoRouting.requestedAuto,
             });
-            decision = await resolveRoutedModelRules(lastUserMessageTextForRouting, routingContext);
-            decision.features.fallbackReason = fallbackReason;
+            try {
+              decision = await resolveRoutedModelRules(
+                lastUserMessageTextForRouting,
+                routingContext,
+              );
+              decision.features.fallbackReason = fallbackReason;
+            } catch (fallbackError) {
+              // #2324: the rules fallback above calls the same `finalizePick` /
+              // `pickModelForSpec` as every other routing mode, so it fails for
+              // the same reason the first attempt did (e.g. no active model is
+              // tagged with a router tier). Left uncaught, this crashed every
+              // single Auto turn with a bare 500 regardless of which Auto mode
+              // was selected — reusing MODEL_UNAVAILABLE here instead gives the
+              // student the existing "provider is down" copy (chat-error-copy.ts)
+              // and gives an admin a greppable, specific server log line instead
+              // of a stack trace with no request context.
+              if (chatCreatedFresh && chat?.id) {
+                // Best-effort: a chat created fresh for this turn has no
+                // messages yet, so deleting it can't lose anything. Guarded
+                // by `messages: none` in case a concurrent request on the
+                // same chat somehow raced a message in first.
+                await prisma.chat
+                  .deleteMany({ where: { id: chat.id, messages: { none: {} } } })
+                  .catch(() => {});
+              }
+              return chatApiReject(
+                503,
+                {
+                  error: "No model is available for Auto routing right now.",
+                  code: "MODEL_UNAVAILABLE",
+                },
+                {
+                  chatMode,
+                  userId: actingUser.id,
+                  requestedAuto: autoRouting.requestedAuto,
+                  routingFailure: formatStreamError(fallbackError),
+                },
+              );
+            }
           }
           model = decision.modelId;
           wasAuto = true;
@@ -1787,6 +2056,14 @@ export async function action({ request }: ActionFunctionArgs) {
             },
           );
         }
+        // #2275: cloud providers stay off unless an admin allows them (PIA).
+        if (await isModelBlockedByCloudPolicy(resolvedModelId)) {
+          return chatApiReject(
+            403,
+            { error: CLOUD_PROVIDERS_DISABLED_MESSAGE, code: CLOUD_PROVIDERS_DISABLED_CODE },
+            { chatMode, userId: actingUser.id },
+          );
+        }
         let parsedModel = initialParsedModel;
         let telemetryServerId: string | null = null;
 
@@ -1813,12 +2090,12 @@ export async function action({ request }: ActionFunctionArgs) {
           }
         }
 
-        // Charge the resolved provider:model, not Auto. Skip regenerateOnly
+        // Charge the resolved provider:model, not Auto. Skip unpersisted regenerateOnly
         // previews so a content preview does not spend a daily token. Recorded
         // so a later Bedrock overflow (admission timeout / fleet exhaustion) can
         // refund this charge — that turn ends up running on cloud, not local.
         let localDailyCapCharge: { userId: string; reservationToken: string } | null = null;
-        if (!regenerateOnly) {
+        if (!regenerateOnly || persistRegeneratedVariant) {
           let dailyCap;
           try {
             dailyCap = await consumeLocalChatDailyCap({
@@ -1891,26 +2168,40 @@ export async function action({ request }: ActionFunctionArgs) {
          */
         let turnRagSources: string[] | null = null;
 
-        /**
-         * The topics a student's turn shows in place of `turnRagSources` (#1963).
-         * Null on every other turn. `turnRagSources` is still kept for a student
-         * turn — it is stored for staff oversight, but never sent to the student.
-         */
+        /** The accepted topics a student's turn also shows (#1963); null on every other turn. */
         let turnRagTopics: string[] | null = null;
 
-        /** A reply's source list as the browser receives it: topics for a student, file titles otherwise. */
-        const turnSourcesAnnotation = ():
-          | { ragSources: string[] | null }
-          | { ragTopics: string[] | null } =>
-          isLearnerTurn ? { ragTopics: turnRagTopics } : { ragSources: turnRagSources };
+        /** A reply's "Based on" materials (#2304), plus a student's topics. */
+        const turnSourcesAnnotation = (): {
+          ragSources: string[] | null;
+          ragTopics?: string[] | null;
+        } =>
+          isLearnerTurn
+            ? { ragSources: turnRagSources, ragTopics: turnRagTopics }
+            : { ragSources: turnRagSources };
 
-        const appendMessages = async (messages: ChatMessage[]) => {
+        // Only a turn whose user message is already stored can have a saved partial reply (#2269).
+        const retriedTurnUserId =
+          turnUserMessageId && existingMessageIds.has(turnUserMessageId) ? turnUserMessageId : null;
+
+        let regeneratedVariantApplied = false;
+        /**
+         * Appends messages. `onlyAfterUserId` saves them only while that user message,
+         * or a partial reply to it, is still the chat's latest row (#2269).
+         */
+        const appendMessages = async (
+          messages: ChatMessage[],
+          { onlyAfterUserId }: { onlyAfterUserId?: string } = {},
+        ) => {
           // Stateless callers never persist messages (no chat row / no real user).
-          // regenerateOnly is a read-only content preview (#1246) — never persists.
-          if (ephemeral || regenerateOnly || !chat?.id) return;
+          // regenerateOnly is a read-only content preview (#1246) — it never adds
+          // rows, and only replaces the latest reply when committed (#2212).
+          if (ephemeral || !chat?.id) return;
+          if (regenerateOnly && !persistRegeneratedVariant) return;
           if (!messages.length) return;
 
           const rows: Prisma.ChatMessageCreateManyInput[] = [];
+          const regeneratedReplies: JsonValue[] = [];
 
           for (const message of messages) {
             if (!isPresentText(message.role) || !isPresentText(message.id)) {
@@ -1924,7 +2215,11 @@ export async function action({ request }: ActionFunctionArgs) {
             const assistantMessage =
               message.role === "assistant"
                 ? withAdhdAssistMetadata(
-                    withResolvedModelMetadata(message, resolvedModelId, wasAuto),
+                    withResolvedModelMetadata(
+                      withoutModelThinking(message),
+                      resolvedModelId,
+                      wasAuto,
+                    ),
                     effectiveAdhdAssist,
                   )
                 : null;
@@ -1938,6 +2233,12 @@ export async function action({ request }: ActionFunctionArgs) {
                 : withSources
               : message;
 
+            if (regenerateOnly) {
+              if (assistantMessage)
+                regeneratedReplies.push(parseJsonText(JSON.stringify(messageToPersist)) ?? null);
+              continue;
+            }
+
             rows.push({
               chatId: chat!.id,
               messageId: message.id,
@@ -1948,12 +2249,30 @@ export async function action({ request }: ActionFunctionArgs) {
             existingMessageIds.add(message.id);
           }
 
-          if (rows.length > 0) {
-            await prisma.chatMessage.createMany({
-              data: rows,
-              skipDuplicates: true,
+          if (regeneratedReplies.length > 0 && regenerateTargetRowId) {
+            regeneratedVariantApplied = await storeRegeneratedAssistVariant({
+              chatId: chat.id,
+              expectedRowId: regenerateTargetRowId,
+              regenerated: regeneratedReplies,
+              adhdAssist: effectiveAdhdAssist,
             });
           }
+
+          if (rows.length === 0) return;
+          const replacesPartial =
+            retriedTurnUserId !== null && rows.some((row) => row.role === "assistant");
+          const startsTurn = lateReplyMayLand && rows.some((row) => row.role === "user");
+          // Otherwise a late partial for an older turn already sees a newer row and is skipped.
+          if (!replacesPartial && !startsTurn && !onlyAfterUserId) {
+            await prisma.chatMessage.createMany({ data: rows, skipDuplicates: true });
+            return;
+          }
+          await appendChatMessagesLocked({
+            chatId: chat.id,
+            rows,
+            replacePartialOf: replacesPartial ? retriedTurnUserId : null,
+            onlyAfterUserId,
+          });
         };
 
         // Persist only client-authored turns (user messages) that remain in the
@@ -2127,10 +2446,12 @@ export async function action({ request }: ActionFunctionArgs) {
               headers: fixedHeaders,
               execute: (dataStream) => {
                 dataStream.write(formatDataStreamPart("text", text));
-                if (extraJson.ragTopics) {
-                  dataStream.writeMessageAnnotation({ ragTopics: extraJson.ragTopics });
-                } else if (extraJson.ragSources) {
-                  dataStream.writeMessageAnnotation({ ragSources: extraJson.ragSources });
+                const { ragSources, ragTopics } = extraJson;
+                if (ragSources || ragTopics) {
+                  dataStream.writeMessageAnnotation({
+                    ...(ragSources && { ragSources }),
+                    ...(ragTopics && { ragTopics }),
+                  });
                 }
                 dataStream.write(formatDataStreamPart("finish_message", { finishReason: "stop" }));
               },
@@ -2139,6 +2460,7 @@ export async function action({ request }: ActionFunctionArgs) {
           return new Response(
             JSON.stringify({
               content: text,
+              ...(persistRegeneratedVariant && { applied: regeneratedVariantApplied }),
               model,
               finishReason: "stop",
               courseCode: effectiveCourseCode,
@@ -2360,7 +2682,7 @@ export async function action({ request }: ActionFunctionArgs) {
           // admin/non-admin branch), `getChatModelCapabilities(model)`, and the
           // course-RAG fetch are mutually independent — none consumes another's
           // result, they only share inputs (`model`, `effectiveCourseId`,
-          // `userQuestion`) that were already resolved earlier in the request. The
+          // `retrievalQuery`) that were already resolved earlier in the request. The
           // original code awaited them one at a time, serializing three
           // network/DB round trips into TTFB. We now fire all three at once and
           // await together.
@@ -2391,7 +2713,7 @@ export async function action({ request }: ActionFunctionArgs) {
             const ragStartedAt = Date.now();
             try {
               const hits = await findRelevantContent(
-                userQuestion,
+                retrievalQuery,
                 effectiveCourseId,
                 HYBRID_RAG_MAX_CHUNKS,
                 undefined,
@@ -2415,6 +2737,7 @@ export async function action({ request }: ActionFunctionArgs) {
             courseRagPromise,
           ]);
 
+          const toolRetrievedHits: HybridRagHit[] = [];
           const tools = buildChatToolRegistry({
             effectiveCourseId,
             webToolsEnabled,
@@ -2423,11 +2746,9 @@ export async function action({ request }: ActionFunctionArgs) {
             // model's text. A student's result is relabelled with topics before
             // the model or their browser sees it; staff keep file titles.
             onMaterialsRetrieved: async (hits) => {
-              const sources = turnRagSources;
-              if (sources !== null) {
-                for (const title of ragSourceTitles(hits)) {
-                  if (!sources.includes(title)) sources.push(title);
-                }
+              if (turnRagSources !== null) {
+                toolRetrievedHits.push(...hits);
+                turnRagSources = ragSourceLabels([...courseRagExcerpts, ...toolRetrievedHits]);
               }
               if (!isLearnerTurn || !effectiveCourseId) return null;
               const topicsByMaterial = await loadLearnerTopicsByMaterial(effectiveCourseId, hits);
@@ -2481,22 +2802,68 @@ export async function action({ request }: ActionFunctionArgs) {
 
     ${LATEST_TURN_FOCUS_INSTRUCTION}
 
+    ${MISSPELLING_TOLERANCE_INSTRUCTION}
+
+    ${FINAL_ANSWER_ONLY_INSTRUCTION}
+
+    ${SHORT_FIRST_ANSWER_INSTRUCTION}
+
+    ${BROAD_QUESTION_INSTRUCTION}
+
+    ${effectiveCourseId && !isServiceKeyCaller ? COURSE_CODE_INSTRUCTION : ""}
+
     ${effectiveCourseCode ? `Current course context: ${effectiveCourseCode} (UBCO). Do not ask the user for the course code if it's provided.` : ""}
     Be helpful, conversational, and accurate. Use markdown for formatting. For mathematical expressions, use LaTeX delimiters: inline math with $$...$$ and display math with $$...$$ on its own line.`;
 
-          const defaultCourseSystemPrompt = [
-            appendCustomInstructions(
+          // An attached file may be what the student is asking about.
+          const conversationHasAttachments = trimmedMessages.some(
+            (message) =>
+              Array.isArray(message.experimental_attachments) &&
+              message.experimental_attachments.length > 0,
+          );
+          // #1918/#1909: students get the tutor rules on every path. They sit
+          // before the course style so course staff can loosen them, but move
+          // after a saved system prompt so it cannot override them.
+          const usesCourseTutorPolicy = isLearnerTurn && !isServiceKeyCaller;
+          // #2278: staff get full solutions instead of the tutor rules.
+          const isCourseStaffTurn =
+            !isServiceKeyCaller &&
+            // Same line as materialGateFor: every non-student level is staff (admins, unit admins too).
+            courseAccess != null &&
+            courseAccess.level !== "student";
+          const layerCoursePrompt = (basePrompt: string, webSearch: boolean) => {
+            const tutorRules = usesCourseTutorPolicy
+              ? buildCourseTutorPolicyPrompt({ webSearch })
+              : isCourseStaffTurn
+                ? buildCourseStaffPrompt()
+                : "";
+            // Sessionless service-key prompts still REPLACE the base:
+            // structured JSON generation cannot carry a tutor persona
+            // above it. Admin API-key and browser sessions layer (#1606).
+            if (replacesBasePrompt) {
+              return appendCourseStyleToSystemPrompt(
+                resolvedSystemPrompt ?? basePrompt,
+                courseStyleBlock,
+              );
+            }
+            // Base, rules, course style, then a saved prompt (#1606). With a saved
+            // prompt the rules move after it so it can't override them, and the
+            // course style follows them again so staff can still loosen them.
+            const rulesLast = Boolean(resolvedSystemPrompt) && Boolean(tutorRules);
+            const layered = appendCustomInstructions(
               appendCourseStyleToSystemPrompt(
-                // Sessionless service-key prompts still REPLACE the base:
-                // structured JSON generation cannot carry a tutor persona
-                // above it. Admin API-key and browser sessions layer (#1606).
-                replacesBasePrompt
-                  ? (resolvedSystemPrompt ?? eduAiCourseDefaultPrompt)
-                  : eduAiCourseDefaultPrompt,
+                [basePrompt, rulesLast ? "" : tutorRules].filter(Boolean).join("\n\n"),
                 courseStyleBlock,
               ),
-              replacesBasePrompt ? null : resolvedSystemPrompt,
-            ),
+              resolvedSystemPrompt,
+            );
+            return rulesLast
+              ? appendCourseStyleToSystemPrompt(`${layered}\n\n${tutorRules}`, courseStyleBlock)
+              : layered;
+          };
+
+          const defaultCourseSystemPrompt = [
+            layerCoursePrompt(eduAiCourseDefaultPrompt, false),
             courseScopePolicyBlock,
           ]
             .filter(Boolean)
@@ -2524,6 +2891,18 @@ export async function action({ request }: ActionFunctionArgs) {
               );
             }
             courseRagHits = courseRagResult.hits;
+            // #2278: "Assignment 2" names a file the similarity search misses.
+            if (courseAccess) {
+              courseRagHits = await withNamedMaterialHits(
+                userQuestion,
+                effectiveCourseId,
+                courseRagHits,
+                courseAccess,
+              ).catch((error) => {
+                console.warn("[course-rag] named material lookup failed", error);
+                return courseRagHits;
+              });
+            }
             courseRagInject = shouldInjectCourseRag({
               hasCourse,
               courseRagNeeded,
@@ -2558,7 +2937,7 @@ export async function action({ request }: ActionFunctionArgs) {
           }
 
           if (effectiveCourseId) {
-            turnRagSources = ragSourceTitles(courseRagExcerpts);
+            turnRagSources = ragSourceLabels(courseRagExcerpts);
             turnRagTopics = isLearnerTurn
               ? learnerTopicLabels(courseRagExcerpts, learnerTopicsByMaterial)
               : null;
@@ -2570,18 +2949,33 @@ export async function action({ request }: ActionFunctionArgs) {
             // else could hold the answer: service-key callers (AI Tutor / Question
             // Maker) keep their own handling, an attached file may answer it, and
             // the tool loop can search again or go to the web.
-            const conversationHasAttachments = trimmedMessages.some(
-              (message) =>
-                Array.isArray(message.experimental_attachments) &&
-                message.experimental_attachments.length > 0,
+            const noCoverageEligible =
+              !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling;
+            const noCoverageIsFollowUp = trimmedMessages.some(
+              (message) => message.role === "assistant",
             );
             const noCoverageReason = resolveNoCoverageReason({
-              eligible: !isServiceKeyCaller && !conversationHasAttachments && !useToolCalling,
+              eligible: noCoverageEligible,
+              tutorPolicy: usesCourseTutorPolicy,
               courseRagNeeded,
-              isFollowUp: trimmedMessages.some((message) => message.role === "assistant"),
+              isFollowUp: noCoverageIsFollowUp,
               question: userQuestion,
               excerpts: courseRagExcerpts,
             });
+            // #2239: measure how often the general-CS skip actually fires, next
+            // to the no-coverage logging below, so prod can tell whether it's
+            // rare (safe) or common (worth tightening further).
+            if (
+              noCoverageEligible &&
+              !noCoverageIsFollowUp &&
+              courseRagExcerpts.length === 0 &&
+              isGeneralProgrammingQuestion(userQuestion)
+            ) {
+              console.info("[course-grounding] general-CS skip of the no-coverage reply", {
+                chatId: chat.id,
+                courseId: effectiveCourseId,
+              });
+            }
             if (noCoverageReason) {
               // Always on (not debug-gated) so prod can count how often this fires.
               console.info("[course-grounding] materials do not cover turn", {
@@ -2619,7 +3013,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText)}`,
+    ${buildRagSystemBlock(courseRagContextText, { tutorPolicy: usesCourseTutorPolicy, allowGeneralCsCarveOut: !isServiceKeyCaller })}`,
               };
             } else if (courseRagInject && !resolvedSystemPrompt) {
               // Default tutor chat: tell the student materials were empty.
@@ -2632,7 +3026,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 maxTokens: 8192,
                 system: `${defaultCourseSystemPrompt}
 
-    ${buildEmptyCourseRagBlock()}`,
+    ${buildEmptyCourseRagBlock({ tutorPolicy: usesCourseTutorPolicy })}`,
               };
             } else {
               streamConfig = {
@@ -2648,18 +3042,24 @@ export async function action({ request }: ActionFunctionArgs) {
 
     IMPORTANT: You have access to the full conversation history in the messages array. When users ask about previous messages or context, refer to the conversation history provided to you. DO NOT claim you cannot remember past messages.
 
-    ${LATEST_TURN_FOCUS_INSTRUCTION}`;
+    ${LATEST_TURN_FOCUS_INSTRUCTION}
+
+    ${MISSPELLING_TOLERANCE_INSTRUCTION}
+
+    ${FINAL_ANSWER_ONLY_INSTRUCTION}
+
+    ${SHORT_FIRST_ANSWER_INSTRUCTION}
+
+    ${BROAD_QUESTION_INSTRUCTION}${
+      effectiveCourseId && !isServiceKeyCaller
+        ? `
+
+    ${COURSE_CODE_INSTRUCTION}`
+        : ""
+    }`;
 
             const baseSystemPrompt = [
-              appendCustomInstructions(
-                appendCourseStyleToSystemPrompt(
-                  replacesBasePrompt
-                    ? (resolvedSystemPrompt ?? eduAiToolBasePrompt)
-                    : eduAiToolBasePrompt,
-                  courseStyleBlock,
-                ),
-                replacesBasePrompt ? null : resolvedSystemPrompt,
-              ),
+              layerCoursePrompt(eduAiToolBasePrompt, webToolsEnabled),
               courseScopePolicyBlock,
             ]
               .filter(Boolean)
@@ -2675,11 +3075,11 @@ export async function action({ request }: ActionFunctionArgs) {
             if (courseRagContextText) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildRagSystemBlock(courseRagContextText, { toolPath: true })}`;
+    ${buildRagSystemBlock(courseRagContextText, { toolPath: true, tutorPolicy: usesCourseTutorPolicy, allowGeneralCsCarveOut: !isServiceKeyCaller })}`;
             } else if (courseRagInject && !resolvedSystemPrompt) {
               toolSystemPrompt = `${toolSystemPrompt}
 
-    ${buildEmptyCourseRagBlock()}`;
+    ${buildEmptyCourseRagBlock({ tutorPolicy: usesCourseTutorPolicy })}`;
             }
 
             streamConfig = {
@@ -2949,7 +3349,7 @@ export async function action({ request }: ActionFunctionArgs) {
         ) => {
           // regenerateOnly is a read-only content preview (#1246) — never logs
           // compliance telemetry for a toggled-preview turn.
-          if (regenerateOnly) return;
+          if (regenerateOnly || previewCourseId) return;
           const trimmed = assistantText?.trim();
           if (!trimmed) return;
           const metrics = computeAdhdResponseMetrics(trimmed, {
@@ -2986,13 +3386,33 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         };
 
+        /**
+         * Swap a finished assistant reply for a safe refusal when it (or what
+         * its generated code would actually print, joined — #2296) trips the
+         * output safety check. Call this on the final text before it is
+         * persisted or returned: for the three paths that compute the full
+         * reply before sending it, the swap happens before the student ever
+         * sees it; for live token streaming, the stream has already reached
+         * the client by the time this runs, so the swap only keeps the
+         * disallowed text out of what gets saved and reused as later context.
+         */
+        const enforceOutputSafety = (assistantText: string): string => {
+          const verdict = checkOutputSafety(assistantText);
+          if (!verdict.blocked) return assistantText;
+          console.warn("[output-safety] blocked a reply", {
+            chatId: chat?.id,
+            reason: verdict.reason,
+          });
+          return OUTPUT_SAFETY_BLOCKED_REPLY;
+        };
+
         chatApiDebug("Starting LLM stream", {
           chatMode,
           model,
           supportsTools,
           courseRagNeeded,
           courseRagInject,
-          ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+          ragTopSimilarity: topSearchSimilarity(courseRagHits),
           ragChunkCount: courseRagHits.length,
           webToolsEnabled,
           forceHybridRag: effectiveForceHybridRag,
@@ -3138,9 +3558,9 @@ export async function action({ request }: ActionFunctionArgs) {
             | undefined;
           finishReason: string;
         }) => {
-          // regenerateOnly is a read-only content preview (#1246) — never
-          // persists routing/sustainability telemetry for a toggled-preview turn.
-          if (regenerateOnly) return;
+          // An unpersisted regenerateOnly preview (#1246) never persists
+          // routing/sustainability telemetry; a persisted variant is a real reply (#2212).
+          if (regenerateOnly && !persistRegeneratedVariant) return;
           await persistAiInteractionTelemetry({
             userId: actingUser.id,
             courseId: effectiveCourseId,
@@ -3159,6 +3579,31 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         };
 
+        /**
+         * Saves the partial reply of a turn that failed mid-stream, marked
+         * incomplete (#2269) by default. Pass `{ incomplete: false }` for a
+         * deliberate, complete refusal (#2338 review) — an output-safety trip
+         * isn't a partial the client should offer to continue/regenerate.
+         */
+        const persistIncompleteReply = async (
+          partialText: string,
+          finishReason: string,
+          { incomplete = true }: { incomplete?: boolean } = {},
+        ) => {
+          if (!stripThinking(partialText).trim()) return;
+          try {
+            const metadata: JsonObject = { finishReason, incomplete };
+            if (turnUserMessageId) metadata.replyTo = turnUserMessageId;
+            // Skipped if a retry or a newer turn already follows its user message.
+            await appendMessages(
+              [{ id: randomUUID(), role: "assistant", content: partialText, metadata }],
+              { onlyAfterUserId: turnUserMessageId ?? undefined },
+            );
+          } catch (err) {
+            console.error("[chat-api] failed to persist incomplete assistant message", err);
+          }
+        };
+
         const fleetStreamProbeMs = parseEnvInt(process.env.FLEET_STREAM_PROBE_MS, 10_000);
         // Probe every fleet vLLM turn (streaming, non-streaming, and oversight) so
         // connection/startup failures throw from runStreamText and Slice 2 can retry.
@@ -3174,6 +3619,46 @@ export async function action({ request }: ActionFunctionArgs) {
           // result promises then never settle (#2009), so the non-streaming
           // waits below race this to fail at once instead of hanging.
           const streamFailure = createStreamFailure();
+          let streamErrored = false;
+          // Set alongside streamErrored so onFinish can special-case an
+          // OutputSafetyBlockedError (#2338 review) rather than treating it
+          // like any other mid-stream failure.
+          let outputSafetyTripped = false;
+          // Guards persistOutputSafetyRefusal below against running twice —
+          // it's called from onError (always) and, if onFinish still manages
+          // to fire too (see that function), from there as well.
+          let outputSafetyPersisted = false;
+          /**
+           * Review #2338 round 4 (evanbones): calling `stopStream()` (below,
+           * in outputSafetyTransform) terminates the AI SDK's stitchable
+           * stream immediately. For a reply that trips in its first step, the
+           * SDK's own event-processor `flush` — the thing that normally
+           * invokes `onFinish` — sees zero recorded steps and returns before
+           * ever calling it, so the `onFinish` branch that used to persist
+           * this refusal never runs: no assistant message, no telemetry row.
+           * Persisting here, from `onError` (which the SDK always calls for
+           * an in-band `error` part, independent of whether flush later
+           * decides to call `onFinish`), doesn't depend on that internal
+           * flush behavior at all. The flag makes this safe to also call from
+           * `onFinish` for the rarer case where an earlier step already
+           * completed before the trip (recordedSteps non-empty, so `onFinish`
+           * still fires) — second call is a no-op.
+           */
+          const persistOutputSafetyRefusal = async (finishReason: string) => {
+            if (outputSafetyPersisted) return;
+            outputSafetyPersisted = true;
+            await persistIncompleteReply(OUTPUT_SAFETY_BLOCKED_REPLY, finishReason, {
+              incomplete: false,
+            });
+            await persistTurnTelemetry({
+              responseText: OUTPUT_SAFETY_BLOCKED_REPLY,
+              usage: undefined,
+              finishReason,
+            });
+          };
+          // A stall aborts the whole turn (tools, later steps); kept apart from
+          // streamAbortController, which means the client cancelled.
+          const stallAbortController = new AbortController();
 
           // The AI SDK returns synchronously, but several compatible adapters and
           // long-standing route tests return a promise. Normalizing both shapes
@@ -3185,9 +3670,46 @@ export async function action({ request }: ActionFunctionArgs) {
             // assertion only re-states that assembly, which the accumulating object
             // type cannot carry on its own.
             ...(streamConfig as Parameters<typeof streamText>[0]),
+            // A connection dropped mid-reply reaches onError instead of erroring the response body.
+            // Stall timeout is local-only: cloud reasoning models can pause long between chunks.
+            model: wrapLanguageModel({
+              model: streamConfig.model,
+              middleware: [
+                streamErrorPartMiddleware,
+                ...(parsedModel.providerId === "vllm" || parsedModel.providerId === "ollama"
+                  ? [
+                      streamStallTimeoutMiddleware(
+                        aiStreamStallTimeoutMs(),
+                        aiStreamFirstTokenTimeoutMs(),
+                        (error) => stallAbortController.abort(error),
+                      ),
+                    ]
+                  : []),
+              ],
+            }),
             experimental_output: structuredOutput,
+            // #2296/#2338: outputSafetyTransform must run after stripThinkingTransform
+            // so it only ever checks the visible (post-<think>) text. Review
+            // (#2338): only wired up for the pure live-streaming path. The
+            // oversight, structured-Assist, and non-streaming paths below all
+            // read the fully materialized result themselves and call
+            // checkOutputSafety directly on the complete text — adding this
+            // transform there too meant it always tripped first, on the same
+            // text, and its `error` part surfaced as a generic provider
+            // failure (and a spurious vLLM-fleet "unhealthy host" retry)
+            // instead of the refusal those paths already produce correctly.
+            experimental_transform: [
+              stripThinkingTransform(),
+              emptyReplyTransform(),
+              ...(streaming && !needsOversight && !structuredAssistOutput
+                ? [outputSafetyTransform()]
+                : []),
+            ],
             providerOptions: usageProviderOptions(parsedModel.providerId),
-            abortSignal: streamAbortController.signal,
+            abortSignal: AbortSignal.any([
+              streamAbortController.signal,
+              stallAbortController.signal,
+            ]),
             onChunk: probe
               ? () => {
                   probe.hooks.signalReady();
@@ -3205,6 +3727,37 @@ export async function action({ request }: ActionFunctionArgs) {
                 : async ({ text, usage, finishReason, response }) => {
                     probe?.hooks.signalReady();
                     if (!streaming) {
+                      return;
+                    }
+                    if (streamErrored) {
+                      if (outputSafetyTripped) {
+                        // #2338 review round 4: onError already persisted the
+                        // refusal (and its telemetry) — see
+                        // persistOutputSafetyRefusal above for why this can't
+                        // wait for onFinish. This call is only a safety net
+                        // for the rare case onFinish still fires (an earlier
+                        // step already completed before the trip); the flag
+                        // inside makes it a no-op when onError already ran.
+                        await persistOutputSafetyRefusal(String(finishReason ?? "error"));
+                        return;
+                      }
+                      // A mid-stream abort for any other reason must still not
+                      // persist the raw partial text unchecked.
+                      const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
+                      await persistIncompleteReply(
+                        enforceOutputSafety(text || extractAssistantText(response?.messages)),
+                        String(finishReason ?? "error"),
+                      );
+                      await persistTurnTelemetry({
+                        responseText: text ?? "",
+                        usage: {
+                          promptTokens: normalizedUsage.promptTokens ?? undefined,
+                          completionTokens: normalizedUsage.completionTokens ?? undefined,
+                          totalTokens: normalizedUsage.totalTokens ?? undefined,
+                        },
+                        finishReason: String(finishReason ?? "stop"),
+                      });
+                      // onError already closed StreamData and sent the error part; a failed turn saves no reply.
                       return;
                     }
                     const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
@@ -3227,7 +3780,9 @@ export async function action({ request }: ActionFunctionArgs) {
                       ...turnSourcesAnnotation(),
                     });
                     void streamData?.close();
-                    const assistantText = text || extractAssistantText(response?.messages);
+                    const assistantText = enforceOutputSafety(
+                      text || extractAssistantText(response?.messages),
+                    );
                     if (assistantText) {
                       await appendMessages([
                         {
@@ -3247,10 +3802,18 @@ export async function action({ request }: ActionFunctionArgs) {
                       });
                     }
                   },
-            onError: ({ error }) => {
+            onError: async ({ error }) => {
+              streamErrored = true;
+              if (error instanceof OutputSafetyBlockedError) {
+                outputSafetyTripped = true;
+                // Review #2338 round 4: must happen here, not only in
+                // onFinish — see persistOutputSafetyRefusal's comment above.
+                await persistOutputSafetyRefusal("content-filter");
+              }
               logStreamError(error, streamTrace);
               probe?.hooks.signalError(error);
-              void streamData?.close();
+              // A stalled tool turn can report more than one error; the first one closes StreamData.
+              void streamData?.close().catch(() => {});
               streamFailure.fail(error instanceof Error ? error : new Error(String(error)));
             },
           });
@@ -3318,6 +3881,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 failedPick,
                 resolvedModelId,
                 jobType,
+                error,
                 affinityKey: isServiceKeyCaller
                   ? (chat?.id ?? undefined)
                   : (chat?.id ?? actingUser.id),
@@ -3439,7 +4003,7 @@ export async function action({ request }: ActionFunctionArgs) {
               ]),
               streamAbortController.signal,
             );
-            const text = consumed[0];
+            const text = stripThinking(consumed[0] ?? "");
             usage = consumed[1];
             finishReason = consumed[2];
             sources = consumed[3];
@@ -3481,15 +4045,16 @@ export async function action({ request }: ActionFunctionArgs) {
               : emptyOversightAuditResult();
             oversightStage = "application";
 
-            finalText = structuredAssistOutput
-              ? ensureAdhdAssistDiagram({
-                  text: audited.text || draft,
-                  userText: lastUserText,
-                })
-              : audited.text || draft;
+            finalText = enforceOutputSafety(
+              structuredAssistOutput
+                ? ensureAdhdAssistDiagram({
+                    text: audited.text || draft,
+                    userText: lastUserText,
+                  })
+                : audited.text || draft,
+            );
             const normalizedOversightUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
-            // Both helpers no-op internally for regenerateOnly (#1246) — a
-            // read-only content preview shouldn't double-count a turn.
+            // Both helpers no-op internally for an unpersisted regenerateOnly preview (#1246).
             await persistTurnTelemetry({
               responseText: finalText,
               usage: {
@@ -3585,6 +4150,7 @@ export async function action({ request }: ActionFunctionArgs) {
             return new Response(
               JSON.stringify({
                 content: finalText,
+                ...(persistRegeneratedVariant && { applied: regeneratedVariantApplied }),
                 model,
                 usage,
                 finishReason,
@@ -3595,7 +4161,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode: effectiveCourseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
                 ragLatencyMs,
@@ -3640,7 +4206,7 @@ export async function action({ request }: ActionFunctionArgs) {
           try {
             await result.consumeStream?.();
             // These never settle after an abort (#2009); see untilAborted.
-            const [text, usage, finishReason, sources, reasoning, response] = await untilAborted(
+            const [rawText, usage, finishReason, sources, reasoning, response] = await untilAborted(
               raceStreamFailure(resultFailed, [
                 result.text,
                 result.usage,
@@ -3651,6 +4217,8 @@ export async function action({ request }: ActionFunctionArgs) {
               ]),
               streamAbortController.signal,
             );
+            // An orphan `</think>` survives the stream transform; see stripThinking.
+            const text = stripThinking(rawText ?? "");
             providerResultResolved = true;
 
             const renderedText = renderAdhdStructuredResponse({
@@ -3661,7 +4229,7 @@ export async function action({ request }: ActionFunctionArgs) {
             // JSON/Markdown when constrained decoding is ignored or malformed.
             // Without oversight there is no later application pass to restore the
             // canonical ladder/diagram contract, so reject the result instead.
-            const normalizedText = renderedText
+            const compliantText = renderedText
               ? forceDeterministicCompliance(renderedText, {
                   wordCap: adhdWordCap,
                   profile: adhdProfile ?? "full_tutoring",
@@ -3670,9 +4238,10 @@ export async function action({ request }: ActionFunctionArgs) {
                   userText: lastUserText,
                 })
               : null;
-            if (!normalizedText) {
+            if (!compliantText) {
               throw new Error("Provider returned invalid structured Assist output");
             }
+            const normalizedText = enforceOutputSafety(compliantText);
 
             const messagesToPersist = buildOverseenAssistantMessagesToPersist(
               response?.messages,
@@ -3743,6 +4312,7 @@ export async function action({ request }: ActionFunctionArgs) {
             return new Response(
               JSON.stringify({
                 content: normalizedText,
+                ...(persistRegeneratedVariant && { applied: regeneratedVariantApplied }),
                 model,
                 usage,
                 finishReason,
@@ -3753,7 +4323,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
               }),
@@ -3849,7 +4419,7 @@ export async function action({ request }: ActionFunctionArgs) {
             await result.consumeStream?.();
 
             // These never settle after an abort (#2009); see untilAborted.
-            const [text, usage, finishReason, sources, reasoning, response] = await untilAborted(
+            const [rawText, usage, finishReason, sources, reasoning, response] = await untilAborted(
               raceStreamFailure(resultFailed, [
                 result.text,
                 result.usage,
@@ -3860,11 +4430,30 @@ export async function action({ request }: ActionFunctionArgs) {
               ]),
               streamAbortController.signal,
             );
+            // An orphan `</think>` survives the stream transform; see stripThinking.
+            // #2296: swapped for a safe refusal before it's persisted or returned
+            // below — the full non-streaming response isn't sent until later in
+            // this block, so a blocked reply here never reaches the client. The
+            // response.messages branch just below persists the provider's own
+            // messages directly; review (#2338) found checking each message's
+            // own raw content independently could disagree with this verdict
+            // (see applyOutputSafetyVerdict above), so the single verdict
+            // computed here is what's applied to every persisted message too.
+            const strippedText = stripThinking(rawText ?? "");
+            const safetyVerdict = checkOutputSafety(strippedText);
+            if (safetyVerdict.blocked) {
+              console.warn("[output-safety] blocked a reply", {
+                chatId: chat?.id,
+                reason: safetyVerdict.reason,
+              });
+            }
+            const text = safetyVerdict.blocked ? OUTPUT_SAFETY_BLOCKED_REPLY : strippedText;
             providerResultResolved = true;
 
             if (response?.messages?.length) {
               const assistantMessages: ChatMessage[] = response.messages
                 .filter((message) => message.role === "assistant")
+                .map((message) => applyOutputSafetyVerdict(safetyVerdict.blocked, message))
                 .map((message) => ({
                   ...chatMessageSchema.parse(message),
                   metadata: {
@@ -3892,8 +4481,7 @@ export async function action({ request }: ActionFunctionArgs) {
             }
 
             const normalizedUsage = coalesceTokenUsage(tokenUsageSchema.parse(usage));
-            // Both helpers no-op internally for regenerateOnly (#1246) — a
-            // read-only content preview shouldn't double-count a turn.
+            // Both helpers no-op internally for an unpersisted regenerateOnly preview (#1246).
             await persistTurnTelemetry({
               responseText: text ?? "",
               usage: {
@@ -3920,6 +4508,7 @@ export async function action({ request }: ActionFunctionArgs) {
             return new Response(
               JSON.stringify({
                 content: text,
+                ...(persistRegeneratedVariant && { applied: regeneratedVariantApplied }),
                 model,
                 usage,
                 finishReason,
@@ -3930,7 +4519,7 @@ export async function action({ request }: ActionFunctionArgs) {
                 responseId: response?.id,
                 courseCode: effectiveCourseCode,
                 chatId: chat?.id,
-                ragTopSimilarity: courseRagHits[0]?.similarity ?? null,
+                ragTopSimilarity: topSearchSimilarity(courseRagHits),
                 ragChunkCount: courseRagHits.length,
                 ragContextTokenEstimate: ragContextTokenEstimateForCourseRagHits(courseRagHits),
                 ragLatencyMs,

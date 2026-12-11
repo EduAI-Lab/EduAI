@@ -74,7 +74,7 @@ test.beforeAll(async ({ playwright }) => {
 // ===========================================================================
 
 test.describe("Admin (admin@eduai.local) — console UI walkthrough", () => {
-  test("rail's Administration tray lists every admin page; each loads without redirect", async ({
+  test("rail's Administration link opens User Management; the Administration menu reaches every admin page", async ({
     page,
     playwright,
   }) => {
@@ -85,27 +85,18 @@ test.describe("Admin (admin@eduai.local) — console UI walkthrough", () => {
       await page.goto(`${CORE_URL}/dashboard`);
       await page.waitForLoadState("networkidle");
 
-      // The Administration entry (rbac/nav.ts ADMIN_NAV) opens a flyout tray
-      // beside the rail; its links only exist while the tray is open, and
-      // choosing one closes it — so every link below reopens the tray first.
-      const adminTrayTrigger = page.getByRole("button", { name: "Administration" });
-      const adminTray = page.getByRole("dialog", { name: "Administration" });
-      await expect(adminTrayTrigger).toBeVisible();
-      await adminTrayTrigger.click();
-
-      // Click through, not just goto, for at least the first link to prove
-      // the expanded nav itself is wired up correctly. `exact: true` is
-      // required — the dashboard's admin-console card also has an accessible
-      // name starting with "User management" (its description text folds in),
-      // which a plain substring match would also hit.
-      const userManagementNavLink = adminTray.getByRole("link", {
-        name: "User Management",
-        exact: true,
-      });
-      await expect(userManagementNavLink).toBeVisible();
-      await userManagementNavLink.click();
+      // The rail's Admin entry (rbac/nav.ts ADMIN_NAV) goes straight
+      // to User Management; every admin page then shows the Administration
+      // menu beside it, which stays open across admin pages.
+      const adminRailLink = page.getByRole("link", { name: "Admin", exact: true });
+      await expect(adminRailLink).toBeVisible();
+      await adminRailLink.click();
       await page.waitForURL(/\/admin\/users/);
       await expect(page).not.toHaveURL(/\/auth\/login/);
+      const adminMenu = page.getByRole("navigation", { name: "Administration" });
+      await expect(
+        adminMenu.getByRole("link", { name: "User Management", exact: true }),
+      ).toHaveAttribute("aria-current", "page");
 
       // Click each remaining Administration link (not page.goto) so the nav
       // itself is proven wired up, and assert page-specific content (each
@@ -120,8 +111,9 @@ test.describe("Admin (admin@eduai.local) — console UI walkthrough", () => {
         { path: "/admin/cron-jobs", navName: "Cron Jobs", pageTitle: "Cron Jobs" },
       ];
       for (const { path, navName, pageTitle } of adminLinks) {
-        await adminTrayTrigger.click();
-        const navLink = adminTray.getByRole("link", { name: navName, exact: true });
+        // A count badge (e.g. "3 unhandled") joins the link's name, so match
+        // the label at the start rather than the whole name.
+        const navLink = adminMenu.getByRole("link", { name: new RegExp(`^${navName}( |$)`) });
         await expect(navLink).toBeVisible();
         await navLink.click();
         await page.waitForURL(new RegExp(path.replace(/\//g, "\\/")));
@@ -153,7 +145,8 @@ test.describe("Admin (admin@eduai.local) — console UI walkthrough", () => {
     try {
       await skipDashboardTour(page);
       await injectSession(page, ctx);
-      await page.goto(`${CORE_URL}/admin/settings`);
+      // The instructor policies sit on the Roles tab.
+      await page.goto(`${CORE_URL}/admin/settings?tab=roles`);
       await page.waitForLoadState("networkidle");
 
       // admin.settings.tsx renders each policy-flags.ts entry as a Radix
@@ -187,67 +180,48 @@ test.describe("Admin (admin@eduai.local) — console UI walkthrough", () => {
     }
   });
 
-  // Closes the doc's "System Logs page content beyond 'loads without
-  // redirecting'" gap: trigger a real PATCH /api/policies (which
-  // apps/core/app/routes/api/policies.ts writes an audit_logs row with
-  // actionCode POLICY_FLAG_UPDATED) and assert the row actually renders, not
-  // just that the page loads.
-  //
-  // This row lands on the SECURITY tab, not the default "Audit" one — a
-  // first draft of this test assumed otherwise and failed against the live
-  // stack. `db.auditlog.server.ts`'s `buildAuditLogWhere` deliberately
-  // excludes `category: "SECURITY"` rows from the Audit tab's query unless
-  // `includeSecurity`/an explicit `category` filter says otherwise ("Security
-  // tab queries are always hard-scoped to SECURITY so caller mistakes cannot
-  // leak tabs" — same comment, other direction), and `policies.ts` tags this
-  // action `category: "SECURITY"` (toggling a permission gate is a security
-  // control change, verified live: 150 of the seed+run's 305 total audit_logs
-  // rows carry that category and are invisible on the Audit tab by design).
-  test("System Logs (Security tab) renders a real audit-log row after a policy change", async ({
+  // Exercise the real policy-write audit path without changing a permission
+  // that a parallel role-boundary test relies on.
+  test("System Logs (Security tab) renders its own audit-log row after a policy write", async ({
     page,
     playwright,
   }) => {
     const ctx = await newAuthedContext(playwright, USERS.admin);
-    const flagKey = "instructors.canManageEnrollments";
-    let before: boolean | undefined;
+    const flagKey = "chat.webToolsEnabled";
+    const requestId = `e2e-policy-audit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    // A documentation-only address isolates this request from other tests' log rows.
+    const ipAddress = "192.0.2.235";
     try {
       const beforeRes = await ctx.get(`${CORE_URL}/api/policies`);
-      before = (await beforeRes.json()).policies[flagKey] as boolean;
-
+      expect(beforeRes.status()).toBe(200);
+      const before = (await beforeRes.json()).policies[flagKey] as boolean;
       const patchRes = await ctx.patch(`${CORE_URL}/api/policies`, {
-        data: { key: flagKey, value: !before },
+        headers: { "x-request-id": requestId, "x-forwarded-for": ipAddress },
+        data: { key: flagKey, value: before },
       });
       expect(patchRes.status()).toBe(200);
 
-      // The PATCH response above is already awaited, and policies.ts's
-      // fire-and-forget logAuditAction call commits well within a real
-      // network round trip (verified directly against the DB: the row lands
-      // within tens of milliseconds) — so a single fresh navigation is enough.
       await skipDashboardTour(page);
       await injectSession(page, ctx);
-      await page.goto(`${CORE_URL}/admin/logs?tab=security`);
-      await page.waitForLoadState("networkidle");
-
-      await expect(page.getByText("POLICY_FLAG_UPDATED").first()).toBeVisible({
-        timeout: 15_000,
+      const query = new URLSearchParams({
+        tab: "security",
+        actionCode: "POLICY_FLAG_UPDATED",
+        ipAddress,
       });
-      // The Security tab's table (unlike the Audit tab's) has no Entity
-      // column at all — Created/Action/Actor/Outcome/Route/IP/Details only
-      // (verified live). Open the row's "View details" dialog instead, which
-      // renders the full row including entityLabel/details, to confirm this
-      // is *this* change and not a stale pre-existing row that happens to
-      // share the actionCode.
-      await page
-        .getByRole("row", { name: /POLICY_FLAG_UPDATED/ })
-        .first()
-        .getByRole("button", { name: "View details" })
-        .click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible();
-      await expect(dialog.getByText(flagKey).first()).toBeVisible();
+      // Audit persistence is asynchronous. Retry the read rather than assuming
+      // that the PATCH response means the log row is already committed.
+      await expect(async () => {
+        await page.goto(`${CORE_URL}/admin/logs?${query}`);
+        await page
+          .getByRole("row", { name: /POLICY_FLAG_UPDATED/ })
+          .first()
+          .getByRole("button", { name: "View details" })
+          .click({ timeout: 3000 });
+        const dialog = page.getByRole("dialog");
+        await expect(dialog.locator("pre")).toContainText(requestId, { timeout: 3000 });
+        await expect(dialog.locator("pre")).toContainText(flagKey);
+      }).toPass({ timeout: 20_000 });
     } finally {
-      // restore default so this test doesn't leak state into other tests
-      await ctx.patch(`${CORE_URL}/api/policies`, { data: { key: flagKey, value: before } });
       await ctx.dispose();
     }
   });

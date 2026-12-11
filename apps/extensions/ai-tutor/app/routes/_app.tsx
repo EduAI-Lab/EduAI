@@ -1,14 +1,18 @@
 import { useCallback, useState } from "react";
 import { Link, Outlet, useLocation, useMatches, useNavigate } from "react-router";
 import {
+  GettingStartedButton,
   OnboardingChecklist,
   PageTourButton,
   AIServiceHistoryPanel,
   AIServiceIndicators,
   BugReportDialog,
+  BugReportTriggerButton,
   CommandSearchButton,
   NavShell,
   ThemeToggle,
+  TRAY_TITLES,
+  appRailEntries,
   termLabel,
   useAiServiceStatus,
   useHistoryOnOpen,
@@ -18,12 +22,15 @@ import {
   type NavShellCourse,
   type NavShellEntry,
   type NavShellModel,
+  type SectionNavConfig,
 } from "@eduai/ui";
 import { assistantPlacementFor, ExtensionHelpAssistant } from "@eduai/ui/assistant";
 import { getCoreDashboardUrl, getCoreStatusUrl, getCoreUrl } from "../lib/coreUrl";
 import {
   IconArrowLeft,
   IconBooks,
+  IconBrain,
+  IconBug,
   IconDashboard,
   IconHelpCircle,
   IconSettings,
@@ -35,8 +42,21 @@ import { toast } from "sonner";
 import api from "~/lib/api";
 import { useLocalUser } from "~/hooks/useLocalUser";
 import { getNavForUser } from "~/lib/rbac/nav";
+import {
+  ADMIN_SECTIONS,
+  adminSectionFrom,
+  adminSectionHref,
+  type AdminSectionKey,
+} from "~/lib/admin-sections";
 import type { AtNavItemKey, AtUser } from "~/lib/rbac/types";
 import { courseCode, courseName, courseTerm, courseYear } from "~/lib/course-display";
+
+/** The icons the admin console's tabs had, now on its Administration menu. */
+const ADMIN_SECTION_ICONS = {
+  "bug-reports": IconBug,
+  "ai-settings": IconSettings,
+  "ai-oversight": IconBrain,
+} satisfies Record<AdminSectionKey, Icon>;
 import { CURRENT_APP_ID, getLauncherApps } from "~/lib/apps";
 import { getRouteCourseId } from "~/lib/route-course";
 import { CommandPalette, AITUTOR_COMMAND_EVENT } from "~/components/command/CommandPalette";
@@ -101,7 +121,22 @@ function buildAtNavModel({
       });
     }
   }
-  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle });
+  const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user.role);
+  // #2351 (round 4): cross-platform switching (EduAI/AI Tutor/Question
+  // Maker) lives in the permanent top tiles now, not injected into this
+  // list. Ask AI isn't one of those tiles — it's part of Core, not a
+  // platform of its own — so without this it had no way in from here at
+  // all (review on #2360); restored as a regular link, same as Core's own
+  // rail already does for its own pages.
+  entries.push(
+    ...appRailEntries(
+      launcherApps.filter((app) => app.id === "course-chat"),
+      [CURRENT_APP_ID],
+    ),
+  );
+  // Goes straight to Help & guide (#2351) — Report a bug is its own
+  // separate rail tile, so a tray here would just duplicate it.
+  entries.push({ kind: "tray", tray: "help", label: "Help", icon: IconHelpCircle, href: "/help" });
 
   const loadCourses = async (): Promise<NavShellCourse[]> => {
     const page = await api.listCourses({ pageSize: NAV_COURSES_PAGE_SIZE });
@@ -133,7 +168,7 @@ function buildAtNavModel({
     helpLinks: [{ key: "help", label: "Help & guide", href: "/help", icon: IconHelpCircle }],
     coursesHref,
     loadCourses,
-    launcherApps: visibleAppsForRole(getLauncherApps(launcherCourseId), user.role),
+    launcherApps,
     currentAppId: CURRENT_APP_ID,
     onLogout,
     onReportBug,
@@ -149,7 +184,8 @@ function HeaderBreadcrumbs() {
   // Anchors the lesson tour's "climb back up a level" step.
   return (
     <div data-tour="shell-breadcrumbs" className="min-w-0">
-      <ShellBreadcrumbs items={items} />
+      {/* The trail opens with the app's name, so it's always clear you're in AI Tutor. */}
+      <ShellBreadcrumbs items={[{ label: "AI Tutor", href: "/dashboard" }, ...items]} />
     </div>
   );
 }
@@ -208,7 +244,7 @@ function AppLayoutInner() {
       description: data.description,
       bugType: data.bugType,
       isAnonymous: data.isAnonymous,
-      // The dialog fills these only after the reporter opts in; otherwise they stay null.
+      // The dialog fills these only when their toggles are on; otherwise they stay null.
       consoleLogs: data.consoleLogs ?? null,
       networkLogs: data.networkLogs ?? null,
       screenshot: data.screenshot ?? null,
@@ -228,6 +264,22 @@ function AppLayoutInner() {
       });
     }
   };
+
+  // The admin console's sections sit in the Administration menu beside it,
+  // as Core's admin pages do.
+  const adminNav: SectionNavConfig | undefined =
+    pathname === "/admin" && user.role === "ADMIN"
+      ? {
+          title: TRAY_TITLES.admin,
+          activeKey: adminSectionFrom(search),
+          links: ADMIN_SECTIONS.map(({ key, label }) => ({
+            key,
+            label,
+            href: adminSectionHref(key),
+            icon: ADMIN_SECTION_ICONS[key],
+          })),
+        }
+      : undefined;
 
   const model = buildAtNavModel({
     user,
@@ -249,12 +301,14 @@ function AppLayoutInner() {
       // header's title only labels the mobile bar.
       headingInPage
       courseNav={courseNav}
+      sectionNav={adminNav}
       headerActions={
         <>
           <CommandSearchButton eventName={AITUTOR_COMMAND_EVENT} />
           <AIServiceIndicators
             cloud={aiStatus.cloud}
             cloudLabel="Managed cloud AI"
+            showCloud={aiStatus.cloudEnabled}
             ubc={aiStatus.ubc}
             ubcHistory={
               <AIServiceHistoryPanel
@@ -281,9 +335,16 @@ function AppLayoutInner() {
             coreCourseId={coreCourseId}
             placement={assistantPlacementFor(pathname, CHAT_SCREEN_PREFIXES)}
           />
+          <GettingStartedButton
+            platform="ai-tutor"
+            userId={user.id}
+            role={user.role}
+            pathname={pathname}
+            navigate={navigate}
+          />
           <PageTourButton platform="ai-tutor" pathname={pathname} role={user.role} />
-          {/* Last, so it sits in the header's top-right corner (#1754). The
-              bug report moved into the rail's Help tray. */}
+          <BugReportTriggerButton onClick={handleOpenBugReport} />
+          {/* Last, so it sits in the header's top-right corner (#1754). */}
           <AiTutorPageHelp role={user.role} />
         </>
       }
@@ -295,20 +356,25 @@ function AppLayoutInner() {
             onOpenChange={handleBugReportOpenChange}
             onSubmit={handleSubmitBugReport}
             captureScreenshot={captureScreenshot}
+            clearScreenshot={clearScreenshot}
             getCapturedData={getCapturedData}
           />
         </>
       }
     >
-      {pathname === "/dashboard" && (
+      {/* The admin dashboard places its own Getting started card in its grid. */}
+      {pathname === "/dashboard" && user.role !== "ADMIN" ? (
         <OnboardingChecklist
           platform="ai-tutor"
           userId={user.id}
           role={user.role}
           navigate={navigate}
-        />
+        >
+          <Outlet />
+        </OnboardingChecklist>
+      ) : (
+        <Outlet />
       )}
-      <Outlet />
     </NavShell>
   );
 }

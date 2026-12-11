@@ -51,6 +51,8 @@
  */
 
 import express from "express";
+import { z } from "zod";
+import { loadStudentPreview } from "../services/studentPreview.js";
 import { prisma } from "../config/database.js";
 import { requireRole, isCourseAdmin } from "../middleware/auth.js";
 import {
@@ -74,6 +76,7 @@ import {
 import { calculateCourseProgressBatch, progressBucket } from "../services/progressCalculation.js";
 import {
   CourseMutationError,
+  countContent,
   importCourseContentForUser,
   publishCourseForUser,
   unpublishCourseForUser,
@@ -84,6 +87,7 @@ import {
   listCoreAdminUsers,
   listEduAiCourseEnrollmentsServiceKey,
   listEduAiCourses,
+  validateCoreStudentPreview,
 } from "../services/eduaiClient.js";
 import {
   indexCoreCoursesById,
@@ -107,7 +111,7 @@ import {
   importExternalCourseForUser,
 } from "../services/importTaughtCoursesService.js";
 import { listAdminBugReports } from "../services/bugReports.js";
-import { listBankQuestions } from "../services/bankQuestions.js";
+import { getBankQuestion, listBankQuestions } from "../services/bankQuestions.js";
 import { logSafeError, sendSafeError } from "../utils/safeErrors.js";
 import { gateCourseById } from "../middleware/liveCoursePrincipal.js";
 import {
@@ -124,6 +128,51 @@ import {
 const router = express.Router();
 
 router.use("/courses/:courseId", gateCourseById());
+
+const positivePreviewId = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .pipe(z.number().int().min(1).max(2147483647));
+const previewQuery = z
+  .object({
+    moduleId: positivePreviewId.optional(),
+    lessonId: positivePreviewId.optional(),
+    figureId: positivePreviewId.optional(),
+    page: positivePreviewId.refine((page) => page <= 1000).optional(),
+  })
+  .refine(
+    ({ moduleId, lessonId, figureId }) =>
+      (!lessonId || Boolean(moduleId)) && (!figureId || Boolean(lessonId)),
+  );
+
+router.get("/student-preview/:coreOfferingId", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const query = previewQuery.safeParse(req.query);
+  if (!query.success) return res.status(400).json({ error: "Invalid preview request" });
+  try {
+    const course = await validateCoreStudentPreview(
+      req.params.coreOfferingId,
+      getEduAiCookieForRequest(req),
+    );
+    if (!course) {
+      return res.status(410).json({ error: "Return to Core and restart Student Preview." });
+    }
+    const result = await loadStudentPreview(course, {
+      ...query.data,
+      page: query.data.page ?? 1,
+    });
+    if (result.status === 404)
+      return res.status(404).json({ error: "Preview unavailable for this course" });
+    if (result.figure) {
+      res.set({ "Content-Type": result.figure.mimeType, "X-Content-Type-Options": "nosniff" });
+      return res.send(result.figure.bytes);
+    }
+    return res.json(result.data);
+  } catch (error) {
+    return sendSafeError(res, error, "Unable to load student preview");
+  }
+});
 
 const COURSE_COLLECTION_AUTH_UNAVAILABLE_CODE = "COURSE_COLLECTION_AUTH_UNAVAILABLE";
 const COURSE_COLLECTION_AUTH_UNAVAILABLE_MESSAGE = "Course collection authorization unavailable";
@@ -684,7 +733,7 @@ router.post(
  * Only EduAI-imported courses have a bank; a native course returns 400 rather
  * than a misleading empty list.
  * Returns `{ questions, hasMore, nextOffset }`. The service reads as many Core
- * pages as it needs to fill `limit` *usable* rows, so a run of long-answer or
+ * pages as it needs to fill `limit` *usable* rows, so a run of
  * select-all-that-apply questions no longer returns an empty picker (#1652
  * review). `hasMore` can only ever say "there may be more" — never an exact
  * remaining count, since the filter runs after Core already paged, and no
@@ -730,9 +779,56 @@ router.get(
 );
 
 /**
+ * `GET /courses/:courseId/bank-questions/:questionId` — one shared question,
+ * used to prefill an activity when QM sends a question to AI Tutor.
+ *
+ * Auth and course checks match the list route above.
+ * Returns `{ question }` in the list item shape; 404 when Core has no such
+ * question, it belongs to another course, or it is not shared; 422 with a
+ * plain-English reason for select-all-that-apply questions.
+ */
+router.get(
+  "/courses/:courseId/bank-questions/:questionId",
+  requireRole(["INSTRUCTOR", "UNIT_ADMIN", "ADMIN"]),
+  async (req, res) => {
+    const authUser = req.user;
+    const courseId = Number(req.params.courseId);
+    if (!Number.isFinite(courseId)) {
+      return res.status(400).json({ error: "Invalid course id" });
+    }
+
+    try {
+      const course = await prisma.courseOffering.findUnique({
+        where: { id: courseId },
+        include: { instructors: { select: { userId: true } } },
+      });
+      if (!course) return res.status(404).json({ error: "Course not found" });
+      if (!(await isCourseAdmin(authUser, course))) {
+        return res.status(403).json({ error: "Not authorized for this course" });
+      }
+      if (!course.coreOfferingId) {
+        return res.status(400).json({ error: "Course was not imported from EduAI" });
+      }
+
+      // Core ids are cuid-like; anything else (e.g. "..") must never reach the Core URL.
+      if (!/^[A-Za-z0-9_-]+$/.test(req.params.questionId)) {
+        return res.status(404).json({ error: "Question not found" });
+      }
+      const result = await getBankQuestion(course.coreOfferingId, req.params.questionId);
+      if (result.error) return res.status(result.status).json({ error: result.error });
+      res.json({ question: result.question });
+    } catch (error) {
+      logSafeError("[eduai] Failed to load bank question", error);
+      return respondEduAiUpstreamError(res, error, "Unable to load the question");
+    }
+  },
+);
+
+/**
  * GET /courses/:courseId — single course details + membership check.
  *
- * Auth: enrolled student, TA, course instructor, unit admin, or admin.
+ * Auth: enrolled student (published course only, #1405), TA, course
+ * instructor, unit admin, or admin.
  *
  * Why: this route's own membership check reads the local `CourseEnrollment`
  * mirror, so a stale mirror isn't just a display bug here — it's an
@@ -848,6 +944,23 @@ router.get("/courses/:courseId", async (req, res) => {
       return res.status(403).json({ error: "Not authorized for this course" });
     }
 
+    // A student may open a course only once it's published, the same rule Core
+    // and Question Maker apply (#1405). TAs keep access so they can preview it.
+    // Core's isPublished is the only source, so a Core outage fails closed.
+    if (isLearner && liveEnrollment?.role === "STUDENT") {
+      if (coreUnavailable) {
+        return res.status(503).json({
+          error: LIVE_ENROLLMENT_AUTH_UNAVAILABLE_MESSAGE,
+          code: LIVE_ENROLLMENT_AUTH_UNAVAILABLE_CODE,
+        });
+      }
+      if (coreCourse?.isPublished !== true) {
+        return res
+          .status(403)
+          .json({ error: "This course isn't published yet", code: "COURSE_UNPUBLISHED" });
+      }
+    }
+
     // The caller's role *on this course* (not their global effective role). The
     // client gates course-detail staff tabs on this so a global-effective TA who
     // is only a STUDENT on this course sees no staff tabs (#1644). Learners get
@@ -857,7 +970,12 @@ router.get("/courses/:courseId", async (req, res) => {
       ? (liveEnrollment?.role ?? null)
       : (liveStaffPrincipal?.role ?? liveStaffPrincipal?.kind ?? null);
 
-    res.json({ ...mapCourseOffering(course, coreCourse), viewerRole });
+    // #2170: the staff setup steps need to know whether any lesson or activity exists.
+    const contentCounts = isLearner
+      ? undefined
+      : await countContent({ module: { courseOfferingId: courseId } });
+
+    res.json({ ...mapCourseOffering(course, coreCourse), viewerRole, contentCounts });
   } catch (e) {
     sendSafeError(res, e, "Internal server error");
   }

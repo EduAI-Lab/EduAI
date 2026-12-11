@@ -21,12 +21,14 @@ const FALLBACK: PageHelpContent = {
 
 function chatHelp(isStaff: boolean): PageHelpContent {
   return {
-    title: "Course chat",
+    title: "Ask AI",
     summary:
       "Ask questions and get answers grounded in a course's uploaded materials, with citations back to the source.",
     tips: [
-      "Pick a course from Courses in the navigation bar first — the chatbot only searches that course's materials.",
+      "Pick a course from Courses in the navigation bar first — Ask AI only searches that course's materials.",
       "Your conversations are saved. Reopen one from History in the navigation bar or your dashboard.",
+      // #2246: testers never found the toggle under the message box on their own.
+      "Assistive Mode, under the message box, gives each answer a short summary, short steps and a clear next step, so it's easier to read and stay focused.",
       // #1962: students cannot open a course's files, so only staff can check one.
       isStaff
         ? "If an answer looks off, open the cited source to check the original material."
@@ -56,7 +58,7 @@ function routes(isStaff: boolean): PageHelpRoute[] {
         title: "Courses",
         summary: isStaff
           ? "Every course you teach or manage. Open one to manage its materials, topics and people."
-          : "Every course you're enrolled in. Open one to see who teaches it and start a course chat.",
+          : "Every course you're enrolled in. Open one to see who teaches it and ask AI about it.",
         tips: [
           "Search or filter the list to find a course quickly.",
           "Inside a course, the course name in the breadcrumb switches between courses.",
@@ -72,7 +74,7 @@ function routes(isStaff: boolean): PageHelpRoute[] {
             summary:
               "Manage one course: its materials, topics, enrollments and settings, each on its own tab.",
             tips: [
-              "Materials: upload files so the chatbot can answer from them. Embedded means a file is live for chat; Failed means it needs another try.",
+              "Materials: upload files so Ask AI can answer from them. Embedded means a file is live for chat; Failed means it needs another try.",
               "Topics: group materials into the concepts your course covers.",
               "Enrollments: add students one at a time, by CSV, or with a self-enrollment link.",
             ],
@@ -84,10 +86,9 @@ function routes(isStaff: boolean): PageHelpRoute[] {
             // Help keys off the platform role, so a TA (a STUDENT user) reads this on
             // the courses they assist too, where the page has no chat button and the
             // banner also lists suggested topics. Every line has to hold for both.
-            summary:
-              "See what this course covers and who teaches it, then ask about it in course chat.",
+            summary: "See what this course covers and who teaches it, then ask about it in Ask AI.",
             tips: [
-              "Ask about this course in course chat. If you're a student here, Chat about this course on the banner opens it with the course already selected.",
+              "Ask about this course in Ask AI. If you're a student here, Chat about this course on the banner opens it with the course already selected.",
               "The topics on the banner are the concepts this course covers.",
             ],
             helpHref: "/help#courses",

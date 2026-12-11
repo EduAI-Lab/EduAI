@@ -23,6 +23,7 @@ import {
 import { AssistiveUiProvider } from "~/components/assistive/assistive-ui-provider";
 import { ThemeProvider } from "~/components/theme-provider";
 import { Toaster } from "@eduai/ui/sonner";
+import { UI_ACCENT_VALUES } from "@eduai/ui/accent";
 import { PageLoader } from "@eduai/ui/page-loader";
 import { NotFoundState } from "@eduai/ui/not-found-state";
 import { UiPreferencesProvider } from "~/components/assistive/ui-preferences-provider";
@@ -31,6 +32,7 @@ import { BugReportCaptureProvider } from "~/contexts/bug-report-capture";
 import { DEFAULT_ACCOUNT_PREFERENCES } from "~/lib/user-preferences";
 import { isUiDensity, isUiTheme } from "~/lib/ui-preferences";
 import { ThemeSyncInitializer } from "@eduai/ui/theme-sync-initializer";
+import { THEME_BOOTSTRAP_SCRIPT } from "@eduai/ui/theme-bootstrap";
 import { CoreTourProvider } from "~/components/tour/core-tour-provider";
 import { useNonce } from "~/lib/nonce";
 import { applySecurityHeaders } from "~/lib/security-headers.server";
@@ -330,11 +332,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Meta />
         {/* HydratedRouter does not retain ServerRouter's nonce context. */}
         <Links nonce={nonce} />
-        {/* Inline script: match next-themes class + color-scheme before hydration */}
+        {/* Inline script: apply the shared theme (cross-app cookie first, light by default, #2356)
+            and the #2303 accent before hydration */}
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((t==='system'||!t)&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.add(d?'dark':'light');r.style.colorScheme=d?'dark':'light'}catch(e){}})()`,
+            __html: `${THEME_BOOTSTRAP_SCRIPT};(function(){try{var a=localStorage.getItem('accent');if(${JSON.stringify(UI_ACCENT_VALUES.filter((v) => v !== "default"))}.indexOf(a)>-1)document.documentElement.setAttribute('data-accent',a)}catch(e){}})()`,
           }}
         />
       </head>

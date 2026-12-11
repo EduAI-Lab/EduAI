@@ -5,7 +5,7 @@ import { IconBooks, IconSearch } from "@tabler/icons-react";
 import {
   Card,
   CardContent,
-  CourseCard,
+  CourseTile,
   CourseListView,
   PageHeading,
   buildTermFilterGroup,
@@ -35,6 +35,8 @@ import {
 import { loadCourseFacets } from "~/lib/course-facets";
 import { redirectToContextualCourse } from "~/lib/list-params";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
+import { studentContinueLink } from "~/components/dashboard/TeachingDashboard";
+import { MissingCourseNotice } from "~/components/courses/MissingCourseNotice";
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // #1660 review: the "Courses" breadcrumb/CourseSwitcher link on every
@@ -48,7 +50,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // but a filtered result set would still have truncated silently at 200.
   const url = new URL(request.url);
   const selection = readCourseListSelection(url);
-  await redirectToContextualCourse(request, "student", api.listCourses);
+  const missingCoreCourseId = await redirectToContextualCourse(request, "student", api.listCourses);
 
   const [page, facets] = await Promise.all([
     api.listCourses({
@@ -78,6 +80,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     pageSize: page.pageSize,
     selection,
     facets,
+    missingCoreCourseId,
   };
 }
 
@@ -165,7 +168,7 @@ function EmptyCourseCard({
 export default function StudentHome({ loaderData }: Route.ComponentProps) {
   const { user } = useLocalUser();
   const courseList = useMemo(() => loaderData.courses ?? [], [loaderData.courses]);
-  const { total, page, pageSize, selection, facets } = loaderData;
+  const { total, page, pageSize, selection, facets, missingCoreCourseId } = loaderData;
   const navigation = useNavigation();
   const { searchDraft, setSearchDraft, setFilter, clearAll, goToPage } =
     useCourseListFilters(selection);
@@ -184,6 +187,10 @@ export default function StudentHome({ loaderData }: Route.ComponentProps) {
       <div data-tour="student-dashboard-header">
         <PageHeading heading={heading} subheading={subheading} />
       </div>
+
+      {missingCoreCourseId && (
+        <MissingCourseNotice coreCourseId={missingCoreCourseId} audience="student" />
+      )}
 
       <CourseListView<Course>
         courses={courseList}
@@ -216,7 +223,7 @@ export default function StudentHome({ loaderData }: Route.ComponentProps) {
           <EmptyCourseCard
             icon={<IconBooks size={22} aria-hidden="true" />}
             title="No courses yet"
-            body="You are not enrolled in any published courses yet. Enrollments sync automatically from Core when you sign in."
+            body="You are not enrolled in any published courses yet. Courses appear here once your instructor adds you and publishes them."
             dataTour="student-courses-empty"
           />
         }
@@ -228,7 +235,7 @@ export default function StudentHome({ loaderData }: Route.ComponentProps) {
             <EmptyCourseCard
               icon={<IconSearch size={22} aria-hidden="true" />}
               title="Search is unavailable"
-              body="EduAI Core can't be reached right now, so courses can't be searched or filtered. Clear your filters to see your full list."
+              body="Course search isn't available right now, so courses can't be searched or filtered. Clear your filters to see your full list."
             />
           ) : (
             <EmptyCourseCard
@@ -240,18 +247,18 @@ export default function StudentHome({ loaderData }: Route.ComponentProps) {
         }
         renderCard={(course) => {
           const card = (
-            <CourseCard
-              id={String(course.id)}
+            // The shared card (Core's #2105 design), as on the dashboard's
+            // "Courses you're taking" cards.
+            <CourseTile
               code={courseCode(course)}
-              name={courseName(course)}
-              description={course.description}
+              title={courseName(course)}
               term={courseTerm(course)}
               year={courseYear(course)}
-              isPublished={course.isPublished}
-              accentColor={accentForCourse(course)}
-              extraBadges={progressBadges(course)}
+              accent={accentForCourse(course)}
               href={`/student/courses/${course.id}`}
               LinkComponent={Link}
+              links={[studentContinueLink(course)]}
+              extraBadges={progressBadges(course)}
             />
           );
           // Preserve the guided-tour target the old first-card carried.

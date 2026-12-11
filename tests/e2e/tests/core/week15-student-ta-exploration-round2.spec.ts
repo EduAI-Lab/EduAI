@@ -311,10 +311,9 @@ test.describe("TA — canManageTopics policy edge cases", () => {
 // ===========================================================================
 
 /**
- * Reveal the open conversation's hover-only Delete button in the History tray
- * and return it. The tray scrolls, and with a long history the active row can
- * sit below the fold, where a forced click lands outside the tray and closes
- * it — so scroll the row into view and hover it the way a user would.
+ * Reveal the open conversation's hover-only Delete button in the history list
+ * and return it. The list scrolls, so scroll the row into view and hover it
+ * the way a user would.
  */
 async function revealActiveDelete(tray: Locator): Promise<Locator> {
   const active = tray.locator('button[aria-current="true"]');
@@ -326,20 +325,15 @@ async function revealActiveDelete(tray: Locator): Promise<Locator> {
     .first();
 }
 
-/** Chat history lives in Course Chat's History tray in the rail (#1996). */
+/** Chat history is a column in the chat page (#2208). */
 async function openChatHistory(page: Page): Promise<Locator> {
-  await page
-    .getByRole("navigation", { name: "Global" })
-    .first()
-    .getByRole("button", { name: "History", exact: true })
-    .click();
-  const tray = page.getByRole("dialog", { name: "History" });
-  await expect(tray).toBeVisible();
-  return tray;
+  const history = page.getByRole("complementary", { name: "Chat history" });
+  await expect(history).toBeVisible();
+  return history;
 }
 
 test.describe("Chat history — delete, switch, IDOR, rename", () => {
-  test("two real chats appear in the History tray and switching between them via the UI works", async ({
+  test("two real chats appear in the chat history and switching between them via the UI works", async ({
     page,
     playwright,
   }) => {
@@ -357,7 +351,9 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
       // >= 2, not just "not 0" — the test claims both chatIdA and chatIdB
       // showed up, and the list also carries older seeded/leftover chats.
       await expect
-        .poll(() => historyRail.getByRole("button").filter({ hasText: /./ }).count())
+        .poll(() =>
+          historyRail.getByRole("button").filter({ hasText: /./, hasNotText: "New chat" }).count(),
+        )
         .toBeGreaterThanOrEqual(2);
 
       // Direct-URL switch (what the sidebar's onSelect ultimately does via
@@ -374,9 +370,11 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
       // rows show "New conversation" for these zero-message probe chats
       // (chatHistoryRowLabel falls back to that when preview/title are unset),
       // so identify a row structurally rather than by unique text.
-      // The tray closed when the page navigated; reopen it to pick a row.
       const reopened = await openChatHistory(page);
-      const firstRow = reopened.getByRole("button").filter({ hasText: /./ }).first();
+      const firstRow = reopened
+        .getByRole("button")
+        .filter({ hasText: /./, hasNotText: "New chat" })
+        .first();
       await firstRow.waitFor({ state: "visible", timeout: 10_000 });
       await firstRow.click();
       await page.waitForLoadState("networkidle");
@@ -513,25 +511,28 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
     }
   });
 
-  test("chat rename is not an implemented feature (PATCH -> 405, not a permission gate)", async ({
+  test("chat rename: the owner can rename, others get 404, a bad title gets 400 (#2302)", async ({
     playwright,
   }) => {
     const ctx = await newAuthedContext(playwright, USERS.student1);
+    const taCtx = await newAuthedContext(playwright, USERS.taCS);
     try {
       const chatId = await createFastChat(ctx, "Round2 rename-probe chat", COURSES.cosc101);
-      const res = await ctx.patch(`${CORE_URL}/api/chats/${chatId}`, {
-        data: { title: "Attempted rename" },
-      });
-      // apps/core/app/routes/api/chats.$chatId.ts only exports a loader (GET)
-      // and an action gated to DELETE — any other method 405s. This confirms
-      // round 1's "known gap" framing was slightly off: rename isn't an
-      // untested workflow, it's a feature that doesn't exist yet (no route,
-      // no UI). Documented here, not filed as a bug or built as a feature —
-      // out of scope for this pass.
-      expect(res.status()).toBe(405);
-      await ctx.delete(`${CORE_URL}/api/chats/${chatId}`);
+      const url = `${CORE_URL}/api/chats/${chatId}`;
+
+      const renamed = await ctx.patch(url, { data: { title: "  Attempted rename  " } });
+      expect(renamed.status()).toBe(200);
+      expect((await renamed.json()).chat).toMatchObject({ id: chatId, title: "Attempted rename" });
+
+      expect((await ctx.patch(url, { data: { title: "   " } })).status()).toBe(400);
+      expect((await ctx.patch(url, { data: { title: "x".repeat(81) } })).status()).toBe(400);
+      // Owner only: another user gets the same no-leak 404 as DELETE.
+      expect((await taCtx.patch(url, { data: { title: "Not mine" } })).status()).toBe(404);
+
+      await ctx.delete(url);
     } finally {
       await ctx.dispose();
+      await taCtx.dispose();
     }
   });
 });
@@ -553,13 +554,13 @@ test.describe("Bug report — UI submission", () => {
       await page.goto(`${CORE_URL}/dashboard`);
       await page.waitForLoadState("networkidle");
 
-      // The bug report lives in the rail's Help tray (Canvas-style nav).
-      await page.getByRole("button", { name: "Help", exact: true }).click();
-      // Exact and inside the tray: the dashboard's Getting started checklist
-      // also has a button whose name mentions reporting a bug.
+      // The bug report is its own standalone rail tile now (#2351 review) —
+      // Help used to nest it, but that duplicated the tile.
       await page
-        .getByRole("dialog", { name: "Help" })
+        .getByRole("navigation", { name: "Global" })
+        .first()
         .getByRole("button", { name: "Report a bug", exact: true })
+        .first()
         .click();
       await expect(page.getByRole("heading", { name: "Report a bug" })).toBeVisible();
 
@@ -573,10 +574,11 @@ test.describe("Bug report — UI submission", () => {
       await page.getByTestId("bug-description").fill(probeText);
 
       await page.getByRole("button", { name: "Submit report" }).click();
-      // Dialog closes on success (handleClose runs after onSubmit resolves).
-      await expect(page.getByRole("heading", { name: "Report a bug" })).not.toBeVisible({
-        timeout: 10_000,
-      });
+      // The "Report sent" confirmation shows only after onSubmit resolves.
+      const sent = page.getByRole("dialog", { name: "Report sent" });
+      await expect(sent).toBeVisible({ timeout: 10_000 });
+      await sent.getByRole("button", { name: "Done" }).click();
+      await expect(sent).toBeHidden();
 
       const mineRes = await ctx.get(`${CORE_URL}/api/bug-reports?mine=true`);
       expect(mineRes.status()).toBe(200);
@@ -603,12 +605,12 @@ test.describe("Bug report — UI submission", () => {
       await page.goto(`${CORE_URL}/dashboard`);
       await page.waitForLoadState("networkidle");
 
-      await page.getByRole("button", { name: "Help", exact: true }).click();
-      // Exact and inside the tray: the dashboard's Getting started checklist
-      // also has a button whose name mentions reporting a bug.
+      // The bug report is its own standalone rail tile now (#2351 review).
       await page
-        .getByRole("dialog", { name: "Help" })
+        .getByRole("navigation", { name: "Global" })
+        .first()
         .getByRole("button", { name: "Report a bug", exact: true })
+        .first()
         .click();
       await page.getByTestId("bug-type").click();
       await page.getByRole("option", { name: "Other" }).click();

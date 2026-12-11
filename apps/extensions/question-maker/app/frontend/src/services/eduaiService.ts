@@ -4,12 +4,14 @@
  */
 import { termLabelLong, type AiServiceStatusPair, type HistoryPayload } from "@eduai/ui";
 import api from "./api";
+import { streamQuestionGeneration, type GenerationStreamOptions } from "./questionGenerationStream";
 import {
   apiKeyStorage,
   type AIProvider,
   type CampusProvider,
   type ProviderApiKeys,
 } from "./apiKeyStorage";
+import { FALLBACK_GENERATION_MODEL } from "../utils/aiModels";
 
 /** Body of `POST /api/eduai/test-api-key`: the keys to probe, and which provider to force. */
 type TestApiKeyBody = { apiKeys: ProviderApiKeys; provider?: CampusProvider };
@@ -40,6 +42,9 @@ export interface EduAIChatResponse {
 }
 
 export interface EduAIQuestionGenerationRequest {
+  questionType?: "MCQ" | "SA";
+  /** QM topic IDs used to retrieve only their linked course files. */
+  topicIds?: string[] | null;
   prompt: string;
   /** QM numeric course id — preferred access path (#1362). */
   courseId?: number | string;
@@ -63,6 +68,8 @@ export interface EduAIQuestionGenerationRequest {
 
 export interface EduAIQuestionGenerationResponse {
   success: boolean;
+  error?: string;
+  code?: string;
   data: {
     questions: Array<{
       content: string;
@@ -73,10 +80,14 @@ export interface EduAIQuestionGenerationResponse {
       type: "MCQ" | "SA" | "LA";
       answer?: string;
       choices?: Array<{ letter: string; text: string }>;
-      primary_topic_id?: number | null;
-      secondary_topic_ids?: number[];
+      primary_topic_id?: string | number | null;
+      secondary_topic_ids?: Array<string | number>;
+      /** Phrase that may cite a figure/table students cannot see (#2295). */
+      figure_reference?: string;
     }>;
     count: number;
+    requested?: number;
+    incomplete?: boolean;
     course: {
       id: number;
       name: string;
@@ -178,7 +189,9 @@ class EduAIService {
    */
   async generateQuestions(
     request: EduAIQuestionGenerationRequest,
+    options?: GenerationStreamOptions,
   ): Promise<EduAIQuestionGenerationResponse> {
+    if (options) return streamQuestionGeneration(request, options);
     const response = await api.post("/api/eduai/generate-questions", request);
     return response.data;
   }
@@ -409,7 +422,7 @@ class EduAIService {
     return {
       prompt,
       courseCode,
-      model: "google:gemini-2.5-flash",
+      model: FALLBACK_GENERATION_MODEL,
       numQuestions: 5,
       difficultyDistribution: { easy: 1, medium: 2, hard: 2 },
       reasoningDistribution: { factual: 40, analytical: 30, application: 30 },
@@ -428,7 +441,7 @@ class EduAIService {
     return {
       messages,
       courseCode,
-      model: "google:gemini-2.5-flash",
+      model: FALLBACK_GENERATION_MODEL,
       streaming: false,
       ...options,
     };

@@ -329,6 +329,40 @@ describe("Fleet Slice 2 retry success marker (#876)", () => {
 
     expect(streamText).toHaveBeenCalledTimes(2);
     expect(resolveFleetHostAfterFailure).toHaveBeenCalledTimes(1);
+    expect(resolveFleetHostAfterFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({ message: "connection refused" }),
+      }),
+    );
+  });
+
+  it("reports a 503 that outlasted the SDK's retries as retryable (#2263)", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { APICallError, RetryError } = await vi.importActual<typeof import("ai")>("ai");
+    const unavailable = new APICallError({
+      message: "Service Unavailable",
+      url: "http://fleet.test/v1/chat/completions",
+      requestBodyValues: {},
+      statusCode: 503,
+      isRetryable: true,
+    });
+    vi.mocked(streamText).mockImplementation(() => {
+      throw new RetryError({
+        message: "Failed after 3 attempts",
+        reason: "maxRetriesExceeded",
+        errors: [unavailable, unavailable, unavailable],
+      });
+    });
+
+    const res = await action(makeRequest(baseBody()));
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: "Provider is temporarily unavailable",
+      code: "PROVIDER_UNAVAILABLE",
+      retryable: true,
+      provider: "vllm",
+    });
   });
 
   it("normalizes fleet model unavailability without leaking host details", async () => {

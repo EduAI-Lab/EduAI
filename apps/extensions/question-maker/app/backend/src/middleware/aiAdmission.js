@@ -427,6 +427,7 @@ function sendAdmissionError(res, validation) {
 export function qmAiProviderCallAdmission({
   validate,
   getCost = (req) => req?.aiAdmission?.providerCalls ?? 1,
+  getDeadlineMs = () => qmAiOperationDeadlineMs(),
 } = {}) {
   return (req, res, next) => {
     const validation = typeof validate === "function" ? validate(req.body ?? {}, req) : null;
@@ -449,8 +450,9 @@ export function qmAiProviderCallAdmission({
     }
 
     const controller = new AbortController();
-    const deadlineAt = Date.now() + qmAiOperationDeadlineMs();
-    const timerDelay = Math.min(qmAiOperationDeadlineMs(), MAX_TIMER_DELAY_MS);
+    const operationDeadlineMs = positiveConfigInt(getDeadlineMs(req), qmAiOperationDeadlineMs());
+    const timerDelay = Math.min(operationDeadlineMs, MAX_TIMER_DELAY_MS);
+    const deadlineAt = Date.now() + timerDelay;
     const timer = setTimeout(() => {
       controller.abort(createQmAiDeadlineError());
     }, timerDelay);
@@ -536,9 +538,24 @@ export const qmAiUserRateLimit = rateLimit({
   keyGenerator: (req) => qmAiCallerKey(req),
   standardHeaders: true,
   legacyHeaders: false,
-  message: {
-    success: false,
-    error: "AI request limit exceeded; try again later",
+  handler: (req, res) => {
+    const resetAt = req.rateLimit?.resetTime ?? new Date(Date.now() + qmAiRateLimitWindowMs());
+    const retryAfterSeconds = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000));
+    const windowMinutes = Math.max(1, Math.ceil(qmAiRateLimitWindowMs() / 60_000));
+    const limit = req.rateLimit?.limit ?? qmAiRateLimitMax();
+    const used = req.rateLimit?.used ?? limit;
+
+    res.set("Retry-After", String(retryAfterSeconds));
+    return res.status(429).json({
+      success: false,
+      error: `AI request limit reached: ${limit} requests per ${windowMinutes} minute${windowMinutes === 1 ? "" : "s"}. You have used ${used}. It resets at ${resetAt.toISOString()}.`,
+      code: "QM_AI_REQUEST_LIMIT_EXCEEDED",
+      limit,
+      used,
+      windowMs: qmAiRateLimitWindowMs(),
+      resetAt: resetAt.toISOString(),
+      retryAfterSeconds,
+    });
   },
 });
 

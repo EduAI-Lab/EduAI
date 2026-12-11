@@ -1,10 +1,18 @@
 import type { JsonObject, JsonValue } from "~/lib/json-value";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { useMemo, useRef, useState } from "react";
+import { createMemoryRouter, RouterProvider, type LoaderFunction } from "react-router";
 
 import { ChatScreen } from "~/components/chat/chat-screen";
+import { ChatInput } from "~/components/chat/chat-input";
+import type { ChatViewSharedProps } from "~/components/chat/chat-view-types";
+import {
+  ChatChromeContext,
+  type ChatChromeBridge,
+  type ChatPageController,
+} from "~/components/chat/chat-chrome";
+import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import { PolicyProvider } from "~/components/policy/policy-gate";
 import { SidebarProvider } from "@eduai/ui";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
@@ -13,7 +21,7 @@ import type { ChatTranscript } from "~/hooks/api/use-chat-history";
 const captureCourseViewProps = vi.hoisted(() => vi.fn());
 const captureUseChatOptions = vi.hoisted(() => vi.fn());
 const captureApiKeysOwner = vi.hoisted(() => vi.fn());
-const chatState = vi.hoisted(() => ({ isLoading: false }));
+const chatState = vi.hoisted(() => ({ isLoading: false, renderComposer: false }));
 const {
   handleSubmitMock,
   handleInputChangeMock,
@@ -44,16 +52,23 @@ vi.mock("@ai-sdk/react", () => ({
       setChatMessages(...args);
       setMessagesState(...args);
     };
+    const [input, setInputState] = useState("");
     return {
       messages,
-      input: "",
-      handleInputChange: handleInputChangeMock,
+      input,
+      handleInputChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+        handleInputChangeMock(event);
+        setInputState(event.target.value);
+      },
       handleSubmit: handleSubmitMock,
       isLoading: chatState.isLoading,
       stop: stopChat,
       append: appendMock,
       setMessages,
-      setInput: setChatInput,
+      setInput: (value: string) => {
+        setChatInput(value);
+        setInputState(value);
+      },
     };
   },
 }));
@@ -88,7 +103,8 @@ vi.mock("~/hooks/api/use-courses", () => ({
   useCourses: () => coursesState,
 }));
 
-// The conversations the History tray lists; empty unless a test fills it.
+// The conversations the history column lists; empty unless a test fills it.
+const refreshHistoryMock = vi.hoisted(() => vi.fn());
 const historyState = vi.hoisted(() => ({
   chats: [] as Array<
     Record<"id" | "updatedAt" | "createdAt" | "userId", string> & {
@@ -109,7 +125,7 @@ vi.mock("~/hooks/api/use-chat-history", () => ({
     chats: historyState.chats,
     isLoading: false,
     error: null,
-    refresh: vi.fn(),
+    refresh: refreshHistoryMock,
   }),
 }));
 
@@ -118,6 +134,8 @@ vi.mock("~/hooks/use-api-keys", () => ({
     captureApiKeysOwner(ownerId);
     return {
       getValidApiKeys: vi.fn(() => ({})),
+      apiKeys: {},
+      isProviderConfigured: () => false,
     };
   },
 }));
@@ -134,13 +152,9 @@ vi.mock("~/components/assistive/assistive-ui-provider", () => ({
 }));
 
 vi.mock("~/components/chat/chat-course-scoped-view", () => ({
-  ChatCourseScopedView: (props: {
-    onSelectPrompt?: (prompt: string) => void;
-    routedModelByMessageId?: Record<string, string>;
-    cappedMessageIds?: Set<string>;
-    onContinue?: (messageId: string) => Promise<void>;
-  }) => {
+  ChatCourseScopedView: (props: ChatViewSharedProps) => {
     captureCourseViewProps(props);
+    if (chatState.renderComposer) return <ChatInput {...props} courseSelectionKey="id" />;
 
     return (
       <button
@@ -202,10 +216,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetCoursesState();
   historyState.chats = [];
+  window.localStorage.clear();
   // append returns a Promise in the real AI SDK; the chip handler chains
   // .finally() on it to clear its in-flight guard, so the mock must resolve.
   appendMock.mockResolvedValue(undefined);
   chatState.isLoading = false;
+  chatState.renderComposer = false;
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
   Object.defineProperty(window, "matchMedia", {
     writable: true,
@@ -260,6 +276,7 @@ function renderBlankChat(initialEntry = "/chat") {
     [
       {
         path: "/chat",
+        action: async () => null,
         element: (
           <PolicyProvider policies={{}}>
             <SidebarProvider>
@@ -305,11 +322,18 @@ function makePersistedTranscript(): ChatTranscript {
   };
 }
 
-function renderPersistedChatWithBlankChatRoute(transcript: ChatTranscript) {
+function renderPersistedChatWithBlankChatRoute(
+  transcript: ChatTranscript,
+  loadBlankChat?: LoaderFunction,
+) {
   const wrap = (initialTranscript: ChatTranscript | null) => (
     <PolicyProvider policies={{}}>
       <SidebarProvider>
-        <ChatScreen data={baseData} initialTranscript={initialTranscript} />
+        <ChatScreen
+          key={initialTranscript?.chat.id ?? "new-chat"}
+          data={baseData}
+          initialTranscript={initialTranscript}
+        />
       </SidebarProvider>
     </PolicyProvider>
   );
@@ -323,6 +347,7 @@ function renderPersistedChatWithBlankChatRoute(transcript: ChatTranscript) {
       {
         path: "/chat",
         action: async () => null,
+        loader: loadBlankChat,
         element: wrap(null),
       },
     ],
@@ -349,9 +374,9 @@ describe("ChatScreen — header", () => {
     expect(captureApiKeysOwner).toHaveBeenCalledWith(baseData.user.id);
   });
 
-  it('renders the live page header as "Course Chat"', () => {
+  it('renders the live page header as "Ask AI"', () => {
     renderChatScreen();
-    expect(screen.getByRole("heading", { level: 1, name: "Course Chat" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ask AI" })).toBeInTheDocument();
   });
   it("uses the configured Assist model only when Auto is selected", () => {
     const assistAutoData: ChatBaseData = {
@@ -665,6 +690,18 @@ describe("ChatScreen — header", () => {
     expect(latestProps?.cappedMessageIds).toEqual(new Set(["assistant-1"]));
   });
 
+  it("marks a saved cut-off reply from persisted metadata (#2269)", () => {
+    const transcript = makePersistedTranscript();
+    transcript.messages[0] = {
+      ...transcript.messages[0],
+      metadata: { incomplete: true },
+    };
+    renderChatScreen(transcript);
+
+    const latestProps = captureCourseViewProps.mock.calls.at(-1)?.[0];
+    expect(latestProps?.incompleteMessageIds).toEqual(new Set([transcript.messages[0].id]));
+  });
+
   it("shows Continue from the server's live-stream annotation", () => {
     renderChatScreen();
 
@@ -801,6 +838,50 @@ describe("ChatScreen — header", () => {
       content:
         "Continue the previous response from where it stopped. Do not repeat content already provided.",
     });
+  });
+
+  it("asks for more detail on the last answer (#2244)", async () => {
+    renderChatScreen(makePersistedTranscript());
+
+    const latestProps = captureCourseViewProps.mock.calls.at(-1)?.[0];
+    expect(latestProps?.onMoreDetail).toBeDefined();
+
+    await act(async () => {
+      await latestProps.onMoreDetail();
+    });
+
+    expect(appendMock).toHaveBeenCalledWith({
+      role: "user",
+      content: MORE_DETAIL_REQUEST,
+    });
+  });
+
+  it("sends one more-detail request for a double click (#2244 review)", async () => {
+    let finishAppend: () => void = () => {};
+    appendMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishAppend = resolve;
+        }),
+    );
+    renderChatScreen(makePersistedTranscript());
+
+    const latestProps = captureCourseViewProps.mock.calls.at(-1)?.[0];
+    let first: Promise<void> | undefined;
+    await act(async () => {
+      first = latestProps.onMoreDetail();
+      await latestProps.onMoreDetail();
+    });
+    expect(appendMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishAppend();
+      await first;
+    });
+    await act(async () => {
+      await latestProps.onMoreDetail();
+    });
+    expect(appendMock).toHaveBeenCalledTimes(2);
   });
 
   it("carries an explicit model selection into the created chat route", async () => {
@@ -983,6 +1064,158 @@ describe("ChatScreen — header", () => {
   });
 });
 
+describe("ChatScreen — switching courses with an unsent message", () => {
+  const latestView = () => captureCourseViewProps.mock.lastCall?.[0];
+  const typeDraft = (value: string) => act(() => latestView().onInputChange({ target: { value } }));
+  const selectCourse = (id: string) =>
+    act(async () => {
+      latestView().setSelectedCourseId(id);
+    });
+
+  it("keeps the saved chat, course, and draft when the user cancels", async () => {
+    const { router } = renderPersistedChatWithBlankChatRoute(makePersistedTranscript());
+    typeDraft("Unsent question");
+    await selectCourse("c2");
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(router.state.location.pathname).toBe("/chat/chat-1");
+    expect(latestView()).toMatchObject({ selectedCourseId: "c1", input: "Unsent question" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(router.state.location.pathname).toBe("/chat/chat-1");
+    expect(latestView()).toMatchObject({ selectedCourseId: "c1", input: "Unsent question" });
+    expect(setChatMessages).not.toHaveBeenCalled();
+    expect(setChatInput).not.toHaveBeenCalled();
+  });
+
+  it("discards the draft and starts a new chat only after confirming in a saved chat", async () => {
+    const { router } = renderPersistedChatWithBlankChatRoute(makePersistedTranscript());
+    typeDraft("Unsent question");
+    await selectCourse("c2");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard and switch" }),
+    );
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat"));
+    expect(latestView()).toMatchObject({ selectedCourseId: "c2", input: "", messages: [] });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("returns keyboard focus to the unsent message when Escape dismisses the warning", async () => {
+    chatState.renderComposer = true;
+    renderBlankChat();
+    const composer = screen.getByRole("textbox");
+    fireEvent.change(composer, { target: { value: "Unsent question" } });
+    const picker = screen.getByRole("button", { name: "Switch course COSC 101" });
+    picker.focus();
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /PHYS 121/ }));
+
+    const cancel = within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    fireEvent.keyDown(cancel, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(composer).toHaveFocus());
+    expect(composer).toHaveValue("Unsent question");
+    expect(latestView().selectedCourseId).toBe("c1");
+  });
+
+  it("disables the composer until the new course and its clean URL have both loaded", async () => {
+    chatState.renderComposer = true;
+    let finishLoad!: () => void;
+    const loadBlankChat = () =>
+      new Promise<null>((resolve) => {
+        finishLoad = () => resolve(null);
+      });
+    const { router } = renderPersistedChatWithBlankChatRoute(
+      makePersistedTranscript(),
+      loadBlankChat,
+    );
+    const outgoing = screen.getByRole("textbox");
+    fireEvent.change(outgoing, { target: { value: "Unsent question" } });
+    await selectCourse("c2");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard and switch" }),
+    );
+
+    await waitFor(() => expect(outgoing).toBeDisabled());
+    expect(router.state.location.pathname).toBe("/chat/chat-1");
+    expect(outgoing).toHaveAttribute("placeholder", "Switching courses…");
+    await act(async () => finishLoad());
+
+    await waitFor(() => expect(router.state.location.search).toBe("?courseId=c2"));
+    const incoming = screen.getByRole("textbox");
+    expect(incoming).toBeDisabled();
+    await act(async () => finishLoad());
+
+    await waitFor(() => expect(incoming).toBeEnabled());
+    expect(router.state.location.search).toBe("");
+    expect(latestView().selectedCourseId).toBe("c2");
+    fireEvent.change(incoming, { target: { value: "My question for PHYS 121" } });
+    expect(incoming).toHaveValue("My question for PHYS 121");
+  });
+
+  it("keeps the draft when the user confirms a switch in a new chat", async () => {
+    renderBlankChat();
+    typeDraft("Unsent question");
+    await selectCourse("c2");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Switch course" }),
+    );
+
+    await waitFor(() =>
+      expect(latestView()).toMatchObject({ selectedCourseId: "c2", input: "Unsent question" }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("lets the user cancel or confirm a course-tray link before leaving a saved chat", async () => {
+    const { router, visited } = renderPersistedChatWithBlankChatRoute(makePersistedTranscript());
+    typeDraft("Unsent question");
+    const destination = "/chat?courseId=c2";
+    const followCourseLink = () =>
+      act(async () => {
+        await router.navigate(destination);
+      });
+
+    await followCourseLink();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(visited).not.toContain(destination);
+    expect(router.state.location.pathname).toBe("/chat/chat-1");
+    expect(latestView()).toMatchObject({ selectedCourseId: "c1", input: "Unsent question" });
+
+    await followCourseLink();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard and switch" }),
+    );
+    await waitFor(() => expect(visited).toContain(destination));
+    expect(router.state.location.pathname).toBe("/chat");
+    expect(latestView()).toMatchObject({ selectedCourseId: "c2", input: "", messages: [] });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("switches immediately for a whitespace-only draft", async () => {
+    renderBlankChat();
+    typeDraft("  \t ");
+    await selectCourse("c2");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(latestView().selectedCourseId).toBe("c2");
+  });
+
+  it("keeps the draft without prompting when reselecting the current course", async () => {
+    renderBlankChat();
+    typeDraft("Unsent question");
+    await selectCourse("c1");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(latestView()).toMatchObject({ selectedCourseId: "c1", input: "Unsent question" });
+  });
+});
+
 describe("ChatScreen — Assist toggle race during an in-flight request (#1671 review)", () => {
   it("attributes the in-flight message to the Assist value captured at dispatch, not a mid-flight toggle", async () => {
     renderChatScreen();
@@ -1123,6 +1356,35 @@ describe("ChatScreen — Assist toggle regenerates content (#1246)", () => {
     );
   });
 
+  it("drops the cut-off marker once a cut-off reply is regenerated (#2269)", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ content: "The full answer." }),
+    } as never);
+    renderChatScreen({
+      ...transcriptWithAssistantReply,
+      messages: [
+        transcriptWithAssistantReply.messages[0],
+        { ...transcriptWithAssistantReply.messages[1], metadata: { incomplete: true } },
+      ],
+    });
+    expect(captureCourseViewProps.mock.lastCall?.[0].incompleteMessageIds).toEqual(
+      new Set(["assistant-1"]),
+    );
+
+    act(() => {
+      captureCourseViewProps.mock.lastCall?.[0].onAssistiveChange(true);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    fetchSpy.mockRestore();
+
+    const finalProps = captureCourseViewProps.mock.lastCall?.[0];
+    expect(finalProps.adhdAssist).toBe(true);
+    expect(finalProps.incompleteMessageIds).toEqual(new Set());
+  });
+
   it("reuses the cached variant instead of re-calling the endpoint once both have been seen", async () => {
     // Unrelated components in the tree (e.g. ai-service-indicators) poll their
     // own endpoints on the same global fetch — count only /api/chat calls.
@@ -1178,6 +1440,72 @@ describe("ChatScreen — Assist toggle regenerates content (#1246)", () => {
     });
 
     fetchSpy.mockRestore();
+  });
+
+  async function flipThroughCachedVariant(patchApplied: boolean) {
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation((async (
+      url: string,
+      init?: { method?: string; body?: string },
+    ) => {
+      if (url === "/api/chats/chat-1/messages" && init?.method === "PATCH") {
+        return { ok: true, json: () => Promise.resolve({ applied: patchApplied }) };
+      }
+      if (url !== "/api/chat" || !init?.body) {
+        return { ok: false, json: () => Promise.resolve({}) };
+      }
+      const body = JSON.parse(init.body);
+      return {
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            body.adhdAssist
+              ? { content: "**Top summary**\n- Adapted point", ragSources: ["assist.pdf"] }
+              : { content: "Baseline paragraph.", ragSources: ["baseline.pdf"] },
+          ),
+      };
+    }) as typeof fetch);
+    const drain = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    renderChatScreen(transcriptWithAssistantReply);
+    for (const checked of [true, false, true]) {
+      act(() => {
+        captureCourseViewProps.mock.lastCall?.[0].onAssistiveChange(checked);
+      });
+      await drain();
+    }
+    const urls = fetchSpy.mock.calls.map(([url]) => url);
+    fetchSpy.mockRestore();
+    return urls;
+  }
+
+  it("shows a cached variant, with its own sources, only once the stored reply is switched (#2212)", async () => {
+    const urls = await flipThroughCachedVariant(true);
+
+    expect(urls.filter((url) => url === "/api/chats/chat-1/messages")).toHaveLength(1);
+    const finalProps = captureCourseViewProps.mock.lastCall?.[0];
+    expect(finalProps.adhdAssist).toBe(true);
+    expect(finalProps.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "assistant-1", content: "**Top summary**\n- Adapted point" }),
+      ]),
+    );
+    expect(finalProps.ragSourcesByMessageId["assistant-1"]).toEqual(["assist.pdf"]);
+  });
+
+  it("keeps the current variant on screen when the stored reply was not switched (#2212)", async () => {
+    await flipThroughCachedVariant(false);
+
+    const finalProps = captureCourseViewProps.mock.lastCall?.[0];
+    expect(finalProps.adhdAssist).toBe(false);
+    expect(finalProps.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "assistant-1", content: "Baseline paragraph." }),
+      ]),
+    );
+    expect(finalProps.ragSourcesByMessageId["assistant-1"]).toEqual(["baseline.pdf"]);
   });
 
   it("leaves the toggle and content unchanged when the regenerate call fails", async () => {
@@ -1433,42 +1761,164 @@ describe("ChatScreen — student course chat (#1963)", () => {
   });
 });
 
-describe("ChatScreen — inside the Course Chat app (#1996)", () => {
-  it("renders no history column or history sheet button", () => {
+function historyRow(overrides: Partial<(typeof historyState.chats)[number]> = {}) {
+  const now = new Date().toISOString();
+  return {
+    id: "chat-9",
+    title: "Recursion help",
+    preview: "Recursion help",
+    courseId: "c1",
+    courseCode: "COSC 101",
+    courseName: "Intro to CS",
+    userId: "user-1",
+    userName: "Test User",
+    userEmail: "test@eduai.test",
+    messageCount: 2,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+describe("ChatScreen — history inside the chat page (#2208)", () => {
+  it("renders a history column with New chat and no rail History tray", () => {
     renderChatScreen();
-    expect(screen.queryByRole("complementary", { name: "Chat history" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open chat history" })).toBeNull();
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    expect(within(column).getByRole("button", { name: "New chat" })).toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: "Global" });
-    expect(within(rail).getByRole("button", { name: "History" })).toBeInTheDocument();
+    expect(within(rail).queryByRole("button", { name: "History" })).toBeNull();
   });
 
-  it("selecting a conversation from the History tray navigates to it", async () => {
-    const now = new Date().toISOString();
-    historyState.chats = [
-      {
-        id: "chat-9",
-        title: "Recursion help",
-        preview: "Recursion help",
-        courseId: "c1",
-        courseCode: "COSC 101",
-        courseName: "Intro to CS",
-        userId: "user-1",
-        userName: "Test User",
-        userEmail: "test@eduai.test",
-        messageCount: 2,
-        createdAt: now,
-        updatedAt: now,
-      },
-    ];
+  it("selecting a conversation from the column navigates to it", async () => {
+    historyState.chats = [historyRow()];
     const { router } = renderChatScreen();
-    const rail = screen.getByRole("navigation", { name: "Global" });
-    fireEvent.click(within(rail).getByRole("button", { name: "History" }));
-    const tray = await screen.findByRole("dialog", { name: "History" });
-    fireEvent.click(within(tray).getByText("Recursion help"));
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    fireEvent.click(within(column).getByText("Recursion help"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/chat/chat-9"));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "History" })).toBeNull());
   });
 
+  it("New chat starts a blank chat and carries the selected model", async () => {
+    const { router } = renderChatScreen(makePersistedTranscript(), autoRoutingData);
+    act(() => {
+      captureCourseViewProps.mock.lastCall?.[0].setSelectedModel("openai:gpt-4");
+    });
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    fireEvent.click(within(column).getByRole("button", { name: "New chat" }));
+    await waitFor(() =>
+      expect(router.state.location.state).toEqual({
+        focusMode: false,
+        selectedModel: "openai:gpt-4",
+      }),
+    );
+    expect(router.state.location.pathname).toBe("/chat");
+  });
+
+  it("New chat on /chat mid-first-turn clears the conversation in place", async () => {
+    renderChatScreen();
+    const options = captureUseChatOptions.mock.lastCall?.[0];
+    await act(async () => {
+      await options.onResponse(new Response(null, { headers: { "X-Chat-Id": "chat-new" } }));
+    });
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    fireEvent.click(within(column).getByRole("button", { name: "New chat" }));
+    expect(stopChat).toHaveBeenCalled();
+    expect(setChatMessages).toHaveBeenCalledWith([]);
+    await waitFor(() =>
+      expect(captureUseChatOptions.mock.lastCall?.[0].body).toEqual(
+        expect.objectContaining({ chatId: undefined }),
+      ),
+    );
+  });
+
+  it("New chat from /chat/:id lands on a settled blank /chat with the model kept", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    window.localStorage.setItem("eduai:chat-model:user-1", "openai:gpt-4");
+    const { router } = renderPersistedChatWithBlankChatRoute(makePersistedTranscript());
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    fireEvent.click(within(column).getByRole("button", { name: "New chat" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat"));
+    const renders = captureCourseViewProps.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(captureCourseViewProps.mock.calls.length - renders).toBeLessThan(5);
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/Maximum update depth/);
+    errors.mockRestore();
+  });
+
+  it("the mobile History button opens the list in a sheet", async () => {
+    historyState.chats = [historyRow()];
+    const { router } = renderChatScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Open chat history" }));
+    const sheet = await screen.findByRole("dialog", { name: "Chat history" });
+    fireEvent.click(within(sheet).getByText("Recursion help"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/chat-9"));
+  });
+
+  it("focus mode hides the column but keeps the header buttons", () => {
+    renderChatScreen(null, baseData, { pathname: "/chat", state: { focusMode: true } });
+    expect(screen.queryByRole("complementary", { name: "Chat history" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open chat history" })).toBeInTheDocument();
+  });
+
+  it("shows the open chat's live message count over a stale server count (#1943)", () => {
+    historyState.chats = [historyRow({ id: "chat-1", preview: "Stored chat", messageCount: 1 })];
+    const transcript = makePersistedTranscript();
+    transcript.messages = [
+      { id: "u1", role: "user", content: "Q1" },
+      { id: "a1", role: "assistant", content: "A1" },
+      { id: "u2", role: "user", content: "Q2" },
+      { id: "a2", role: "assistant", content: "A2" },
+    ];
+    renderChatScreen(transcript);
+    const column = screen.getByRole("complementary", { name: "Chat history" });
+    expect(within(column).getByText("· 4 msgs")).toBeInTheDocument();
+  });
+
+  it("refreshes the history list when a turn finishes (#1943)", async () => {
+    renderChatScreen(makePersistedTranscript());
+    const options = captureUseChatOptions.mock.lastCall?.[0] as {
+      onFinish: (message: { id: string; role: string }) => void;
+    };
+    refreshHistoryMock.mockClear();
+    act(() => {
+      options.onFinish({ id: "assistant-2", role: "assistant" });
+    });
+    expect(refreshHistoryMock).toHaveBeenCalled();
+  });
+});
+
+describe("ChatScreen — model choice survives reloads (#2208)", () => {
+  const STORAGE_KEY = "eduai:chat-model:user-1";
+
+  it("restores the stored model after mount", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "openai:gpt-4");
+    renderChatScreen(null, autoRoutingData);
+    await waitFor(() =>
+      expect(captureCourseViewProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ selectedModel: "openai:gpt-4" }),
+      ),
+    );
+  });
+
+  it("falls back to the default when the stored model is no longer allowed", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "retired:model");
+    renderChatScreen(null, autoRoutingData);
+    await waitFor(() =>
+      expect(captureCourseViewProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ selectedModel: "auto" }),
+      ),
+    );
+  });
+
+  it("stores the user's pick", () => {
+    renderChatScreen(null, autoRoutingData);
+    act(() => {
+      captureCourseViewProps.mock.lastCall?.[0].setSelectedModel("openai:gpt-4");
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("openai:gpt-4");
+  });
+});
+
+describe("ChatScreen — inside the Course Chat app (#1996)", () => {
   it("applies a courseId that arrives after mount", async () => {
     const { router } = renderBlankChat();
     await waitFor(() =>
@@ -1570,17 +2020,64 @@ describe("ChatScreen — inside the Course Chat app (#1996)", () => {
     }
   });
 
-  it("a read-only transcript still gets the Course Chat shell", async () => {
+  it("a read-only transcript still gets the chat rail", async () => {
     renderChatScreen({ ...makePersistedTranscript(), canEdit: false });
     // The read-only transcript is a modal sheet, so the shell behind it is
-    // aria-hidden while it is open.
+    // aria-hidden while it is open. #2105: a non-admin keeps Core's rail on chat.
     const rail = screen.getByRole("navigation", { name: "Global", hidden: true });
-    expect(
-      within(rail).getByRole("button", {
-        name: "Switch app, current app: Course Chat",
-        hidden: true,
-      }),
-    ).toBeInTheDocument();
-    expect(within(rail).getByRole("button", { name: "History", hidden: true })).toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: "Ask AI", hidden: true })).toBeInTheDocument();
+  });
+});
+
+describe("ChatScreen — course breadcrumb clears with the open chat", () => {
+  const previousCourse: ChatChromeBridge = {
+    courseCode: "OLD 101",
+    focusMode: false,
+    activeChatId: "old-chat",
+    liveMessageCount: 2,
+  };
+
+  function renderBridgedChat(data: ChatBaseData = baseData) {
+    let latest = previousCourse;
+    function Harness() {
+      const [bridge, setBridge] = useState<ChatChromeBridge | null>(previousCourse);
+      const controllerRef = useRef<ChatPageController | null>(null);
+      latest = bridge ?? previousCourse;
+      const api = useMemo(() => ({ setBridge, controllerRef }), []);
+      return (
+        <ChatChromeContext.Provider value={api}>
+          <PolicyProvider policies={{}}>
+            <SidebarProvider>
+              <ChatScreen data={data} initialTranscript={null} />
+            </SidebarProvider>
+          </PolicyProvider>
+        </ChatChromeContext.Provider>
+      );
+    }
+    const router = createMemoryRouter([{ path: "/chat", element: <Harness /> }], {
+      initialEntries: ["/chat"],
+    });
+    render(<RouterProvider router={router} />);
+    return { courseCode: () => latest.courseCode };
+  }
+
+  it("drops the previous course once a chat with no course has settled", async () => {
+    coursesState.courses = [];
+    coursesState.loading = false;
+    const bridge = renderBridgedChat({ ...baseData, lastCourseCode: null });
+    await waitFor(() => expect(bridge.courseCode()).toBeNull());
+  });
+
+  it("keeps the previous course only while the next one is still loading", async () => {
+    coursesState.courses = [];
+    coursesState.loading = true;
+    const bridge = renderBridgedChat({ ...baseData, lastCourseCode: null });
+    await act(async () => {});
+    expect(bridge.courseCode()).toBe("OLD 101");
+  });
+
+  it("replaces the previous course when the new chat has its own", async () => {
+    const bridge = renderBridgedChat();
+    await waitFor(() => expect(bridge.courseCode()).toBe("COSC 101"));
   });
 });

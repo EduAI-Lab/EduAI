@@ -234,7 +234,8 @@ export async function action({ request }: ActionFunctionArgs) {
       let admissionWaitedMs = 0;
       if (needsAdmission) {
         try {
-          const admission = await acquireAiAdmission(request.signal);
+          // Extension lane (#2113): QM / AI Tutor / API keys can't take the chat reserve.
+          const admission = await acquireAiAdmission(request.signal, "extension");
           const releaseGrantedSlot = grantedSlotRelease;
           admissionRelease = releaseGrantedSlot
             ? () => {

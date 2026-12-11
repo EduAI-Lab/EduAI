@@ -53,6 +53,8 @@ vi.mock("../../src/config/settings.js", () => {
     qmGeneratePromptMaxChars: 20,
     qmAiRateLimitMax: 100,
     qmAiOperationDeadlineMs: 25,
+    qmGenerateDeadlineMs: 25,
+    qmGenerateProviderTimeoutMs: 120_000,
   };
   return { config: cfg, default: cfg };
 });
@@ -80,6 +82,10 @@ vi.mock("../../src/services/coreApiService.js", () => ({
 }));
 
 vi.mock("../../src/services/eduaiService.js", () => ({ default: eduaiService }));
+
+vi.mock("../../src/services/questionMaterialContext.js", () => ({
+  questionMaterialContext: vi.fn().mockResolvedValue([]),
+}));
 
 const { default: app } = await import("../../src/app.js");
 const request = () => supertest.agent(app).set("Sec-Fetch-Site", "same-origin");
@@ -167,7 +173,7 @@ describe("POST /api/eduai/chat", () => {
     expect(res.body.data).toEqual({ reply: "hello" });
     expect(res.body.course.coreCourseId).toBe("cuid-core-course");
     expect(eduaiService.chat).toHaveBeenCalledWith(
-      expect.objectContaining({ courseId: "cuid-core-course", model: "google:gemini-2.5-flash" }),
+      expect.objectContaining({ courseId: "cuid-core-course", model: "vllm:qwen3.5-9b-instruct" }),
     );
   });
 
@@ -323,6 +329,51 @@ describe("POST /api/eduai/chat", () => {
 });
 
 describe("POST /api/eduai/generate-questions", () => {
+  it.each([
+    ["Multiple choice", "MCQ"],
+    ["Short answer", "SA"],
+    ["Long answer", "SA"],
+    ["Written response", "SA"],
+  ])("infers %s from legacy composer metadata", async (label, questionType) => {
+    const { config } = await import("../../src/config/settings.js");
+    const originalLimit = config.qmGeneratePromptMaxChars;
+    config.qmGeneratePromptMaxChars = 1000;
+    try {
+      authAs(INSTRUCTOR);
+      accessibleCourse();
+      eduaiService.generateQuestions.mockResolvedValue([{ type: questionType }]);
+      const res = await request(app)
+        .post("/api/eduai/generate-questions")
+        .set("Cookie", "session=v")
+        .send({
+          courseCode: "COSC 101",
+          numQuestions: 1,
+          prompt: `Loops\n\nQuestion parameters (use these in your response):\n- Type: ${label}\n- Difficulty: medium`,
+        });
+      expect(res.status).toBe(200);
+      expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
+        expect.objectContaining({ questionType }),
+      );
+    } finally {
+      config.qmGeneratePromptMaxChars = originalLimit;
+    }
+  });
+  it("forwards a legacy long-answer (LA) selection as a written response (SA)", async () => {
+    authAs(INSTRUCTOR);
+    accessibleCourse();
+    eduaiService.generateQuestions.mockResolvedValue([{ type: "SA" }]);
+
+    const res = await request(app)
+      .post("/api/eduai/generate-questions")
+      .set("Cookie", "session=v")
+      .send({ prompt: "for loop", courseCode: "COSC 101", questionType: "LA" });
+
+    expect(res.status).toBe(200);
+    expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
+      expect.objectContaining({ questionType: "SA" }),
+    );
+  });
+
   it("returns 403 when no accessible course matches the course code", async () => {
     authAs(INSTRUCTOR);
     mockFindCoursesByProjectedCode.mockResolvedValue([]);
@@ -348,7 +399,12 @@ describe("POST /api/eduai/generate-questions", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.count).toBe(1);
     expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
-      expect.objectContaining({ mcqRequiredChoiceCount: 26 }),
+      expect.objectContaining({
+        mcqRequiredChoiceCount: 26,
+        timeoutMs: 120_000,
+        deadlineAt: expect.any(Number),
+        signal: expect.any(AbortSignal),
+      }),
     );
   });
 
@@ -883,14 +939,17 @@ describe("GET /api/eduai/ai-models", () => {
     expect(res.body).toEqual([{ modelId: "live-model" }]);
   });
 
-  it("falls back to the static catalog when the live list is empty", async () => {
+  it("falls back to the UBC-hosted static catalog when the live list is empty", async () => {
     authAs(INSTRUCTOR);
     eduaiService.listAIModels.mockResolvedValue([]);
 
     const res = await request(app).get("/api/eduai/ai-models").set("Cookie", "session=v");
 
     expect(res.status).toBe(200);
-    expect(res.body.some((m) => m.modelId === "gemini-2.5-flash")).toBe(true);
+    expect(res.body.map((m) => `${m.provider}:${m.modelId}`)).toEqual([
+      "vllm:qwen3.5-2b-instruct",
+      "vllm:qwen3.5-9b-instruct",
+    ]);
   });
 
   it("falls back to the static catalog on a non-auth error", async () => {
@@ -900,7 +959,7 @@ describe("GET /api/eduai/ai-models", () => {
     const res = await request(app).get("/api/eduai/ai-models").set("Cookie", "session=v");
 
     expect(res.status).toBe(200);
-    expect(res.body.some((m) => m.modelId === "gemini-2.5-flash")).toBe(true);
+    expect(res.body.every((m) => m.provider === "vllm")).toBe(true);
   });
 
   it("surfaces a 401/403 auth failure instead of falling back", async () => {

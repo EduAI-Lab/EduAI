@@ -41,7 +41,7 @@ export type GenerateQuestionsRow = {
 };
 
 export const MAX_QUESTIONS = 50;
-export const VALID_NUM_QUESTIONS = 10;
+export const VALID_NUM_QUESTIONS = 4;
 export const EXCEEDING_NUM_QUESTIONS = 51;
 export const DEFAULT_NUM_QUESTIONS = 5;
 

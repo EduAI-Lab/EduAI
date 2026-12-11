@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Message as BasicMessage, MessageAvatar, Loader, Progress } from "@eduai/ui";
 
 import {
+  CHAT_PROGRESS_SLOW_LABEL,
   computeTimedChatProgress,
   formatChatProgressElapsed,
   resolveChatProgressStage,
@@ -109,6 +110,7 @@ export function ChatTypingIndicator({
           typicalExpectedMs: expectedMs,
           stageFloor: stage.progress,
           peakPercent,
+          hasAssistantText,
         })
       : null;
 
@@ -124,14 +126,18 @@ export function ChatTypingIndicator({
   const elapsedLabel = formatChatProgressElapsed(resolvedElapsed);
   const percent = timed?.percent ?? stage?.progress ?? 18;
   const timingLabel = timed?.timingLabel ?? null;
-  const expectedLabel = timed ? `Usually ~${formatChatProgressElapsed(timed.expectedMs)}` : null;
+  // A slow wait drops "Usually ~Ys": it would contradict the slow notice.
+  const expectedLabel =
+    timed && !timed.isOverExpected
+      ? `Usually ~${formatChatProgressElapsed(timed.expectedMs)}`
+      : null;
 
   const valueText = timingLabel
     ? `${label}. ${timingLabel}. ${elapsedLabel} elapsed.`
     : `${label}. ${elapsedLabel} elapsed.`;
 
   // Announce stage (and discrete overrun) only — not the per-second countdown.
-  const liveAnnouncement = timed?.isOverExpected ? `${label}. Taking longer than usual.` : label;
+  const liveAnnouncement = timed?.isOverExpected ? `${label} ${CHAT_PROGRESS_SLOW_LABEL}` : label;
 
   if (compact) {
     return (

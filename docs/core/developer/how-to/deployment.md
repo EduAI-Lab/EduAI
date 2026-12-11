@@ -21,7 +21,7 @@ Start here to choose a deployment path. The host procedures describe the checked
 
 ## Deployment contracts
 
-The shared development and production templates run Core, the AI Tutor API, and the Question Maker API as systemd services. Apache serves the extension frontend builds and proxies API traffic. The public origins and CORS settings must match the deployment environment. Core owns the shared session cookie. Use the deployment templates to configure its domain and public URL, the extension origins, and the shared server-side `EDUAI_API_KEY`. See [Core extension contracts](../reference/extension-contracts.md) and the [environment reference](../reference/environment.md).
+The shared development and production templates run Core, the AI Tutor API, and the Question Maker API as systemd services. Apache serves the extension frontend builds and proxies API traffic. Core's SSR process drains requests for up to 25 seconds on shutdown. The shared Core service templates allow 45 seconds with `TimeoutStopSec`. The public origins and CORS settings must match the deployment environment. Core owns the shared session cookie. Use the deployment templates to configure its domain and public URL, the extension origins, and the shared server-side `EDUAI_API_KEY`. See [Core extension contracts](../reference/extension-contracts.md) and the [environment reference](../reference/environment.md).
 
 ## Source of truth and safe boundaries
 
@@ -72,6 +72,14 @@ For an old installation with Canvas tokens in Question Maker, follow the [Questi
 ### Check a shared development release
 
 Follow the s378 [health and smoke checks](../../../../infra/s378/GO-LIVE.md#health-and-smoke-checks), [service operations](../../../../infra/s378/GO-LIVE.md#service-operations), and [failure and rollback steps](../../../../infra/s378/GO-LIVE.md#failure-handling-and-rollback).
+
+### Verify Student Preview across subdomains
+
+Core and AI Tutor share a signed 30-minute preview cookie. When they use separate subdomains, set Core's `COOKIE_DOMAIN` to a domain that covers both hosts. Give development and production distinct `COOKIE_PREFIX` values when they share that domain. A same-host deployment can leave `COOKIE_DOMAIN` unset.
+
+Set Core's `VITE_AI_TUTOR_URL` to the public AI Tutor URL at build time. AI Tutor uses `VITE_CORE_URL` for the browser return link and `EDUAI_BASE_URL` to reach the Core API. Deploy both apps together if the preview session contract changes.
+
+As an active instructor on a published course, open **View as student**, then **Preview AI Tutor**. Check that a published activity displays and a draft stays hidden. Exit preview in Core and verify that the next Tutor preview request is denied. Repeat on the public subdomains when the apps run on separate hosts.
 
 ## Inference fleet
 

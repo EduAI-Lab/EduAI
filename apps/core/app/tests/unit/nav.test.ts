@@ -15,7 +15,7 @@ describe("nav — chatbot placement (#835)", () => {
 
   it("includes chat as the first secondary nav item for STUDENT", () => {
     const secondary = getNavSecondaryForUser({ role: "STUDENT" } as never);
-    expect(secondary[0]).toEqual({ key: "chat", title: "Course Chat", url: "/chat" });
+    expect(secondary[0]).toEqual({ key: "chat", title: "Ask AI", url: "/chat" });
   });
 
   it("includes chat as the first secondary nav item for ADMIN, ahead of Admin Chatbot", () => {
@@ -52,7 +52,7 @@ describe("getNavForUser — ADMIN role", () => {
     const group = result.find((item): item is NavGroupItem => "children" in item);
     expect(group).toBeDefined();
     expect(group!.key).toBe("admin-group");
-    expect(group!.title).toBe("Administration");
+    expect(group!.title).toBe("Admin");
     expect(group!.children).toHaveLength(8);
   });
 
@@ -65,10 +65,10 @@ describe("getNavForUser — ADMIN role", () => {
       "admin-ai",
       "admin-bugs",
       "admin-invites",
-      "admin-settings",
-      "admin-logs",
       "admin-cron",
+      "admin-logs",
       "admin-api-access",
+      "admin-settings",
     ]);
   });
 

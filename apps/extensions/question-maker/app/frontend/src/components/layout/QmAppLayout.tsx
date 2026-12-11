@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Outlet } from "react-router";
 import {
+  BugReportTriggerButton,
+  GettingStartedButton,
   NavShell,
   OnboardingChecklist,
   PageTourButton,
@@ -17,6 +19,7 @@ import {
   useHistoryOnOpen,
   AIServiceIndicators,
   PageHelpButton,
+  appRailEntries,
   termLabel,
   visibleAppsForRole,
   type HistoryPayload,
@@ -45,7 +48,7 @@ import {
 } from "@/components/layout/QmLayoutContext";
 import { ProfileCoursesDialog } from "@/components/profile/ProfileCoursesDialog";
 import { useCourses } from "@/hooks/useCourses";
-import { useAiServicesStatus, revalidateCloud } from "@/hooks/useAiServicesStatus";
+import { useAiServicesStatus } from "@/hooks/useAiServicesStatus";
 import eduaiService from "@/services/eduaiService";
 import { useBugReport } from "@/contexts/BugReportContext";
 import { getFooterNavForUser, getNavForUser, getNavSecondaryForUser } from "@/lib/rbac/nav";
@@ -77,6 +80,19 @@ function resolveTitle(pathname: string): string {
   return ROUTE_TITLES.get(pathname) ?? "Question Maker";
 }
 
+/** The trail's first crumb, so it's always clear you're in Question Maker. */
+function QmAppCrumb() {
+  return (
+    <BreadcrumbItem>
+      <BreadcrumbLink asChild>
+        <Link to="/dashboard" className="font-medium">
+          Question Maker
+        </Link>
+      </BreadcrumbLink>
+    </BreadcrumbItem>
+  );
+}
+
 /**
  * The breadcrumb off the course workspace, and on a course page while its
  * course is still loading — once it has loaded, the shell's course menu draws
@@ -87,6 +103,8 @@ function WorkspaceBreadcrumb({ pathname }: { pathname: string }) {
     return (
       <Breadcrumb>
         <BreadcrumbList>
+          <QmAppCrumb />
+          <BreadcrumbSeparator />
           <BreadcrumbItem>
             <BreadcrumbPage>{resolveTitle(pathname)}</BreadcrumbPage>
           </BreadcrumbItem>
@@ -98,6 +116,8 @@ function WorkspaceBreadcrumb({ pathname }: { pathname: string }) {
   return (
     <Breadcrumb>
       <BreadcrumbList>
+        <QmAppCrumb />
+        <BreadcrumbSeparator />
         <BreadcrumbItem>
           <BreadcrumbLink asChild>
             <Link to="/courses">Courses</Link>
@@ -166,6 +186,7 @@ function buildQmNavModel({
   onLogout: () => void;
   onReportBug?: () => void;
 }): NavShellModel {
+  const launcherApps = visibleAppsForRole(getLauncherApps(launcherCourseId), user?.role);
   const entries: NavShellEntry[] = [];
   for (const item of getNavForUser(user)) {
     if (item.key === "courses") {
@@ -174,10 +195,30 @@ function buildQmNavModel({
       entries.push({ kind: "link", link: toNavLink(item) });
     }
   }
+  // #2351 (round 4): cross-platform switching (EduAI/AI Tutor/Question
+  // Maker) lives in the permanent top tiles now, not injected here. Ask AI
+  // isn't one of those tiles — it's part of Core, not a platform of its
+  // own — so without this it had no way in from here at all (review on
+  // #2360); restored as a regular link, same as Core's own rail already
+  // does for its own pages.
+  entries.push(
+    ...appRailEntries(
+      launcherApps.filter((app) => app.id === "course-chat"),
+      [CURRENT_APP_ID],
+    ),
+  );
   const helpLinks: NavShellLink[] = [];
   for (const item of getNavSecondaryForUser(user)) {
     if (item.key === "help") {
-      entries.push({ kind: "tray", tray: "help", label: item.title, icon: IconHelpCircle });
+      // Goes straight to Help & guide (#2351) — Report a bug is its own
+      // separate rail tile, so a tray here would just duplicate it.
+      entries.push({
+        kind: "tray",
+        tray: "help",
+        label: item.title,
+        icon: IconHelpCircle,
+        href: item.href,
+      });
       helpLinks.push({ ...toNavLink(item), label: "Help & guide" });
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });
@@ -207,7 +248,7 @@ function buildQmNavModel({
         subtitle: termLabel(course.term, course.year),
       })),
     },
-    launcherApps: visibleAppsForRole(getLauncherApps(launcherCourseId), user?.role),
+    launcherApps,
     currentAppId: CURRENT_APP_ID,
     onLogout,
     onReportBug,
@@ -316,6 +357,7 @@ function QmAppLayoutInner() {
           <div data-tour="eduai-status">
             <AIServiceIndicators
               cloud={aiStatus.cloud}
+              showCloud={aiStatus.cloudEnabled}
               ubc={aiStatus.ubc}
               ubcHistory={
                 <AIServiceHistoryPanel
@@ -333,14 +375,7 @@ function QmAppLayoutInner() {
                   }}
                 />
               }
-              onRefresh={() => {
-                // Clicking the cloud chip re-validates on demand (task 15) —
-                // the one live provider round-trip this hook otherwise
-                // avoids. revalidateCloud() caches the fresh verdict, then
-                // aiStatus.refresh() re-runs the (synchronous, cache-only)
-                // fetcher so the chip picks it up immediately.
-                void revalidateCloud().then(() => aiStatus.refresh());
-              }}
+              onRefresh={() => aiStatus.refresh()}
               onUbcOpenChange={onAiHistoryOpenChange}
             />
           </div>
@@ -350,15 +385,22 @@ function QmAppLayoutInner() {
             coreCourseId={coreCourseId ?? null}
             placement="floating"
           />
+          <GettingStartedButton
+            platform="question-maker"
+            userId={user ? String(user.id) : ""}
+            role={questionMakerRole}
+            pathname={pathname}
+            navigate={navigate}
+          />
           <PageTourButton
             platform="question-maker"
             pathname={pathname}
             role={questionMakerRole}
             dashboardTour="main"
           />
+          {bugReport && <BugReportTriggerButton onClick={bugReport.openBugReport} />}
           {/* Last, so it sits in the header's top-right corner (#1754). The
-              guided tour is launched from its modal. The bug report moved
-              into the rail's Help tray. */}
+              guided tour is launched from its modal. */}
           <QmPageHelp showIndicator={courses.length === 0 && !isCoursesLoading} />
         </>
       }
@@ -374,15 +416,19 @@ function QmAppLayoutInner() {
         </>
       }
     >
-      {pathname === "/dashboard" && user && (
+      {/* The admin dashboard places its own Getting started card in its grid. */}
+      {pathname === "/dashboard" && user && user.role !== "ADMIN" ? (
         <OnboardingChecklist
           platform="question-maker"
           userId={String(user.id)}
           role={questionMakerRole}
           navigate={navigate}
-        />
+        >
+          <Outlet context={aiStatus} />
+        </OnboardingChecklist>
+      ) : (
+        <Outlet context={aiStatus} />
       )}
-      <Outlet />
     </NavShell>
   );
 }
@@ -415,6 +461,7 @@ export function QmAccessShell({ children }: { children: ReactNode }) {
         model={model}
         LinkComponent={Link}
         locationKey={location.key ?? location.pathname}
+        appName="Question Maker"
         title="Question Maker"
         headerActions={
           <PageHelpButton content={QM_ACCESS_HELP} helpHref={`${getCoreUrl()}/help`} />

@@ -111,6 +111,10 @@ vi.mock("~/lib/logging.server", () => ({
   logSecurityEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("~/lib/chat/assist-variant.server", () => ({
+  storeRegeneratedAssistVariant: vi.fn().mockResolvedValue(true),
+}));
+
 vi.mock("~/lib/prisma.server", () => ({
   default: {
     chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
@@ -301,6 +305,26 @@ describe("POST /api/chat — local chatbot daily caps (#1547)", () => {
       50,
       CHAT_DAILY_WINDOW_MS,
     );
+  });
+
+  it("consumes a daily token for a persisted Assistive Mode variant (#2212)", async () => {
+    vi.mocked(prisma.chatMessage.findMany).mockResolvedValue([
+      {
+        id: "row-a1",
+        messageId: "a1",
+        role: "assistant",
+        content: { id: "a1", role: "assistant", content: "Old answer." },
+      },
+      {
+        id: "row-u1",
+        messageId: "u1",
+        role: "user",
+        content: { id: "u1", role: "user", content: "Hello" },
+      },
+    ] as never);
+    const res = await action(makeRequest(baseBody({ regenerateOnly: true, persistVariant: true })));
+    expect(res.status).toBe(200);
+    expect(checkRateLimitMock).toHaveBeenCalledWith("chat-daily:user-1", 50, CHAT_DAILY_WINDOW_MS);
   });
 
   it("returns 429 when the daily cap is exhausted", async () => {

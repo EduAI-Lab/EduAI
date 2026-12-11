@@ -16,20 +16,25 @@ import {
 import { IconPlus, IconRefresh, IconStack2, IconArrowRight } from "@tabler/icons-react";
 import type { QuestionBank } from "../../services/questionBankService";
 
+import type { Topic } from "../../types/topic";
+import { BankTopicPicker } from "../../components/question-bank/BankTopicPicker";
+
 interface CourseBanksTabProps {
   banks: QuestionBank[];
+  topics?: Topic[];
   canWrite: boolean;
   isLoading?: boolean;
   loadError?: string | null;
   /** Canvas bank sync is offered only for courses synced from Canvas. */
   isCanvasLinked: boolean;
-  onCreateBank: (name: string) => Promise<void> | void;
+  onCreateBank: (name: string, topicIds: string[]) => Promise<void> | void;
   onSyncFromCanvas: () => void;
   onOpenBank: (bankId: string) => void;
 }
 
 export function CourseBanksTab({
   banks,
+  topics = [],
   canWrite,
   isLoading = false,
   loadError = null,
@@ -41,15 +46,26 @@ export function CourseBanksTab({
   const [isCreating, setIsCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [newTopicIds, setNewTopicIds] = useState<string[]>([]);
+  const [createError, setCreateError] = useState(false);
+
+  const cancelCreate = () => {
+    setIsCreating(false);
+    setNewName("");
+    setNewTopicIds([]);
+    setCreateError(false);
+  };
 
   const handleCreate = async () => {
     const trimmed = newName.trim();
     if (!trimmed || isSaving) return;
     setIsSaving(true);
+    setCreateError(false);
     try {
-      await onCreateBank(trimmed);
-      setNewName("");
-      setIsCreating(false);
+      await onCreateBank(trimmed, newTopicIds);
+      cancelCreate();
+    } catch {
+      setCreateError(true);
     } finally {
       setIsSaving(false);
     }
@@ -102,41 +118,46 @@ export function CourseBanksTab({
       </div>
 
       {canWrite && isCreating && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            aria-label="New bank name"
-            placeholder="Bank name"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void handleCreate();
-              if (e.key === "Escape") {
-                setIsCreating(false);
-                setNewName("");
-              }
-            }}
-            className="max-w-xs"
-            autoFocus
+        <div className="max-w-lg space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              aria-label="New bank name"
+              placeholder="Bank name"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void handleCreate();
+                if (e.key === "Escape") {
+                  cancelCreate();
+                }
+              }}
+              className="max-w-xs"
+              autoFocus
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSaving || !newName.trim()}
+              onClick={() => void handleCreate()}
+            >
+              Create
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={cancelCreate}>
+              Cancel
+            </Button>
+          </div>
+          <BankTopicPicker
+            label="Bank topics (optional)"
+            topics={topics}
+            selected={newTopicIds}
+            onChange={setNewTopicIds}
+            disabled={isSaving}
           />
-          <Button
-            type="button"
-            size="sm"
-            disabled={isSaving || !newName.trim()}
-            onClick={() => void handleCreate()}
-          >
-            Create
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setIsCreating(false);
-              setNewName("");
-            }}
-          >
-            Cancel
-          </Button>
+          {createError && (
+            <p role="alert" className="text-sm text-destructive">
+              Could not create the bank. Check the selected topics and try again.
+            </p>
+          )}
         </div>
       )}
 

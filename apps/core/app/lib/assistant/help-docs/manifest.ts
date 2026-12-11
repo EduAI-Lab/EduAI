@@ -107,6 +107,12 @@ export const HELP_DOC_PAGES: readonly HelpDocPage[] = [
     slice: "instructor",
   },
   {
+    id: "student-preview",
+    source: "user-guide",
+    heading: "Preview a course as a student",
+    slice: "instructor",
+  },
+  {
     id: "course-assistant",
     source: "user-guide",
     heading: "Instructor: the Course Assistant",

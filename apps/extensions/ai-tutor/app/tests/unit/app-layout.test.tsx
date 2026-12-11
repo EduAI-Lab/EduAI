@@ -8,7 +8,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import type { BugReportSubmitData, NavShellModel } from "@eduai/ui";
+import type { BugReportSubmitData, LauncherApp, NavShellModel, SectionNavConfig } from "@eduai/ui";
 
 const mockNavigate = vi.fn();
 vi.mock("react-router", async (importActual) => {
@@ -47,9 +47,10 @@ vi.mock("~/lib/rbac/nav", () => ({
   getNavForUser: () => [{ key: "dashboard", title: "Dashboard", href: "/dashboard" }],
 }));
 vi.mock("~/lib/role-routing", () => ({ routeForRole: () => "/dashboard" }));
+let mockLauncherApps: LauncherApp[] = [];
 vi.mock("~/lib/apps", () => ({
   CURRENT_APP_ID: "ai-tutor",
-  getLauncherApps: () => [],
+  getLauncherApps: () => mockLauncherApps,
 }));
 vi.mock("~/components/command/CommandPalette", () => ({
   CommandPalette: () => <div data-testid="command-palette" />,
@@ -61,6 +62,7 @@ vi.mock("~/components/layout/ShellBreadcrumbs", () => ({
 const mockStartTour = vi.fn();
 let capturedModel: NavShellModel | null = null;
 let capturedHeadingInPage: boolean | undefined;
+let capturedSectionNav: SectionNavConfig | undefined;
 
 vi.mock("@eduai/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@eduai/ui")>();
@@ -108,18 +110,21 @@ vi.mock("@eduai/ui", async (importOriginal) => {
     NavShell: ({
       model,
       headingInPage,
+      sectionNav,
       headerActions,
       overlays,
       children,
     }: {
       model: NavShellModel;
       headingInPage?: boolean;
+      sectionNav?: SectionNavConfig;
       headerActions: React.ReactNode;
       overlays: React.ReactNode;
       children: React.ReactNode;
     }) => {
       capturedModel = model;
       capturedHeadingInPage = headingInPage;
+      capturedSectionNav = sectionNav;
       return (
         <div>
           <button type="button" onClick={model.onLogout}>
@@ -127,7 +132,7 @@ vi.mock("@eduai/ui", async (importOriginal) => {
           </button>
           {model.onReportBug && (
             <button type="button" onClick={model.onReportBug}>
-              Report a bug
+              Help tray: Report a bug
             </button>
           )}
           {model.accountLinks.map((link) => (
@@ -153,6 +158,9 @@ function wrap() {
     </MemoryRouter>,
   );
 }
+
+const launcherApp = (id: string, name: string, roles?: LauncherApp["roles"]): LauncherApp =>
+  ({ id, name, url: `https://${id}.test/`, roles }) as LauncherApp;
 
 describe("_app layout — pre-auth", () => {
   it("renders a bare outlet while there is no local user yet", () => {
@@ -195,11 +203,21 @@ describe("_app layout — authenticated shell", () => {
     await waitFor(() => expect(mockStartTour).toHaveBeenCalledWith("student-journey"));
   });
 
-  it("opens the bug report dialog", async () => {
+  it("opens the bug report dialog from the header's icon button", async () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
+    });
+
+    await waitFor(() => expect(screen.getByTestId("bug-report-dialog")).toBeInTheDocument());
+  });
+
+  it("still opens the bug report from the Help tray", async () => {
+    wrap();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Help tray: Report a bug" }));
     });
 
     await waitFor(() => expect(screen.getByTestId("bug-report-dialog")).toBeInTheDocument());
@@ -209,7 +227,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /submit bug report/i }));
@@ -231,7 +249,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /submit bug report/i }));
@@ -248,7 +266,7 @@ describe("_app layout — authenticated shell", () => {
     wrap();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /report a bug/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: /close bug report/i }));
@@ -269,6 +287,29 @@ describe("_app layout — authenticated shell", () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"));
   });
 
+  it("puts the admin console's sections in an Administration menu on /admin, marking ?tab=", () => {
+    mockUser = { id: "a1", name: "Ada", role: "ADMIN" };
+    render(
+      <MemoryRouter initialEntries={["/admin?tab=ai-oversight"]}>
+        <AppLayout />
+      </MemoryRouter>,
+    );
+
+    expect(capturedSectionNav?.title).toBe("Administration");
+    expect(capturedSectionNav?.links.map((link) => [link.label, link.href])).toEqual([
+      ["Bug reports", "/admin?tab=bug-reports"],
+      ["AI settings", "/admin?tab=ai-settings"],
+      ["AI oversight", "/admin?tab=ai-oversight"],
+    ]);
+    expect(capturedSectionNav?.activeKey).toBe("ai-oversight");
+  });
+
+  it("draws no Administration menu off /admin", () => {
+    mockUser = { id: "a1", name: "Ada", role: "ADMIN" };
+    wrap();
+    expect(capturedSectionNav).toBeUndefined();
+  });
+
   it("tells the shell its pages draw their own h1, so the header adds no second one", () => {
     wrap();
     expect(capturedHeadingInPage).toBe(true);
@@ -282,6 +323,67 @@ describe("_app layout — authenticated shell", () => {
     );
     expect(entries).toEqual(["Dashboard", "tray:help"]);
     expect(capturedModel?.helpLinks.map((link) => link.href)).toEqual(["/help"]);
+  });
+
+  describe("launcherApps for the permanent top tiles (#2245, superseded by #2351 round 4)", () => {
+    beforeEach(() => {
+      mockLauncherApps = [
+        launcherApp("core", "EduAI"),
+        launcherApp("course-chat", "Ask AI"),
+        launcherApp("ai-tutor", "AI Tutor"),
+        launcherApp("question-maker", "Question Maker", ["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]),
+      ];
+    });
+    afterEach(() => {
+      mockLauncherApps = [];
+    });
+
+    const railLabels = () =>
+      capturedModel?.entries.map((entry) =>
+        entry.kind === "link"
+          ? entry.link.label
+          : entry.kind === "tray"
+            ? `tray:${entry.tray}`
+            : "",
+      );
+
+    // #2351 (round 4): sibling apps no longer get entries of their own — the
+    // rail's permanent top tiles (built straight from `model.launcherApps`,
+    // tested in @eduai/ui's own nav-shell.test.tsx) own cross-platform
+    // switching now, for every role, so the rail's own entries stay just
+    // Dashboard/Courses/Help/etc. regardless of what the role can see.
+    it("puts Ask AI in the rail's own entries (review on #2360) but not EduAI/Question Maker, for a student", () => {
+      mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
+    });
+
+    it("still gives the model every app a student can see, for the top tiles", () => {
+      mockUser = { id: "u2", name: "Sam", role: "STUDENT" };
+      wrap();
+
+      expect(capturedModel?.launcherApps.map((app) => app.id)).toEqual([
+        "core",
+        "course-chat",
+        "ai-tutor",
+      ]);
+    });
+
+    it("includes Question Maker in the model for an instructor", () => {
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
+      expect(capturedModel?.launcherApps.map((app) => app.id)).toContain("question-maker");
+    });
+
+    it("gives admin the same launcherApps too — no restricted set for the old switcher", () => {
+      mockUser = { id: "a1", name: "Ada", role: "ADMIN" };
+      wrap();
+
+      expect(railLabels()).toEqual(["Dashboard", "Ask AI", "tray:help"]);
+      expect(capturedModel?.launcherApps.map((app) => app.id)).toContain("course-chat");
+    });
   });
 
   it("offers a Back to EduAI account link to Core's dashboard, like Question Maker", () => {

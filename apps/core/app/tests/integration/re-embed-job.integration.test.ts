@@ -6,6 +6,10 @@ import { acquireReEmbedJob, resumeReEmbedJob } from "~/lib/ai/re-embed-job.serve
 import { INDEXING_RETRY_BUDGET } from "~/lib/ai/embedding";
 import { seedCourse, cleanupRbac } from "../helpers/rbac";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 let courseId: string;
 
 beforeAll(async () => {

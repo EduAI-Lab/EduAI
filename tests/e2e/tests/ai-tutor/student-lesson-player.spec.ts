@@ -32,7 +32,7 @@ test.describe("AI Tutor STUDENT — lesson player layout", () => {
         timeout: 20_000,
       });
       await expect(page.getByText(/Question 1 of 1/i).first()).toBeVisible();
-      await expect(page.getByText("Your answer")).toBeVisible();
+      await expect(page.getByRole("radiogroup", { name: "Answer choices" })).toBeVisible();
       await expect(page.getByText("AI study buddy")).toBeVisible();
       await expect(page.getByRole("button", { name: /submit answer/i })).toBeVisible();
       await expect(page.getByRole("button", { name: /guide me/i })).toBeVisible();
@@ -262,7 +262,9 @@ test.describe("AI Tutor STUDENT — activity navigation", () => {
       await page.getByRole("button", { name: /^next$/i }).click();
       await expect(page.getByText("Second question?")).toBeVisible({ timeout: 20_000 });
       await expect(page.getByText(/Question 2 of 2/i).first()).toBeVisible();
-      await expect(page.getByRole("button", { name: /^next$/i })).toBeDisabled();
+      // On the last question Next becomes a link (single-lesson module: "Back to module").
+      await expect(page.getByRole("link", { name: /back to module/i })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^next$/i })).toHaveCount(0);
 
       await page.getByRole("button", { name: /^previous$/i }).click();
       await expect(page.getByText("First question?")).toBeVisible();

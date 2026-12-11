@@ -8,6 +8,7 @@ import { Checkbox } from "@eduai/ui";
 import { Label } from "@eduai/ui";
 import { readJsonResponse } from "~/lib/api/client";
 import { formatReEmbedJobMessage, pollReEmbedJobUntilDone } from "~/lib/api/re-embed-job.client";
+import { formatDateTime, useFormatScope } from "~/lib/hydration-format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@eduai/ui";
 
 type ModelOption = { id: string; label: string };
@@ -24,8 +25,10 @@ type EmbeddingSettingsResponse = {
     provider: string;
     model: string;
     source: { provider: string; model: string };
+    cloudBlocked?: boolean;
   };
   needsReEmbed: boolean;
+  cloudAllowed?: boolean;
   allowedLocalModels: ModelOption[];
   allowedCloudModels: ModelOption[];
 };
@@ -37,7 +40,7 @@ type CourseEmbeddingSettingsProps = {
 
 const PROVIDER_OPTIONS = [
   { value: "env", label: "Server default" },
-  { value: "local", label: "Local (Ollama)" },
+  { value: "local", label: "Local (UBC-hosted)" },
   { value: "cloud", label: "Cloud" },
 ] as const;
 
@@ -52,6 +55,7 @@ export function CourseEmbeddingSettings({
   courseId,
   onSettingsSaved,
 }: CourseEmbeddingSettingsProps) {
+  const formatScope = useFormatScope();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +106,14 @@ export function CourseEmbeddingSettings({
     if (providerChoice === "cloud") return data.allowedCloudModels ?? [];
     return [];
   }, [data, providerChoice]);
+
+  // Cloud stays listed only as a course's existing value once an admin turns cloud off (#2275).
+  const providerOptions = PROVIDER_OPTIONS.filter(
+    (option) =>
+      option.value !== "cloud" ||
+      data?.cloudAllowed !== false ||
+      data.settings.embeddingProvider === "cloud",
+  );
 
   const handleProviderChange = (value: string) => {
     setProviderChoice(value);
@@ -178,7 +190,7 @@ export function CourseEmbeddingSettings({
         setSuccess(`Settings saved. ${formatReEmbedJobMessage(finalJob)}`);
         onSettingsSaved?.();
       } else if (result.needsReEmbed) {
-        setSuccess("Settings saved. Reprocess materials so course chat uses the new model.");
+        setSuccess("Settings saved. Reprocess materials so Ask AI uses the new model.");
       } else {
         setSuccess("Search settings saved.");
       }
@@ -223,10 +235,21 @@ export function CourseEmbeddingSettings({
                 Last processed with: {data.settings.embeddedWithProvider} /{" "}
                 {data.settings.embeddedWithModel}
                 {data.settings.lastEmbeddedAt &&
-                  ` · ${new Date(data.settings.lastEmbeddedAt).toLocaleString()}`}
+                  ` · ${formatDateTime(data.settings.lastEmbeddedAt, formatScope)}`}
               </p>
             )}
           </div>
+        )}
+
+        {data?.effective.cloudBlocked && (
+          <Alert>
+            <IconAlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Cloud embedding providers are turned off, so this course uses the UBC-hosted model.
+              Ask AI won&apos;t search materials processed with a cloud model until they are
+              reprocessed.
+            </AlertDescription>
+          </Alert>
         )}
 
         {data?.needsReEmbed && (
@@ -247,7 +270,7 @@ export function CourseEmbeddingSettings({
                 <SelectValue placeholder="Select provider" />
               </SelectTrigger>
               <SelectContent>
-                {PROVIDER_OPTIONS.map((option) => (
+                {providerOptions.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
                   </SelectItem>

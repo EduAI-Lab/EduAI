@@ -3,14 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "sideEffects": ["**/*.css"],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./sonner": "./src/ui/sonner.tsx",
+    "./accent": "./src/settings/accent.ts",
     "./page-loader": "./src/page-loader.tsx",
     "./not-found-state": "./src/not-found-state.tsx",
     "./theme-provider": "./src/theme-provider.tsx",
     "./theme-sync": "./src/lib/theme-sync.ts",
+    "./theme-bootstrap": "./src/lib/theme-bootstrap.ts",
     "./core-url": "./src/lib/core-url.ts",
     "./theme-sync-initializer": "./src/theme-sync-initializer.tsx",
     "./tooltip": "./src/ui/tooltip.tsx",
@@ -19,8 +23,10 @@
     "./primitive-union": "./src/lib/primitive-union.ts",
     "./math-markdown": "./src/lib/math-markdown.ts",
     "./bug-report-capture": "./src/bug-report-capture.ts",
+    "./bug-report-limits": "./src/bug-reports/limits.ts",
     "./assistant/shared": "./src/assistant/shared.ts",
-    "./assistant": "./src/assistant/index.ts"
+    "./assistant": "./src/assistant/index.ts",
+    "./weekly-usage-chart": "./src/charts/weekly-usage-chart.tsx"
   },
   "scripts": {
     "test": "vitest run",
@@ -72,7 +78,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "embla-carousel-react": "^8.6.0",
-    "html2canvas": "^1.4.1",
+    "html2canvas-pro": "^2.6.3",
     "input-otp": "^1.4.2",
     "marked": "^16.1.2",
     "next-themes": "^0.4.6",

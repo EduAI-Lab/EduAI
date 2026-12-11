@@ -39,6 +39,8 @@ import {
   IconListCheck,
   IconTag,
   IconPencil,
+  IconChevronDown,
+  IconChevronUp,
 } from "@tabler/icons-react";
 import {
   Button,
@@ -60,12 +62,15 @@ import {
 } from "@eduai/ui";
 import { Link } from "react-router";
 import { cn } from "~/lib/utils";
+import { StepList } from "~/components/courses/CourseNextSteps";
 import { AI_TUTOR_HELP } from "~/lib/help/help-hints";
 import api, { ApiHttpError } from "../lib/api";
 import { useCourseTopicsContext } from "../hooks/useCourseTopics";
 import { AI_MODE_REQUIRED, ANSWER_REQUIRED, buildMcqSubmission } from "~/lib/activityForm";
 import { bankQuestionToActivityDraft } from "~/lib/bankQuestionToActivityDraft";
 import type { BankQuestion } from "~/lib/bankQuestionToActivityDraft";
+import { findFigureReference } from "@eduai/types";
+import { FigureReferenceWarning } from "./QuestionFigure";
 
 // Only the shape this component cares about from a JSON error body — parsed
 // at this I/O boundary (the caught error's raw text) rather than trusted via
@@ -75,7 +80,7 @@ const bankErrorBodySchema = z.object({ error: z.string() }).partial();
 
 const TYPE_OPTIONS = [
   { value: "MCQ" as const, label: "MCQ" },
-  { value: "SHORT_TEXT" as const, label: "Short answer" },
+  { value: "SHORT_TEXT" as const, label: "Written response" },
 ];
 
 interface AddActivityPanelProps {
@@ -88,6 +93,11 @@ interface AddActivityPanelProps {
    * `null`) callers keep the manual-only form — the toggle never renders.
    */
   courseOfferingId?: number | null;
+  /**
+   * Core question id from Question Maker's "Send to AI Tutor" link. Opens the
+   * form in bank mode, already filled in from that question.
+   */
+  initialBankQuestionId?: string | null;
 }
 
 export default function AddActivityPanel({
@@ -95,6 +105,7 @@ export default function AddActivityPanel({
   onActivityCreated,
   onCancel,
   courseOfferingId,
+  initialBankQuestionId,
 }: AddActivityPanelProps) {
   const {
     topics,
@@ -108,6 +119,7 @@ export default function AddActivityPanel({
   } = useCourseTopicsContext();
   const [type, setType] = useState<"MCQ" | "SHORT_TEXT">("MCQ");
   const [question, setQuestion] = useState("");
+  const figureReference = findFigureReference(question);
   const [choices, setChoices] = useState<string[]>(["", "", "", ""]);
   const [correct, setCorrect] = useState(0);
   const [hasSelectedCorrect, setHasSelectedCorrect] = useState(false);
@@ -121,7 +133,9 @@ export default function AddActivityPanel({
 
   // "Start from" a shared bank question vs. writing the prompt manually.
   // Bank mode is offered only when the caller passes `courseOfferingId`.
-  const [source, setSource] = useState<"manual" | "bank">("manual");
+  const [source, setSource] = useState<"manual" | "bank">(
+    initialBankQuestionId && courseOfferingId != null ? "bank" : "manual",
+  );
   const [bankQuestions, setBankQuestions] = useState<BankQuestion[]>([]);
   const [bankState, setBankState] = useState<"idle" | "loading" | "error">("idle");
   // True when the server's page came back full (see the route docblock) —
@@ -140,6 +154,9 @@ export default function AddActivityPanel({
   // Set when the bank question's topic name has no match in this course's
   // topic list. Never creates the topic — topic sync owns that table.
   const [unresolvedTopic, setUnresolvedTopic] = useState<string | null>(null);
+  // The server's reason the linked question can't be used (not shared, wrong
+  // course, long answer...). The bank list stays below it as the way forward.
+  const [initialBankError, setInitialBankError] = useState<string | null>(null);
 
   // Topic ids are opaque cuid strings on the wire (server schema is
   // z.array(z.string())), so keep them as strings — never Number() them.
@@ -154,6 +171,8 @@ export default function AddActivityPanel({
   const [answerError, setAnswerError] = useState<string | null>(null);
 
   const [enableTeachMode, setEnableTeachMode] = useState(true);
+  // #2170: optional settings start folded so the required fields stand out.
+  const [showMore, setShowMore] = useState(false);
   const [enableGuideMode, setEnableGuideMode] = useState(true);
 
   // Derived-state-during-render pattern (intentional): when the topics prop
@@ -251,6 +270,35 @@ export default function AddActivityPanel({
       cancelled = true;
     };
   }, [source, courseOfferingId]);
+
+  // Prefill from the linked question once, after the first topics load so the
+  // topic match runs against the real list rather than an empty one.
+  const initialBankAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!initialBankQuestionId || courseOfferingId == null) return;
+    if (loadingTopics || initialBankAppliedRef.current) return;
+    let cancelled = false;
+    // If the instructor picks or clears a question while this loads, theirs wins.
+    const tokenAtStart = selectionTokenRef.current;
+    api
+      .getBankQuestion(courseOfferingId, initialBankQuestionId)
+      .then((bankQuestion) => {
+        if (cancelled) return;
+        initialBankAppliedRef.current = true;
+        if (selectionTokenRef.current !== tokenAtStart) return;
+        applyBankQuestion(bankQuestion);
+      })
+      .catch((error: Error) => {
+        if (cancelled) return;
+        initialBankAppliedRef.current = true;
+        setInitialBankError(error.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // applyBankQuestion is recreated each render; this runs once by design.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBankQuestionId, courseOfferingId, loadingTopics]);
 
   const applyBankQuestion = (bankQuestion: BankQuestion) => {
     const token = ++selectionTokenRef.current;
@@ -380,6 +428,9 @@ export default function AddActivityPanel({
     }
   };
 
+  // An AI-mode error lives in the fold, so it must never sit hidden there.
+  const moreOpen = showMore || aiModeError !== null;
+
   const handleAddActivity = async (event: FormEvent) => {
     event.preventDefault();
     if (!question.trim()) return;
@@ -479,7 +530,40 @@ export default function AddActivityPanel({
         <DialogTitle>Add activity</DialogTitle>
         <DialogDescription>Author a new question for this lesson.</DialogDescription>
       </DialogHeader>
-      <form onSubmit={handleAddActivity} className="space-y-6">
+      <StepList
+        className="rounded-lg border border-border bg-muted/40 px-3 py-2.5"
+        steps={[
+          {
+            key: "question",
+            label: source === "bank" ? "Pick a bank question" : "Write the question",
+            done: question.trim() !== "",
+            detail: "What students should answer.",
+          },
+          {
+            key: "answer",
+            label: type === "MCQ" ? "Mark the answer" : "Add a model answer",
+            done: type === "MCQ" ? hasSelectedCorrect : textAnswer.trim() !== "",
+            detail:
+              type === "MCQ"
+                ? "Click the letter beside the right choice."
+                : "Optional for written responses: staff compare against it when grading.",
+          },
+          {
+            key: "topic",
+            label: "Pick a main topic",
+            done: selectedMainTopicId !== "",
+            detail: "The topic this question practises. Add one if the course has none yet.",
+          },
+          {
+            key: "save",
+            label: "Add the activity",
+            done: false,
+            detail: "Choose Add activity at the bottom. Extra settings are under More options.",
+          },
+        ]}
+      />
+      {/* min-w-0: as a dialog grid item the form would otherwise grow to fit a long bank-question chip. */}
+      <form onSubmit={handleAddActivity} className="min-w-0 space-y-6">
         {courseOfferingId != null && (
           <div className="space-y-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -526,6 +610,12 @@ export default function AddActivityPanel({
           </div>
         )}
 
+        {initialBankError && source === "bank" && !bankSource && (
+          <p role="alert" data-testid="initial-bank-error" className="text-sm text-destructive">
+            {initialBankError}
+          </p>
+        )}
+
         {source === "bank" && !bankSource ? (
           <div data-testid="bank-question-list" className="space-y-2">
             {bankState === "loading" && <p className="text-sm text-muted-foreground">Loading…</p>}
@@ -551,7 +641,7 @@ export default function AddActivityPanel({
               >
                 <span className="text-sm font-medium">{bankQuestion.content}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {bankQuestion.type === "MCQ" ? "MCQ" : "Short answer"}
+                  {bankQuestion.type === "MCQ" ? "MCQ" : "Written response"}
                   {bankQuestion.topicName ? ` · ${bankQuestion.topicName}` : ""}
                 </span>
               </button>
@@ -562,8 +652,8 @@ export default function AddActivityPanel({
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              Long-answer and multiple-answer questions are not shown — an activity is MCQ (single
-              correct answer) or short answer.
+              Multiple-answer questions are not shown — an activity is MCQ (single correct answer)
+              or written response.
             </p>
           </div>
         ) : null}
@@ -573,7 +663,7 @@ export default function AddActivityPanel({
             data-testid="bank-source-chip"
             className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-border bg-muted/40 px-3 py-2"
           >
-            <span className="truncate text-sm">
+            <span className="min-w-0 truncate text-sm">
               From the question bank: <span className="font-medium">{bankSource.label}</span>
             </span>
             <div className="flex shrink-0 items-center gap-1">
@@ -623,11 +713,14 @@ export default function AddActivityPanel({
               </Label>
               <Textarea
                 id="new-activity-question"
+                // Step 1 of the dialog; also keeps first focus off the step tooltips.
+                autoFocus
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
                 placeholder="Write the question learners should answer…"
                 rows={4}
               />
+              {figureReference && <FigureReferenceWarning reference={figureReference} />}
             </div>
 
             {type === "MCQ" ? (
@@ -738,7 +831,8 @@ export default function AddActivityPanel({
                   aria-describedby="new-activity-answer-help"
                 />
                 <p id="new-activity-answer-help" className="text-xs text-muted-foreground">
-                  Not used for auto-grading. Short answers go to Needs grading for staff to mark.
+                  Not used for auto-grading. Written responses go to Needs grading for staff to
+                  mark.
                 </p>
               </div>
             )}
@@ -859,105 +953,144 @@ export default function AddActivityPanel({
               )}
             </div>
 
-            <div className="space-y-2">
-              <span className="flex items-center gap-1.5 text-sm font-medium">
-                <IconTag className="size-3.5 text-secondary" aria-hidden="true" />
-                Secondary topics{" "}
-                <span className="font-normal text-muted-foreground">(optional)</span>
-              </span>
-              <MultiSelect
-                options={availableSecondaryTopics.map((topic) => ({
-                  value: String(topic.id),
-                  label: topic.name,
-                }))}
-                value={selectedSecondaryTopicIds}
-                onValueChange={setSelectedSecondaryTopicIds}
-                disabled={loadingTopics || availableSecondaryTopics.length === 0}
-                placeholder="Add secondary topics…"
-                searchPlaceholder="Search topics…"
-                emptyText="No other topics available."
-                className="w-full"
-              />
-            </div>
+            <div className="space-y-4">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="-ml-2 text-muted-foreground"
+                aria-expanded={moreOpen}
+                aria-controls="new-activity-more-options"
+                onClick={() => setShowMore((open) => !open)}
+              >
+                {moreOpen ? (
+                  <IconChevronUp className="size-4" aria-hidden="true" />
+                ) : (
+                  <IconChevronDown className="size-4" aria-hidden="true" />
+                )}
+                More options
+                <span className="font-normal">(secondary topics, AI study buddy, hint)</span>
+              </Button>
+              {moreOpen && (
+                <div id="new-activity-more-options" className="space-y-5">
+                  <div className="space-y-2">
+                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                      <IconTag className="size-3.5 text-secondary" aria-hidden="true" />
+                      Secondary topics{" "}
+                      <span className="font-normal text-muted-foreground">(optional)</span>
+                    </span>
+                    <MultiSelect
+                      options={availableSecondaryTopics.map((topic) => ({
+                        value: String(topic.id),
+                        label: topic.name,
+                      }))}
+                      value={selectedSecondaryTopicIds}
+                      onValueChange={setSelectedSecondaryTopicIds}
+                      disabled={loadingTopics || availableSecondaryTopics.length === 0}
+                      placeholder="Add secondary topics…"
+                      searchPlaceholder="Search topics…"
+                      emptyText="No other topics available."
+                      className="w-full"
+                    />
+                  </div>
 
-            <div className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-muted/40 p-4">
-              <div className="flex items-center gap-2">
-                <span className="flex size-6 items-center justify-center rounded-md bg-accent/15 text-accent">
-                  <IconSparkles className="size-3.5" aria-hidden="true" />
-                </span>
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  AI study buddy
-                </span>
-                <HelpHint {...AI_TUTOR_HELP.authoringModes} LinkComponent={Link} />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Choose which AI assistance modes students can use for this activity.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {[
-                  {
-                    key: "teach" as const,
-                    label: "Teach me",
-                    icon: IconSchool,
-                    enabled: enableTeachMode,
-                    other: enableGuideMode,
-                    set: setEnableTeachMode,
-                  },
-                  {
-                    key: "guide" as const,
-                    label: "Guide me",
-                    icon: IconRoute,
-                    enabled: enableGuideMode,
-                    other: enableTeachMode,
-                    set: setEnableGuideMode,
-                  },
-                ].map((mode) => {
-                  const ModeIcon = mode.icon;
-                  return (
-                    <button
-                      key={mode.key}
-                      type="button"
-                      aria-pressed={mode.enabled}
-                      onClick={() => {
-                        if (mode.enabled && !mode.other) {
-                          setAiModeError(AI_MODE_REQUIRED);
-                          return;
-                        }
-                        setAiModeError(null);
-                        mode.set(!mode.enabled);
-                      }}
-                      className={cn(
-                        "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
-                        mode.enabled
-                          ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-2xs)]"
-                          : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
-                      )}
-                    >
-                      <ModeIcon className="size-3.5" aria-hidden="true" />
-                      {mode.label}
-                    </button>
-                  );
-                })}
-              </div>
-              {aiModeError && (
-                <p role="alert" className="text-xs text-destructive">
-                  {aiModeError}
-                </p>
+                  <div className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-muted/40 p-4">
+                    <div className="flex items-center gap-2">
+                      <span className="flex size-6 items-center justify-center rounded-md bg-accent/15 text-accent">
+                        <IconSparkles className="size-3.5" aria-hidden="true" />
+                      </span>
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        AI study buddy
+                      </span>
+                      <HelpHint {...AI_TUTOR_HELP.authoringModes} LinkComponent={Link} />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Choose which AI assistance modes students can use for this activity.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        {
+                          key: "teach" as const,
+                          label: "Teach me",
+                          description: "Explains the topic and answers questions directly.",
+                          icon: IconSchool,
+                          enabled: enableTeachMode,
+                          other: enableGuideMode,
+                          set: setEnableTeachMode,
+                        },
+                        {
+                          key: "guide" as const,
+                          label: "Guide me",
+                          description:
+                            "Withholds the answer and coaches with hints and questions instead.",
+                          icon: IconRoute,
+                          enabled: enableGuideMode,
+                          other: enableTeachMode,
+                          set: setEnableGuideMode,
+                        },
+                      ].map((mode) => {
+                        const ModeIcon = mode.icon;
+                        return (
+                          <button
+                            key={mode.key}
+                            type="button"
+                            aria-pressed={mode.enabled}
+                            title={mode.description}
+                            onClick={() => {
+                              if (mode.enabled && !mode.other) {
+                                setAiModeError(AI_MODE_REQUIRED);
+                                return;
+                              }
+                              setAiModeError(null);
+                              mode.set(!mode.enabled);
+                            }}
+                            className={cn(
+                              "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
+                              mode.enabled
+                                ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-2xs)]"
+                                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                            )}
+                          >
+                            <ModeIcon className="size-3.5" aria-hidden="true" />
+                            {mode.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <ul className="space-y-0.5 text-xs text-muted-foreground">
+                      <li>
+                        <span className="font-medium text-foreground">Teach me</span> explains the
+                        topic and answers questions directly.
+                      </li>
+                      <li>
+                        <span className="font-medium text-foreground">Guide me</span> withholds the
+                        answer and coaches with hints and questions instead.
+                      </li>
+                    </ul>
+                    {aiModeError && (
+                      <p role="alert" className="text-xs text-destructive">
+                        {aiModeError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="new-activity-hint" className="flex items-center gap-1.5">
+                      <IconSparkles className="size-3.5 text-secondary" aria-hidden="true" />
+                      Hint{" "}
+                      <span className="font-normal normal-case text-muted-foreground">
+                        (optional)
+                      </span>
+                    </Label>
+                    <Input
+                      id="new-activity-hint"
+                      value={hint}
+                      onChange={(event) => setHint(event.target.value)}
+                      placeholder="Optional hint…"
+                    />
+                  </div>
+                </div>
               )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="new-activity-hint" className="flex items-center gap-1.5">
-                <IconSparkles className="size-3.5 text-secondary" aria-hidden="true" />
-                Hint{" "}
-                <span className="font-normal normal-case text-muted-foreground">(optional)</span>
-              </Label>
-              <Input
-                id="new-activity-hint"
-                value={hint}
-                onChange={(event) => setHint(event.target.value)}
-                placeholder="Optional hint…"
-              />
             </div>
           </div>
         </div>

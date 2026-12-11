@@ -4,6 +4,10 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 vi.mock("~/lib/auth/server", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));
@@ -38,7 +42,8 @@ vi.mock("~/lib/prisma.server", () => ({
 }));
 
 import { auth } from "~/lib/auth/server";
-import { requireServiceKey } from "~/lib/auth/guards.server";
+import { enforceAdminIfApiKey, requireServiceKey } from "~/lib/auth/guards.server";
+import { cloudProvidersState } from "../helpers/cloud-providers";
 import { invalidateTierModelCache } from "~/lib/ai/routing/tiers";
 import prisma from "~/lib/prisma.server";
 import { handleAiModelsApiRequest } from "~/lib/api/ai-models-api.server";
@@ -52,6 +57,7 @@ const MODEL_ROW = {
   type: "CHAT",
   providerId: "provider-1",
   supportsTools: true,
+  provider: { id: "provider-1", name: "openai" },
 };
 
 function request(
@@ -73,6 +79,8 @@ async function body(response: Response) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
+  cloudProvidersState.enabled = true;
   vi.mocked(auth.api.getSession).mockResolvedValue({
     user: { id: "admin-1", role: "ADMIN" },
   } as never);
@@ -134,6 +142,7 @@ describe("GET /api/ai-models", () => {
   });
 
   it("returns paginated models filtered by search and providerId", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "");
     vi.mocked(prisma.$transaction).mockResolvedValue([1, [MODEL_ROW]] as never);
 
     const response = await handleAiModelsApiRequest(
@@ -141,8 +150,92 @@ describe("GET /api/ai-models", () => {
     );
     expect(response.status).toBe(200);
     const payload = await body(response);
-    expect(payload.data).toEqual([MODEL_ROW]);
+    expect(payload.data).toEqual([{ ...MODEL_ROW, platformKeyAvailable: false }]);
     expect(payload.total).toBe(1);
+  });
+
+  // #1899: AI Tutor reads this flag to stop asking students for a key Core holds.
+  it("flags models whose provider has a deployment key in Core", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-deployment");
+    vi.stubEnv("COMPLETION_PLATFORM_KEY_FALLBACK", "true");
+    const bedrockRow = {
+      ...MODEL_ROW,
+      id: "model-2",
+      provider: { id: "provider-2", name: "bedrock" },
+    };
+    vi.mocked(prisma.$transaction).mockResolvedValue([2, [MODEL_ROW, bedrockRow]] as never);
+
+    const response = await handleAiModelsApiRequest(
+      request("GET", "/api/ai-models?page=1&pageSize=25"),
+    );
+    const payload = await body(response);
+    expect(
+      payload.data.map((model: { platformKeyAvailable: boolean }) => model.platformKeyAvailable),
+    ).toEqual([true, false]);
+    // The flag is a boolean only; the key itself never leaves Core.
+    expect(JSON.stringify(payload)).not.toContain("sk-deployment");
+  });
+
+  it("flags no model unless the deployment opts in to the completion fallback", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-deployment");
+    vi.stubEnv("COMPLETION_PLATFORM_KEY_FALLBACK", undefined);
+    vi.mocked(prisma.$transaction).mockResolvedValue([1, [MODEL_ROW]] as never);
+
+    const response = await handleAiModelsApiRequest(
+      request("GET", "/api/ai-models?page=1&pageSize=25"),
+    );
+    const payload = await body(response);
+    expect(payload.data[0].platformKeyAvailable).toBe(false);
+  });
+});
+
+// #2275: with cloud off, only the admin catalogue UI sees cloud models.
+describe("GET /api/ai-models cloud filter", () => {
+  function whereOfFirstCount() {
+    return vi.mocked(prisma.aIModel.count).mock.calls[0]?.[0]?.where;
+  }
+  const LOCAL_ONLY = { name: { in: expect.arrayContaining(["vllm"]) } };
+
+  it("keeps the full catalogue for an admin cookie session", async () => {
+    cloudProvidersState.enabled = false;
+    await handleAiModelsApiRequest(request("GET", "/api/ai-models?page=1&pageSize=25"));
+    expect(whereOfFirstCount()?.provider).toBeUndefined();
+  });
+
+  it("filters to local providers for an x-api-key call even though it runs as ADMIN", async () => {
+    cloudProvidersState.enabled = false;
+    vi.mocked(enforceAdminIfApiKey).mockResolvedValueOnce({
+      response: null,
+      session: { user: { id: "admin-1", role: "ADMIN" } },
+    } as never);
+    await handleAiModelsApiRequest(request("GET", "/api/ai-models?page=1&pageSize=25"));
+    expect(whereOfFirstCount()?.provider).toEqual(LOCAL_ONLY);
+  });
+
+  it("filters to local providers for a service-key call", async () => {
+    cloudProvidersState.enabled = false;
+    vi.mocked(auth.api.getSession).mockResolvedValue(null as never);
+    await handleAiModelsApiRequest(
+      request("GET", "/api/ai-models?page=1&pageSize=25", undefined, {
+        Authorization: "Bearer abc",
+      }),
+    );
+    expect(whereOfFirstCount()?.provider).toEqual(LOCAL_ONLY);
+  });
+
+  it("filters an admin cookie session that asks for usable models only", async () => {
+    cloudProvidersState.enabled = false;
+    await handleAiModelsApiRequest(request("GET", "/api/ai-models?page=1&pageSize=25&usable=1"));
+    expect(whereOfFirstCount()?.provider).toEqual(LOCAL_ONLY);
+  });
+
+  it("does not filter an x-api-key call while cloud is on", async () => {
+    vi.mocked(enforceAdminIfApiKey).mockResolvedValueOnce({
+      response: null,
+      session: { user: { id: "admin-1", role: "ADMIN" } },
+    } as never);
+    await handleAiModelsApiRequest(request("GET", "/api/ai-models?page=1&pageSize=25"));
+    expect(whereOfFirstCount()?.provider).toBeUndefined();
   });
 });
 

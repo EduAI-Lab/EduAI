@@ -36,10 +36,7 @@ import {
   QuestionBank as QuestionBankModel,
 } from "../services/questionBankService";
 import { QuestionBank } from "../components/question-bank/QuestionBank";
-import {
-  MoveQuestionToBankDialog,
-  type BankMembershipAction,
-} from "../components/question-bank/MoveQuestionToBankDialog";
+import { MoveQuestionToBankDialog } from "../components/question-bank/MoveQuestionToBankDialog";
 import {
   toBankOptions,
   toQuestionListOptions,
@@ -87,7 +84,6 @@ type PendingExtractionReview = { courseId: number; drafts: ExtractedDrafts };
 const TYPE_COLORS = {
   MCQ: "var(--color-series-3)",
   SA: "var(--color-series-7)",
-  LA: "var(--color-series-8)",
 } satisfies Record<QuestionType, string>;
 // Shared difficulty tokens (index.css) — keeps meters consistent + dark-mode aware.
 const DIFF_COLORS = {
@@ -153,6 +149,7 @@ export const CourseDetailPage = () => {
   const { startTour } = useTour();
 
   const [isCanvasImportOpen, setIsCanvasImportOpen] = useState(false);
+  const [isCreateAssessmentOpen, setIsCreateAssessmentOpen] = useState(false);
   const openCanvasImport = useCallback(() => setIsCanvasImportOpen(true), []);
   const { canUseCanvas, canUseLinkedCanvas, canvasLinkStatus, handleImportFromCanvas } =
     useCanvasAccess(courseId, canManageCanvas, hasCourseAccess, openCanvasImport);
@@ -193,10 +190,7 @@ export const CourseDetailPage = () => {
     reset: resetQuestionListControls,
   } = useQuestionListControls(resetQuestionsOffset);
   const [questionsRefreshKey, setQuestionsRefreshKey] = useState(0);
-  const [bankAction, setBankAction] = useState<{
-    entry: QuestionVariantEntry;
-    mode: BankMembershipAction;
-  } | null>(null);
+  const [bankAction, setBankAction] = useState<QuestionVariantEntry | null>(null);
   /** Course-scoped aggregates for Overview (not the current page slice — #1040). */
   const [courseQuestionStats, setCourseQuestionStats] = useState<{
     totalQuestions: number;
@@ -219,7 +213,7 @@ export const CourseDetailPage = () => {
     useState<PendingExtractionReview | null>(null);
   const [topicsByCourse, setTopicsByCourse] = useState<Record<number, Topic[]>>({});
   const [banks, setBanks] = useState<QuestionBankModel[]>([]);
-  const [isBanksLoading, setIsBanksLoading] = useState(false);
+  const [isBanksLoading, setIsBanksLoading] = useState(true);
   const [banksError, setBanksError] = useState<string | null>(null);
   const [isBankSyncOpen, setIsBankSyncOpen] = useState(false);
   const questionsPageSize = DEFAULT_LIST_PAGE_SIZE;
@@ -318,6 +312,7 @@ export const CourseDetailPage = () => {
       if (!courseId) {
         setBanks([]);
         setBanksError(null);
+        setIsBanksLoading(false);
         return;
       }
       setIsBanksLoading(true);
@@ -348,37 +343,27 @@ export const CourseDetailPage = () => {
   // A bank filter can outlive its bank (deleted on the Banks tab, or a course switch);
   // drop it once banks have loaded so the list isn't stuck on an empty, invalid scope.
   useEffect(() => {
-    if (isBanksLoading || !questionFilters.questionBankId) return;
+    if (isBanksLoading || banksError || !questionFilters.questionBankId) return;
     if (!banks.some((bank) => bank.id === questionFilters.questionBankId)) {
       updateQuestionFilters({ ...questionFilters, questionBankId: null });
     }
-  }, [banks, isBanksLoading, questionFilters, updateQuestionFilters]);
+  }, [banks, banksError, isBanksLoading, questionFilters, updateQuestionFilters]);
 
   const questionBankOptions = useMemo(() => toBankOptions(banks), [banks]);
 
-  const handleBankActionSuccess = useCallback(
-    (targetBank: QuestionBankModel) => {
-      if (!bankAction) return;
-      const { questionId } = bankAction.entry;
-      if (bankAction.mode === "add") {
-        toast("Added to bank", {
-          description: `Question #${questionId} was added to “${targetBank.name}”.`,
-        });
-        return;
-      }
-      toast("Moved to bank", {
-        description: `Question #${questionId} is now in “${targetBank.name}”.`,
-      });
-      // The question leaves the bank in view; step back if it was the last one on this page.
-      const leftOnPage = questions.filter((question) => question.id !== questionId).length;
-      if (leftOnPage === 0 && questionsOffset > 0) {
-        setQuestionsOffset(Math.max(0, questionsOffset - questionsPageSize));
-      } else {
-        setQuestionsRefreshKey((key) => key + 1);
-      }
-    },
-    [bankAction, questions, questionsOffset, questionsPageSize],
-  );
+  const handleBanksEdited = (bankIds: string[]) => {
+    if (!bankAction) return;
+    const { questionId } = bankAction;
+    toast("Banks updated", { description: `Updated banks for question #${questionId}.` });
+    const source = questionFilters.questionBankId;
+    if (!source || bankIds.includes(source)) return;
+    const leftOnPage = questions.filter((question) => question.id !== questionId).length;
+    if (leftOnPage === 0 && questionsOffset > 0) {
+      setQuestionsOffset(Math.max(0, questionsOffset - questionsPageSize));
+    } else {
+      setQuestionsRefreshKey((key) => key + 1);
+    }
+  };
 
   // Course-wide aggregates for Overview meters (independent of the questions page).
   useEffect(() => {
@@ -435,9 +420,9 @@ export const CourseDetailPage = () => {
   }, [courseId, resetQuestionListControls]);
 
   const handleCreateBank = useCallback(
-    async (name: string) => {
+    async (name: string, topicIds: string[]) => {
       if (!courseId) return;
-      const bank = await questionBankService.createBank(courseId, { name });
+      const bank = await questionBankService.createBank(courseId, { name, topicIds });
       setBanks((prev) => [...prev, bank]);
       setBanksError(null);
       navigate(`/courses/${courseId}/banks/${bank.id}`);
@@ -522,7 +507,9 @@ export const CourseDetailPage = () => {
           questionDescription: question.description,
           questionType: question.type,
           primaryTopicId: question.primaryTopicId,
-          primaryTopicName: topicNameMap.get(question.primaryTopicId),
+          primaryTopicName: question.primaryTopicId
+            ? topicNameMap.get(question.primaryTopicId)
+            : undefined,
           courseId: question.courseId,
           courseName: question.course?.name,
           courseCode: question.course?.code,
@@ -561,7 +548,7 @@ export const CourseDetailPage = () => {
 
     if (!courseQuestionStats) return empty;
 
-    const typeCounts = { MCQ: 0, SA: 0, LA: 0 } satisfies Record<QuestionType, number>;
+    const typeCounts = { MCQ: 0, SA: 0 } satisfies Record<QuestionType, number>;
     for (const row of courseQuestionStats.typeStats) {
       typeCounts[row.type] = row.count;
     }
@@ -570,7 +557,7 @@ export const CourseDetailPage = () => {
     );
     const used = new Set(courseQuestionStats.usedTopicIds);
     const topicsCovered = courseTopics.filter((t) => used.has(String(t.id))).length;
-    const typeComposition = (["MCQ", "SA", "LA"] as const)
+    const typeComposition = (["MCQ", "SA"] as const)
       .map((t) => ({
         label: questionTypeLabels[t],
         value: typeCounts[t] ?? 0,
@@ -693,7 +680,7 @@ export const CourseDetailPage = () => {
       questionId: number,
       updates: {
         description?: string | null;
-        primaryTopicId?: string;
+        primaryTopicId?: string | null;
         type?: import("../types/question").QuestionType;
         primaryTopicName?: string;
       },
@@ -748,7 +735,9 @@ export const CourseDetailPage = () => {
             questionDescription: fetched.description ?? null,
             questionType: fetched.type,
             primaryTopicId: fetched.primaryTopicId,
-            primaryTopicName: topicNameMap.get(fetched.primaryTopicId),
+            primaryTopicName: fetched.primaryTopicId
+              ? topicNameMap.get(fetched.primaryTopicId)
+              : undefined,
             courseId: fetched.courseId,
             courseName: fetched.course?.name,
             courseCode: fetched.course?.code,
@@ -807,7 +796,8 @@ export const CourseDetailPage = () => {
   }, [variantToDelete, questions, toast]);
 
   const handleQuestionsUploaded = useCallback(
-    async (createdQuestions: Question[]) => {
+    async (createdQuestions: Question[], meta?: { assessmentId: number | null }) => {
+      if (meta?.assessmentId) void fetchAssessments();
       if (createdQuestions.length === 0) {
         setIsUploadOpen(false);
         return;
@@ -827,7 +817,7 @@ export const CourseDetailPage = () => {
       setSelectedVariant(null);
       setIsUploadOpen(false);
     },
-    [loadTopicsForCourse],
+    [fetchAssessments, loadTopicsForCourse],
   );
 
   const handleExtractInBackground = useCallback(
@@ -902,15 +892,12 @@ export const CourseDetailPage = () => {
   const handleCreateAssessment = useCallback(
     async (params: AssessmentGenerationParams) => {
       if (!courseId) return;
-      try {
-        const created = await assessmentService.createAssessment({ ...params, courseId });
-        setAssessments((prev) => [created, ...prev]);
-      } catch (error) {
-        console.error("Failed to create assessment", error);
-        toast.error("Error", { description: "Failed to create assessment." });
-      }
+      // Errors propagate so the modal stays open and shows them inline (#1974).
+      const created = await assessmentService.createAssessment({ ...params, courseId });
+      setAssessments((prev) => [created, ...prev]);
+      navigate(`/courses/${courseId}/assessments/${created.id}`);
     },
-    [courseId, toast],
+    [courseId, navigate],
   );
 
   const handleDeleteAssessment = useCallback((assessmentId: number, assessmentName: string) => {
@@ -1090,7 +1077,10 @@ export const CourseDetailPage = () => {
             canWrite={!writesDisabled}
             canManageAssessment={canManageAssessmentForCourse}
             onAddQuestion={handleAddQuestion}
-            onNewAssessment={() => setActiveTab("assessments")}
+            onNewAssessment={() => {
+              setActiveTab("assessments");
+              setIsCreateAssessmentOpen(true);
+            }}
             // Canvas import is scoped to the linked Canvas course, so the action
             // is withheld — not just the tab — when there is no link (#1652
             // review). `null` means "not resolved yet", which keeps the action
@@ -1130,16 +1120,9 @@ export const CourseDetailPage = () => {
             emptyMessage={emptyStateMessage}
             disableAdd={writesDisabled}
             disableUpload={writesDisabled}
-            onOpenProfile={() => startTour("main")}
+            onStartTour={() => startTour("main")}
             onMoveToBank={
-              canManageAssessmentForCourse && !writesDisabled && questionFilters.questionBankId
-                ? (entry) => setBankAction({ entry, mode: "move" })
-                : undefined
-            }
-            onAddToBank={
-              canManageAssessmentForCourse && !writesDisabled && !questionFilters.questionBankId
-                ? (entry) => setBankAction({ entry, mode: "add" })
-                : undefined
+              canManageAssessmentForCourse && !writesDisabled ? setBankAction : undefined
             }
           />
           <ListPaginationBar
@@ -1149,20 +1132,6 @@ export const CourseDetailPage = () => {
             onPageChange={setQuestionsOffset}
             itemLabel="questions"
           />
-          {bankAction && (
-            <MoveQuestionToBankDialog
-              open
-              onOpenChange={(open) => {
-                if (!open) setBankAction(null);
-              }}
-              mode={bankAction.mode}
-              courseId={course.id}
-              questionId={bankAction.entry.questionId}
-              banks={banks}
-              currentBankId={questionFilters.questionBankId}
-              onSuccess={handleBankActionSuccess}
-            />
-          )}
         </PageTabsContent>
 
         <PageTabsContent
@@ -1174,6 +1143,7 @@ export const CourseDetailPage = () => {
         >
           <CourseBanksTab
             banks={banks}
+            topics={courseId ? topicsByCourse[courseId] : undefined}
             canWrite={canManageAssessmentForCourse}
             isLoading={isBanksLoading}
             loadError={banksError}
@@ -1208,6 +1178,8 @@ export const CourseDetailPage = () => {
             onExportToWord={handleExportAssessmentToWord}
             onDeleteAssessment={handleDeleteAssessment}
             onImportFromCanvas={handleImportFromCanvas}
+            createModalOpen={isCreateAssessmentOpen}
+            onCreateModalOpenChange={setIsCreateAssessmentOpen}
           />
           <ListPaginationBar
             total={assessmentsTotal}
@@ -1243,11 +1215,27 @@ export const CourseDetailPage = () => {
         relatedVariants={selectedVariant ? relatedVariantsForSelected : []}
         onClose={handleCloseDetail}
         onCreateVariant={handleCreateVariant}
+        onChangeBank={canManageAssessmentForCourse && !writesDisabled ? setBankAction : undefined}
         onDeleteVariant={handleDeleteVariant}
         onSelectVariant={handleViewVariant}
         onUpdateVariant={handleUpdateVariant}
         onUpdateQuestionMetadata={handleUpdateQuestionMetadata}
       />
+
+      {bankAction && (
+        <MoveQuestionToBankDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setBankAction(null);
+          }}
+          courseId={course.id}
+          questionId={bankAction.questionId}
+          banks={banks}
+          banksLoading={isBanksLoading}
+          banksError={banksError}
+          onEdited={handleBanksEdited}
+        />
+      )}
 
       {courseId && (
         <>
@@ -1265,6 +1253,8 @@ export const CourseDetailPage = () => {
             topics={topicsByCourse[courseId] ?? []}
             onEnsureTopics={loadTopicsForCourse}
             onQuestionsSaved={handleQuestionsUploaded}
+            saveTarget="bank"
+            allowAssessmentOption={canManageAssessmentForCourse}
             onExtractInBackground={handleExtractInBackground}
             initialDraftQuestions={
               pendingExtractionReview?.courseId === courseId ? pendingExtractionReview.drafts : null

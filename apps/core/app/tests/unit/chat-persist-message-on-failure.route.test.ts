@@ -13,6 +13,10 @@ import type { JsonObject, JsonValue } from "~/lib/json-value";
 import type { RouteRequestBody } from "../helpers/route-fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
   return {
@@ -116,13 +120,23 @@ vi.mock("~/lib/ai/routing/fleet/resolve-fleet", async (importOriginal) => {
 
 vi.mock("~/lib/prisma.server", () => ({
   default: {
-    chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    chat: {
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     chatMessage: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn(), createMany: vi.fn() },
     course: { findFirst: vi.fn(), findUnique: vi.fn() },
     aIModel: { findFirst: vi.fn() },
-    systemConfig: { findUnique: vi.fn() },
+    systemConfig: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
   },
 }));
+
+vi.mock("~/lib/ai/routing/router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("~/lib/ai/routing/router")>();
+  return { ...actual, resolveRoutedModel: vi.fn(), resolveRoutedModelRules: vi.fn() };
+});
 
 // The #1279 boundary logs every mapped 5xx; stub the persistence side so the
 // assertion reads the call rather than reaching for a database.
@@ -149,6 +163,7 @@ vi.mock("~/lib/api-keys/access.server", () => ({
 import { action } from "~/routes/api/chat";
 import { auth } from "~/lib/auth/server";
 import prisma from "~/lib/prisma.server";
+import { resolveRoutedModel, resolveRoutedModelRules } from "~/lib/ai/routing/router";
 import { FleetUnavailableError, resolveFleetHost } from "~/lib/ai/routing/fleet/resolve-fleet";
 import { resetAiAdmission } from "~/lib/ai/admission.server";
 import { resetRateLimitsForTests } from "~/lib/auth/rate-limit.server";
@@ -363,5 +378,36 @@ describe("#1560 — enqueue failures narrow to typed errors", () => {
 
     expect(res.status).toBe(503);
     expect((await res.json()).error).toBe("Queue unavailable");
+  });
+});
+
+// #2324: every Auto send 500'd because the rules fallback inside the Auto
+// routing gate calls the same `pickModelForSpec` as the primary attempt, so
+// it fails the same way and — unlike every other gate in this file — was
+// never wrapped in its own try/catch. It threw past the chat/message split
+// above (routing runs before `appendMessages`), so the student was left with
+// a silent "New conversation · 0 msgs" on top of the crash.
+describe("#2324 — Auto routing has no model in either attempt", () => {
+  it("answers 503 MODEL_UNAVAILABLE instead of crashing, and deletes the empty chat", async () => {
+    // The preceding #1560 suite leaves isEnqueueRequested/enqueueQuestionGeneration
+    // mocked for the queue path; this turn goes through the normal chat path.
+    vi.mocked(isEnqueueRequested).mockReturnValue(false);
+    vi.mocked(resolveRoutedModel).mockRejectedValue(new Error("no active model: tier 3"));
+    vi.mocked(resolveRoutedModelRules).mockRejectedValue(new Error("no active model: tier 3"));
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await action(makeRequest(baseBody({ model: "auto-llm" })));
+    errorSpy.mockRestore();
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "MODEL_UNAVAILABLE" });
+
+    // The chat row this request created had no messages yet, so it's deleted
+    // rather than left behind as orphaned history.
+    expect(prisma.chat.create).toHaveBeenCalledTimes(1);
+    expect(prisma.chat.deleteMany).toHaveBeenCalledWith({
+      where: { id: NEW_CHAT_ID, messages: { none: {} } },
+    });
+    expect(prisma.chatMessage.createMany).not.toHaveBeenCalled();
   });
 });

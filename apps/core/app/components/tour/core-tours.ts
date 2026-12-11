@@ -19,6 +19,15 @@ export const CORE_TOURS = {
         body: "A quick 30-second tour of the essentials. You can skip anytime and replay it later from the (?) button.",
       },
       {
+        // #2305: first-timers missed the chat under its old name.
+        id: "ask-ai",
+        route: "/dashboard",
+        target: "ask-ai",
+        placement: "right",
+        title: "Ask AI",
+        body: "Questions about your course? Ask here. It answers from your course's own materials.",
+      },
+      {
         id: "dashboard",
         route: "/dashboard",
         target: "dashboard-hero",
@@ -31,7 +40,7 @@ export const CORE_TOURS = {
         target: "dashboard-analytics",
         placement: "top",
         title: "Activity at a glance",
-        body: "These charts summarise material status and AI activity so you can see how things are tracking.",
+        body: "Charts of material status and AI activity live here. They start folded away to keep the dashboard tidy; press Expand to see how things are tracking.",
       },
       {
         id: "ai-status",

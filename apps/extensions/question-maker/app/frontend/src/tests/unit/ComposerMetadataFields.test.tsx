@@ -11,7 +11,10 @@ import {
 } from "@/components/composer/ComposerMetadataFields";
 import type { Topic } from "@/types/topic";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function baseValue(overrides: Partial<ComposerMetadataValue> = {}): ComposerMetadataValue {
   return {
@@ -63,6 +66,40 @@ describe("ComposerMetadataFields", () => {
       />,
     );
     expect(screen.getByText("Loops")).toBeInTheDocument();
+  });
+
+  it("shows None when a variant has no primary topic", () => {
+    render(
+      <ComposerMetadataFields
+        value={baseValue()}
+        topics={topics}
+        primaryTopicReadOnly
+        {...noopHandlers()}
+      />,
+    );
+    expect(screen.getByText("None")).toBeInTheDocument();
+  });
+
+  it("clears the selected primary topic with the explicit no-topic option", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const handlers = noopHandlers();
+    render(
+      <ComposerMetadataFields
+        value={baseValue({ primaryTopicId: "1" })}
+        topics={topics}
+        {...handlers}
+      />,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "" }));
+    fireEvent.mouseDown(await screen.findByText("No primary topic"));
+    expect(handlers.onPrimaryTopicChange).toHaveBeenCalledExactlyOnceWith("");
   });
 
   it('falls back to "Topic {id}" when no primaryTopicName is given in read-only mode', () => {

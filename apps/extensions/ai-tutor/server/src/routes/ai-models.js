@@ -130,7 +130,8 @@ function admitKeyValidation(req, res) {
  *
  * Auth: any authenticated user.
  * Returns: array of models annotated with `studentSelectable` and
- *   `availability` ('allowed' | 'admin-only').
+ *   `availability` ('allowed' | 'admin-only'); 503 when Core's catalog is
+ *   unreachable.
  *
  * Why: students never see the disallowed entries, so the picker can't even
  * tempt them; instructors see all models with `availability` so they can
@@ -139,6 +140,12 @@ function admitKeyValidation(req, res) {
 router.get("/ai-models", async (req, res) => {
   try {
     const { policy, availableModels, availableModelsError } = await getAiModelPolicyState();
+    // #2201: an unreachable catalog is an outage, not "no models". Answering
+    // 200 [] sent students to a Gemini key prompt instead of saying so.
+    if (availableModelsError) {
+      res.status(503).json({ error: availableModelsError });
+      return;
+    }
 
     const visibleModels = PRIVILEGED_MODEL_ROLES.has(req.user?.role)
       ? availableModels

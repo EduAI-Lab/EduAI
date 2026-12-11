@@ -25,6 +25,9 @@ import {
   MarkdownStylesProvider,
   Message,
   MessageContent,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   PromptInput,
   PromptInputTextarea,
   PromptSuggestion,
@@ -42,12 +45,14 @@ import {
 } from "@eduai/ui";
 import {
   IconAlertCircle,
+  IconBook2,
+  IconArrowUp,
   IconHistory,
   IconKey,
   IconMessageCircle,
   IconPencilPlus,
+  IconHelpCircle,
   IconPlayerStop,
-  IconSend,
   IconSparkles,
 } from "@tabler/icons-react";
 import { normalizeMathMarkdown } from "@eduai/ui/math-markdown";
@@ -214,6 +219,8 @@ function getInitialChatState() {
   } satisfies ChatState;
 }
 
+const MODEL_POLICY_NOTE = "Tutor model choices are limited by your course configuration.";
+
 const RATE_LIMIT_FALLBACK = "You're sending messages too quickly. Wait a moment and try again.";
 
 const rateLimitBodySchema = z.object({
@@ -268,6 +275,7 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
   const [pickedModelId, setPickedModelId] = useState<string | null>(null);
   const [modelsFetched, setModelsFetched] = useState(false);
   const [modelLoadError, setModelLoadError] = useState(false);
+  const [modelHelpOpen, setModelHelpOpen] = useState(false);
   const [studentModelPolicyActive, setStudentModelPolicyActive] = useState(false);
 
   // BYOK provider keys are owned by the shared hook (also drives Settings → Providers).
@@ -319,11 +327,29 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
   // is down), not a way to pick a model policy forbids.
   const pickerModels = availableModels as StudentSelectableModel[];
 
+  // #1645 / #1899: a model is usable when it is UBC-hosted, Core serves it with
+  // the deployment's own key, or the student holds a key for its provider.
+  const isModelUsable = useCallback(
+    (model: StudentSelectableModel) => {
+      const provider = getProviderFromModelId(model.modelId);
+      return (
+        !providerRequiresByokKey(provider) ||
+        model.platformKeyAvailable === true ||
+        (apiKeysLoaded && Boolean(getKey(provider)))
+      );
+    },
+    [apiKeysLoaded, getKey],
+  );
+  const hasUsableModel = pickerModels.some(isModelUsable);
+
   const selectedModelId = useMemo(
     () =>
-      resolveStudyBuddyModelId(pickerModels, pickedModelId ?? loadStudyBuddyModelId(userId)) ??
-      DEFAULT_MODEL_ID,
-    [pickerModels, pickedModelId, userId],
+      resolveStudyBuddyModelId(
+        pickerModels,
+        pickedModelId ?? loadStudyBuddyModelId(userId),
+        isModelUsable,
+      ) ?? DEFAULT_MODEL_ID,
+    [pickerModels, pickedModelId, userId, isModelUsable],
   );
 
   const handleSelectModel = useCallback(
@@ -342,8 +368,15 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
   // usable when it is UBC-hosted (server key covers it) OR the student holds a
   // key for its BYOK provider. Only a BYOK model with no key blocks the
   // composer and shows the "connect a provider" empty state.
-  const selectedModelRequiresKey = providerRequiresByokKey(currentProvider);
-  const modelUsable = !selectedModelRequiresKey || hasApiKey;
+  // #1899: a model Core serves with the deployment's own key needs none either.
+  const selectedModelCoreKeyed =
+    pickerModels.find((model) => model.modelId === selectedModelId)?.platformKeyAvailable === true;
+  const selectedModelRequiresKey =
+    providerRequiresByokKey(currentProvider) && !selectedModelCoreKeyed;
+  // #2201: with no models to offer (empty list or the list failed), say so
+  // rather than asking for a key for the hardcoded fallback model.
+  const noModelsAvailable = modelsFetched && (modelLoadError || pickerModels.length === 0);
+  const modelUsable = !noModelsAvailable && (!selectedModelRequiresKey || hasApiKey);
 
   const clearActiveTabChat = useCallback(() => {
     restoreSeqRef.current += 1;
@@ -371,14 +404,15 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
       tabs.push({
         value: "teach" as ChatTab,
         label: "Teach me",
-        tooltip: "Learn concepts and get explanations about the topic",
+        tooltip: "Teach me explains the topic and answers your questions directly.",
       });
     }
     if (activity.enableGuideMode) {
       tabs.push({
         value: "guide" as ChatTab,
         label: "Guide me",
-        tooltip: "Get hints and guidance to solve the problem yourself",
+        tooltip:
+          "Guide me won't give the answer. It gives hints and questions so you solve it yourself.",
       });
     }
     if (activity.enableCustomMode && activity.customPrompt) {
@@ -516,12 +550,13 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
       if (!message) return;
 
       // #1645: a BYOK key is required only when the selected model is served by
-      // a BYOK provider. UBC-hosted models (vllm/ollama) are covered by the
-      // server key, so they send with no personal key. A missing knowledge
+      // a BYOK provider. UBC-hosted models (vllm/ollama) and models Core holds a
+      // deployment key for (#1899) are covered by the server key, so they send
+      // with no personal key. A missing knowledge
       // level is filled with a sensible default rather than blocking.
       const provider = getProviderFromModelId(selectedModelId);
       const apiKey = getKey(provider);
-      if (providerRequiresByokKey(provider) && !apiKey) {
+      if (selectedModelRequiresKey && !apiKey) {
         setActiveTab(tab);
         return;
       }
@@ -657,6 +692,7 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
       knowledgeLevel,
       onSelectKnowledgeLevel,
       selectedModelId,
+      selectedModelRequiresKey,
       studentAnswer,
       studyBuddyWithheld,
       // #1667 review (Whiteknight07): sendChat reads isPreview in the 403
@@ -674,16 +710,15 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
       sendGuidePrompt: () => {
         if (!activity || !activity.enableGuideMode) return;
         setActiveTab("guide");
-        const provider = getProviderFromModelId(selectedModelId);
-        // Only a BYOK model with no key blocks here; UBC-hosted models send
-        // with the server key. When it does block, the "add a key" notice is
-        // already visible in the Guide view (#1645).
-        if (providerRequiresByokKey(provider) && !getKey(provider)) return;
+        // Only a BYOK model with no key blocks here; UBC-hosted and Core-keyed
+        // models send with the server key. When it does block, the "add a key"
+        // notice is already visible in the Guide view (#1645, #1899).
+        if (!modelUsable) return;
         const fallback = guideInput.trim() || "I would like guidance on this question.";
         void sendChat("guide", fallback);
       },
     }),
-    [activity, getKey, guideInput, selectedModelId, sendChat],
+    [activity, guideInput, modelUsable, sendChat],
   );
 
   const chatDisabled = !activity || !modelUsable || !isUserReady || studyBuddyWithheld;
@@ -776,7 +811,7 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
     chatState[tab].messages.map((msg) =>
       msg.role === "user" ? (
         <Message key={msg.id} className="justify-end">
-          <MessageContent className="max-w-[80%] bg-primary text-primary-foreground">
+          <MessageContent className="max-w-[85%] rounded-2xl rounded-br-md bg-muted px-3.5 py-2 text-sm text-foreground">
             {msg.content}
           </MessageContent>
         </Message>
@@ -790,7 +825,10 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
               KaTeX in the delimiters remark-math accepts — same split Core uses in
               components/chat/chat-message.tsx. User-typed text stays verbatim. */}
           <MarkdownStylesProvider value={MARKDOWN_STYLES}>
-            <MessageContent markdown className="max-w-[88%] bg-transparent p-0 text-foreground">
+            <MessageContent
+              markdown
+              className="min-w-0 max-w-full bg-transparent p-0 text-[0.9375rem] leading-relaxed text-foreground [&_p+p]:mt-2"
+            >
               {normalizeMathMarkdown(msg.content)}
             </MessageContent>
           </MarkdownStylesProvider>
@@ -803,364 +841,428 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
   return (
     <aside
       className={cn(
-        "flex h-[700px] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-border bg-card text-card-foreground shadow-[var(--shadow-2xs)]",
+        "@container-size/tutor flex h-[700px] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-border bg-card text-card-foreground shadow-[var(--shadow-2xs)]",
         className,
       )}
       data-tour="student-ai-chat"
     >
-      {/* Header */}
-      <div className="border-b border-border">
-        <div className="flex items-center gap-3 px-5 py-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
-            <IconSparkles className="h-5 w-5" aria-hidden />
+      {/* In a short pane, let the whole panel scroll so every control is reachable. */}
+      <div className="flex h-full min-h-0 flex-col [@container_tutor_(height<20rem)]:overflow-y-auto">
+        {/* Header */}
+        <div className="shrink-0 border-b border-border">
+          <div className="flex items-center gap-3 px-4 py-2">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">
+              <IconBook2 className="size-[19px]" aria-hidden />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-semibold leading-tight tracking-tight text-foreground">
+                AI study buddy
+              </h2>
+              <div className="text-xs text-muted-foreground">Hints, not answers</div>
+            </div>
+            {activity && modelUsable && !studyBuddyWithheld && (
+              <TooltipProvider delayDuration={300}>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={handleNewChat}
+                        aria-label="New chat"
+                      >
+                        <IconPencilPlus className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">New chat</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setHistoryOpen((prev) => !prev)}
+                        aria-label="Chat history"
+                      >
+                        <IconHistory className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">Chat history</TooltipContent>
+                  </Tooltip>
+                </div>
+              </TooltipProvider>
+            )}
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="font-semibold text-foreground">AI study buddy</div>
-            <div className="text-xs text-muted-foreground">Hints, not answers</div>
-          </div>
-          {activity && modelUsable && !studyBuddyWithheld && (
-            <TooltipProvider delayDuration={300}>
-              <div className="flex shrink-0 items-center gap-1">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={handleNewChat}
-                      aria-label="New chat"
-                    >
-                      <IconPencilPlus className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">New chat</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={() => setHistoryOpen((prev) => !prev)}
-                      aria-label="Chat history"
-                    >
-                      <IconHistory className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">Chat history</TooltipContent>
-                </Tooltip>
-              </div>
-            </TooltipProvider>
-          )}
         </div>
 
-        {/* Compact control row: mode + knowledge level (progressive disclosure) */}
-        {activity &&
-          modelUsable &&
-          !studyBuddyWithheld &&
-          (availableTabs.length > 0 || knowledgeLevel) && (
-            <div className="flex flex-wrap items-center gap-2 px-5 pb-4">
-              {showTabToggle ? (
-                <SegmentedControl
-                  ariaLabel="Chat mode"
-                  value={activeTab}
-                  onValueChange={(value) => setActiveTab(value as ChatTab)}
-                  size="sm"
-                  options={availableTabs.map((tab) => ({ value: tab.value, label: tab.label }))}
-                />
-              ) : availableTabs.length === 1 ? (
-                <Badge variant="outline" size="lg">
-                  {availableTabs[0].label}
-                </Badge>
-              ) : null}
-              {availableTabs.length > 0 && (
-                <HelpHint {...AI_TUTOR_HELP.chatModes} LinkComponent={Link} />
-              )}
+        <StudentChatHistoryPanel
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          activityId={activity?.id}
+          activeChatId={activeChatId}
+          onSelect={(session) => {
+            void handleRestoreSession(session);
+          }}
+          onNewChat={handleNewChat}
+        />
 
-              {knowledgeLevel && (
-                <div className="ml-auto flex items-center gap-1.5">
+        {/* StickToBottom.Content owns scrolling. Keep the root from adding a second scrollbar. */}
+        <ChatContainerRoot className="relative min-h-0 flex-1 overflow-y-clip [@container_tutor_(height<20rem)]:flex-none [@container_tutor_(height<20rem)]:[&>div:first-child]:h-auto! [@container_tutor_(height<20rem)]:[&>div:first-child]:overflow-visible!">
+          <ChatContainerContent className="mx-auto flex w-full max-w-[65ch] flex-col gap-5 px-4 py-4 sm:px-5">
+            {!activity ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary">
+                  <IconMessageCircle className="h-6 w-6" />
+                </div>
+                <p className="text-sm text-muted-foreground">Select an activity to begin.</p>
+              </div>
+            ) : studyBuddyWithheld ? (
+              // #1626: the tutoring routes 403 a non-STUDENT enrollment, so the
+              // composer would be a dead control for a course TA — and equally so
+              // while the per-course role is still unresolved. Show why instead —
+              // mirroring the withheld-Submit note on the answer card — rather than
+              // the connect state or a live composer. The message tracks the gate
+              // state so a genuine student sees a transient "checking access"
+              // rather than the TA notice during the breadcrumb window.
+              <div
+                role="note"
+                className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-3 py-10 text-center"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
+                  <IconSparkles className="h-6 w-6" aria-hidden />
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {studyBuddyState === "pending"
+                    ? "Checking your access…"
+                    : studyBuddyState === "unverified"
+                      ? "Couldn't verify your access. Reload to try again."
+                      : "The AI study buddy is available to students enrolled in this course."}
+                </p>
+              </div>
+            ) : noModelsAvailable ? (
+              <div
+                role="note"
+                className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-3 py-10 text-center"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
+                  <IconSparkles className="h-6 w-6" aria-hidden />
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {modelLoadError
+                    ? "The study buddy couldn't load its AI models. Reload the page to try again."
+                    : "The study buddy has no AI models available right now. Let your instructor know."}
+                </p>
+              </div>
+            ) : !modelUsable ? (
+              apiKeysLoaded && modelsFetched ? (
+                <div className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/15 text-accent">
+                    <IconKey className="h-7 w-7" aria-hidden />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-semibold text-foreground">
+                      Connect an AI provider to start
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {hasUsableModel
+                        ? `This model needs your own ${getProviderLabel(currentProvider)} API key. Pick a campus model from the Model menu to chat without one, or add your key. It's saved to your EduAI account.`
+                        : `No campus AI model is available right now, so the study buddy needs your own ${getProviderLabel(currentProvider)} API key. It's saved to your EduAI account.`}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      You need an account with {getProviderLabel(currentProvider)} first to create
+                      the key. A ChatGPT or Gemini app subscription is not an API key.{" "}
+                      <ProviderKeyGuideLink />
+                    </p>
+                  </div>
+                  <div className="flex flex-col items-center gap-2">
+                    <Button type="button" onClick={handleOpenApiKeyDialog}>
+                      <IconKey className="mr-1 h-4 w-4" /> Add API key
+                    </Button>
+                    <Link
+                      to="/settings"
+                      className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                    >
+                      Manage in Settings → Providers
+                    </Link>
+                  </div>
+                </div>
+              ) : null
+            ) : (
+              <>
+                {renderMessages(activeTab)}
+                {chatState[activeTab].loading && (
+                  <Message>
+                    {/* Mirror Core's ChatTypingIndicator: subtle bg-muted/50 bubble + text-shimmer. */}
+                    <div className="max-w-none rounded-lg bg-muted/50 px-4 py-3 text-foreground">
+                      <Loader
+                        variant="text-shimmer"
+                        text="Thinking"
+                        size="sm"
+                        className="text-muted-foreground"
+                      />
+                    </div>
+                  </Message>
+                )}
+                {chatState[activeTab].messages.length === 0 && (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-4 py-8 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent/50 text-accent-foreground">
+                      <IconSparkles className="h-6 w-6" />
+                    </div>
+                    {knowledgeLevel == null ? (
+                      <KnowledgeLevelChips
+                        value={knowledgeLevel}
+                        onSelect={onSelectKnowledgeLevel}
+                      />
+                    ) : (
+                      <>
+                        <p className="max-w-[220px] text-sm text-muted-foreground">
+                          Ask your study buddy anything about this topic.
+                        </p>
+                        {showSuggestedPrompts && (
+                          <div className="w-full max-w-sm space-y-2">
+                            <p className="mb-1 text-xs font-medium text-muted-foreground">
+                              Try asking
+                            </p>
+                            <div className="flex flex-wrap justify-center gap-2">
+                              {currentSuggestedPrompts.map((prompt) => (
+                                <PromptSuggestion
+                                  key={prompt.id}
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => handleSuggestedPromptClick(prompt.text)}
+                                >
+                                  {prompt.text}
+                                </PromptSuggestion>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </ChatContainerContent>
+          <ScrollButton className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-[var(--shadow-sm)] [@container_tutor_(height<20rem)]:hidden" />
+        </ChatContainerRoot>
+
+        {/* Composer — withheld entirely for a non-STUDENT course role (#1626); the
+          body shows the withheld notice instead of a dead, disabled input. */}
+        {!studyBuddyWithheld && (
+          <div className="shrink-0 space-y-1.5 border-t border-border px-3 pt-2.5 pb-2">
+            <div>
+              <div className="flex items-end gap-1 rounded-xl border border-input bg-background px-2 py-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+                <PromptInput
+                  value={chatState[activeTab].input}
+                  onValueChange={handleValueChange}
+                  onSubmit={submitInput}
+                  isLoading={activeChat.loading}
+                  className="min-w-0 flex-1 border-none bg-transparent p-0 shadow-none"
+                >
+                  <PromptInputTextarea
+                    aria-label="Message to AI study buddy"
+                    placeholder={
+                      noModelsAvailable
+                        ? "The study buddy isn't available right now"
+                        : chatDisabled
+                          ? "Connect a provider to start chatting"
+                          : activeTab === "teach"
+                            ? "Ask about the topic…"
+                            : activeTab === "guide"
+                              ? "Describe where you need guidance…"
+                              : "Ask a question…"
+                    }
+                    disabled={chatDisabled || activeChat.loading}
+                    className="max-h-[140px] min-h-9 resize-none border-none bg-transparent px-2 py-2 text-sm focus-visible:ring-0"
+                  />
+                </PromptInput>
+                {activeChat.loading ? (
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
-                    className="rounded-full"
-                    onClick={onAdjustKnowledgeLevel}
-                    aria-label="Change knowledge level"
+                    size="icon"
+                    onClick={handleStop}
+                    aria-label="Stop generating"
                   >
-                    {knowledgeLevelLabel(knowledgeLevel)}
+                    <IconPlayerStop className="h-4 w-4" />
                   </Button>
-                  <HelpHint {...AI_TUTOR_HELP.knowledgeLevel} LinkComponent={Link} align="end" />
-                </div>
-              )}
-            </div>
-          )}
-
-        {activeTabInfo && activity && modelUsable && !studyBuddyWithheld && (
-          <p className="px-5 pb-3 text-xs text-muted-foreground">{activeTabInfo.tooltip}</p>
-        )}
-
-        {/* Topic focus (teach / topic-templated custom) */}
-        {activity && modelUsable && !studyBuddyWithheld && showTopicSelect && (
-          <div className="space-y-1.5 px-5 pb-4">
-            <label
-              className="block text-xs font-semibold text-muted-foreground"
-              htmlFor="ai-chat-topic"
-            >
-              Focus topic
-            </label>
-            <Select
-              value={currentTopicId === null ? "" : String(currentTopicId)}
-              onValueChange={(value) => {
-                // Options are keyed by `String(topic.value)`, so map the
-                // selected key back to the option's own id rather than
-                // coercing it: topic ids are cuid strings, and `Number()`
-                // turned every real one into `NaN` and dropped the selection.
-                const selected = topicOptions.find((topic) => String(topic.value) === value);
-                if (selected) onSelectTopic(selected.value);
-              }}
-            >
-              <SelectTrigger id="ai-chat-topic" className="w-full">
-                <SelectValue placeholder="Select a topic" />
-              </SelectTrigger>
-              <SelectContent>
-                {topicOptions.map((topic) => (
-                  <SelectItem key={topic.value} value={String(topic.value)}>
-                    {topic.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-      </div>
-
-      <StudentChatHistoryPanel
-        open={historyOpen}
-        onOpenChange={setHistoryOpen}
-        activityId={activity?.id}
-        activeChatId={activeChatId}
-        onSelect={(session) => {
-          void handleRestoreSession(session);
-        }}
-        onNewChat={handleNewChat}
-      />
-
-      {/* Conversation */}
-      <ChatContainerRoot className="relative min-h-0 flex-1">
-        <ChatContainerContent className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-4">
-          {!activity ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary">
-                <IconMessageCircle className="h-6 w-6" />
-              </div>
-              <p className="text-sm text-muted-foreground">Select an activity to begin.</p>
-            </div>
-          ) : studyBuddyWithheld ? (
-            // #1626: the tutoring routes 403 a non-STUDENT enrollment, so the
-            // composer would be a dead control for a course TA — and equally so
-            // while the per-course role is still unresolved. Show why instead —
-            // mirroring the withheld-Submit note on the answer card — rather than
-            // the connect state or a live composer. The message tracks the gate
-            // state so a genuine student sees a transient "checking access"
-            // rather than the TA notice during the breadcrumb window.
-            <div
-              role="note"
-              className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-3 py-10 text-center"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
-                <IconSparkles className="h-6 w-6" aria-hidden />
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {studyBuddyState === "pending"
-                  ? "Checking your access…"
-                  : studyBuddyState === "unverified"
-                    ? "Couldn't verify your access. Reload to try again."
-                    : "The AI study buddy is available to students enrolled in this course."}
-              </p>
-            </div>
-          ) : !modelUsable ? (
-            apiKeysLoaded && modelsFetched ? (
-              <div className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/15 text-accent">
-                  <IconKey className="h-7 w-7" aria-hidden />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-base font-semibold text-foreground">
-                    Connect an AI provider to start
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Add your {getProviderLabel(currentProvider)} API key to chat with your study
-                    buddy. It's saved to your EduAI account.
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    You need an account with {getProviderLabel(currentProvider)} first to create the
-                    key. A ChatGPT or Gemini app subscription is not an API key.{" "}
-                    <ProviderKeyGuideLink />
-                  </p>
-                </div>
-                <div className="flex flex-col items-center gap-2">
-                  <Button type="button" onClick={handleOpenApiKeyDialog}>
-                    <IconKey className="mr-1 h-4 w-4" /> Add API key
-                  </Button>
-                  <Link
-                    to="/settings"
-                    className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                ) : (
+                  <Button
+                    type="button"
+                    size="icon"
+                    className="size-8 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85"
+                    onClick={submitInput}
+                    disabled={!canSend}
+                    aria-label="Send message"
                   >
-                    Manage in Settings → Providers
-                  </Link>
-                </div>
+                    <IconArrowUp className="h-4 w-4" />
+                  </Button>
+                )}
               </div>
-            ) : null
-          ) : (
-            <>
-              {renderMessages(activeTab)}
-              {chatState[activeTab].loading && (
-                <Message>
-                  {/* Mirror Core's ChatTypingIndicator: subtle bg-muted/50 bubble + text-shimmer. */}
-                  <div className="max-w-none rounded-lg bg-muted/50 px-4 py-3 text-foreground">
-                    <Loader
-                      variant="text-shimmer"
-                      text="Thinking"
-                      size="sm"
-                      className="text-muted-foreground"
-                    />
-                  </div>
-                </Message>
-              )}
-              {chatState[activeTab].messages.length === 0 && (
-                <div className="flex flex-1 flex-col items-center justify-center gap-4 py-8 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent/50 text-accent-foreground">
-                    <IconSparkles className="h-6 w-6" />
-                  </div>
-                  {knowledgeLevel == null ? (
-                    <KnowledgeLevelChips value={knowledgeLevel} onSelect={onSelectKnowledgeLevel} />
-                  ) : (
-                    <>
-                      <p className="max-w-[220px] text-sm text-muted-foreground">
-                        Ask your study buddy anything about this topic.
-                      </p>
-                      {showSuggestedPrompts && (
-                        <div className="w-full max-w-sm space-y-2">
-                          <p className="mb-1 text-xs font-medium text-muted-foreground">
-                            Try asking
-                          </p>
-                          <div className="flex flex-wrap justify-center gap-2">
-                            {currentSuggestedPrompts.map((prompt) => (
-                              <PromptSuggestion
-                                key={prompt.id}
-                                type="button"
-                                size="sm"
-                                onClick={() => handleSuggestedPromptClick(prompt.text)}
+
+              <div className="pt-1.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div className="flex min-w-0 max-w-full items-center">
+                    <Select
+                      value={selectedModelId}
+                      onValueChange={handleSelectModel}
+                      disabled={!pickerModels.length}
+                    >
+                      <SelectTrigger
+                        className="h-8 w-auto min-w-0 max-w-full gap-1 border-transparent bg-transparent px-1.5 text-xs font-medium text-foreground shadow-none hover:bg-muted"
+                        aria-label="Model"
+                      >
+                        <SelectValue placeholder="Model" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {pickerModels.map((model) => (
+                          <SelectItem key={model.id} value={model.modelId}>
+                            {model.modelName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {modelsFetched &&
+                      !modelLoadError &&
+                      studentModelPolicyActive &&
+                      pickerModels.length > 0 && (
+                        <Popover open={modelHelpOpen} onOpenChange={setModelHelpOpen}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+                                  aria-label="About tutor model choices"
+                                >
+                                  <IconHelpCircle className="size-4" aria-hidden="true" />
+                                </Button>
+                              </PopoverTrigger>
+                            </TooltipTrigger>
+                            {!modelHelpOpen && (
+                              <TooltipContent
+                                side="top"
+                                sideOffset={6}
+                                collisionPadding={12}
+                                className="max-w-64"
                               >
-                                {prompt.text}
-                              </PromptSuggestion>
-                            ))}
-                          </div>
+                                {MODEL_POLICY_NOTE}
+                              </TooltipContent>
+                            )}
+                          </Tooltip>
+                          <PopoverContent
+                            side="top"
+                            align="start"
+                            sideOffset={6}
+                            collisionPadding={12}
+                            aria-label="Tutor model choices"
+                            className="w-64 max-w-[calc(100vw-1.5rem)] p-3 text-sm leading-snug"
+                          >
+                            {MODEL_POLICY_NOTE}
+                          </PopoverContent>
+                        </Popover>
+                      )}
+                  </div>
+
+                  {activity && modelUsable && !studyBuddyWithheld && (
+                    <>
+                      {availableTabs.length > 0 && (
+                        <div
+                          className="flex min-w-0 max-w-full items-center gap-1"
+                          title={activeTabInfo?.tooltip}
+                        >
+                          {showTabToggle ? (
+                            <SegmentedControl
+                              ariaLabel="Chat mode"
+                              value={activeTab}
+                              onValueChange={(value) => setActiveTab(value as ChatTab)}
+                              size="sm"
+                              className="max-w-full flex-wrap [&>button]:min-w-0 [&>button]:px-2"
+                              options={availableTabs.map((tab) => ({
+                                value: tab.value,
+                                label: tab.label,
+                              }))}
+                            />
+                          ) : (
+                            <Badge variant="outline" size="lg" title={availableTabs[0].tooltip}>
+                              {availableTabs[0].label}
+                            </Badge>
+                          )}
+                          <HelpHint {...AI_TUTOR_HELP.chatModes} LinkComponent={Link} />
+                        </div>
+                      )}
+                      {knowledgeLevel && (
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 rounded-md px-1.5 text-xs text-foreground"
+                            onClick={onAdjustKnowledgeLevel}
+                            aria-label="Change knowledge level"
+                          >
+                            {knowledgeLevelLabel(knowledgeLevel)}
+                          </Button>
+                          <HelpHint
+                            {...AI_TUTOR_HELP.knowledgeLevel}
+                            LinkComponent={Link}
+                            align="end"
+                          />
+                        </div>
+                      )}
+                      {showTopicSelect && (
+                        <div className="flex min-w-0 max-w-full items-center gap-2">
+                          <label
+                            className="shrink-0 text-xs text-muted-foreground"
+                            htmlFor="ai-chat-topic"
+                          >
+                            Focus topic
+                          </label>
+                          <Select
+                            value={currentTopicId === null ? "" : String(currentTopicId)}
+                            onValueChange={(value) => {
+                              const selected = topicOptions.find(
+                                (topic) => String(topic.value) === value,
+                              );
+                              if (selected) onSelectTopic(selected.value);
+                            }}
+                          >
+                            <SelectTrigger id="ai-chat-topic" className="h-8 min-w-0 text-xs">
+                              <SelectValue placeholder="Select a topic" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {topicOptions.map((topic) => (
+                                <SelectItem key={topic.value} value={String(topic.value)}>
+                                  {topic.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
                       )}
                     </>
                   )}
                 </div>
-              )}
-            </>
-          )}
-        </ChatContainerContent>
-        <ScrollButton className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-[var(--shadow-sm)]" />
-      </ChatContainerRoot>
-
-      {/* Composer — withheld entirely for a non-STUDENT course role (#1626); the
-          body shows the withheld notice instead of a dead, disabled input. */}
-      {!studyBuddyWithheld && (
-        <div className="space-y-2 border-t border-border p-4">
-          <div className="overflow-hidden rounded-xl border border-border bg-card focus-within:border-ring">
-            <PromptInput
-              value={chatState[activeTab].input}
-              onValueChange={handleValueChange}
-              onSubmit={submitInput}
-              isLoading={activeChat.loading}
-              className="border-none bg-transparent p-0 shadow-none"
-            >
-              <PromptInputTextarea
-                placeholder={
-                  chatDisabled
-                    ? "Connect a provider to start chatting"
-                    : activeTab === "teach"
-                      ? "Ask about the topic…"
-                      : activeTab === "guide"
-                        ? "Describe where you need guidance…"
-                        : "Ask a question…"
-                }
-                disabled={chatDisabled || activeChat.loading}
-                className="max-h-[140px] min-h-[52px] resize-none border-none bg-transparent px-4 py-3.5 text-sm focus-visible:ring-0"
-              />
-            </PromptInput>
-
-            <div className="flex items-center gap-2 border-t border-border px-2 py-1.5">
-              <Select
-                value={selectedModelId}
-                onValueChange={handleSelectModel}
-                disabled={!pickerModels.length}
-              >
-                <SelectTrigger
-                  className="h-8 w-auto gap-1 border-border/60 text-xs"
-                  aria-label="Model"
-                >
-                  <SelectValue placeholder="Model" />
-                </SelectTrigger>
-                <SelectContent>
-                  {pickerModels.map((model) => (
-                    <SelectItem key={model.id} value={model.modelId}>
-                      {model.modelName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <div className="flex-1" />
-
-              {activeChat.loading ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={handleStop}
-                  aria-label="Stop generating"
-                >
-                  <IconPlayerStop className="h-4 w-4" />
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="icon"
-                  onClick={submitInput}
-                  disabled={!canSend}
-                  aria-label="Send message"
-                >
-                  <IconSend className="h-4 w-4" />
-                </Button>
-              )}
+              </div>
             </div>
-          </div>
 
-          {modelsFetched && modelLoadError && (
-            <div className="flex items-center gap-1.5 text-xs text-destructive">
-              <IconAlertCircle className="h-3.5 w-3.5" />
-              Unable to load AI models.
-            </div>
-          )}
-          {modelsFetched && !modelLoadError && !pickerModels.length && (
-            <div className="text-xs text-muted-foreground">No AI models configured.</div>
-          )}
-          {modelsFetched &&
-            !modelLoadError &&
-            studentModelPolicyActive &&
-            pickerModels.length > 0 && (
-              <div className="text-xs text-muted-foreground">
-                Tutor model choices are limited by your course configuration.
+            {modelsFetched && modelLoadError && (
+              <div className="flex items-center gap-1.5 text-xs text-destructive">
+                <IconAlertCircle className="h-3.5 w-3.5" />
+                Unable to load AI models.
               </div>
             )}
-        </div>
-      )}
+            {modelsFetched && !modelLoadError && !pickerModels.length && (
+              <div className="text-xs text-muted-foreground">No AI models configured.</div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Add / change provider key */}
       <Dialog open={showApiKeyDialog} onOpenChange={setShowApiKeyDialog}>

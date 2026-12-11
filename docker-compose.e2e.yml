@@ -94,6 +94,8 @@ services:
       context: .
       dockerfile: docker/tests/Dockerfile.eduai
       target: serve
+      args:
+        VITE_AI_TUTOR_URL: ${AI_TUTOR_URL:-http://localhost:3001}
     environment:
       DATABASE_URL: postgresql://postgres:postgres@e2e-eduai-db:5432/eduai_e2e
       BETTER_AUTH_SECRET: e2e-test-secret-change-for-production
@@ -107,7 +109,11 @@ services:
       # default 300 req/60s per IP) — three extension servers validating every
       # authenticated request from one compose network IP exceed that in a
       # full-suite run, cascading 429→401s. Raised for e2e only.
-      SESSION_VALIDATE_RATE_LIMIT: "5000"
+      # Both this and the pre-auth limit below count per client IP, and every
+      # Playwright worker shares one. With several workers per runner (#2180)
+      # the pre-auth default (1200 req/60s) returned 429s during fixture setup.
+      SESSION_VALIDATE_RATE_LIMIT: "50000"
+      SESSION_VALIDATE_PREAUTH_RATE_LIMIT: "50000"
       GOOGLE_GENERATIVE_AI_API_KEY: test-key-not-real
       # Local (Ollama) embeddings, as in prod. Without a provider every upload goes
       # FAILED instantly. No depends_on: the app must still boot for suites that skip
@@ -251,8 +257,9 @@ services:
     network_mode: host
     environment:
       E2E_SUITES: ${E2E_SUITES:-all}
+      E2E_WORKERS: ${E2E_WORKERS:-1}
       CORE_URL: http://localhost:3000
-      AI_TUTOR_URL: http://localhost:3001
+      AI_TUTOR_URL: ${AI_TUTOR_URL:-http://localhost:3001}
       AI_TUTOR_SERVER_URL: http://localhost:4000
       QM_BACKEND_URL: http://localhost:8000
       QM_FRONTEND_URL: http://localhost:5173

@@ -280,7 +280,7 @@ describe("cloneActivityIntoLesson — created activity shape", () => {
     const sourceActivity = baseActivity({
       title: "My Activity",
       instructionsMd: "Instructions",
-      config: { question: "What?" },
+      config: { question: "What?", figure: { dataUrl: "data:image/png;base64,AA==", alt: "A" } },
       promptTemplateId: "pt-9",
       customPrompt: "Custom",
       customPromptTitle: "Custom Title",
@@ -300,7 +300,7 @@ describe("cloneActivityIntoLesson — created activity shape", () => {
       data: {
         title: "My Activity",
         instructionsMd: "Instructions",
-        config: { question: "What?" },
+        config: { question: "What?", figure: { dataUrl: "data:image/png;base64,AA==", alt: "A" } },
         position: 1,
         lessonId: 20,
         promptTemplateId: "pt-9",

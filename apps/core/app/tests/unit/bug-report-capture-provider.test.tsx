@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const submitBugReport = vi.hoisted(() => vi.fn());
 
-vi.mock("html2canvas", () => ({
+vi.mock("html2canvas-pro", () => ({
   default: vi.fn(async () => ({ toDataURL: () => "data:image/jpeg;base64,xyz" })),
 }));
 vi.mock("~/hooks/api/use-submit-bug-report", () => ({
@@ -57,6 +57,7 @@ describe("BugReportCaptureProvider", () => {
     });
     fireEvent.click(screen.getByTestId("bug-type"));
     fireEvent.click(await screen.findByText("Other"));
+    await screen.findByTestId("bug-report-screenshot-preview");
     fireEvent.click(screen.getByRole("switch", { name: /include diagnostics/i }));
     fireEvent.click(screen.getByRole("button", { name: /submit report/i }));
 

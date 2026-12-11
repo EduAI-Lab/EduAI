@@ -20,6 +20,7 @@ import { shouldPushApprovedVariantToCore } from "./variant-push-gate.js";
  *   `skipped`  — nothing to publish (still a draft, already linked, or no Core course)
  *   `linked`   — pushed and linked; `coreQuestionId` is set
  *   `conflict` — another writer moved the row first; the pushed Core row was withdrawn
+ *   `primary-topic-required` — the untagged variant remains a draft
  *   `invalid-topics` / `duplicate-topic` — Core rejected the topic set
  *   `rollback-failed` — push failed AND the approval could not be undone
  *   `orphaned-core-question` — the Core row was created but could neither be
@@ -91,6 +92,9 @@ export async function publishApprovedVariant({ variant, ownerId, cookie }) {
       return { outcome: "orphaned-core-question", coreQuestionId: pushedCoreQuestionId };
     }
 
+    if (coreErr.code === "QM_PRIMARY_TOPIC_REQUIRED_FOR_PUBLISH") {
+      return { outcome: "primary-topic-required", message: coreErr.message };
+    }
     if (coreErr.status === 422) {
       const errBody = coreErr.body ?? {};
       if (
@@ -139,6 +143,13 @@ export function respondToPublishFailure(res, result) {
         code: "VARIANT_ROLLBACK_FAILED",
         error:
           "Publishing to EduAI failed and this question was left in an unclear state. Reload before trying again.",
+      });
+      return true;
+    case "primary-topic-required":
+      res.status(422).json({
+        success: false,
+        code: "QM_PRIMARY_TOPIC_REQUIRED_FOR_PUBLISH",
+        error: result.message,
       });
       return true;
     case "invalid-topics":

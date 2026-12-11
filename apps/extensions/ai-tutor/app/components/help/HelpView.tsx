@@ -81,7 +81,7 @@ function buildTopics(role: Role | undefined): HelpTopic[] {
       icon: IconChecklist,
       points: [
         "A multiple-choice answer is checked against the correct option as soon as you submit it.",
-        "A short answer isn't checked automatically. It waits for your instructor or TA to grade it.",
+        "A written response isn't checked automatically. It waits for your instructor or TA to grade it.",
         "You can keep trying until you get it right. Every attempt is recorded.",
         <>
           Staff see every attempt on a course&rsquo;s <strong>Submissions</strong> tab, where they
@@ -117,7 +117,7 @@ function buildTopics(role: Role | undefined): HelpTopic[] {
         </>,
         "The app-grid button in the sidebar switches you to another EduAI app you have access to, without logging in again.",
         "The sun/moon toggle in the header switches between light and dark themes.",
-        '"Report a bug" in the header captures a screenshot and your console/network logs alongside a description, so issues are easy to triage.',
+        'The bug button in the header opens "Report a bug". It shows you a screenshot of your current window to include or leave out, and you can add technical details that help us fix the problem.',
         'Click the (?) button in the top-right corner of any page for help with that page. Learners can start a guided walkthrough from there, or from the sparkle "Take Tour" button in the sidebar.',
       ],
     },

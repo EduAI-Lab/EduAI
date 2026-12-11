@@ -108,12 +108,67 @@ describe("QuestionBank", () => {
     expect(onUploadQuestions).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the guided-tour empty state when there is no course and onOpenProfile is provided", () => {
-    const onOpenProfile = vi.fn();
-    render(<Harness variants={[]} onOpenProfile={onOpenProfile} />);
+  it("shows the guided-tour empty state when there is no course and onStartTour is provided", () => {
+    const onStartTour = vi.fn();
+    render(<Harness variants={[]} onStartTour={onStartTour} />);
 
     fireEvent.click(screen.getByRole("button", { name: /start guided tour/i }));
-    expect(onOpenProfile).toHaveBeenCalledTimes(1);
+    expect(onStartTour).toHaveBeenCalledTimes(1);
+  });
+
+  it("expands cards individually and expands or collapses the visible page together", () => {
+    const mcq = makeEntry();
+    const written = makeEntry({
+      questionId: 2,
+      questionType: "SA",
+      variant: {
+        ...mcq.variant,
+        id: 2,
+        questionText: "Explain how addition works.",
+        answer: "Written model answer",
+        choices: null,
+      },
+    });
+    render(<Harness variants={[mcq, written]} />);
+
+    expect(screen.queryByText("4")).not.toBeInTheDocument();
+    expect(screen.queryByText("Written model answer")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand Question #1" }));
+    expect(screen.getByText("4")).toBeInTheDocument();
+    expect(screen.getByText(mcq.variant.questionText)).not.toHaveClass("line-clamp-3");
+    expect(screen.queryByText("Written model answer")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(screen.getByText("Written model answer")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Collapse Question #2" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(screen.queryByText("4")).not.toBeInTheDocument();
+    expect(screen.queryByText("Written model answer")).not.toBeInTheDocument();
+    expect(screen.getByText(written.variant.questionText)).toHaveClass("line-clamp-3");
+  });
+
+  it("limits bulk expansion to visible cards and preserves hidden cards' state", () => {
+    const first = makeEntry();
+    const second = makeEntry({
+      questionId: 2,
+      variant: { ...first.variant, id: 2, questionText: "What happens during evaporation?" },
+    });
+    render(<Harness variants={[first, second]} />);
+    const search = screen.getByRole("textbox", { name: /search/i });
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand Question #1" }));
+    fireEvent.change(search, { target: { value: "evaporation" } });
+    expect(screen.queryByRole("button", { name: "Collapse Question #1" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    fireEvent.change(search, { target: { value: "" } });
+
+    expect(screen.getByRole("button", { name: "Collapse Question #1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand Question #2" })).toBeInTheDocument();
   });
 
   it("shows the server total and every card on the page", () => {
@@ -214,7 +269,7 @@ describe("QuestionBank", () => {
     render(<Harness variants={entries} onFiltersChange={onFiltersChange} />);
 
     fireEvent.click(screen.getByRole("button", { name: /filters/i }));
-    fireEvent.click(await screen.findByText("Short answer"));
+    fireEvent.click(await screen.findByText("Written response"));
 
     expect(onFiltersChange).toHaveBeenCalledWith({
       ...EMPTY_QUESTION_FILTERS,

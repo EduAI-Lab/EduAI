@@ -1,12 +1,18 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("html2canvas", () => ({
+vi.mock("html2canvas-pro", () => ({
   default: vi.fn(async () => ({ toDataURL: () => "data:image/jpeg;base64,xyz" })),
 }));
 
-import html2canvas from "html2canvas";
-import { isBugReportChrome, useBugReportCapture } from "../bug-report-capture";
+import html2canvas from "html2canvas-pro";
+import {
+  dropScrollLockGutter,
+  encodeScreenshot,
+  freezeAnimations,
+  isBugReportChrome,
+  useBugReportCapture,
+} from "../bug-report-capture";
 
 describe("useBugReportCapture", () => {
   const realFetch = window.fetch;
@@ -120,6 +126,27 @@ describe("useBugReportCapture", () => {
     expect(result.current.getCapturedData().screenshot).toBe("data:image/jpeg;base64,xyz");
     const opts = vi.mocked(html2canvas).mock.calls[0][1]!;
     expect(opts.ignoreElements).toBe(isBugReportChrome);
+    const clone = document.implementation.createHTMLDocument();
+    opts.onclone?.(clone, clone.body);
+    const css = [...clone.head.querySelectorAll("style")].map((el) => el.textContent).join("");
+    expect(css).toContain("animation: none !important");
+    expect(css).toContain("margin-right: 0 !important");
+    unmount();
+  });
+
+  it("captures only the visible viewport", async () => {
+    Object.assign(window, { scrollX: 0, scrollY: 640 });
+    const { result, unmount } = renderHook(() => useBugReportCapture());
+    await act(async () => {
+      await result.current.captureScreenshot();
+    });
+    expect(vi.mocked(html2canvas).mock.calls[0][1]).toMatchObject({
+      x: 0,
+      y: 640,
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    Object.assign(window, { scrollY: 0 });
     unmount();
   });
 
@@ -174,6 +201,7 @@ describe("useBugReportCapture", () => {
     vi.mocked(html2canvas).mockRejectedValueOnce(new Error("tainted canvas"));
     const { result, unmount } = renderHook(() => useBugReportCapture());
     await expect(result.current.captureScreenshot()).resolves.toBeNull();
+    expect(result.current.getCapturedData().consoleLogs).toContain("screenshot capture failed");
     unmount();
   });
 
@@ -189,17 +217,77 @@ describe("useBugReportCapture", () => {
 });
 
 describe("isBugReportChrome", () => {
-  it.each([
-    ["dialog-overlay", true],
-    ["dialog-content", true],
-    ["sidebar", false],
-  ])("data-slot=%s → %s", (slot, expected) => {
+  it("is true for the bug-report dialog's own overlay and content", () => {
     const el = document.createElement("div");
-    el.setAttribute("data-slot", slot);
-    expect(isBugReportChrome(el)).toBe(expected);
+    el.setAttribute("data-bug-report-chrome", "");
+    expect(isBugReportChrome(el)).toBe(true);
   });
 
-  it("is false for an element with no data-slot", () => {
-    expect(isBugReportChrome(document.createElement("div"))).toBe(false);
+  it("keeps any other modal in the shot", () => {
+    for (const slot of ["dialog-overlay", "dialog-content", "alert-dialog-content"]) {
+      const el = document.createElement("div");
+      el.setAttribute("data-slot", slot);
+      expect(isBugReportChrome(el)).toBe(false);
+    }
+  });
+});
+
+describe("freezeAnimations", () => {
+  it("turns off animations in the cloned document", () => {
+    const doc = document.implementation.createHTMLDocument();
+    freezeAnimations(doc);
+    expect(doc.head.querySelector("style")?.textContent).toContain("animation: none !important");
+  });
+});
+
+describe("dropScrollLockGutter", () => {
+  it("removes the scroll-lock margin from the cloned body", () => {
+    const doc = document.implementation.createHTMLDocument();
+    dropScrollLockGutter(doc);
+    expect(doc.head.querySelector("style")?.textContent).toContain(
+      "body[data-scroll-locked] { margin-right: 0 !important",
+    );
+  });
+});
+
+function fakeCanvas(lengthAt: (quality: number) => number) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1000, height: 800 });
+  const toDataURL = vi
+    .spyOn(canvas, "toDataURL")
+    .mockImplementation((_type?: string, quality?: number) => "x".repeat(lengthAt(quality ?? 1)));
+  return { canvas, toDataURL };
+}
+
+describe("encodeScreenshot", () => {
+  it("keeps the first quality that fits", () => {
+    const { canvas, toDataURL } = fakeCanvas(() => 10);
+    expect(encodeScreenshot(canvas, 100)).toHaveLength(10);
+    expect(toDataURL).toHaveBeenCalledOnce();
+  });
+
+  it("lowers the JPEG quality until it fits", () => {
+    const { canvas, toDataURL } = fakeCanvas((quality) => (quality > 0.4 ? 200 : 50));
+    expect(encodeScreenshot(canvas, 100)).toHaveLength(50);
+    expect(toDataURL.mock.calls.map(([, quality]) => quality)).toEqual([0.7, 0.5, 0.35]);
+  });
+
+  it("downscales when no quality fits, and returns the smallest try if nothing does", () => {
+    const { canvas } = fakeCanvas((quality) => Math.round(quality * 1000));
+    const drawImage = vi.fn();
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue({ drawImage } as never);
+    const toDataURL = vi
+      .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+      .mockImplementation(function (this: HTMLCanvasElement) {
+        return "y".repeat(this.width);
+      });
+    try {
+      expect(encodeScreenshot(canvas, 100)).toHaveLength(343);
+      expect(drawImage).toHaveBeenCalledTimes(3);
+    } finally {
+      getContext.mockRestore();
+      toDataURL.mockRestore();
+    }
   });
 });

@@ -186,6 +186,7 @@ export type AdminBugReportRow = {
   moduleTitle?: string | null;
   lessonTitle?: string | null;
   activityTitle?: string | null;
+  archivedAt?: string | null;
 };
 
 export type EduAiApiKeyStatus = {
@@ -252,7 +253,12 @@ export type Course = {
    *  Authoritative for gating course-detail staff tabs — distinct from the global
    *  effective `User.role`, which a TA carries onto every course they can reach. */
   viewerRole?: Role | null;
+  /** Staff only, set by the course and module detail reads (#2170). */
+  contentCounts?: ContentCounts;
 };
+
+/** How many lessons and activities sit under a course or module. */
+export type ContentCounts = { lessons: number; activities: number };
 
 export type Module = {
   id: number;
@@ -265,6 +271,7 @@ export type Module = {
 
 export type ModuleDetail = Module & {
   courseOfferingId: number;
+  contentCounts?: ContentCounts;
 };
 
 export type Lesson = {
@@ -309,6 +316,8 @@ export type Activity = {
   options: { choices?: string[] } | null;
   answer?: ActivityAnswer | null;
   hints: string[];
+  /** Image shown with the question (#2295); `url` serves the bytes from the API. */
+  figure?: ActivityFigure | null;
   promptTemplateId?: number | null;
   promptTemplate?: { id: number; name: string } | null;
   mainTopic: Topic | null;
@@ -322,6 +331,12 @@ export type Activity = {
   /** The requesting student's latest attempt (#2030); absent for staff views. */
   lastSubmission?: ActivityLastSubmission | null;
 };
+
+export type ActivityFigure = { url: string; alt: string };
+/** A figure in the editor: `dataUrl` only once a new image is picked. */
+export type ActivityFigureDraft = { alt: string; url?: string; dataUrl?: string };
+/** Sent on save; omitting `dataUrl` keeps the stored image. */
+export type ActivityFigureInput = { alt: string; dataUrl?: string };
 
 export type ActivityLastSubmission = {
   answer: { answerText: string | null; answerOption: number | null };
@@ -361,6 +376,8 @@ export type AiModel = {
   studentSelectable?: boolean;
   availability?: "allowed" | "admin-only" | "blocked";
   isDefaultTutor?: boolean;
+  /** Core serves this model with the deployment's own key (#1899). */
+  platformKeyAvailable?: boolean;
 };
 
 export type SuggestedPrompt = {

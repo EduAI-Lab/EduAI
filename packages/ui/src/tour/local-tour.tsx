@@ -23,6 +23,8 @@ export interface LocalTourProps {
  */
 export function LocalTour({ steps, open, onOpenChange, portal = false }: LocalTourProps) {
   const [index, setIndex] = React.useState(0);
+  // Steps whose target exists, read after mount when the surface's targets are in the DOM (#2325).
+  const [shownSteps, setShownSteps] = React.useState<readonly number[] | null>(null);
 
   const available = React.useCallback(
     (i: number) => !steps[i].target || findTourTarget(steps[i].target) !== null,
@@ -39,22 +41,25 @@ export function LocalTour({ steps, open, onOpenChange, portal = false }: LocalTo
   );
 
   React.useEffect(() => {
-    if (open) setIndex(find(0, 1) ?? 0);
-  }, [open, find]);
+    if (!open) return;
+    setIndex(find(0, 1) ?? 0);
+    setShownSteps(steps.map((_, i) => i).filter(available));
+  }, [open, find, steps, available]);
 
   if (!open || steps.length === 0) return null;
   const step = steps[index];
   const close = () => onOpenChange(false);
   const next = find(index + 1, 1);
   const previous = find(index - 1, -1);
+  const counted = shownSteps ?? steps.map((_, i) => i);
 
   return (
     <TourOverlay
       portal={portal}
       step={step}
       target={step.target ? findTourTarget(step.target) : null}
-      stepNumber={index + 1}
-      totalSteps={steps.length}
+      stepNumber={counted.filter((i) => i <= index).length}
+      totalSteps={counted.length}
       canGoBack={previous !== null}
       isLast={next === null}
       onNext={() => (next === null ? close() : setIndex(next))}

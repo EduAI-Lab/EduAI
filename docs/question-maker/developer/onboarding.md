@@ -236,7 +236,7 @@ question/variant/assessment authoring data and reaches everything else through C
   - `EDUAI_API_URL`, `EDUAI_API_KEY` (required whenever `CORE_URL` is configured — checked at
     startup by `assertCoreServiceKeyConfigured`), `EDUAI_IGNORED_COURSE_CODES`
   - `QM_MAX_EXTRACT_TEXT_CHARS`, `QM_MAX_EXTRACT_CHUNKS`, `QM_MAX_EXTRACT_PROVIDER_CALLS`,
-    `QM_EXTRACT_DEADLINE_MS` — OCR extraction budgets
+    `QM_EXTRACT_DEADLINE_MS`, `QM_EXTRACT_CONCURRENCY` — OCR extraction budgets
   - `QM_AI_RATE_LIMIT_WINDOW_MS`, `QM_AI_RATE_LIMIT_MAX`, `QM_AI_OPERATION_DEADLINE_MS` — AI admission
     budgets (`middleware/aiAdmission.js`)
   - `ENCRYPTION_KEY` — required in production for the legacy Canvas-credential migration script (see

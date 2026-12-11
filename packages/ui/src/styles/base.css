@@ -276,6 +276,15 @@ html.dark body {
    * against 0.060). Do not repoint these at --sidebar-accent. */
   --color-sidebar-hover: oklch(0.218 0.050 259);
   --color-sidebar-active: oklch(0.248 0.055 259);
+  /* The rail's permanent top platform tiles (#2351) need a stronger "this is
+   * selected" cue than a small rounded chip can give at the --sidebar-hover/
+   * active lightness gap above. --background would track the page's own
+   * theme, but the sidebar doesn't change with it, so in dark mode
+   * --background (0.142) sits only 0.027 above --sidebar (0.115) there —
+   * too close to read as selected. Pinned bright in both modes instead,
+   * same reasoning as the two tokens above, taken further. */
+  --color-sidebar-tile-active: oklch(0.97 0.004 260);
+  --color-sidebar-tile-active-foreground: oklch(0.145 0.015 260);
   /* ── Material file-type accents (Core course detail) ─────── */
   --color-file-pdf: oklch(0.63 0.22 25);
   --color-file-slides: oklch(0.55 0.18 48);
@@ -362,6 +371,62 @@ html.dark body {
   --diff-hard-border: oklch(0.560 0.200 25);
   --diff-hard-solid: oklch(0.665 0.225 25);
   --shadow-2xs: 0px 1px 3px 0px hsl(0 0% 0% / 0.09);
+}
+
+/* ── Accent colours (#2303) ─────────────────────────────────
+ * Set on <html> from Settings → Accessibility; also on the picker swatches.
+ * Must follow :root/.dark so these win at equal specificity. Fills stay dark
+ * enough for white --primary-foreground; .dark lightens --primary-text and --ring.
+ * --accent keeps the default cyan's lightness (0.684), so selected cards keep
+ * dark text readable and accent links stay readable on dark. */
+/* Only the "Default" swatch carries this; it must not inherit the active accent. */
+[data-accent="default"] {
+  --primary: var(--color-blue-900);
+}
+[data-accent="blue"] {
+  --primary: oklch(0.418 0.171 257);
+  --primary-text: oklch(0.55 0.16 252);
+  --accent: oklch(0.684 0.14 252);
+  --ring: oklch(0.418 0.171 257);
+}
+[data-accent="green"] {
+  --primary: oklch(0.42 0.11 150);
+  --primary-text: oklch(0.50 0.13 150);
+  --accent: oklch(0.684 0.13 150);
+  --ring: oklch(0.42 0.11 150);
+}
+[data-accent="purple"] {
+  --primary: oklch(0.42 0.17 300);
+  --primary-text: oklch(0.52 0.19 300);
+  --accent: oklch(0.684 0.15 300);
+  --ring: oklch(0.42 0.17 300);
+}
+[data-accent="orange"] {
+  --primary: oklch(0.48 0.15 45);
+  --primary-text: oklch(0.53 0.16 45);
+  --accent: oklch(0.70 0.15 50);
+  --ring: oklch(0.48 0.15 45);
+}
+/* Dark mode needs a light focus ring too, like .dark's own blue-600 (#2303 review). */
+.dark[data-accent="blue"] {
+  --primary-text: var(--color-blue-400);
+  --ring: var(--color-blue-400);
+}
+.dark[data-accent="green"] {
+  --primary-text: oklch(0.72 0.15 150);
+  --ring: oklch(0.72 0.15 150);
+}
+.dark[data-accent="purple"] {
+  --primary-text: oklch(0.72 0.15 300);
+  --ring: oklch(0.72 0.15 300);
+}
+.dark[data-accent="orange"] {
+  --primary-text: oklch(0.75 0.14 55);
+  --ring: oklch(0.75 0.14 55);
+}
+/* The input/button focus halo follows the accent's ring instead of the default blue. */
+:is([data-accent="blue"], [data-accent="green"], [data-accent="purple"], [data-accent="orange"]) {
+  --shadow-focus: 0 0 0 3px color-mix(in oklch, var(--ring) 35%, transparent);
 }
 
 @layer base {
@@ -454,4 +519,27 @@ html.dark body {
    where the assistant is mounted but hidden never shifts its toasts for nothing. */
 html[data-assistant-bubble="visible"] [data-sonner-toaster][data-y-position="bottom"] {
   bottom: calc(var(--offset-bottom, 24px) + 4.5rem);
+}
+
+/* Bug reports (#2020): only the bug button stays visible and clickable over an open modal.
+   The sticky header traps its z-index, so the header is lifted but hidden. Not on phones. */
+@media (min-width: 48rem) {
+  body:has(
+      [data-slot="dialog-content"][data-state="open"],
+      [data-slot="alert-dialog-content"][data-state="open"]
+    ):not(:has([data-bug-report-chrome][data-state="open"]))
+    [data-app-header]:has([data-bug-report-trigger]) {
+    z-index: 60;
+    visibility: hidden;
+  }
+
+  body:has(
+      [data-slot="dialog-content"][data-state="open"],
+      [data-slot="alert-dialog-content"][data-state="open"]
+    ):not(:has([data-bug-report-chrome][data-state="open"]))
+    [data-app-header]
+    [data-bug-report-trigger] {
+    visibility: visible;
+    pointer-events: auto;
+  }
 }

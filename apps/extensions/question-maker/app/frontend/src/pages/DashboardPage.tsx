@@ -1,6 +1,7 @@
 /**
  * QM dashboard container. Wires auth, courses, question/assessment data and
  * derives stats, analytics, and recent activity, then renders the presentational view.
+ * ADMIN users get the Question Maker overview (`QmAdminDashboard`) instead.
  */
 import { useMemo } from "react";
 import { IconBooks, IconLibrary, IconHelpCircle, IconSettings } from "@tabler/icons-react";
@@ -18,13 +19,13 @@ import {
   type QmDashboardQuickAction,
   type QmDashboardAnalytics,
 } from "@/components/dashboard/QmDashboardView";
+import { QmAdminDashboard } from "@/components/dashboard/QmAdminDashboard";
 
 const STAFF_ROLES = new Set(["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]);
 
 const TYPE_COLORS = {
   MCQ: "var(--color-series-3)",
   SA: "var(--color-series-7)",
-  LA: "var(--color-series-8)",
 } satisfies Record<QuestionType, string>;
 // Pull from the shared difficulty tokens (index.css) so meters match every other
 // difficulty surface and adapt to light/dark automatically.
@@ -34,7 +35,7 @@ const DIFF_COLORS = {
   hard: "var(--diff-hard-solid)",
 };
 
-export default function DashboardPage() {
+function StaffDashboard() {
   const { user } = useAuth();
   const { displayCourses, isLoading: coursesLoading } = useDisplayCourses();
   const { stats: questionStats } = useQuestionStats();
@@ -55,7 +56,7 @@ export default function DashboardPage() {
   );
 
   const analytics = useMemo<QmDashboardAnalytics>(() => {
-    const typeCounts = { MCQ: 0, SA: 0, LA: 0 } satisfies Record<QuestionType, number>;
+    const typeCounts = { MCQ: 0, SA: 0 } satisfies Record<QuestionType, number>;
     let easy = 0;
     let medium = 0;
     let hard = 0;
@@ -78,7 +79,7 @@ export default function DashboardPage() {
       }
     }
 
-    const typeComposition = (["MCQ", "SA", "LA"] as const)
+    const typeComposition = (["MCQ", "SA"] as const)
       .map((t) => ({
         label: questionTypeLabels[t],
         value: typeCounts[t] ?? 0,
@@ -181,4 +182,11 @@ export default function DashboardPage() {
       analytics={analytics}
     />
   );
+}
+
+/** Admins get the Question Maker overview; everyone else gets their own workspace dashboard. */
+export default function DashboardPage() {
+  const { user } = useAuth();
+  if (user?.role === "ADMIN") return <QmAdminDashboard userId={String(user.id)} />;
+  return <StaffDashboard />;
 }

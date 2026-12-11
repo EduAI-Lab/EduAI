@@ -106,7 +106,7 @@ type SeedCourse = {
     n: number;
     topicSlug: string;
     secondaryTopicSlugs?: string[];
-    type: "MCQ" | "SA" | "LA";
+    type: "MCQ" | "SA";
     content: string;
     difficulty: "EASY" | "MEDIUM" | "HARD";
     reasoningLevel: "FACTUAL" | "ANALYTICAL" | "APPLICATION";
@@ -195,7 +195,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 4,
         topicSlug: "digital_literacy",
-        type: "LA",
+        type: "SA",
         content:
           "Describe three considerations when evaluating the trustworthiness of an online source.",
         difficulty: "MEDIUM",
@@ -313,7 +313,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 5,
         topicSlug: "oop",
-        type: "LA",
+        type: "SA",
         content: "Explain encapsulation and give an example where breaking it leads to a bug.",
         difficulty: "HARD",
         reasoningLevel: "APPLICATION",
@@ -361,7 +361,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 2,
         topicSlug: "pipeline",
-        type: "LA",
+        type: "SA",
         secondaryTopicSlugs: ["isa"],
         content:
           "Explain pipeline hazards (data and control). How does data forwarding reduce stalls?",
@@ -448,7 +448,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 2,
         topicSlug: "multiple_integrals",
-        type: "LA",
+        type: "SA",
         content:
           "Explain when Fubini's theorem allows switching the order of integration in a double integral.",
         difficulty: "HARD",
@@ -549,7 +549,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 3,
         topicSlug: "integration",
-        type: "LA",
+        type: "SA",
         content:
           "Sketch a proof that every continuous function on a closed bounded interval is Riemann integrable.",
         difficulty: "HARD",
@@ -633,7 +633,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 4,
         topicSlug: "resampling",
-        type: "LA",
+        type: "SA",
         content:
           "Explain the bootstrap procedure for estimating the standard error of a statistic.",
         difficulty: "HARD",
@@ -718,7 +718,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 4,
         topicSlug: "unsupervised",
-        type: "LA",
+        type: "SA",
         content: "Compare k-means and hierarchical clustering. When would you prefer each?",
         difficulty: "HARD",
         reasoningLevel: "APPLICATION",
@@ -802,7 +802,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 4,
         topicSlug: "memory",
-        type: "LA",
+        type: "SA",
         content:
           "Describe the difference between encoding, storage, and retrieval, and give an example of a failure of each.",
         difficulty: "MEDIUM",
@@ -868,7 +868,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 3,
         topicSlug: "cell_cycle",
-        type: "LA",
+        type: "SA",
         content: "Describe the role of cyclin-dependent kinases in the G1/S transition.",
         difficulty: "HARD",
         reasoningLevel: "ANALYTICAL",
@@ -932,7 +932,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 3,
         topicSlug: "momentum",
-        type: "LA",
+        type: "SA",
         content:
           "Two carts collide and stick together. Explain why momentum is conserved but kinetic energy is not.",
         difficulty: "MEDIUM",
@@ -999,7 +999,7 @@ const COURSES: SeedCourse[] = [
       {
         n: 3,
         topicSlug: "globalization",
-        type: "LA",
+        type: "SA",
         content:
           "Describe two ways late-20th-century globalization differed from earlier global trade networks.",
         difficulty: "HARD",

@@ -17,6 +17,21 @@ describe("ChatTranscriptViewer", () => {
     expect(screen.getByText("View only")).toBeInTheDocument();
   });
 
+  it("notes a saved reply that was cut off (#2269)", () => {
+    renderViewer({
+      messages: [
+        { id: "u1", role: "user", content: "Explain recursion." },
+        {
+          id: "a1",
+          role: "assistant",
+          content: "Recursion is when",
+          metadata: { incomplete: true },
+        },
+      ],
+    });
+    expect(screen.getByText("This reply was cut off.")).toBeInTheDocument();
+  });
+
   it("shows empty state when no messages", () => {
     renderViewer({ messages: [] });
     expect(screen.getByText("No messages")).toBeInTheDocument();
@@ -37,6 +52,24 @@ describe("ChatTranscriptViewer", () => {
     const link = screen.getByText("Continue in chat").closest("a");
     expect(link).toBeInTheDocument();
     expect(link).toHaveAttribute("href", "/chat/chat-abc-123");
+  });
+
+  it("shows a stored Assistive Mode reply in its Assist format (#2212)", async () => {
+    const content = "**Top summary**\n- Overfitting memorises noise.\n\n**Next?** Want an example?";
+    renderViewer({
+      messages: [
+        { id: "a1", role: "assistant", content, metadata: { adhdAssist: true } },
+        {
+          id: "a2",
+          role: "assistant",
+          content: content.replace("memorises", "fits"),
+          metadata: { adhdAssist: false },
+        },
+      ],
+    });
+    expect(await screen.findByText(/TLDR/)).toBeInTheDocument();
+    expect(screen.getByText(/Top summary/)).toBeInTheDocument();
+    expect(screen.getAllByText(/TLDR/)).toHaveLength(1);
   });
 
   it("shows the loading spinner when isLoading is true", () => {

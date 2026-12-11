@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "~/hooks/api/config";
 import { normalizeAdminBugReportRow, UI_STATUS_TO_CORE } from "@eduai/ui";
-import type { AdminBugReportRow, BugReportStatus, RawAdminBugReport } from "@eduai/ui";
+import type {
+  AdminBugReportRow,
+  ArchiveResolvedResult,
+  BugReportStatus,
+  RawAdminBugReport,
+  ReporterNoteDelivery,
+  ReporterNoteInput,
+} from "@eduai/ui";
 import { asFiniteNumber } from "~/lib/json-value";
 
 /**
@@ -26,6 +33,9 @@ type AdminBugReportsResponse = {
  */
 const PAGE_LIMIT = 200;
 
+const listUrl = (archived: boolean) =>
+  `/api/admin/bug-reports?limit=${PAGE_LIMIT}&archived=${archived}`;
+
 export function useBugReports() {
   const [reports, setReports] = useState<AdminBugReportRow[]>([]);
   const [total, setTotal] = useState<number | null>(null);
@@ -37,14 +47,19 @@ export function useBugReports() {
     setError(null);
 
     try {
-      const data = await apiFetch<AdminBugReportsResponse>(
-        `/api/admin/bug-reports?limit=${PAGE_LIMIT}`,
-      );
+      // Active and archived pages are fetched apart so archived rows never push
+      // active ones past the page limit (#2210).
+      const [active, archived] = await Promise.all([
+        apiFetch<AdminBugReportsResponse>(listUrl(false)),
+        apiFetch<AdminBugReportsResponse>(listUrl(true)),
+      ]);
       // The shared normaliser handles the enum casing, the userName/userEmail →
       // reporterName/reporterEmail rename, and flattening the `context` blob's
       // course/module/lesson/activity ids that `getContextLabel` reads.
-      setReports(data.reports.map(normalizeAdminBugReportRow));
-      setTotal(asFiniteNumber(data.total));
+      setReports([...active.reports, ...archived.reports].map(normalizeAdminBugReportRow));
+      const activeTotal = asFiniteNumber(active.total);
+      const archivedTotal = asFiniteNumber(archived.total);
+      setTotal(activeTotal === null || archivedTotal === null ? null : activeTotal + archivedTotal);
     } catch (err) {
       console.error("Failed to fetch bug reports:", err);
       setError(err instanceof Error ? err.message : "Failed to fetch bug reports");
@@ -74,6 +89,41 @@ export function useBugReports() {
     return { status, updatedAt: new Date().toISOString() };
   }, []);
 
+  const setReportArchived = useCallback(async (id: string, archived: boolean) => {
+    const saved = await apiFetch<{ archivedAt: string | null }>(`/api/admin/bug-reports/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ archived }),
+    });
+    return { archivedAt: saved.archivedAt } satisfies Partial<AdminBugReportRow>;
+  }, []);
+
+  /** Archives every active resolved report, across all sources. */
+  const archiveResolvedReports = useCallback(
+    () =>
+      apiFetch<ArchiveResolvedResult>("/api/admin/bug-reports", {
+        method: "POST",
+        body: JSON.stringify({ archiveResolved: true }),
+      }),
+    [],
+  );
+
+  /** Saves the admin's status note on a report; the server emails it to the reporter. */
+  const saveReporterNote = useCallback(async (id: string, note: ReporterNoteInput) => {
+    const saved = await apiFetch<RawAdminBugReport & { delivery: ReporterNoteDelivery }>(
+      `/api/admin/bug-reports/${id}`,
+      { method: "PATCH", body: JSON.stringify({ reporterNote: note }) },
+    );
+    const row = normalizeAdminBugReportRow(saved);
+    return {
+      delivery: saved.delivery,
+      reporterNoteSubject: row.reporterNoteSubject,
+      reporterNote: row.reporterNote,
+      reporterNoteUpdatedAt: row.reporterNoteUpdatedAt,
+      reporterNoteEmailedAt: row.reporterNoteEmailedAt,
+      reporterReachable: row.reporterReachable,
+    } satisfies Partial<AdminBugReportRow> & { delivery: ReporterNoteDelivery };
+  }, []);
+
   return {
     reports,
     total,
@@ -82,5 +132,8 @@ export function useBugReports() {
     refresh,
     updateReportStatus,
     loadReportDetail,
+    saveReporterNote,
+    setReportArchived,
+    archiveResolvedReports,
   };
 }

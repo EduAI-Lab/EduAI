@@ -19,9 +19,9 @@ import { signInThroughPage } from "../helpers/auth";
 import { createUnitAdmin, type UnitAdminFixture } from "../helpers/at-unit-admin";
 import {
   commandPalette,
-  openAppSwitcher,
   openHelpTourEntry,
   openRailTray,
+  platformTiles,
   sidebar,
   sidebarHrefs,
   sidebarLink,
@@ -56,14 +56,17 @@ test.describe("UNIT_ADMIN shell and navigation", () => {
     await expect(account.getByText("Admin", { exact: true })).toHaveCount(0);
   });
 
-  test("the rail exposes Dashboard, Courses and Help — and no Admin entry", async ({ page }) => {
+  test("the rail exposes Dashboard, Ask AI, Courses and Help — and no Admin entry", async ({
+    page,
+  }) => {
     await signInThroughPage(page, ua, `${AI_TUTOR_URL}/dashboard`);
 
     await expect(sidebarLink(page, "/dashboard")).toBeVisible();
-    // Courses and Help open trays, so they are buttons rather than links.
-    for (const tray of ["Courses", "Help"]) {
-      await expect(sidebar(page).getByRole("button", { name: tray, exact: true })).toBeVisible();
-    }
+    // Ask AI is a regular link (#2351 review); Help is too (#2351 review) —
+    // only Courses still opens a tray.
+    await expect(sidebar(page).getByRole("link", { name: "Ask AI", exact: true })).toBeVisible();
+    await expect(sidebarLink(page, "/help")).toBeVisible();
+    await expect(sidebar(page).getByRole("button", { name: "Courses", exact: true })).toBeVisible();
 
     const hrefs = await sidebarHrefs(page);
     // The admin console is ADMIN-only in both places now: `getNavForUser()`
@@ -122,7 +125,7 @@ test.describe("UNIT_ADMIN shell and navigation", () => {
     await (await openRailTray(page, "Account")).getByRole("link", { name: "Settings" }).click();
 
     await page.waitForURL(`${AI_TUTOR_URL}/settings`);
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   });
 
   test("the help modal offers the unit tour, and says when it starts elsewhere", async ({
@@ -144,7 +147,7 @@ test.describe("UNIT_ADMIN shell and navigation", () => {
 
     // …and elsewhere the modal says up front that it starts on another page.
     await page.goto(`${AI_TUTOR_URL}/settings`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await expect(await openHelpTourEntry(page)).toBeVisible();
     await expect(page.getByTestId("page-help-dialog")).toContainText("starts on another page");
   });
@@ -178,7 +181,8 @@ test.describe("UNIT_ADMIN shell and navigation", () => {
     // that the model backends are reachable, so a unit admin diagnosing "the
     // tutor is broken" starts here.
     await expect(page.getByRole("button", { name: /^UBC-hosted AI: / })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Managed cloud AI: / })).toBeVisible();
+    // Cloud providers are off by default (#2275), which hides the cloud chip.
+    await expect(page.getByRole("button", { name: /^Managed cloud AI: / })).toHaveCount(0);
   });
 
   test("the root path routes a unit admin to their dashboard", async ({ page }) => {
@@ -201,19 +205,21 @@ test.describe("UNIT_ADMIN shell and navigation", () => {
     await page.getByRole("button", { name: "Open command palette" }).click();
     await commandPalette(page).getByRole("option", { name: "Settings", exact: true }).click();
     await page.waitForURL(`${AI_TUTOR_URL}/settings`);
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   });
 
-  test("the app launcher offers the other EduAI apps and marks AI Tutor as current", async ({
+  test("the top tiles offer the other EduAI apps and mark AI Tutor as current (#2351)", async ({
     page,
   }) => {
     await signInThroughPage(page, ua, `${AI_TUTOR_URL}/dashboard`);
 
-    const launcher = await openAppSwitcher(page);
-    await expect(launcher.getByRole("link", { name: /EduAI Core/ })).toBeVisible();
-    await expect(launcher.getByText("Question Maker")).toBeVisible();
-    await expect(launcher.locator('[aria-current="page"]', { hasText: "AI Tutor" })).toContainText(
-      "Current",
+    const rail = platformTiles(page);
+    await expect(rail.getByRole("link", { name: "EduAI", exact: true })).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Question Maker", exact: true })).toBeVisible();
+    // The current app's own tile is still a link, just marked aria-current.
+    await expect(rail.getByRole("link", { name: "AI Tutor", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
     );
   });
 

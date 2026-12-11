@@ -15,15 +15,13 @@ import {
 import { cn } from "../utils";
 import { CourseNavMenu } from "./course-nav-menu";
 import {
-  AppSwitcherList,
   AppTile,
   LogoutButton,
   NavAnchor,
-  currentLauncherApp,
   ThemeSwitchIcon,
   isNavHrefActive,
-  launcherShortName,
-  switchAppLabel,
+  isOnCorePlatform,
+  platformTiles,
   useNavCourses,
   useThemeSwitch,
 } from "./nav-shared";
@@ -49,13 +47,13 @@ export interface MobileNavProps {
 }
 
 /**
- * Below 768px the rail is gone: a fixed navy header carries the hamburger, the
- * current app (which opens the app switcher as a bottom sheet), the page
- * title, and the user's avatar, and the hamburger opens a modal drawer
- * holding every rail destination and tray action (trays become accordions),
- * plus the course menu on course pages. Radix Dialog supplies the focus trap,
- * the body scroll lock, Escape/backdrop dismissal, and focus return to the
- * hamburger.
+ * Below 768px the rail is gone: a fixed navy header carries the hamburger,
+ * the permanent top platform tiles (#2351 round 4 — no more opening an app
+ * switcher sheet), the page title, and the user's avatar, and the hamburger
+ * opens a modal drawer holding every rail destination and tray action (trays
+ * become accordions), plus the course menu on course pages. Radix Dialog
+ * supplies the focus trap, the body scroll lock, Escape/backdrop dismissal,
+ * and focus return to the hamburger.
  */
 export function MobileNav({
   model,
@@ -151,42 +149,52 @@ export function MobileNav({
 }
 
 /**
- * The header's current-app button. It opens the app list as a bottom sheet —
- * a separate modal from the drawer, so switching apps is one tap from any page.
+ * The header's permanent platform tiles (#2351 round 4): every app this role
+ * can see, EduAI included, as small icon links side by side — the same "all
+ * of them, always, current one highlighted" design as the rail's top
+ * stack, compacted for the header's width instead of opening a sheet.
  */
 function MobileAppSwitcher({ model }: { model: NavShellModel }) {
-  const currentApp = currentLauncherApp(model);
+  const onCorePlatform = isOnCorePlatform(model);
+  const tiles = platformTiles(model);
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <button
-          type="button"
-          aria-label={switchAppLabel(currentApp)}
-          className="flex h-11 min-w-0 max-w-[40%] shrink cursor-pointer items-center gap-2 rounded-md px-1.5 hover:bg-[var(--color-sidebar-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-        >
-          <AppTile app={currentApp} size={28} badge />
-          <span className="truncate text-sm font-semibold">{launcherShortName(currentApp)}</span>
-        </button>
-      </SheetTrigger>
-      <SheetContent
-        side="bottom"
-        className="max-h-[85svh] gap-0 overflow-y-auto rounded-t-xl p-0 pb-[env(safe-area-inset-bottom)] data-[state=closed]:duration-200 data-[state=open]:duration-200 motion-reduce:!animate-none [&>button:last-child]:hidden"
-      >
-        <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
-          <SheetTitle className="text-lg">Switch app</SheetTitle>
-          <SheetClose
-            aria-label="Close Switch app menu"
-            className="-mr-2 flex size-11 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <div
+      role="group"
+      aria-label="Switch platform"
+      // role="group": a plain div's aria-label is invisible to screen
+      // readers without a landmark/widget role to carry it (review on
+      // #2360).
+      // Review on #2360: fixed max-w-[40%] + overflow-hidden could clip a
+      // tile out of reach on a narrow phone with no way back to it (the
+      // bottom sheet this replaced scrolled; a flat row needs to as well).
+      // shrink-0 keeps the row from being squeezed by the title first;
+      // overflow-x-auto keeps every tile reachable if it still doesn't fit.
+      className="flex h-11 min-w-0 max-w-[55%] shrink-0 items-center gap-1 overflow-x-auto rounded-md px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {tiles.map((app) => {
+        const active = app.id === "core" ? onCorePlatform : app.id === model.currentAppId;
+        return (
+          <a
+            key={app.id}
+            href={app.url}
+            aria-label={app.name}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-md",
+              // Matches the rail's top tiles (#2351): --color-sidebar-tile-active
+              // is pinned bright in both themes, since the sidebar stays dark
+              // chrome in both and --background sits too close to it in dark
+              // mode to read as "selected" (see the token's comment in base.css).
+              active
+                ? "bg-[var(--color-sidebar-tile-active)] text-[var(--color-sidebar-tile-active-foreground)]"
+                : "opacity-60",
+            )}
           >
-            <IconX size={20} aria-hidden="true" />
-          </SheetClose>
-        </div>
-        <SheetDescription className="sr-only">Choose an EduAI app to open</SheetDescription>
-        <div className="p-3">
-          <AppSwitcherList apps={model.launcherApps} currentAppId={model.currentAppId} />
-        </div>
-      </SheetContent>
-    </Sheet>
+            <AppTile app={app} size={24} />
+          </a>
+        );
+      })}
+    </div>
   );
 }
 
@@ -411,7 +419,14 @@ function DrawerLink({
   pathname: string;
   onNavigate: () => void;
 }) {
-  const icon = link.icon && <link.icon size={20} strokeWidth={1.75} aria-hidden="true" />;
+  const icon = link.icon && (
+    <link.icon
+      size={20}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      style={link.color ? { color: link.color } : undefined}
+    />
+  );
   if (link.disabled) {
     return (
       <span

@@ -26,6 +26,19 @@ export const createDescriptionFromText = (text: string) => {
   return `${words.slice(0, 12).join(" ")}…`;
 };
 
+const DEFAULT_REVIEW_NOTE = "Review the generated text and adjust any details before saving.";
+
+/** Toast description; warns when a question may cite a figure students can't see (#2295). */
+export function generatedReviewNote(generatedList: readonly GeneratedQuestion[]): string {
+  const flagged = generatedList.filter((q) => q.figure_reference);
+  if (flagged.length === 0) return DEFAULT_REVIEW_NOTE;
+  const subject =
+    flagged.length === 1 && generatedList.length === 1
+      ? "This question"
+      : `${flagged.length} question${flagged.length === 1 ? "" : "s"}`;
+  return `${subject} may refer to a figure or table students can't see ("${flagged[0].figure_reference}"). Check the wording before saving.`;
+}
+
 /** The form fields a generated question can fill. */
 export interface GeneratedDraftFields {
   questionType: QuestionType;
@@ -40,9 +53,9 @@ export interface GeneratedDraftFields {
 }
 
 export function inferGeneratedType(generated: GeneratedQuestion): QuestionType {
-  return generated.type === "SA" || generated.type === "MCQ" || generated.type === "LA"
-    ? generated.type
-    : "MCQ";
+  // A legacy long answer (LA) is a written response (SA).
+  if (generated.type === "SA" || generated.type === "LA") return "SA";
+  return "MCQ";
 }
 
 /**

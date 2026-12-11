@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("~/lib/ai/cloud-providers.server", async () =>
+  (await import("../helpers/cloud-providers")).cloudProvidersModule(),
+);
+import { cloudProvidersState } from "../helpers/cloud-providers";
+
 vi.mock("~/lib/chat-history/server", () => ({
   resolveChatReadAccess: vi.fn(),
   getChatMessages: vi.fn(),
@@ -8,6 +13,7 @@ vi.mock("~/lib/chat-history/server", () => ({
 
 vi.mock("~/lib/chat/learner-sources.server", () => ({
   loadVisibleLearnerTopicNames: vi.fn().mockResolvedValue(new Set(["Labs"])),
+  loadVisibleLearnerMaterialTitles: vi.fn().mockResolvedValue(new Set(["L14.pdf"])),
   readerSeesMaterialFiles: vi.fn().mockResolvedValue(true),
 }));
 
@@ -232,6 +238,36 @@ describe("loadChatBaseDataForUser", () => {
     ]);
   });
 
+  it("leaves cloud models out of the picker while cloud providers are off (#2275)", async () => {
+    vi.mocked(prisma.aIModel.findMany).mockResolvedValue([
+      {
+        modelId: "gpt-4o",
+        name: "GPT-4o",
+        description: "",
+        maxTokens: null,
+        supportsImages: false,
+        supportsTools: true,
+        provider: { name: "openai" },
+      },
+      {
+        modelId: "qwen",
+        name: "Qwen",
+        description: "",
+        maxTokens: null,
+        supportsImages: false,
+        supportsTools: true,
+        provider: { name: "vllm" },
+      },
+    ] as never);
+    cloudProvidersState.enabled = false;
+    try {
+      const data = await loadChatBaseDataForUser(USER);
+      expect(data.chatModels.map((model) => model.id)).toEqual(["vllm:qwen"]);
+    } finally {
+      cloudProvidersState.enabled = true;
+    }
+  });
+
   it("includes the configured Assist model id for chat requests", async () => {
     vi.mocked(getAssistModelId).mockResolvedValue("openai:gpt-4o");
 
@@ -301,7 +337,7 @@ describe("loadChatTranscript", () => {
     vi.clearAllMocks();
   });
 
-  it("serves a student owner their transcript without file names (#1963)", async () => {
+  it("serves a student owner their transcript with its Based-on materials (#1963, #2304)", async () => {
     vi.mocked(resolveChatReadAccess).mockResolvedValue(CHAT_ACCESS);
     vi.mocked(readerSeesMaterialFiles).mockResolvedValueOnce(false);
     vi.mocked(getChatMessages).mockResolvedValue([
@@ -319,7 +355,7 @@ describe("loadChatTranscript", () => {
 
     const result = await loadChatTranscript({ id: "owner-1", role: "STUDENT" }, "chat-1");
 
-    expect(result?.messages[0].metadata).toEqual({ ragTopics: ["Labs"] });
+    expect(result?.messages[0].metadata).toEqual({ ragSources: ["L14.pdf"], ragTopics: ["Labs"] });
     expect(readerSeesMaterialFiles).toHaveBeenCalledWith(
       { id: "owner-1", role: "STUDENT" },
       CHAT_ACCESS,

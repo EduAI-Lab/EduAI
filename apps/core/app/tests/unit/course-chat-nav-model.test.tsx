@@ -21,16 +21,6 @@ const STUDENT = {
   updatedAt: new Date(),
 } as User;
 
-const HISTORY: CourseChatNavOptions["history"] = {
-  chats: [],
-  isLoading: false,
-  error: null,
-  activeChatId: null,
-  onSelect: vi.fn(),
-  onNewChat: vi.fn(),
-  onRefresh: vi.fn().mockResolvedValue(undefined),
-};
-
 let courses: { id: string; code: string; name: string }[] = [];
 
 beforeEach(() => {
@@ -103,16 +93,7 @@ describe("isCourseChatPath", () => {
 });
 
 describe("useCourseChatNavModel", () => {
-  it("gives a student New chat, History, Courses and Help", () => {
-    expect(entryKeys(buildModel({ history: HISTORY }))).toEqual([
-      "new-chat",
-      "history",
-      "courses",
-      "help",
-    ]);
-  });
-
-  it("leaves History out when the page has no history to show", () => {
+  it("gives a student New chat, Courses and Help; history lives in the page (#2208)", () => {
     expect(entryKeys(buildModel({}))).toEqual(["new-chat", "courses", "help"]);
   });
 

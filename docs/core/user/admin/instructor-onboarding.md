@@ -31,7 +31,7 @@ EduAI has three parts:
 This guide walks a **happy path** from your invitation email through a first useful setup in each app. Troubleshooting is at the end.
 
 Throughout, Core's left navigation bar starts with **Switch app** (the Core icon) and **Account**, then holds **Dashboard**, **Courses**, and **Help**; **Report a bug** is under **Help**. The header has search (`Ctrl+K` / `Cmd+K`), a platform status indicator, and the theme control.
-**Course Chat** opens from **Switch app**. Its navigation bar includes **New chat**, **History**, and **Courses**. **Course Assistant** appears when you have an active instructor enrollment in an eligible published course. Platform administrators do not see it. For unit administrators, a course is eligible only if it falls outside their authorized units.
+**Ask AI** opens from **Switch app**. Its navigation bar includes **New chat**, **History**, and **Courses**. **Course Assistant** appears when you have an active instructor enrollment in an eligible published course. Platform administrators do not see it. For unit administrators, a course is eligible only if it falls outside their authorized units.
 
 ---
 
@@ -104,7 +104,7 @@ A course page has these tabs: **Overview**, **Materials**, **Topics**, **Enrollm
 
 ### Materials
 
-On the **Materials** tab you can either upload files from your device, or pull them from the linked Canvas course. Materials are your course's **learning materials only**: lecture notes, slides, readings and assignments, not rosters, grades or admin documents. Course chat and topic matching read every file here.
+On the **Materials** tab you can either upload files from your device, or pull them from the linked Canvas course. Materials are your course's **learning materials only**: lecture notes, slides, readings and assignments, not rosters, grades or admin documents. Ask AI and topic matching read every file here.
 
 Uploaded material is chunked and indexed before course-aware chat can use it. Watch the **Material status** panel on your dashboard: a file is only usable once it reaches **Ready**. A **Failed** file will not appear in AI answers. Select the **?** next to a failed file for the reason and what to do; every reason is listed in [When a file fails](../user-guide.md#when-a-file-fails).
 
@@ -117,19 +117,19 @@ Each file can have up to three topics, shown as tags under its name on the **Mat
   - Select **Confirm** on the file to keep its topics as they are, or **Edit topics** to change them. Either way the tags go, and automatic matching leaves the file alone from then on.
 - **Your choice:** select **Add topic** or **Edit topics** on a file, or on each file in the upload dialog, to pick from your topics or type a new one. Search the list to find a topic quickly. A name that matches an existing topic apart from capitals or a plural uses that topic. EduAI never changes topics you set yourself.
 - **From the topic's side:** on the **Topics** tab, each approved topic lists its files. Select **✕** on a file to unlink it, or **Link files** to tick the files that belong under the topic. A topic added this way goes after a file's existing topics, so its main topic stays the same. A file that already has three topics can't take another until you remove one. Topics with no files are marked **No files yet**, and the tab says how many there are.
-- **Suggest topics:** on the **Topics** tab, **Suggest topics** reads all of the course's files and your topics, and suggests only the topics the course is missing. The suggestions open in their own **Review topic suggestions** window, apart from your approved topics; later you can reopen it from the "topic suggestions to review" banner. Approve, rename, merge or dismiss each one there. Core and course chat hide suggestions from students until you approve them; AI Tutor's course page may still show unapproved suggestions, including [ones you dismissed](https://github.com/EduAI-Lab/EduAI/issues/1956). Approving one files the files it lists under it, up to three topics per file. A dismissed suggestion is never suggested again.
+- **Suggest topics:** on the **Topics** tab, **Suggest topics** reads all of the course's files and your topics, and suggests only the topics the course is missing. The suggestions open in their own **Review topic suggestions** window, apart from your approved topics; later you can reopen it from the "topic suggestions to review" banner. Approve, rename, merge or dismiss each one there. Core and Ask AI hide suggestions from students until you approve them; AI Tutor's course page may still show unapproved suggestions, including [ones you dismissed](https://github.com/EduAI-Lab/EduAI/issues/1956). Approving one files the files it lists under it, up to three topics per file. A dismissed suggestion is never suggested again.
 
 ### What students see
 
-On the **Settings** tab, **What students see** is the one place to choose which files students can see. A hidden file is not shown to students, and course chat won't use it to answer them. Instructors and TAs always see every file. Each change is saved as soon as you make it.
+On the **Settings** tab, **What students see** is the one place to choose which files students can see. A hidden file is not shown to students, and Ask AI won't use it to answer them. Instructors and TAs always see every file. Each change is saved as soon as you make it.
 
 - **Show course materials to students** shows or hides every file at once. It is ticked when every file is shown, shows a dash when only some are, and is empty when all are hidden; the line under it says how many are shown. EduAI asks you to confirm before it changes every file.
-- Select **Choose by topic** to show or hide one topic at a time. Hiding a topic hides its name and its files, on the course page and in course chat, including files added to the topic later. A file under a hidden topic stays hidden even when another of its topics is shown. Showing the topic again brings back its files, except ones you hid one by one, and asks first when that shows files, saying how many. Files with no approved topic are listed under **No topic**.
+- Select **Choose by topic** to show or hide one topic at a time. Hiding a topic hides its name and its files, on the course page and in Ask AI, including files added to the topic later. A file under a hidden topic stays hidden even when another of its topics is shown. Showing the topic again brings back its files, except ones you hid one by one, and asks first when that shows files, saying how many. Files with no approved topic are listed under **No topic**.
 - Select **Files** on a topic to show or hide one file, or **Schedule** to choose the date students can first see it. A scheduled file stays hidden until that date. A file unpublished or excluded in Canvas is marked **Hidden in Canvas**; change it in Canvas.
 - Showing hidden files in bulk (everything, a hidden topic, a topic whose box shows a dash, or **No topic**) asks first and says how many files students will get, and how many hidden topics are shown with them.
-- **Let students browse files** is off by default, so students reach the course only through course chat. Turn it on to let enrolled students list and preview the shown files on the course page. Course chat never names a file to a student either way.
+- **Let students browse files** is off by default, so students reach the course only through Ask AI. Turn it on to let enrolled students list and preview the shown files on the course page. Either way, each Ask AI answer ends with a **Based on** line naming the slide deck or file it drew on, with slide or page numbers when known.
 
-New uploads are shown to students. On the **Materials** tab, a hidden file carries a **Hidden** tag and a scheduled one its date.
+New uploads are visible to Ask AI by default once processing finishes. The separate browsing setting controls whether students can open those files on the course page. On the **Materials** tab, a hidden file carries a **Hidden** tag and a scheduled one its date.
 
 Admins, unit admins and the course's instructors can change these; TAs cannot.
 

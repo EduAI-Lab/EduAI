@@ -21,7 +21,12 @@ interface CourseResponseStyleSettingsProps {
   embedded?: boolean;
 }
 
-export function CourseResponseStyleSettings({
+export function CourseResponseStyleSettings(props: CourseResponseStyleSettingsProps) {
+  // A course switch reuses the page. Keep drafts and save feedback with the course that owns them.
+  return <ResponseStyleForm key={props.courseId} {...props} />;
+}
+
+function ResponseStyleForm({
   courseId,
   initialTags,
   initialAiInstructions = "",
@@ -75,8 +80,8 @@ export function CourseResponseStyleSettings({
               AI response style
             </CardTitle>
             <CardDescription>
-              Choose how the course chatbot should respond. These preferences shape the AI&apos;s
-              tone and structure — students see that AI is enabled, not the underlying instructions.
+              Choose how Ask AI should respond. These preferences shape the AI&apos;s tone and
+              structure — students see that AI is enabled, not the underlying instructions.
             </CardDescription>
           </CardHeader>
         )}
@@ -86,7 +91,7 @@ export function CourseResponseStyleSettings({
               AI response style
             </p>
             <p className="text-xs text-muted-foreground mb-3">
-              Choose how the course chatbot should respond for students.
+              Choose how Ask AI should respond for students.
             </p>
           </div>
         )}

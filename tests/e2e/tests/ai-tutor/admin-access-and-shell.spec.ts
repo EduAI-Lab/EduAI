@@ -16,11 +16,11 @@ import { createAdmin, DEFAULT_PASSWORD, promoteUser, registerUser, signOut } fro
 import {
   gotoAiTutor,
   loginAsAdmin,
-  openAppSwitcher,
   openBugReport,
   openHelpTourEntry,
   openRailTray,
   openTab,
+  platformTiles,
   sidebar,
 } from "../helpers/at-ui";
 import { seedAtCourse, seedCourseWithActivity } from "../helpers/at-admin-fixtures";
@@ -45,7 +45,7 @@ test.describe("AI Tutor ADMIN — sign-in and landing", () => {
     await page.getByRole("button", { name: /^sign in$/i }).click();
 
     await page.waitForURL(/localhost:3001/, { timeout: 30_000 });
-    await expect(page.getByText("Platform overview")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("AI Tutor overview")).toBeVisible({ timeout: 30_000 });
     // The signed-in user is shown in the rail's Account tray.
     await expect((await openRailTray(page, "Account")).getByText(user.email)).toBeVisible();
   });
@@ -54,26 +54,23 @@ test.describe("AI Tutor ADMIN — sign-in and landing", () => {
     await createAdmin(page.request, { prefix: "at-admin-root" });
     await page.goto(`${AI_TUTOR_URL}/`);
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
-    await expect(page.getByText("Platform overview")).toBeVisible();
+    await expect(page.getByText("AI Tutor overview")).toBeVisible();
   });
 });
 
 test.describe("AI Tutor ADMIN — sidebar navigation", () => {
-  test("sidebar offers exactly Dashboard, Courses, Admin, and Help", async ({ page }) => {
+  test("sidebar offers exactly Dashboard, Ask AI, Courses, Admin, and Help", async ({ page }) => {
     await loginAsAdmin(page, "at-admin-nav");
 
     const nav = sidebar(page);
-    for (const label of ["Dashboard", "Courses", "Admin", "Help"]) {
-      // Courses and Help open trays, so they are buttons; the rest are links.
-      await expect(
-        nav
-          .getByRole(label === "Courses" || label === "Help" ? "button" : "link", {
-            name: label,
-            exact: true,
-          })
-          .first(),
-      ).toBeVisible();
+    // Ask AI is a regular link now (#2351 review) — it isn't one of the
+    // permanent top platform tiles (it's part of Core, not a platform of
+    // its own), so admin/unit admin get it here same as every other role.
+    for (const label of ["Dashboard", "Ask AI", "Admin", "Help"]) {
+      await expect(nav.getByRole("link", { name: label, exact: true }).first()).toBeVisible();
     }
+    // Courses still opens a tray.
+    await expect(nav.getByRole("button", { name: "Courses", exact: true }).first()).toBeVisible();
     // The student shell's own entry point must not be offered to an admin.
     await expect(nav.getByRole("link", { name: "My courses", exact: true })).toHaveCount(0);
   });
@@ -89,7 +86,7 @@ test.describe("AI Tutor ADMIN — sidebar navigation", () => {
     await loginAsAdmin(page, "at-admin-nav-admin");
     await sidebar(page).getByRole("link", { name: "Admin", exact: true }).first().click();
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole("heading", { name: "Admin console" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bug reports", exact: true })).toBeVisible();
   });
 
   test("the user menu exposes Settings and Log out", async ({ page }) => {
@@ -131,25 +128,29 @@ test.describe("AI Tutor ADMIN — command palette", () => {
     await page.keyboard.press("Enter");
 
     await expect(page).toHaveURL(/\/admin$/, { timeout: 15_000 });
-    await expect(page.getByRole("heading", { name: "Admin console" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bug reports", exact: true })).toBeVisible();
   });
 });
 
 test.describe("AI Tutor ADMIN — suite switcher and chrome", () => {
-  test("the app launcher lists the whole suite and marks AI Tutor as current", async ({ page }) => {
+  test("the permanent top tiles list the whole suite and mark AI Tutor as current (#2351)", async ({
+    page,
+  }) => {
     await loginAsAdmin(page, "at-admin-launcher");
-    const menu = await openAppSwitcher(page);
-    // Core and QM are links out; the current app carries no href.
-    await expect(menu.getByRole("link", { name: /EduAI Core/ })).toHaveAttribute(
+    const rail = platformTiles(page);
+    await expect(rail.getByRole("link", { name: "EduAI", exact: true })).toHaveAttribute(
       "href",
       /localhost:3000/,
     );
-    await expect(menu.getByRole("link", { name: /Question Maker/ })).toHaveAttribute(
+    await expect(rail.getByRole("link", { name: "Question Maker", exact: true })).toHaveAttribute(
       "href",
       /localhost:5173/,
     );
-    // The current app is listed but is not a link.
-    await expect(menu.locator('[aria-current="page"]', { hasText: "AI Tutor" })).toBeVisible();
+    // The current app's own tile is still a link (round 4 dropped the old
+    // dropdown's "current row has no href"), just marked aria-current.
+    const current = rail.getByRole("link", { name: "AI Tutor", exact: true });
+    await expect(current).toHaveAttribute("aria-current", "page");
+    await expect(current).toHaveAttribute("href", /localhost:3001/);
   });
 
   test("the theme toggle flips the shell between light and dark", async ({ page }) => {
@@ -173,7 +174,8 @@ test.describe("AI Tutor ADMIN — suite switcher and chrome", () => {
 test.describe("AI Tutor ADMIN — Help", () => {
   test("Help shows the administrator guidance section", async ({ page }) => {
     await loginAsAdmin(page, "at-admin-help");
-    await (await openRailTray(page, "Help")).getByRole("link", { name: "Help & guide" }).click();
+    // Help is a direct link now (#2351 review) — no tray to open first.
+    await sidebar(page).getByRole("link", { name: "Help", exact: true }).first().click();
 
     await expect(page).toHaveURL(/\/help$/);
     await expect(page.getByRole("heading", { name: /Help & guide/i })).toBeVisible();
@@ -294,7 +296,7 @@ test.describe("AI Tutor ADMIN — Settings", () => {
     // per-user BYOK keys, persisted account-scoped in Core rather than only in
     // this browser. The copy also says they leave the browser only to be
     // validated or used.
-    await expect(page.getByText(/stored securely in Core for this account/)).toBeVisible();
+    await expect(page.getByText(/stored securely in EduAI for this account/)).toBeVisible();
     await expect(page.getByText(/sent through EduAI services/)).toBeVisible();
     await expect(page.getByText("Gemini", { exact: true })).toBeVisible();
     await expect(page.getByText("OpenAI", { exact: true })).toBeVisible();
@@ -345,7 +347,7 @@ test.describe("AI Tutor ADMIN — shell affordances scoped to other roles", () =
     await createAdmin(page.request, { prefix: "at-admin-unsupported" });
     await page.goto(`${AI_TUTOR_URL}/unsupported-role`);
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
-    await expect(page.getByText("Platform overview")).toBeVisible();
+    await expect(page.getByText("AI Tutor overview")).toBeVisible();
   });
 });
 

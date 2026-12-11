@@ -18,10 +18,11 @@ import { DEFAULT_PASSWORD, registerUser, signOut } from "../helpers/auth";
 import {
   gotoAiTutor,
   loginAsStudent,
-  openAppSwitcher,
+  confirmBugReportSent,
   openBugReport,
   openHelpTourEntry,
   openRailTray,
+  platformTiles,
   sidebar,
 } from "../helpers/at-ui";
 
@@ -58,23 +59,20 @@ test.describe("AI Tutor STUDENT — sign-in and landing", () => {
 });
 
 test.describe("AI Tutor STUDENT — sidebar navigation", () => {
-  test("sidebar offers exactly Dashboard, Courses, and Help — no staff entries", async ({
+  test("sidebar offers exactly Dashboard, Ask AI, Courses, and Help — no staff entries", async ({
     page,
   }) => {
     await loginAsStudent(page, "at-student-nav");
 
     const nav = sidebar(page);
-    for (const label of ["Dashboard", "Courses", "Help"]) {
-      // Courses and Help open trays, so they are buttons; the rest are links.
-      await expect(
-        nav
-          .getByRole(label === "Courses" || label === "Help" ? "button" : "link", {
-            name: label,
-            exact: true,
-          })
-          .first(),
-      ).toBeVisible();
+    // Ask AI is a regular link now (#2351 review) — it isn't one of the
+    // permanent top platform tiles (it's part of Core, not a platform of
+    // its own).
+    for (const label of ["Dashboard", "Ask AI", "Help"]) {
+      await expect(nav.getByRole("link", { name: label, exact: true }).first()).toBeVisible();
     }
+    // Courses still opens a tray.
+    await expect(nav.getByRole("button", { name: "Courses", exact: true }).first()).toBeVisible();
     // A student is never offered the admin console or an instructor surface.
     await expect(nav.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
   });
@@ -125,15 +123,20 @@ test.describe("AI Tutor STUDENT — command palette", () => {
 });
 
 test.describe("AI Tutor STUDENT — suite switcher and chrome", () => {
-  test("the app launcher lists the suite and marks AI Tutor as current", async ({ page }) => {
+  test("the permanent top tiles list the suite and mark AI Tutor as current (#2351)", async ({
+    page,
+  }) => {
     await loginAsStudent(page, "at-student-launcher");
-    const menu = await openAppSwitcher(page);
-    await expect(menu.getByRole("link", { name: /EduAI Core/ })).toHaveAttribute(
+    const rail = platformTiles(page);
+    await expect(rail.getByRole("link", { name: "EduAI", exact: true })).toHaveAttribute(
       "href",
       /localhost:3000/,
     );
-    // The current app is listed but is not a link.
-    await expect(menu.locator('[aria-current="page"]', { hasText: "AI Tutor" })).toBeVisible();
+    // The current app's own tile is still a link, just marked aria-current.
+    await expect(rail.getByRole("link", { name: "AI Tutor", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   test("the theme toggle flips the shell between light and dark", async ({ page }) => {
@@ -161,14 +164,15 @@ test.describe("AI Tutor STUDENT — suite switcher and chrome", () => {
     await page.locator('[role="option"]').first().click();
     await dialog.getByTestId("bug-description").fill(`E2E student bug probe ${Date.now()}`);
     await dialog.getByRole("button", { name: /submit report/i }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    await confirmBugReportSent(page);
   });
 });
 
 test.describe("AI Tutor STUDENT — Help and guided tour", () => {
   test("Help shows the student 'Using the AI tutor' guidance", async ({ page }) => {
     await loginAsStudent(page, "at-student-help");
-    await (await openRailTray(page, "Help")).getByRole("link", { name: "Help & guide" }).click();
+    // Help is a direct link now (#2351 review) — no tray to open first.
+    await sidebar(page).getByRole("link", { name: "Help", exact: true }).first().click();
 
     await expect(page).toHaveURL(/\/help$/);
     await expect(page.getByRole("heading", { name: /Help & guide/i })).toBeVisible();

@@ -191,4 +191,30 @@ export async function seedByokKey(
   );
 }
 
+/**
+ * The e2e Core ships an empty model catalogue, which the study buddy now shows
+ * as "no AI models available" rather than a key prompt (#2201). Specs that walk
+ * the key prompt or the connected composer stub the tutor's model list with one
+ * allowed model that needs a student key (no campus model, no deployment key).
+ */
+export async function stubKeyOnlyTutorCatalog(page: Page): Promise<void> {
+  await page.route("**/api/ai-models", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          id: "e2e-gemini",
+          modelId: "google:gemini-2.5-flash",
+          modelName: "Gemini 2.5 Flash",
+          provider: "google",
+          isDefaultTutor: true,
+          studentSelectable: true,
+          availability: "allowed",
+        },
+      ]),
+    }),
+  );
+}
+
 export { AI_TUTOR_URL };

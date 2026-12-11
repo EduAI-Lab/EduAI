@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { APICallError, RetryError } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getServerHealth,
@@ -15,6 +16,7 @@ import {
   serverIdFromUrl,
 } from "~/lib/ai/routing/fleet/registry";
 import {
+  fleetFailureKind,
   FleetUnavailableError,
   resetFleetRoundRobin,
   resolveFleetHost,
@@ -746,6 +748,137 @@ describe("fleet host ejection cooldown recovery (fake timers)", () => {
       excludeServerIds: ["cmps02"],
     });
     expect(recovered?.serverId).toBe("cmps01");
+  });
+});
+
+// #2263: how long a host sits out depends on what the failure says about it.
+function upstreamError(statusCode: number) {
+  return new APICallError({
+    message: `upstream ${statusCode}`,
+    url: "http://cmps01.ok.ubc.ca:8001/v1/chat/completions",
+    requestBodyValues: {},
+    statusCode,
+  });
+}
+
+function retriesExhausted(statusCode: number) {
+  const last = upstreamError(statusCode);
+  return new RetryError({
+    message: "Failed after 3 attempts",
+    reason: "maxRetriesExceeded",
+    errors: [last, last, last],
+  });
+}
+
+describe("fleetFailureKind", () => {
+  it.each([
+    [retriesExhausted(503), "overloaded"],
+    [retriesExhausted(429), "overloaded"],
+    [upstreamError(503), "overloaded"],
+    [upstreamError(500), "down"],
+    [upstreamError(502), "down"],
+    [upstreamError(401), "down"],
+    [upstreamError(404), "down"],
+    [new Error("connection refused"), "down"],
+    [undefined, "down"],
+    [upstreamError(400), null],
+    [upstreamError(422), null],
+  ] as const)("classifies %s as %s", (error, kind) => {
+    expect(fleetFailureKind(error)).toBe(kind);
+  });
+});
+
+describe("resolveFleetHostAfterFailure cool-down by failure kind (fake timers)", () => {
+  const originalChatUrls = process.env.VLLM_FLEET_CHAT_URLS;
+  const originalConfigPath = process.env.FLEET_CONFIG_PATH;
+  const originalEjectionMs = process.env.FLEET_FAILURE_EJECTION_MS;
+  const originalOverloadMs = process.env.FLEET_OVERLOAD_EJECTION_MS;
+  const cmps01 = {
+    serverId: "cmps01",
+    baseUrl: "http://cmps01.ok.ubc.ca:8001",
+    reason: "interactive-round-robin",
+  };
+  const onlyCmps01 = () =>
+    resolveFleetHost({
+      jobType: "interactive",
+      resolvedModelId: "vllm:qwen2.5-7b-instruct",
+      excludeServerIds: ["cmps02"],
+    }).catch((err) => err);
+  const failOver = (cause: unknown) =>
+    resolveFleetHostAfterFailure({
+      failedPick: cmps01,
+      resolvedModelId: "vllm:qwen2.5-7b-instruct",
+      jobType: "interactive",
+      error: cause,
+    });
+
+  beforeEach(() => {
+    process.env.FLEET_CONFIG_PATH = NONEXISTENT_CONFIG_PATH;
+    process.env.VLLM_FLEET_CHAT_URLS = "http://cmps01.ok.ubc.ca:8001,http://cmps02.ok.ubc.ca:8001";
+    delete process.env.FLEET_FAILURE_EJECTION_MS;
+    delete process.env.FLEET_OVERLOAD_EJECTION_MS;
+    resetFleetRegistryCache();
+    resetFleetHealthCache();
+    resetFleetRoundRobin();
+    vi.restoreAllMocks();
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ data: [{ id: "qwen2.5-7b-instruct" }] }), { status: 200 }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    if (originalChatUrls === undefined) delete process.env.VLLM_FLEET_CHAT_URLS;
+    else process.env.VLLM_FLEET_CHAT_URLS = originalChatUrls;
+    if (originalConfigPath === undefined) delete process.env.FLEET_CONFIG_PATH;
+    else process.env.FLEET_CONFIG_PATH = originalConfigPath;
+    if (originalEjectionMs === undefined) delete process.env.FLEET_FAILURE_EJECTION_MS;
+    else process.env.FLEET_FAILURE_EJECTION_MS = originalEjectionMs;
+    if (originalOverloadMs === undefined) delete process.env.FLEET_OVERLOAD_EJECTION_MS;
+    else process.env.FLEET_OVERLOAD_EJECTION_MS = originalOverloadMs;
+    resetFleetRegistryCache();
+    resetFleetHealthCache();
+    resetFleetRoundRobin();
+    vi.restoreAllMocks();
+  });
+
+  it("sits an overloaded host (503 after SDK retries) out for 5s, not 30s", async () => {
+    const next = await failOver(retriesExhausted(503));
+    expect(next?.serverId).toBe("cmps02");
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(await onlyCmps01()).toBeInstanceOf(FleetUnavailableError);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await onlyCmps01())?.serverId).toBe("cmps01");
+  });
+
+  it("honours FLEET_OVERLOAD_EJECTION_MS for a 429", async () => {
+    process.env.FLEET_OVERLOAD_EJECTION_MS = "2000";
+    await failOver(retriesExhausted(429));
+
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(await onlyCmps01()).toBeInstanceOf(FleetUnavailableError);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await onlyCmps01())?.serverId).toBe("cmps01");
+  });
+
+  it("keeps the full 30s window for a host that is down", async () => {
+    await failOver(new Error("connection refused"));
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(await onlyCmps01()).toBeInstanceOf(FleetUnavailableError);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await onlyCmps01())?.serverId).toBe("cmps01");
+  });
+
+  it("does not eject a host for a client 4xx, but still tries the alternate", async () => {
+    const next = await failOver(upstreamError(400));
+    expect(next?.serverId).toBe("cmps02");
+
+    expect((await onlyCmps01())?.serverId).toBe("cmps01");
   });
 });
 

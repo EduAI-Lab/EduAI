@@ -108,7 +108,7 @@ export function TourOverlay({
   }, [target, step.placement]);
 
   React.useLayoutEffect(() => {
-    target?.scrollIntoView?.({ block: "center", inline: "nearest", behavior: "smooth" });
+    target?.scrollIntoView?.({ block: "center", inline: "nearest", behavior: "auto" });
     measure();
     const observer = new ResizeObserver(measure);
     if (target) observer.observe(target);
@@ -160,7 +160,7 @@ export function TourOverlay({
           the dimmed page are swallowed so the tour can't be lost by accident. */}
       {layout?.spot ? (
         <div
-          className="pointer-events-none absolute rounded-lg ring-2 ring-primary transition-all duration-200 motion-reduce:transition-none"
+          className="pointer-events-none absolute rounded-lg ring-2 ring-primary"
           style={{ ...layout.spot, boxShadow: "0 0 0 9999px rgb(0 0 0 / 0.55)" }}
         />
       ) : (
@@ -170,7 +170,7 @@ export function TourOverlay({
 
       <div
         ref={cardRef}
-        className="absolute flex flex-col gap-3 rounded-[var(--radius-xl)] border border-border bg-popover p-5 text-popover-foreground shadow-lg transition-[top,left] duration-200 motion-reduce:transition-none"
+        className="absolute flex flex-col gap-3 rounded-[var(--radius-xl)] border border-border bg-popover p-5 text-popover-foreground shadow-lg"
         style={{
           width: `min(${CARD_WIDTH}px, calc(100vw - 32px))`,
           top: layout?.card.top ?? 0,

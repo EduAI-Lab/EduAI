@@ -1,11 +1,12 @@
 import type { JsonObject } from "~/lib/json-value";
 import { useChat } from "@ai-sdk/react";
 import type { Message } from "ai";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useFetcher,
   useLocation,
   useNavigate,
+  useNavigation,
   useOutletContext,
   useSearchParams,
 } from "react-router";
@@ -13,8 +14,11 @@ import {
 import { CoreAppShell } from "~/components/layout/core-app-shell";
 import type { ChatSubmitOptions } from "~/components/chat/chat-input";
 import { ChatCourseScopedView } from "~/components/chat/chat-course-scoped-view";
+import { ChatHistoryColumn, ChatHistoryHeaderActions } from "~/components/chat/chat-history-panel";
+import { withLiveMessageCount } from "~/components/chat/chat-history-utils";
 import { ChatPrivacyNoticeDialog } from "~/components/chat/chat-privacy-notice-dialog";
 import { ChatTranscriptViewer } from "~/components/chat/chat-transcript-viewer";
+import { useCourseSwitchConfirmation } from "~/components/chat/use-course-switch-confirmation";
 import type { ChatCourseOption, ChatModelOption } from "~/components/chat/chat-view-types";
 import { useApiKeys } from "~/hooks/use-api-keys";
 import type { ChatTranscript } from "~/hooks/api/use-chat-history";
@@ -27,6 +31,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
+  ConfirmDialog,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -44,10 +49,13 @@ import {
 import { logChatApiResponse, logChatUseChatError } from "~/lib/chat-client-log";
 import { cancelChatRequest, fetchChatWithRequestId } from "./chat-request-cancellation";
 import { resolveCourseChangeAction } from "./chat-course-change";
-import { defaultChatModelId, isAutoRoutingModelId } from "~/lib/chat-auto-model";
+import { isAutoRoutingModelId } from "~/lib/chat-auto-model";
+import { usePersistedChatModel } from "~/lib/chat/chat-model-preference";
+import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import type { ChatBaseData } from "~/lib/chat/chat-route.server";
 import { asJsonObject, asPresentText, asText } from "~/lib/json-value";
-import type { OwnChatHistory } from "~/routes/chat-layout";
+import { resolveChromeCourseCode, useChatChrome } from "~/components/chat/chat-chrome";
+import { type OwnChatHistory } from "~/routes/chat-layout";
 import {
   resolvedModelIdFromMessage,
   wasAutoRoutedFromMessage,
@@ -56,8 +64,9 @@ import {
   ragTopicsFromMessage,
 } from "~/lib/chat/chat-message-metadata";
 
-type LongOutputMessageMetadata = {
+type StoredReplyFlags = {
   hitLongOutputCap?: boolean;
+  incomplete?: boolean;
 };
 
 export interface ChatScreenProps {
@@ -113,7 +122,12 @@ function useChatCourseSelection({
   // A course id handed over in the URL. The state initializer applies the one
   // present on first load; one that arrives later (the Course Chat rail's
   // Courses tray, #1996) is applied by ChatScreen through its course-change
-  // rule. Either way the handoff parameters are stripped once read.
+  // rule. Either way the handoff parameters are stripped once read — the
+  // composer's "clean URL" state depends on that (see
+  // "disables the composer until the new course and its clean URL have both
+  // loaded" in ChatScreen.test.tsx). The rail's AI Tutor/Question Maker links
+  // learn the live course a different way instead (`chrome.setBridge` below,
+  // review on #2360), rather than fighting over this URL.
   const incomingCourseId = searchParams.get("courseId");
   useEffect(() => {
     if (!searchParams.has("courseId") && !searchParams.has("courseCode")) return;
@@ -137,12 +151,22 @@ function useChatCourseSelection({
     setSelectedCourseId(requestedCourse?.id ?? availableCourses[0].id);
   }, [selectedCourseId, availableCourses]);
 
+  // Blank until the course list arrives, or until a new chat applies its
+  // default. A chat that has already settled with no course is not pending —
+  // the breadcrumb has to clear instead of keeping the previous course.
+  const courseCodePending =
+    !selectedCourseCode &&
+    (coursesLoading ||
+      (availableCourses.length > 0 &&
+        !availableCourses.some((course) => course.id === selectedCourseId)));
+
   return {
     availableCourses,
     disabledReason: !coursesLoading && availableCourses.length === 0 ? "no-courses" : undefined,
     selectedCourseId,
     setSelectedCourseId,
     selectedCourseCode,
+    courseCodePending,
     learnerView,
     incomingCourseId,
   };
@@ -157,6 +181,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     initialTranscript && initialTranscript.canEdit ? initialTranscript : null;
 
   const navigate = useNavigate();
+  const navigation = useNavigation();
   const location = useLocation();
   const navigationState = location.state as ChatNavigationState | null;
   const { assistive, setAssistive } = useAssistiveUi();
@@ -166,6 +191,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     selectedCourseId,
     setSelectedCourseId,
     selectedCourseCode,
+    courseCodePending,
     learnerView,
     incomingCourseId,
   } = useChatCourseSelection({
@@ -179,11 +205,11 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   // `/chat/:id`, which remounts this screen — without the loading gate the
   // fresh `useCourses` call restarted at `[]` and flashed the not-enrolled
   // overlay over the reply that was still streaming (#1517).
-  const [selectedModel, setSelectedModel] = useState(() => {
-    const navigatedModel = navigationState?.selectedModel;
-    return navigatedModel && chatModels.some((model) => model.id === navigatedModel)
-      ? navigatedModel
-      : defaultChatModelId(chatModels, routerAutoEnabled);
+  const [selectedModel, setSelectedModel] = usePersistedChatModel({
+    userId: user.id,
+    chatModels,
+    routerAutoEnabled,
+    navigatedModel: navigationState?.selectedModel,
   });
   const [chatId, setChatId] = useState<string | null>(editableTranscript?.chat.id ?? null);
   const [systemPrompt, setSystemPrompt] = useState<string | null>(
@@ -305,9 +331,12 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
    * by message id then "true"/"false" — avoids re-hitting the model every time
    * the user flips the toggle back and forth on the same response.
    */
-  const assistVariantCacheRef = useRef<Record<string, Partial<Record<"true" | "false", string>>>>(
-    {},
-  );
+  const assistVariantCacheRef = useRef<
+    Record<
+      string,
+      Partial<Record<"true" | "false", { content: string; sources?: string[]; topics?: string[] }>>
+    >
+  >({});
   /**
    * Synchronous in-flight guard for the regenerate call below — a ref (not
    * `regeneratingMessageId` state) because a rapid second toggle click can
@@ -330,6 +359,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   const { getValidApiKeys } = useApiKeys(user.id);
   const prefsFetcher = useFetcher();
   const [privacyNoticeOpen, setPrivacyNoticeOpen] = useState(false);
+  const chrome = useChatChrome();
   const layoutHistory = useOutletContext<OwnChatHistory | undefined>();
   // Component tests and other isolated renders do not have the route layout.
   // Keep a disabled local hook for those renders so hook order stays stable.
@@ -348,7 +378,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     const cappedIds = new Set<string>();
 
     for (const message of editableTranscript?.messages ?? []) {
-      const metadata = message.metadata as LongOutputMessageMetadata | undefined;
+      const metadata = message.metadata as StoredReplyFlags | undefined;
 
       const messageId = asPresentText(message.id);
       if (messageId && message.role === "assistant" && metadata?.hitLongOutputCap === true) {
@@ -357,6 +387,19 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     }
 
     return cappedIds;
+  });
+
+  // Saved replies cut off mid-stream (#2269); a live failure shows the error banner instead.
+  const [incompleteMessageIds, setIncompleteMessageIds] = useState<Set<string>>(() => {
+    const ids = new Set<string>();
+    for (const message of editableTranscript?.messages ?? []) {
+      const metadata = message.metadata as StoredReplyFlags | undefined;
+      const messageId = asPresentText(message.id);
+      if (messageId && message.role === "assistant" && metadata?.incomplete === true) {
+        ids.add(messageId);
+      }
+    }
+    return ids;
   });
 
   const persistPreference = useCallback(
@@ -406,7 +449,10 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
 
   // Lock document scroll while chat owns an internal message scroller — otherwise
   // the page can grow past the composer and show empty space underneath.
+  // The chat layout owns this lock so switching conversations does not release
+  // it and shift the page. Standalone renders (tests) still lock it here.
   useEffect(() => {
+    if (chrome) return;
     const html = document.documentElement;
     const body = document.body;
     const prevHtmlOverflow = html.style.overflow;
@@ -417,7 +463,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
       html.style.overflow = prevHtmlOverflow;
       body.style.overflow = prevBodyOverflow;
     };
-  }, []);
+  }, [chrome]);
 
   useAssistiveReorientation({
     enabled: assistive && reorientationEpoch > 0,
@@ -577,6 +623,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
       setStreamingRoutedRegistryId(null);
       setStreamingWasAutoRouted(false);
       setStreamingAdhdAssist(false);
+      void refreshHistory();
 
       const id = pendingNavigateChatId.current;
 
@@ -603,9 +650,9 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   // #1246: toggling Assist while the latest response is already on screen
   // re-generates that response's actual content (not just its display styling)
   // for the target mode — reusing the server's normal composeSystemPrompt/
-  // oversight pipeline via a read-only `regenerateOnly` request. In-memory
-  // only (no cross-reload persistence needed): both variants are cached per
-  // message id so flipping back and forth doesn't re-hit the model every time.
+  // oversight pipeline via a `regenerateOnly` request, which the server stores
+  // over the latest reply (#2212). Both variants are cached per message id so
+  // flipping back and forth doesn't re-hit the model every time.
   // Any other case (no messages yet, still streaming, or no chat saved yet)
   // falls back to the prior cosmetic-only toggle unchanged.
   const handleAssistiveChange = useCallback(
@@ -637,8 +684,10 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
         }
 
         try {
-          let content = cached;
-          if (content === undefined && lastUserMessage) {
+          let content = cached?.content;
+          let sources = cached?.sources;
+          let topics = cached?.topics;
+          if (cached === undefined && lastUserMessage) {
             setRegeneratingMessageId(lastMessage.id);
             const response = await fetch("/api/chat", {
               method: "POST",
@@ -649,11 +698,10 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
                 systemPrompt: undefined,
                 adhdAssist: checked,
                 regenerateOnly: true,
+                // #2212: store this variant so a reopened chat keeps it. The server
+                // regenerates from the stored last user turn and ignores `messages`.
+                persistVariant: true,
                 streaming: false,
-                // A fresh, preview-only id — the persisted id would collide with
-                // the already-stored user turn server-side, so mergeMessages
-                // drops it as a duplicate and the model never sees a new last
-                // message to regenerate against (#1365 review).
                 messages: [{ ...lastUserMessage, id: `preview-${crypto.randomUUID()}` }],
               }),
             });
@@ -661,22 +709,14 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
               throw new Error(`Regenerate failed with ${response.status}`);
             }
             const data = await response.json();
+            // A newer reply replaced this one meanwhile, so nothing was stored.
+            if (data.applied === false) {
+              throw new Error("Regenerated reply was not stored");
+            }
             // The regenerated answer ran its own retrieval; keep its Sources line
             // in step with the new text (#1936).
-            const regeneratedSources = ragSourcesFromMessage({ metadata: data });
-            if (regeneratedSources) {
-              setRagSourcesByMessageId((prev) => ({
-                ...prev,
-                [lastMessage.id]: regeneratedSources,
-              }));
-            }
-            const regeneratedTopics = ragTopicsFromMessage({ metadata: data });
-            if (regeneratedTopics) {
-              setRagTopicsByMessageId((prev) => ({
-                ...prev,
-                [lastMessage.id]: regeneratedTopics,
-              }));
-            }
+            sources = ragSourcesFromMessage({ metadata: data });
+            topics = ragTopicsFromMessage({ metadata: data });
             const rawContent = asText(data.content);
             content = rawContent?.trim() ? rawContent : undefined;
             if (!content) {
@@ -684,8 +724,31 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
             }
             assistVariantCacheRef.current[lastMessage.id] = {
               ...assistVariantCacheRef.current[lastMessage.id],
-              [cacheKey]: content,
+              [cacheKey]: { content, sources, topics },
             };
+          }
+
+          if (cached !== undefined) {
+            // A cached flip skips the model; switch the stored reply first, and only
+            // show it once stored, so a reload matches the screen (#2212).
+            const response = await fetch(`/api/chats/${chatId}/messages`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ adhdAssist: checked }),
+            });
+            const data = response.ok ? await response.json() : null;
+            if (data?.applied !== true) {
+              throw new Error(`Storing the Assistive Mode variant failed (${response.status})`);
+            }
+          }
+
+          if (sources) {
+            const resolvedSources = sources;
+            setRagSourcesByMessageId((prev) => ({ ...prev, [lastMessage.id]: resolvedSources }));
+          }
+          if (topics) {
+            const resolvedTopics = topics;
+            setRagTopicsByMessageId((prev) => ({ ...prev, [lastMessage.id]: resolvedTopics }));
           }
 
           if (content !== undefined) {
@@ -718,6 +781,13 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
               ...prev,
               [lastMessage.id]: checked,
             }));
+            // A regenerated variant is a full answer, so a cut-off marker no longer applies (#2269).
+            setIncompleteMessageIds((current) => {
+              if (!current.has(lastMessage.id)) return current;
+              const next = new Set(current);
+              next.delete(lastMessage.id);
+              return next;
+            });
           }
         } catch (error) {
           console.error("Failed to regenerate response for Assist toggle:", error);
@@ -762,7 +832,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   }, [stopActiveChatRequest]);
   useEffect(() => () => stopActiveChatRequestRef.current(), []);
 
-  const handleCourseChange = useCallback(
+  const applyCourseChange = useCallback(
     (courseId: string | null) => {
       const course = availableCourses.find((candidate) => candidate.id === courseId);
       const action = resolveCourseChangeAction({
@@ -809,6 +879,13 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
       stopActiveChatRequest,
     ],
   );
+
+  const { requestCourseChange, dialogProps } = useCourseSwitchConfirmation({
+    input,
+    selectedCourseId,
+    chatId,
+    onSwitch: applyCourseChange,
+  });
 
   // AI SDK v4 swallows AbortError from stop(), so onError/onFinish never run.
   // Clear the latch here or the next turn keeps the aborted turn's model.
@@ -869,6 +946,19 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     [append],
   );
 
+  // The button hides once the request is loading, but a double click can land
+  // before that re-render and send the follow-up twice.
+  const moreDetailPendingRef = useRef(false);
+  const handleMoreDetail = useCallback(async () => {
+    if (moreDetailPendingRef.current) return;
+    moreDetailPendingRef.current = true;
+    try {
+      await append({ role: "user", content: MORE_DETAIL_REQUEST });
+    } finally {
+      moreDetailPendingRef.current = false;
+    }
+  }, [append]);
+
   useEffect(() => {
     const finishedLoading = wasLoadingRef.current && !isLoading;
     wasLoadingRef.current = isLoading;
@@ -893,17 +983,35 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   const handleSelectChat = useCallback(
     (id: string) => {
       stopActiveChatRequest();
-      navigate(`/chat/${id}`);
+      navigate(`/chat/${id}`, { state: { focusMode: focusModeRef.current, selectedModel } });
     },
-    [navigate, stopActiveChatRequest],
+    [navigate, selectedModel, stopActiveChatRequest],
   );
 
   // New chat = a clean /chat route (no transcript, no restore).
   const handleNewChat = useCallback(() => {
     stopActiveChatRequest();
     setDismissedError(chatRequestError);
-    navigate("/chat");
-  }, [chatRequestError, navigate, stopActiveChatRequest]);
+    // Already on /chat (first turn not yet routed): no remount, so clear in place.
+    if (location.pathname === "/chat") {
+      pendingNavigateChatId.current = null;
+      setChatId(null);
+      setSystemPrompt(null);
+      setMessages([]);
+      setInput("");
+      setRoutedModelByMessageId({});
+      setWebToolsEnabled(false);
+    }
+    navigate("/chat", { state: { focusMode: focusModeRef.current, selectedModel } });
+  }, [
+    chatRequestError,
+    location.pathname,
+    navigate,
+    selectedModel,
+    setInput,
+    setMessages,
+    stopActiveChatRequest,
+  ]);
 
   // The Course Chat rail's Courses tray hands a course over as `?courseId=`
   // while this page stays mounted; switch through the same rule as the
@@ -911,11 +1019,11 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   useEffect(() => {
     if (!incomingCourseId) return;
     if (!availableCourses.some((course) => course.id === incomingCourseId)) return;
-    handleCourseChange(incomingCourseId);
-  }, [incomingCourseId, availableCourses, handleCourseChange]);
+    requestCourseChange(incomingCourseId);
+  }, [incomingCourseId, availableCourses, requestCourseChange]);
 
   const historyListProps = {
-    chats,
+    chats: withLiveMessageCount(chats, chatId, messages.length),
     isLoading: historyLoading,
     error: historyError,
     activeChatId: chatId,
@@ -923,6 +1031,50 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     onNewChat: handleNewChat,
     onRefresh: refreshHistory,
   };
+
+  // The layout keeps the history column and shell mounted. Tell it which chat
+  // is open without rebuilding that frame.
+  useLayoutEffect(() => {
+    if (!chrome) return;
+    chrome.controllerRef.current = { newChat: handleNewChat, selectChat: handleSelectChat };
+    chrome.setBridge((current) => {
+      const courseCode = resolveChromeCourseCode({
+        selectedCourseCode,
+        previousCourseCode: current?.courseCode,
+        pending: courseCodePending,
+      });
+      if (
+        current &&
+        current.courseCode === courseCode &&
+        current.courseId === selectedCourseId &&
+        current.focusMode === focusMode &&
+        current.activeChatId === chatId &&
+        current.liveMessageCount === messages.length
+      ) {
+        return current;
+      }
+      return {
+        courseCode,
+        courseId: selectedCourseId,
+        focusMode,
+        activeChatId: chatId,
+        liveMessageCount: messages.length,
+      };
+    });
+    return () => {
+      chrome.controllerRef.current = null;
+    };
+  }, [
+    chrome,
+    handleNewChat,
+    handleSelectChat,
+    selectedCourseCode,
+    selectedCourseId,
+    courseCodePending,
+    focusMode,
+    chatId,
+    messages.length,
+  ]);
 
   const handleSystemPromptSave = async (prompt: string | null) => {
     setSystemPrompt(prompt);
@@ -1038,6 +1190,14 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
   const canRetryChat =
     chatError !== null && messages.length > 0 && chatError?.kind !== "rate-limit";
 
+  // The saved chat is cleared before the router publishes its loading state.
+  // Accept new input only after the destination consumes its course handoff.
+  const switchingCourse =
+    (editableTranscript !== null && !chatId) ||
+    Boolean(incomingCourseId) ||
+    (navigation.location?.pathname === "/chat" &&
+      new URLSearchParams(navigation.location.search).has("courseId"));
+
   const sharedViewProps = {
     chatModels,
     selectedModel,
@@ -1045,7 +1205,7 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     selectedModelInfo,
     selectedCourseId,
     selectedCourseCode,
-    setSelectedCourseId: handleCourseChange,
+    setSelectedCourseId: requestCourseChange,
     availableCourses,
     messages,
     input,
@@ -1064,11 +1224,13 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     onStop: handleStop,
     onSelectPrompt: handlePromptSelect,
     isStudentWithCourseChat,
-    disabledReason,
+    disabledReason: switchingCourse ? "switching-course" : disabledReason,
     routedModelByMessageId,
     streamingRoutedRegistryId,
     cappedMessageIds,
+    incompleteMessageIds,
     onContinue: handleContinue,
+    onMoreDetail: handleMoreDetail,
     wasAutoRoutedByMessageId,
     streamingWasAutoRouted,
     adhdAssistByMessageId,
@@ -1080,31 +1242,9 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
     onRetryChat: canRetryChat ? handleRetryChat : undefined,
   };
 
-  return (
-    <CoreAppShell
-      user={user}
-      title="Course Chat"
-      breadcrumbs={
-        selectedCourseCode ? (
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>Course Chat</BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>{selectedCourseCode}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        ) : undefined
-      }
-      chatApp={{ history: historyListProps, onNewChat: handleNewChat }}
-      insetClassName="min-h-0 h-svh max-h-svh overflow-hidden"
-      mainClassName="flex flex-1 min-h-0 flex-col overflow-hidden"
-      providerClassName="h-svh max-h-svh overflow-hidden"
-    >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <ChatCourseScopedView {...sharedViewProps} />
-      </div>
+  const overlays = (
+    <>
+      <ConfirmDialog {...dialogProps} />
       {/* Read-only view for non-owned chats (deep links, dashboard recent chats) */}
       <Sheet
         open={readOnlyTranscript !== null}
@@ -1141,6 +1281,51 @@ export function ChatScreen({ data, initialTranscript }: ChatScreenProps) {
           onAcknowledge={handlePrivacyNoticeAcknowledge}
         />
       )}
+    </>
+  );
+
+  // The chat layout already draws the shell and the history column, and keeps
+  // them mounted across conversation changes. Rendering them again here is what
+  // made the sidebar resize on every switch.
+  if (chrome) {
+    return (
+      <>
+        <ChatCourseScopedView {...sharedViewProps} />
+        {overlays}
+      </>
+    );
+  }
+
+  return (
+    <CoreAppShell
+      user={user}
+      title="Ask AI"
+      breadcrumbs={
+        selectedCourseCode ? (
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem>Ask AI</BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>{selectedCourseCode}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        ) : undefined
+      }
+      actions={<ChatHistoryHeaderActions {...historyListProps} alwaysVisible={focusMode} />}
+      chatApp={{ onNewChat: handleNewChat }}
+      insetClassName="min-h-0 h-svh max-h-svh overflow-hidden"
+      mainClassName="flex flex-1 min-h-0 flex-col overflow-hidden"
+      providerClassName="h-svh max-h-svh overflow-hidden"
+    >
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {!focusMode && <ChatHistoryColumn {...historyListProps} />}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <ChatCourseScopedView {...sharedViewProps} />
+        </div>
+      </div>
+      {overlays}
     </CoreAppShell>
   );
 }

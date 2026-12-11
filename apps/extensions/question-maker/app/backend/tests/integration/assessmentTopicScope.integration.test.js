@@ -67,6 +67,19 @@ describeDb("assessment topic scope (integration)", () => {
       blueprintConfig: { primaryTopicIds, ...extra },
     });
 
+  it("keeps the question and variant when its primary topic is deleted", async () => {
+    const { question, variant } = await makeVariant(topicA);
+    await prisma.topics.delete({ where: { id: topicA } });
+    const saved = await prisma.questionMetadata.findUnique({
+      where: { id: question.id },
+      include: { variants: true },
+    });
+    expect(saved).toMatchObject({
+      primaryTopicId: null,
+      variants: [expect.objectContaining({ id: variant.id })],
+    });
+  });
+
   describe("createAssessment", () => {
     it("stores the normalized topic selection", async () => {
       const a = await create([` ${topicA}`, topicB, topicA]);

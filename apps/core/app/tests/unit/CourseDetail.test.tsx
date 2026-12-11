@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { CourseDetailManagerView } from "~/components/courses/course-detail-manager-view";
 import type { CourseDetailManagerCourse } from "~/components/courses/course-detail-manager-view";
@@ -65,6 +65,7 @@ const TOPIC: CourseTopic = {
 const NOOP = async () => {};
 const onFilesSelect = vi.fn();
 const STAFF_PROPS = {
+  canPreviewAsStudent: false,
   tas: [],
   courseInstructors: [],
   onAddInstructor: NOOP,
@@ -380,17 +381,26 @@ describe("CourseDetailStudentView", () => {
     expect(screen.getByText("Variables")).toBeInTheDocument();
   });
 
-  it("shows no materials anywhere: no tabs, no upload control, no material wording", () => {
+  it("shows no upload controls, and tells students the course already has its materials", () => {
     wrap(<CourseDetailStudentView course={COURSE} topics={[TOPIC]} />);
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.queryByTestId("upload-widget")).not.toBeInTheDocument();
-    expect(screen.queryByText(/material/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/this course already knows the materials your instructor shared/i),
+    ).toBeInTheDocument();
   });
 
   it("makes course chat for this course the page's main action", () => {
     wrap(<CourseDetailStudentView course={COURSE} topics={[]} />);
     const chat = screen.getByRole("link", { name: /chat about this course/i });
     expect(chat).toHaveAttribute("href", "/chat?courseId=c1");
+  });
+
+  it("shows the department on the banner, without Active/Inactive", () => {
+    wrap(<CourseDetailStudentView course={COURSE} topics={[]} />);
+    const banner = screen.getByRole("banner");
+    expect(banner).toHaveTextContent("COSC 101 · 2025-26W1 · COSC");
+    expect(within(banner).queryByText(/^(Active|Inactive)$/)).not.toBeInTheDocument();
   });
 
   it("lists the course's files only where the course shares them (#2002)", async () => {

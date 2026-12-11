@@ -307,3 +307,34 @@ describe("CourseListView — controlled mode", () => {
     expect(screen.getAllByTestId("card")).toHaveLength(2);
   });
 });
+
+describe("CourseListView — page actions", () => {
+  const action = <button type="button">Create course</button>;
+
+  it("puts the actions on the search and filter row", () => {
+    renderList({ actions: action });
+    const search = screen.getByRole("searchbox", { name: "Search courses" });
+    const button = screen.getByRole("button", { name: "Create course" });
+    // The toolbar row is the search box's wrapper's parent.
+    expect(search.parentElement?.parentElement).toContainElement(button);
+  });
+
+  it("keeps the actions when there are no courses yet or the list is loading", () => {
+    const { rerender } = renderList({ actions: action, courses: [] });
+    expect(screen.getByText("No courses yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create course" })).toBeInTheDocument();
+
+    rerender(
+      <CourseListView<Course>
+        courses={COURSES}
+        isLoading
+        actions={action}
+        getKey={(c) => c.id}
+        getTermInfo={(c) => ({ term: c.term, year: c.year })}
+        getSearchText={(c) => `${c.title} ${c.code}`}
+        renderCard={(c) => <div>{c.title}</div>}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Create course" })).toBeInTheDocument();
+  });
+});

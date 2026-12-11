@@ -192,6 +192,18 @@ function mapLastSubmission(submission) {
   };
 }
 
+export { parseFigureDataUrl } from "./figureDataUrl.js";
+
+// Lists stay small: the image is served by GET /activities/:id/figure, versioned by updatedAt.
+function mapFigure(activity, figure) {
+  if (!figure || typeof figure.dataUrl !== "string") return null;
+  const version = activity.updatedAt ? `?v=${new Date(activity.updatedAt).getTime()}` : "";
+  return {
+    url: `/api/activities/${activity.id}/figure${version}`,
+    alt: typeof figure.alt === "string" ? figure.alt : "",
+  };
+}
+
 /**
  * Map an Activity row (with optional eager-loaded relations) to the
  * Activity DTO consumed by the student/instructor activity views.
@@ -264,6 +276,7 @@ export function mapActivity(activity, options = {}) {
     })(),
     // Coerce non-array hints to `[]` so the client can iterate safely.
     hints: Array.isArray(config.hints) ? config.hints : [],
+    figure: mapFigure(activity, config.figure),
     mainTopic: activity.mainTopic
       ? { id: activity.mainTopic.id, name: activity.mainTopic.name }
       : null,

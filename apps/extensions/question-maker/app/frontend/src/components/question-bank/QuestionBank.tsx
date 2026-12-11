@@ -11,6 +11,8 @@ import { Button, cn, EmptyState, HelpHint } from "@eduai/ui";
 import { QUESTION_MAKER_HELP } from "@/lib/helpHints";
 import {
   IconStack2,
+  IconChevronsDown,
+  IconChevronsUp,
   IconInfoCircle,
   IconFilterX,
   IconPlus,
@@ -50,13 +52,12 @@ interface QuestionBankProps {
   onUploadQuestions: () => void;
   onRemoveFromBank?: (entry: QuestionVariantEntry) => void;
   onMoveToBank?: (entry: QuestionVariantEntry) => void;
-  onAddToBank?: (entry: QuestionVariantEntry) => void;
   isLoading?: boolean;
   courseName?: string;
   emptyMessage?: string;
   disableAdd?: boolean;
   disableUpload?: boolean;
-  onOpenProfile?: () => void;
+  onStartTour?: () => void;
   /** Render cards in compact (dense) mode — used by the standalone Question Bank page. */
   compact?: boolean;
 }
@@ -80,16 +81,16 @@ export const QuestionBank = ({
   onUploadQuestions,
   onRemoveFromBank,
   onMoveToBank,
-  onAddToBank,
   isLoading = false,
   courseName,
   emptyMessage,
   disableAdd = false,
   disableUpload = false,
-  onOpenProfile,
+  onStartTour,
   compact = false,
 }: QuestionBankProps) => {
   const [view, setView] = useState<"grid" | "list">("grid");
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
 
   // Every variant shares its base question's id, so a card needs an ordinal — "Variant 2
   // of #4" — to be distinguishable. Number the non-base variants of each question (a base
@@ -127,6 +128,7 @@ export const QuestionBank = ({
   };
 
   const dense = compact || view === "grid";
+  const allExpanded = visibleVariants.every(({ variant }) => expandedIds.has(variant.id));
 
   return (
     <div className="space-y-4">
@@ -145,7 +147,30 @@ export const QuestionBank = ({
                 : `${total} question${total === 1 ? "" : "s"} in this course`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!isLoading && visibleVariants.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                setExpandedIds((ids) => {
+                  const next = new Set(ids);
+                  for (const { variant } of visibleVariants) {
+                    if (allExpanded) next.delete(variant.id);
+                    else next.add(variant.id);
+                  }
+                  return next;
+                })
+              }
+            >
+              {allExpanded ? (
+                <IconChevronsUp className="size-4" />
+              ) : (
+                <IconChevronsDown className="size-4" />
+              )}
+              {allExpanded ? "Collapse all" : "Expand all"}
+            </Button>
+          )}
           {!disableUpload && (
             <Button
               variant="outline"
@@ -213,14 +238,14 @@ export const QuestionBank = ({
       {isLoading ? (
         <CardGridSkeleton count={6} columns={view === "grid" ? 3 : 1} />
       ) : variants.length === 0 && !hasFilters ? (
-        !courseName && onOpenProfile ? (
+        !courseName && onStartTour ? (
           <EmptyState
             icon={<IconInfoCircle className="size-6" />}
             title={emptyMessage || "No courses available"}
             description="Take a quick guided tour to see how Question Maker works."
             bare={false}
             action={
-              <Button onClick={onOpenProfile}>
+              <Button onClick={onStartTour}>
                 <IconCompass className="size-4" />
                 Start guided tour
               </Button>
@@ -271,7 +296,7 @@ export const QuestionBank = ({
         <div
           className={cn(
             view === "grid"
-              ? "grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3"
+              ? "grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3"
               : "flex flex-col gap-3",
           )}
           data-tour="question-list"
@@ -286,8 +311,16 @@ export const QuestionBank = ({
               onCreateVariant={onCreateVariant}
               onRemoveFromBank={onRemoveFromBank}
               onMoveToBank={onMoveToBank}
-              onAddToBank={onAddToBank}
               compact={dense}
+              expanded={expandedIds.has(entry.variant.id)}
+              onToggleExpanded={() =>
+                setExpandedIds((ids) => {
+                  const next = new Set(ids);
+                  if (next.has(entry.variant.id)) next.delete(entry.variant.id);
+                  else next.add(entry.variant.id);
+                  return next;
+                })
+              }
             />
           ))}
         </div>

@@ -43,6 +43,8 @@ export interface AIServiceIndicatorsProps {
   cloud: ServiceStatus;
   ubc: ServiceStatus;
   cloudLabel?: string;
+  /** Render the Cloud chip. Defaults to true; pass false to hide it (e.g. no cloud key configured). */
+  showCloud?: boolean;
   /**
    * When supplied, clicking the UBC chip opens this in a popover instead of
    * calling onRefresh. onRefresh then applies to the cloud chip only; the panel
@@ -100,7 +102,7 @@ function Chip({
           {...buttonProps}
           aria-label={`${label}: ${STATE_WORD[status.state]}`}
           className={cn(
-            "relative inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-card align-middle shadow-sm transition-colors cursor-pointer hover:bg-muted",
+            "relative inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card align-middle shadow-sm transition-colors cursor-pointer hover:bg-muted",
             active ? "text-foreground" : "text-muted-foreground",
             className,
           )}
@@ -108,7 +110,7 @@ function Chip({
           {children}
           <span
             className={cn(
-              "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-1 ring-card",
+              "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-1 ring-card",
               DOT_CLASS[status.state],
             )}
             aria-hidden
@@ -124,6 +126,7 @@ export function AIServiceIndicators({
   cloud,
   ubc,
   cloudLabel = "Cloud AI",
+  showCloud = true,
   ubcHistory,
   onRefresh,
   onUbcOpenChange,
@@ -136,12 +139,13 @@ export function AIServiceIndicators({
       active={isServiceActive(ubc.state)}
       onClick={ubcHistory ? undefined : onRefresh}
     >
-      <span className="text-[9px] font-bold leading-none tracking-tight">UBC</span>
+      {/* Reads "AI" (#2356); the accessible name keeps "UBC-hosted AI", which contains it. */}
+      <span className="text-sm font-bold leading-none tracking-tight">AI</span>
     </Chip>
   );
 
   return (
-    <div className={cn("inline-flex items-center gap-1", className)}>
+    <div className={cn("inline-flex items-center gap-1.5", className)}>
       {ubcHistory ? (
         <Popover onOpenChange={onUbcOpenChange}>
           <PopoverTrigger asChild>{ubcChip}</PopoverTrigger>
@@ -152,14 +156,16 @@ export function AIServiceIndicators({
       ) : (
         ubcChip
       )}
-      <Chip
-        label={cloudLabel}
-        status={cloud}
-        active={isServiceActive(cloud.state)}
-        onClick={onRefresh}
-      >
-        <IconCloud className="size-3.5" strokeWidth={1.75} />
-      </Chip>
+      {showCloud && (
+        <Chip
+          label={cloudLabel}
+          status={cloud}
+          active={isServiceActive(cloud.state)}
+          onClick={onRefresh}
+        >
+          <IconCloud className="size-[18px]" strokeWidth={1.75} />
+        </Chip>
+      )}
     </div>
   );
 }

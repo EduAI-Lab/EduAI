@@ -19,7 +19,7 @@
  * Related: routes/instructor.tsx (parent), routes/instructor.module.tsx (child)
  */
 import type { FormEvent } from "react";
-import { useMemo, useOptimistic, useRef, useState } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -31,10 +31,11 @@ import {
 import { toast } from "sonner";
 import { IconDownload, IconEye, IconLayoutGrid, IconPlus } from "@tabler/icons-react";
 import {
+  Alert,
+  AlertDescription,
   Button,
   Card,
-  ConfirmDialog,
-  CourseHeroCard,
+  Checkbox,
   DetailPageScaffold,
   Dialog,
   DialogContent,
@@ -60,7 +61,19 @@ import {
   Textarea,
 } from "@eduai/ui";
 import { PublishMenu } from "../components/PublishMenu";
-import { ModuleCard } from "../components/courses/ModuleCard";
+import { PublishConfirmDialog } from "../components/PublishConfirmDialog";
+import { publishLessons, unpublishedLessons } from "~/lib/publish-cascade";
+import { ContentList, ContentListRow } from "../components/courses/ContentListRow";
+import { CourseNextSteps } from "../components/courses/CourseNextSteps";
+import { CourseBannerMenu } from "../components/courses/CourseBannerMenu";
+import { useCoursePublishToggle } from "../components/courses/useCoursePublishToggle";
+import {
+  BANNER_PRIMARY_ACTION_CLASS,
+  BANNER_SECONDARY_ACTION_CLASS,
+  BannerBadge,
+  CourseHeader,
+} from "../components/layout/CourseHeader";
+import { titleName } from "~/lib/course-title";
 import {
   accentForCourse,
   courseCode,
@@ -70,7 +83,8 @@ import {
 } from "../lib/course-display";
 import api, { FULL_TREE_READ_PAGE_SIZE } from "../lib/api";
 import type { ModuleCreatePayload } from "../lib/api";
-import type { Course, Module } from "../lib/types";
+import type { Course, Lesson, Module } from "../lib/types";
+import type { BankQuestion } from "../lib/bankQuestionToActivityDraft";
 import type { Route } from "./+types/instructor.course";
 import { requireClientUser } from "~/lib/client-auth";
 import { useLocalUser } from "../hooks/useLocalUser";
@@ -95,6 +109,8 @@ import {
   redirectPastEnd,
 } from "~/lib/list-params";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
+import { publishedCount, treeCounts } from "~/lib/tree-counts";
+import { setupSteps } from "~/lib/setup-steps";
 
 /**
  * Loads the course header and its modules in parallel. Throws a 400 Response
@@ -127,10 +143,143 @@ export async function clientLoader({ params, request }: Route.ClientLoaderArgs) 
     course,
     modules: modulesPage.data,
     modulesTotal: modulesPage.total,
+    moduleCounts: treeCounts(modulesPage),
     page: modulesPage.page,
     pageSize: modulesPage.pageSize,
     search,
   };
+}
+
+/**
+ * Question Maker's "Send to AI Tutor" lands here with `?bankQuestionId=`. One
+ * question: which lesson gets it. "Add here" opens that lesson's Add activity
+ * dialog, already filled in. Server errors (not shared, wrong course, long
+ * answer) replace the card so the instructor sees why.
+ */
+function SendToLessonCard({
+  courseId,
+  bankQuestionId,
+  modules,
+  onAddModule,
+  onCancel,
+}: {
+  courseId: number;
+  bankQuestionId: string;
+  // shortcut: the modules on the current page (25 by default); fetch the full tree if courses outgrow one page.
+  modules: Module[];
+  onAddModule: () => void;
+  onCancel: () => void;
+}) {
+  const [question, setQuestion] = useState<BankQuestion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [lessonsByModule, setLessonsByModule] = useState<Map<number, Lesson[]> | null>(null);
+  const moduleIds = modules.map((module) => module.id).join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    api
+      .getBankQuestion(courseId, bankQuestionId)
+      .then((bankQuestion) => {
+        if (!cancelled) setQuestion(bankQuestion);
+      })
+      .catch((caught: Error) => {
+        if (!cancelled) setError(caught.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, bankQuestionId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      modules.map(async (module) => {
+        const page = await api.lessonsForModule(module.id, { pageSize: FULL_TREE_READ_PAGE_SIZE });
+        return [module.id, page.data] as const;
+      }),
+    )
+      .then((entries) => {
+        if (!cancelled) setLessonsByModule(new Map(entries));
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load this course's lessons. Refresh to try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // `modules` is a new array on every refresh; `moduleIds` is its identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moduleIds]);
+
+  if (error) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+          <span>{error}</span>
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+            Dismiss
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const modulesWithLessons = modules.filter(
+    (module) => (lessonsByModule?.get(module.id)?.length ?? 0) > 0,
+  );
+  const lessonLink = (lessonId: number) =>
+    `/instructor/lesson/${lessonId}?bankQuestionId=${encodeURIComponent(bankQuestionId)}`;
+
+  return (
+    <Card role="region" aria-label="Choose a lesson for this question" className="space-y-4 p-5">
+      <p className="line-clamp-3 text-base text-foreground">
+        Add <strong>{question ? `"${question.content}"` : "this question"}</strong> to which lesson?
+      </p>
+      {lessonsByModule === null ? (
+        <p className="text-sm text-muted-foreground">Loading lessons…</p>
+      ) : modulesWithLessons.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          <span>Create a lesson first, then send the question again.</span>
+          {modules.length === 0 ? (
+            <Button type="button" size="sm" onClick={onAddModule}>
+              <IconPlus className="size-4" aria-hidden="true" />
+              Add module
+            </Button>
+          ) : (
+            <Button asChild size="sm">
+              <Link to={`/instructor/module/${modules[0].id}`}>Open {modules[0].title}</Link>
+            </Button>
+          )}
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {modulesWithLessons.map((module) => (
+            <li key={module.id} className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {module.title}
+              </p>
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {lessonsByModule.get(module.id)?.map((lesson) => (
+                  <li key={lesson.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="text-sm text-foreground">{lesson.title}</span>
+                    <Button asChild size="sm" variant="outline">
+                      <Link to={lessonLink(lesson.id)} aria-label={`Add here: ${lesson.title}`}>
+                        Add here
+                      </Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        Cancel
+      </Button>
+    </Card>
+  );
 }
 
 /** The search param that picks a course section; absent means Content. */
@@ -139,12 +288,15 @@ const COURSE_TAB_PARAM = "tab";
 function searchWithoutTab(url: URL): string {
   const params = new URLSearchParams(url.search);
   params.delete(COURSE_TAB_PARAM);
+  // Read only by the "Send to AI Tutor" card, never by the loader.
+  params.delete("bankQuestionId");
   return params.toString();
 }
 
 /**
  * Picking a section from the course menu only changes `?tab=`, which the
  * loader never reads — so skip refetching the course and its modules for it.
+ * Same for dismissing the `?bankQuestionId=` card.
  */
 export function shouldRevalidate({
   currentUrl,
@@ -177,6 +329,7 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
     course,
     modules: initialModules,
     modulesTotal: initialModulesTotal,
+    moduleCounts: initialModuleCounts,
     page,
     pageSize,
     search,
@@ -193,6 +346,7 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
   // is only a STUDENT, so the staff sections are gone) lands on Content rather
   // than a blank page with every panel hidden.
   const requestedTab = searchParams.get(COURSE_TAB_PARAM);
+  const bankQuestionId = searchParams.get("bankQuestionId");
   const activeTab = tabs.find((tab) => tab.id === requestedTab)?.id ?? "content";
   const tabKeys = tabs.map((tab) => tab.id).join(",");
   const courseNav = useMemo<CourseNavConfig | undefined>(() => {
@@ -228,6 +382,8 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
   // `total` is state, not a loader constant — refresh/create/import all replace
   // `modules`, and the pager reads this.
   const [modulesTotal, setModulesTotal] = useState(initialModulesTotal);
+  // `modulesTotal` counts search matches; the banner and steps need the course's.
+  const [moduleCounts, setModuleCounts] = useState(initialModuleCounts);
   // #1207: reorder is no longer disabled past the page bound — a drag persists
   // an absolute ordinal via `PATCH /modules/:id/position`, so the rows this
   // page never loaded get shifted server-side. It IS disabled while a search is
@@ -261,7 +417,13 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
     isPublished: boolean;
     title: string;
   } | null>(null);
+  // Unpublished lessons of the module being published; null until loaded.
+  const [cascadeLessons, setCascadeLessons] = useState<Lesson[] | null>(null);
+  const [alsoPublishLessons, setAlsoPublishLessons] = useState(true);
+  const cascadeRequestIdRef = useRef(0);
   const [reorderingModules, setReorderingModules] = useState(false);
+  const { requestToggle: requestCoursePublish, dialog: coursePublishDialog } =
+    useCoursePublishToggle();
   const modulesRequestIdRef = useRef(0);
 
   const [oModules, addModuleOpt] = useOptimistic(
@@ -278,6 +440,7 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
     setPrevInitialModules(initialModules);
     setModules(initialModules);
     setModulesTotal(initialModulesTotal);
+    setModuleCounts(initialModuleCounts);
   }
 
   const goToPage = (nextPage: number) => {
@@ -312,6 +475,7 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
       const modulesData = await api.modulesForCourse(numericCourseId, { page, search });
       setModules(modulesData.data);
       setModulesTotal(modulesData.total);
+      setModuleCounts(treeCounts(modulesData));
     } catch (error) {
       console.error("Failed to refresh modules", error);
     }
@@ -463,7 +627,7 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
     }
   };
 
-  const togglePublish = async (moduleId: number, currentlyPublished: boolean) => {
+  const togglePublish = async (moduleId: number, currentlyPublished: boolean): Promise<boolean> => {
     // Optimistic update via useOptimistic
     addModuleOpt((items) =>
       items.map((m) => (m.id === moduleId ? { ...m, isPublished: !currentlyPublished } : m)),
@@ -476,14 +640,56 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
         : await api.publishModule(moduleId);
       // Confirm with server response
       setModules((prev) => prev.map((m) => (m.id === moduleId ? updated : m)));
+      return true;
     } catch (error) {
       console.error("Failed to toggle publish status", error);
       // Rollback on error to clear optimistic change
       setModules((prev) =>
         prev.map((m) => (m.id === moduleId ? { ...m, isPublished: currentlyPublished } : m)),
       );
+      return false;
     } finally {
       setPublishingId((current) => (current === moduleId ? null : current));
+    }
+  };
+
+  const requestModulePublish = (m: Module) => {
+    setPendingPublish({ id: m.id, isPublished: m.isPublished, title: m.title });
+    setAlsoPublishLessons(true);
+    setCascadeLessons(null);
+    if (m.isPublished) return;
+    const requestId = ++cascadeRequestIdRef.current;
+    unpublishedLessons(m.id)
+      .then((lessons) => {
+        if (cascadeRequestIdRef.current === requestId) setCascadeLessons(lessons);
+      })
+      .catch((error) => console.error("Failed to load module lessons", error));
+  };
+
+  // #2157: publish the module first, then its lessons (the server needs that order).
+  const confirmModulePublish = async (
+    target: { id: number; isPublished: boolean; title: string },
+    withLessons: boolean,
+    knownLessons: Lesson[] | null,
+  ) => {
+    const ok = await togglePublish(target.id, target.isPublished);
+    if (!ok || target.isPublished || !withLessons) return;
+    try {
+      const lessons = knownLessons ?? (await unpublishedLessons(target.id));
+      if (lessons.length === 0) return;
+      const { published, failed } = await publishLessons(lessons);
+      if (failed > 0) {
+        toast.error(
+          `Published "${target.title}", but ${failed} of ${lessons.length} lessons couldn't be published.`,
+        );
+      } else {
+        toast.success(
+          `Published "${target.title}" and its ${published} ${published === 1 ? "lesson" : "lessons"}.`,
+        );
+      }
+    } catch (error) {
+      console.error("Failed to publish module lessons", error);
+      toast.error(`Published "${target.title}", but its lessons couldn't be published.`);
     }
   };
 
@@ -577,27 +783,77 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
     }
   };
 
+  const firstUnpublishedModule = oModules.find((m) => !m.isPublished);
+  const publishedModules = publishedCount(moduleCounts, oModules);
+  const firstModuleHref = oModules[0] ? `/instructor/module/${oModules[0].id}` : undefined;
+
   return (
     <DetailPageScaffold
       padding="app"
       hero={
-        <CourseHeroCard
-          code={courseCode(course)}
-          term={courseTerm(course)}
-          year={courseYear(course)}
-          name={courseName(course)}
-          description={course.description}
-          accentColor={accentForCourse(course)}
-          // #1207: the chip row shows a page of topics; append a "+N more" chip
-          // rather than ending silently at the page bound.
-          topics={[
-            ...courseTopics.topics.map((topic) => topic.name),
-            ...(courseTopics.total > courseTopics.topics.length
-              ? [`+${courseTopics.total - courseTopics.topics.length} more`]
-              : []),
-          ]}
-          topRightBadges={[course.isPublished ? "Published" : "Unpublished"]}
-          topicsAction={<CourseTopicsHeroAction course={course} courseTopics={courseTopics} />}
+        <CourseHeader
+          eyebrow={`${courseCode(course)} · ${termLabel(courseTerm(course), courseYear(course))}`}
+          title={courseName(course)}
+          accentColor={accentColor}
+          badges={<BannerBadge>{course.isPublished ? "Published" : "Unpublished"}</BannerBadge>}
+          meta={
+            activeTab === "content" && course.description ? (
+              <span className="line-clamp-2">{course.description}</span>
+            ) : undefined
+          }
+          // Topics only on Content, so the other sections keep a slim banner.
+          // #1207: the chips show a page of topics; "+N more" says so.
+          topics={
+            activeTab === "content"
+              ? [
+                  ...courseTopics.topics.map((topic) => topic.name),
+                  ...(courseTopics.total > courseTopics.topics.length
+                    ? [`+${courseTopics.total - courseTopics.topics.length} more`]
+                    : []),
+                ]
+              : []
+          }
+          topicsAction={
+            activeTab === "content" ? (
+              <CourseTopicsHeroAction course={course} courseTopics={courseTopics} />
+            ) : undefined
+          }
+          actions={
+            <>
+              {/* #1660: TA excluded — a TA already has a real (non-preview)
+                  view of this course via /student. */}
+              {perms.canPreviewAsStudent && numericCourseId != null ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={BANNER_SECONDARY_ACTION_CLASS}
+                  onClick={() => navigate(`/student/courses/${numericCourseId}`)}
+                >
+                  <IconEye className="size-4" aria-hidden="true" />
+                  Preview as student
+                </Button>
+              ) : null}
+              <PermissionGate allow={perms.canManageContent}>
+                <Button
+                  type="button"
+                  size="sm"
+                  className={BANNER_PRIMARY_ACTION_CLASS}
+                  onClick={() => setCreateOpen(true)}
+                >
+                  <IconPlus className="size-4" aria-hidden="true" />
+                  Add module
+                </Button>
+              </PermissionGate>
+            </>
+          }
+          menu={
+            <CourseBannerMenu
+              course={course}
+              canPublish={perms.canPublishContent}
+              onTogglePublish={() => requestCoursePublish(course)}
+            />
+          }
         />
       }
     >
@@ -612,45 +868,96 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
           aria-labelledby={undefined}
           aria-label="Content"
         >
-          <div className="flex items-center justify-between gap-3">
+          {perms.canManageContent && bankQuestionId && numericCourseId != null && (
+            <SendToLessonCard
+              courseId={numericCourseId}
+              bankQuestionId={bankQuestionId}
+              modules={modules}
+              onAddModule={() => setCreateOpen(true)}
+              onCancel={() =>
+                setSearchParams(
+                  (prev) => {
+                    const next = new URLSearchParams(prev);
+                    next.delete("bankQuestionId");
+                    return next;
+                  },
+                  { replace: true },
+                )
+              }
+            />
+          )}
+          {!perms.canManageContent && bankQuestionId && (
+            <Alert>
+              <AlertDescription>
+                Only the course lead or a unit admin can add activities to this course. Ask them to
+                send this question from Question Maker.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {perms.canManageContent && (
+            <CourseNextSteps
+              scope={`course-${course.id}`}
+              steps={setupSteps({
+                hasModule: moduleCounts.all > 0,
+                hasLesson: (course.contentCounts?.lessons ?? 0) > 0,
+                hasActivity: (course.contentCounts?.activities ?? 0) > 0,
+                published: course.isPublished && publishedModules > 0,
+                publishDetail: !course.isPublished
+                  ? "Publish the course, then a module with its lessons. Students only see what is published."
+                  : publishedModules > 0
+                    ? "Students can see this course and its published modules."
+                    : "The course is published. Publish a module with its lessons so students see it.",
+                actions: {
+                  module: { onSelect: () => setCreateOpen(true) },
+                  // A lesson or activity is added from inside a module.
+                  lesson: firstModuleHref ? { href: firstModuleHref } : undefined,
+                  activity: firstModuleHref ? { href: firstModuleHref } : undefined,
+                  publish: !perms.canPublishContent
+                    ? undefined
+                    : !course.isPublished
+                      ? { onSelect: () => requestCoursePublish(course) }
+                      : firstUnpublishedModule
+                        ? { onSelect: () => requestModulePublish(firstUnpublishedModule) }
+                        : undefined,
+                },
+              })}
+            />
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5">
-              <h2 className="text-lg font-semibold text-foreground">Modules</h2>
+              <h2 className="text-lg font-semibold text-foreground">
+                Modules
+                <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+                  ({moduleCounts.all})
+                </span>
+              </h2>
               <HelpHint {...AI_TUTOR_HELP.publishingHierarchy} LinkComponent={Link} />
             </div>
-            <div className="flex items-center gap-2">
-              {/* #1660: TA excluded — a TA already has a real (non-preview)
-                  view of this course via /student, not a preview of someone
-                  else's. */}
-              {perms.canPreviewAsStudent && numericCourseId != null ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <ListSearchInput
+                value={search}
+                label="Search modules"
+                placeholder="Search modules…"
+                onSearchChange={setModuleSearch}
+              />
+              <PermissionGate allow={perms.canManageContent}>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => navigate(`/student/courses/${numericCourseId}`)}
+                  onClick={() => handleImportOpenChange(true)}
                 >
-                  <IconEye className="size-4" aria-hidden="true" />
-                  Preview as student
+                  <IconDownload className="size-4" aria-hidden="true" />
+                  Import
                 </Button>
-              ) : null}
-              <PermissionGate allow={perms.canManageContent}>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleImportOpenChange(true)}
-                  >
-                    <IconDownload className="size-4" aria-hidden="true" />
-                    Import
-                  </Button>
-                  <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-                    <IconPlus className="size-4" aria-hidden="true" />
-                    Add module
-                  </Button>
-                </div>
               </PermissionGate>
             </div>
           </div>
+          {searching && perms.canManageContent ? (
+            <p className="text-sm text-muted-foreground">Clear the search to reorder modules.</p>
+          ) : null}
 
           <PermissionGate allow={perms.canManageContent}>
             <Dialog
@@ -663,8 +970,8 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
                 <DialogHeader>
                   <DialogTitle>Add module</DialogTitle>
                   <DialogDescription>
-                    Create a new module in {course.title}. Add lessons and activities to it once it
-                    exists.
+                    A module is a unit of {course.title}, like "Intro to Python". Its lessons are
+                    the topics inside it, like "Variables" and "Loops".
                   </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onCreateModule} className="grid gap-4 py-2">
@@ -674,7 +981,7 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
                       id="new-module-title"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="e.g. Getting started"
+                      placeholder="e.g. Intro to Python"
                       autoFocus
                       required
                     />
@@ -910,38 +1217,30 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
             </Dialog>
           </PermissionGate>
 
-          <div className="mb-4 flex flex-wrap items-center gap-3">
-            <ListSearchInput
-              value={search}
-              label="Search modules"
-              placeholder="Search modules…"
-              onSearchChange={setModuleSearch}
-            />
-            {searching && perms.canManageContent ? (
-              <p className="text-sm text-muted-foreground">Clear the search to reorder modules.</p>
-            ) : null}
-          </div>
-
           {oModules.length === 0 ? (
             <Card>
               <EmptyState
                 icon={<IconLayoutGrid size={22} aria-hidden="true" />}
                 title={searching ? "No modules match your search." : "No modules yet."}
+                description={
+                  searching || !perms.canManageContent
+                    ? undefined
+                    : "Add a module, or import one from another course to get started."
+                }
               />
             </Card>
           ) : (
             <SortableProvider
               ids={oModules.map((m) => m.id)}
               onReorder={reorderModulesList}
-              strategy="grid"
+              strategy="list"
               disabled={
                 !perms.canManageContent || modulesTotal < 2 || reorderingModules || searching
               }
             >
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <ContentList label="Modules">
                 {oModules.map((m, idx) => {
-                  const canPublish = course?.isPublished;
-                  const blocked = !m.isPublished && !canPublish;
+                  const blocked = !m.isPublished && !course?.isPublished;
                   const tooltipMessage = blocked
                     ? `Publish ${m.title} after publishing ${course?.title ?? "the parent course"}.`
                     : null;
@@ -950,15 +1249,19 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
                   return (
                     <SortableItem key={m.id} id={m.id} disabled={!canReorder}>
                       {({ handleProps }) => (
-                        <ModuleCard
+                        <ContentListRow
+                          kind="Module"
                           // Absolute ordinal, so numbering continues across
                           // pages instead of restarting at 1 on page 2.
-                          index={absoluteOrdinal(page, pageSize, idx)}
-                          title={m.title}
-                          description={m.description}
+                          orderLabel={String(absoluteOrdinal(page, pageSize, idx) + 1).padStart(
+                            2,
+                            "0",
+                          )}
+                          title={titleName(m.title)}
+                          summary={m.description}
+                          href={`/instructor/module/${m.id}`}
                           accentColor={accentColor}
                           isPublished={m.isPublished}
-                          onClick={() => navigate(`/instructor/module/${m.id}`)}
                           leading={
                             canReorder ? (
                               <DragHandle
@@ -967,22 +1270,19 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
                               />
                             ) : undefined
                           }
-                          actions={
+                          menu={
                             perms.canPublishContent || perms.canManageContent ? (
                               <PublishMenu
                                 isPublished={m.isPublished}
                                 pending={busy}
                                 blockedReason={tooltipMessage}
                                 itemLabel="module"
+                                itemTitle={titleName(m.title)}
                                 onToggle={
                                   perms.canPublishContent
                                     ? () => {
                                         if (busy || blocked) return;
-                                        setPendingPublish({
-                                          id: m.id,
-                                          isPublished: m.isPublished,
-                                          title: m.title,
-                                        });
+                                        requestModulePublish(m);
                                       }
                                     : undefined
                                 }
@@ -992,9 +1292,8 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
                                 onDelete={
                                   perms.canManageContent ? () => setDeletingModule(m) : undefined
                                 }
-                                // Cross-page move: drag can only reach rows
-                                // on this page, so anything further needs an
-                                // explicit destination (#1207).
+                                // Cross-page move: drag can only reach rows on
+                                // this page (#1207).
                                 onMove={
                                   perms.canManageContent && modulesTotal > 1 && !searching
                                     ? () => setMovingModule(m)
@@ -1008,7 +1307,7 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
                     </SortableItem>
                   );
                 })}
-              </div>
+              </ContentList>
             </SortableProvider>
           )}
 
@@ -1077,33 +1376,28 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
           if (movingModule) return moveModule(movingModule.id, position);
         }}
       />
-      <ConfirmDialog
-        open={pendingPublish !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingPublish(null);
-        }}
-        title={
-          pendingPublish
-            ? pendingPublish.isPublished
-              ? `Unpublish "${pendingPublish.title}"?`
-              : `Publish "${pendingPublish.title}"?`
-            : ""
-        }
-        description={
-          pendingPublish
-            ? pendingPublish.isPublished
-              ? "Students will lose access to this content."
-              : "Students will be able to see this content."
-            : ""
-        }
-        confirmLabel={pendingPublish?.isPublished ? "Unpublish" : "Publish"}
-        variant={pendingPublish?.isPublished ? "destructive" : "default"}
+      <PublishConfirmDialog
+        target={pendingPublish}
+        onCancel={() => setPendingPublish(null)}
         onConfirm={() => {
           if (!pendingPublish) return;
-          void togglePublish(pendingPublish.id, pendingPublish.isPublished);
+          void confirmModulePublish(pendingPublish, alsoPublishLessons, cascadeLessons);
           setPendingPublish(null);
         }}
-      />
+      >
+        {cascadeLessons?.length === 0 ? null : (
+          <Label className="flex items-center gap-2 text-sm font-normal">
+            <Checkbox
+              checked={alsoPublishLessons}
+              onCheckedChange={(checked) => setAlsoPublishLessons(checked === true)}
+            />
+            {cascadeLessons
+              ? `Also publish its ${cascadeLessons.length} ${cascadeLessons.length === 1 ? "lesson" : "lessons"}`
+              : "Also publish its lessons"}
+          </Label>
+        )}
+      </PublishConfirmDialog>
+      {coursePublishDialog}
     </DetailPageScaffold>
   );
 }

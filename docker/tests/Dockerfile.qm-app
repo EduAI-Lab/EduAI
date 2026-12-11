@@ -118,6 +118,10 @@ COPY apps/extensions/question-maker/app/frontend/package.json \
      ./apps/extensions/question-maker/app/frontend/
 COPY apps/extensions/question-maker/app/frontend/vite.config.ts \
      ./apps/extensions/question-maker/app/frontend/
+# vite.config.ts imports the shared theme bootstrap script (#2356), and
+# `vite preview` loads the config, so the file must exist here too. It has no
+# imports of its own, so this one file is enough.
+COPY packages/ui/src/lib/theme-bootstrap.ts ./packages/ui/src/lib/
 
 ENV PATH="/app/node_modules/.bin:${PATH}"
 

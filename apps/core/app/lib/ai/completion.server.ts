@@ -15,6 +15,11 @@ import {
 } from "~/lib/ai/providers";
 import { resolveActiveChatModel } from "~/lib/ai/providers.server";
 import {
+  CLOUD_PROVIDERS_DISABLED_MESSAGE,
+  areCloudProvidersEnabled,
+  isModelBlockedByCloudPolicy,
+} from "~/lib/ai/cloud-providers.server";
+import {
   classifyProviderFailure,
   createProviderFailure,
   providerErrorDiagnostic,
@@ -27,6 +32,7 @@ import { composeSecurityPrompt, sanitizeSystemPrompt } from "~/lib/ai/prompt-saf
 import type { UserProviderSettings } from "~/lib/ai/provider-types";
 import { clientApiKeysBodySchema, toUserProviderSettings } from "~/lib/chat-api-keys.schema";
 import { getUserProviderSettings } from "~/lib/user-provider-settings.server";
+import { completionPlatformKey } from "~/lib/assistant/user-ai-keys.server";
 
 const DEFAULT_TEMPERATURE = 0.2;
 const DEFAULT_MAX_TOKENS = 8192;
@@ -396,7 +402,7 @@ export type CompletionModelPolicyResult =
       modelId: string;
       parsedModel: NonNullable<ReturnType<typeof parseModelIdentifier>>;
     }
-  | { ok: false; status: 400 | 422 | 503; error: string };
+  | { ok: false; status: 400 | 403 | 422 | 503; error: string };
 
 /** Resolve concrete completion models through the active Core catalog. */
 export async function resolveCompletionModelPolicy(
@@ -412,6 +418,9 @@ export async function resolveCompletionModelPolicy(
   }
 
   try {
+    if (await isModelBlockedByCloudPolicy(modelIdentifier)) {
+      return { ok: false, status: 403, error: CLOUD_PROVIDERS_DISABLED_MESSAGE };
+    }
     const activeModel = await resolveActiveChatModel(modelIdentifier);
     if (!activeModel) {
       return {
@@ -508,6 +517,8 @@ export const DEFAULT_FLEET_FALLBACK_MODELS = "openai:gpt-4o-mini,google:gemini-2
 export async function resolveFleetFallbackModel(
   userSettings: UserProviderSettings,
 ): Promise<Extract<CompletionModelPolicyResult, { ok: true }> | null> {
+  // Every fallback candidate is a cloud provider; none qualifies while cloud is off.
+  if (!(await areCloudProvidersEnabled())) return null;
   const configured = process.env.COMPLETION_FLEET_FALLBACK_MODELS?.trim();
   const candidates = (configured || DEFAULT_FLEET_FALLBACK_MODELS)
     .split(",")
@@ -636,6 +647,21 @@ export async function runCompletion(request: CompletionRequest) {
       mergedSettings.isEnabled = rawRequestSettings.isEnabled;
     }
     mergedApiKeys[provider] = mergedSettings;
+  }
+
+  // #1899: with no key in the request or saved for the user, fall back to the
+  // deployment's own key, the same last tier as `resolveProviderKey`. Only a
+  // request-sent `false` disables it: a keyless stored row defaults to disabled.
+  const selectedSettings = mergedApiKeys[parsedModel.providerId];
+  if (!selectedSettings?.apiKey) {
+    const platformKey = completionPlatformKey(parsedModel.providerId);
+    if (platformKey) {
+      mergedApiKeys[parsedModel.providerId] = {
+        ...selectedSettings,
+        apiKey: platformKey,
+        isEnabled: apiKeysParsed.data[parsedModel.providerId]?.isEnabled !== false,
+      };
+    }
   }
 
   const validatedApiKeys = mergeLocalInferenceFromEnv(

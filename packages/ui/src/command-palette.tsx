@@ -237,13 +237,13 @@ export function CommandSearchButton({
       onClick={handle}
       aria-label="Open command palette"
       className={cn(
-        "flex h-9 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-sm text-muted-foreground shadow-sm transition-colors cursor-pointer hover:bg-muted",
+        "flex h-10 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm text-muted-foreground shadow-sm transition-colors cursor-pointer hover:bg-muted",
         className,
       )}
     >
-      <IconSearch className="size-3.5" />
+      <IconSearch className="size-[18px]" />
       <span className="hidden sm:inline">{label}</span>
-      <kbd className="ml-1 hidden items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium sm:inline-flex">
+      <kbd className="ml-1 hidden items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium sm:inline-flex">
         {shortcut}
       </kbd>
     </button>

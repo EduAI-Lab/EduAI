@@ -146,7 +146,36 @@ export function currentLauncherApp(model: NavShellModel): LauncherApp | undefine
   return model.launcherApps.find((app) => app.id === model.currentAppId);
 }
 
-/** "Core", "AI Tutor", … for the rail tile and the mobile header. */
+/** The "EduAI" entry from the launcher list, for the permanent top tile (#2351). */
+export function coreLauncherApp(model: NavShellModel): LauncherApp | undefined {
+  return model.launcherApps.find((app) => app.id === "core");
+}
+
+/**
+ * Every permanent top platform tile for this role (#2351 round 4): EduAI
+ * plus every other app the role can see — already filtered by
+ * `visibleAppsForRole` before this point (e.g. `QUESTION_MAKER_ROLES` keeps
+ * Question Maker off a student's list). Every one of them is always shown,
+ * regardless of which is current; the current one is only highlighted, not
+ * singled out. Course Chat never gets its own tile here — it's one of
+ * Core's own pages, not a platform of its own.
+ */
+export function platformTiles(model: NavShellModel): LauncherApp[] {
+  return model.launcherApps.filter((app) => app.id !== "course-chat");
+}
+
+/**
+ * Whether the model's current page is on the EduAI side (Core itself, or its
+ * `/chat` pages — Ask AI is just one of Core's own pages, not a platform of
+ * its own, #2351). Course Chat only gets its own `currentAppId`
+ * ("course-chat") for admin/unit admin; every other role stays on "core"
+ * there with chat entries merged in, so this checks both.
+ */
+export function isOnCorePlatform(model: NavShellModel): boolean {
+  return model.currentAppId === "core" || model.currentAppId === "course-chat";
+}
+
+/** "EduAI", "AI Tutor", … for the rail tile and the mobile header. */
 export function launcherShortName(app: LauncherApp | undefined): string {
   return app?.shortName ?? app?.name ?? "Apps";
 }

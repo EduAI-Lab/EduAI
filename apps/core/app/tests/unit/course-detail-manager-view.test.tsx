@@ -175,6 +175,7 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof CourseDetailMa
     onDeleteMaterial: vi.fn().mockResolvedValue(undefined),
     courseId: "c1",
     currentUserId: "user-instructor",
+    canPreviewAsStudent: false,
     ...overrides,
   };
 }
@@ -193,6 +194,12 @@ function renderView(
     </MemoryRouter>,
   );
   return props;
+}
+
+function detailsSection(): HTMLElement {
+  return within(screen.getByRole("region", { name: /overview/i }))
+    .getByRole("heading", { name: "Course details" })
+    .closest("section") as HTMLElement;
 }
 
 let mockFetch: ReturnType<typeof vi.fn>;
@@ -238,9 +245,33 @@ describe("CourseDetailManagerView — tabs and overview", () => {
     expect(screen.getAllByText("No TAs assigned").length).toBeGreaterThan(0);
   });
 
-  it("shows the AI response style summary when the course has AI config", () => {
+  it("says custom instructions are set when the course has instructions but no style tags", () => {
     renderView();
-    expect(screen.getByTestId("response-style-summary")).toBeInTheDocument();
+    expect(screen.getByText("Custom instructions are set.")).toBeInTheDocument();
+  });
+
+  it("shows the AI response style summary when the course has style tags", () => {
+    renderView({ course: { ...COURSE, responseStyleTags: ["concise"] } });
+    expect(screen.getAllByTestId("response-style-summary").length).toBeGreaterThan(0);
+  });
+
+  it("shows the department and Published/Unpublished, never Active/Inactive, on the banner and in Course details", () => {
+    renderView({ course: { ...COURSE, isActive: false, isPublished: false } });
+    const banner = screen.getByRole("banner");
+    expect(banner).toHaveTextContent("COSC 101 · 2025-26W1 · COSC");
+    expect(within(banner).getByText("Unpublished")).toBeInTheDocument();
+    expect(within(banner).queryByText(/^(Active|Inactive)$/)).not.toBeInTheDocument();
+    const details = detailsSection();
+    expect(within(details).getByText("COSC")).toBeInTheDocument();
+    expect(within(details).getByText("Unpublished")).toBeInTheDocument();
+    expect(within(details).queryByText(/^(Active|Inactive)$/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the shell's course menu the only navigation named for the course", () => {
+    renderView();
+    // E2E finds the menu by a substring of its name; a second "Course …" nav made it ambiguous.
+    expect(screen.getAllByRole("navigation", { name: /course/i })).toHaveLength(1);
+    expect(screen.getByRole("navigation", { name: "Quick links" })).toBeInTheDocument();
   });
 
   it("renders the chat history tab content", () => {
@@ -852,13 +883,57 @@ describe("CourseDetailManagerView — TAs tab", () => {
 });
 
 describe("CourseDetailManagerView — settings (RAG) tab", () => {
+  it("saves only the new course's search settings after a course switch (#2318)", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
+    const props = baseProps();
+    const view = (course: CourseDetailManagerCourse) => (
+      <MemoryRouter initialEntries={[`${TEST_COURSE_PATH}?tab=settings`]}>
+        <PolicyProvider policies={{}}>
+          <CourseDetailManagerView {...props} course={course} courseId={course.id} />
+        </PolicyProvider>
+      </MemoryRouter>
+    );
+    const { getByLabelText, rerender } = render(view(COURSE));
+    const results = () => getByLabelText(/results per question/i);
+    fireEvent.change(results(), { target: { value: "7" } });
+    rerender(view({ ...COURSE }));
+    expect(results()).toHaveValue(7);
+
+    rerender(
+      view({
+        ...COURSE,
+        id: "c2",
+        ragTopK: 12,
+        ragSimilarityThreshold: 0.8,
+        courseScopeGuardrailEnabled: true,
+        aiAssistantEnabled: false,
+      }),
+    );
+    expect(results()).toHaveValue(12);
+    expect(screen.getByLabelText(/minimum match relevance/i)).toHaveValue(0.8);
+    expect(screen.getByRole("switch", { name: /restrict ask ai/i })).toBeChecked();
+    expect(screen.getByRole("switch", { name: /answer from this course/i })).not.toBeChecked();
+    fireEvent.change(results(), { target: { value: "11" } });
+    fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
+    const patches = mockFetch.mock.calls.filter(([, init]) => init?.method === "PATCH");
+    expect(patches).toHaveLength(1);
+    expect(patches[0][0]).toBe("/api/courses/c2/rag-settings");
+    expect(JSON.parse(patches[0][1].body)).toEqual({
+      ragTopK: 11,
+      ragSimilarityThreshold: 0.8,
+      courseScopeGuardrailEnabled: true,
+      aiAssistantEnabled: false,
+    });
+  });
+
   it("shows the course-scope toggle off by default and persists it when enabled", async () => {
     mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
     renderView();
     openCourseSection(/settings/i);
 
     const toggle = screen.getByRole("switch", {
-      name: /restrict course chat to this course/i,
+      name: /restrict ask ai to this course/i,
     });
     expect(toggle).toHaveAttribute("aria-checked", "false");
 
@@ -887,7 +962,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
     openCourseSection(/settings/i);
 
     const toggle = screen.getByRole("switch", {
-      name: /restrict course chat to this course/i,
+      name: /restrict ask ai to this course/i,
     });
     expect(toggle).toHaveAttribute("aria-checked", "true");
 
@@ -918,9 +993,7 @@ describe("CourseDetailManagerView — settings (RAG) tab", () => {
 
     expect(screen.getByText(/turned off for the whole platform/i)).toBeInTheDocument();
     // Still editable, so an instructor can set it ahead of the platform switch.
-    expect(
-      screen.getByRole("switch", { name: /restrict course chat to this course/i }),
-    ).toBeEnabled();
+    expect(screen.getByRole("switch", { name: /restrict ask ai to this course/i })).toBeEnabled();
   });
 
   it("shows no platform warning while the platform policy is on (#1938)", () => {
@@ -1008,6 +1081,11 @@ describe("CourseDetailManagerView — instructor candidate fetch gating (#1840 r
 });
 
 describe("CourseDetailManagerView — access-gated visibility", () => {
+  it.each([true, false])("uses teaching eligibility (%s) for an administrator", (eligible) => {
+    renderView({ access: "admin", canPreviewAsStudent: eligible });
+    expect(Boolean(screen.queryByRole("button", { name: "View as student" }))).toBe(eligible);
+  });
+
   it("shows the settings tab for unit-admin course access", () => {
     renderView({ access: "unit" });
     expect(getCourseNavEntry(/^settings$/i)).toBeInTheDocument();
@@ -1018,6 +1096,14 @@ describe("CourseDetailManagerView — access-gated visibility", () => {
     openCourseSection(/enrollments/i);
     expect(screen.queryByRole("button", { name: /remove student/i })).not.toBeInTheDocument();
     expect(screen.queryByText("Add students")).not.toBeInTheDocument();
+  });
+
+  it("drops the Add students setup step when the manage-enrollments grant is off (#2162)", () => {
+    renderView({ access: "instructor" }, { "instructors.canManageEnrollments": false });
+    expect(screen.queryByText("Add students")).not.toBeInTheDocument();
+    cleanup();
+    renderView({ access: "instructor" });
+    expect(screen.getByText("Add students")).toBeInTheDocument();
   });
 
   it("hides the TAs and settings tabs for a plain TA access level", () => {
@@ -1090,5 +1176,38 @@ describe("CourseDetailManagerView — a retry the server refuses (#1749)", () =>
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
 
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+});
+
+describe("CourseDetailManagerView — overview status and publish (#2136)", () => {
+  it.each([
+    { isPublished: false, button: "Publish course", confirm: "Publish", expected: true },
+    { isPublished: true, button: "Unpublish course", confirm: "Unpublish", expected: false },
+  ])(
+    "toggles publish from Course details (isPublished=$isPublished)",
+    async ({ isPublished, button, confirm, expected }) => {
+      const onPublishChange = vi.fn(async () => {});
+      renderView({ access: "admin", course: { ...COURSE, isPublished }, onPublishChange });
+      fireEvent.click(within(detailsSection()).getByRole("button", { name: button }));
+      fireEvent.click(await screen.findByRole("button", { name: confirm }));
+      await waitFor(() => expect(onPublishChange).toHaveBeenCalledWith(expected));
+    },
+  );
+
+  it("has no publish button in Course details without onPublishChange", () => {
+    renderView({ access: "admin", onPublishChange: undefined });
+    expect(
+      within(detailsSection()).queryByRole("button", { name: /publish course/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links both Edit links to Settings and keeps Upload material off the banner", () => {
+    renderView({ access: "admin" });
+    for (const name of ["Edit course description", "Edit AI response style"]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toContain("tab=settings");
+    }
+    expect(
+      within(screen.getByRole("banner")).queryByRole("button", { name: /upload material/i }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Course } from "~/lib/types";
+import type { Course, SubmissionRow } from "~/lib/types";
 import {
   aggregateProgress,
   completedCourses,
+  correctAnswerPercentage,
   findResumeCourse,
   firstNameOf,
   inProgressCourses,
@@ -89,5 +90,23 @@ describe("toDashboardCourseRow", () => {
 
   it("omits the progress label when the course has no progress data", () => {
     expect(toDashboardCourseRow(course(8)).progressLabel).toBeNull();
+  });
+});
+
+describe("correctAnswerPercentage", () => {
+  const sub = (activityId: number, isCorrect: boolean | null) =>
+    ({ activityId, isCorrect }) as SubmissionRow;
+
+  it("counts each activity once, correct if ever answered correctly", () => {
+    expect(correctAnswerPercentage([sub(1, false), sub(1, true), sub(2, true), sub(3, null)])).toBe(
+      100,
+    );
+  });
+  it("rates distinct activities", () => {
+    expect(correctAnswerPercentage([sub(1, false), sub(2, true)])).toBe(50);
+  });
+  it("is null when nothing is graded", () => {
+    expect(correctAnswerPercentage([sub(1, null)])).toBeNull();
+    expect(correctAnswerPercentage([])).toBeNull();
   });
 });

@@ -47,6 +47,7 @@ vi.mock("../hooks/useQmPermissions", () => ({
 vi.mock("../services/questionBankService", () => ({
   questionBankService: {
     listBanks: vi.fn(),
+    updateBank: vi.fn(),
     deleteBank: vi.fn(),
     removeQuestionFromBank: vi.fn(),
   },
@@ -81,8 +82,14 @@ vi.mock("../components/question-bank/QuestionBank", () => ({
 }));
 
 vi.mock("../components/question-bank/AddQuestionsToBankDialog", () => ({
-  AddQuestionsToBankDialog: ({ open }: { open: boolean }) =>
-    open ? <div data-testid="add-dialog-open" /> : null,
+  AddQuestionsToBankDialog: ({
+    open,
+    initialTopicIds,
+  }: {
+    open: boolean;
+    initialTopicIds?: string[];
+  }) =>
+    open ? <div data-testid="add-dialog-open" data-topics={initialTopicIds?.join(",")} /> : null,
 }));
 
 vi.mock("../components/questions/QuestionModal", () => ({
@@ -102,6 +109,7 @@ vi.mock("../components/ui/DeleteConfirmationModal", () => ({
 }));
 
 import { questionBankService } from "../services/questionBankService";
+import { courseService } from "../services/courseService";
 import { questionService } from "../services/questionService";
 
 function renderPage(bankId = "bank_1") {
@@ -121,6 +129,7 @@ describe("BankDetailPage", () => {
   });
 
   beforeEach(() => {
+    vi.mocked(courseService.getCourseTopics).mockResolvedValue([]);
     vi.mocked(questionBankService.listBanks).mockResolvedValue([
       {
         id: "bank_1",
@@ -147,6 +156,38 @@ describe("BankDetailPage", () => {
     expect(questionService.getQuestionsPage).toHaveBeenCalledWith(
       expect.objectContaining({ courseId: 9, questionBankId: "bank_1" }),
     );
+  });
+
+  it("edits saved bank topics and passes the updated defaults to the add dialog", async () => {
+    const bank = {
+      id: "bank_1",
+      courseId: 9,
+      name: "Midterm",
+      isDefault: false,
+      topicIds: ["loops"],
+    };
+    vi.mocked(questionBankService.listBanks).mockResolvedValue([bank]);
+    vi.mocked(courseService.getCourseTopics).mockResolvedValue([
+      { id: "loops", name: "Loops", courseId: 9, createdAt: "", updatedAt: "" },
+      { id: "data", name: "Data", courseId: 9, createdAt: "", updatedAt: "" },
+    ]);
+    vi.mocked(questionBankService.updateBank).mockResolvedValue({ ...bank, topicIds: ["data"] });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit bank topics" }));
+    const loops = await screen.findByRole("checkbox", { name: "Loops" });
+    expect(loops).toBeChecked();
+    fireEvent.click(loops);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Data" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save topics" }));
+    await waitFor(() => {
+      expect(questionBankService.updateBank).toHaveBeenCalledWith(9, "bank_1", {
+        topicIds: ["data"],
+      });
+      expect(screen.queryByRole("button", { name: "Save topics" })).not.toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add question" }));
+    expect(screen.getByTestId("add-dialog-open")).toHaveAttribute("data-topics", "data");
   });
 
   it("shows not found when the bank id is missing from the course", async () => {

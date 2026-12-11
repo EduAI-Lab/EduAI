@@ -15,7 +15,6 @@ const navigate = vi.fn();
 const startTour = vi.fn();
 const logout = vi.fn();
 const refresh = vi.fn();
-const revalidateCloud = vi.fn().mockResolvedValue(undefined);
 const openBugReport = vi.fn();
 let bugReportValue: { openBugReport: () => void } | null = { openBugReport };
 let coursesValue: any[] = [];
@@ -23,7 +22,7 @@ let isCoursesLoadingValue = false;
 let userValue: any = { id: "1", name: "Ada", email: "ada@example.com", role: "instructor" };
 const { toastErrorFn, toastFn, createCourse } = vi.hoisted(() => {
   const toastErrorFn = vi.fn();
-  const toastFn = Object.assign(vi.fn(), { error: toastErrorFn });
+  const toastFn = Object.assign(vi.fn(), { error: toastErrorFn, dismiss: vi.fn() });
   return { toastErrorFn, toastFn, createCourse: vi.fn() };
 });
 
@@ -44,10 +43,14 @@ let capturedShellProps: any = null;
 // and a stub would assert nothing.
 vi.mock("@eduai/ui", async (importOriginal) => ({
   OnboardingChecklist: (await importOriginal<any>()).OnboardingChecklist,
+  GettingStartedButton: (await importOriginal<any>()).GettingStartedButton,
   PageTourButton: (await importOriginal<any>()).PageTourButton,
+  BugReportTriggerButton: (await importOriginal<any>()).BugReportTriggerButton,
   useHistoryOnOpen: (await importOriginal<any>()).useHistoryOnOpen,
   termLabel: (await importOriginal<any>()).termLabel,
   visibleAppsForRole: (await importOriginal<any>()).visibleAppsForRole,
+  appRailEntries: (await importOriginal<any>()).appRailEntries,
+  railListsApps: (await importOriginal<any>()).railListsApps,
   // Real help button + resolver: the modal's tour wiring is what's asserted below.
   PageHelpButton: (await importOriginal<any>()).PageHelpButton,
   resolvePageHelp: (await importOriginal<any>()).resolvePageHelp,
@@ -131,7 +134,6 @@ vi.mock("@/hooks/useCourses", () => ({
 
 vi.mock("@/hooks/useAiServicesStatus", () => ({
   useAiServicesStatus: () => ({ cloud: { state: "online" }, ubc: { state: "online" }, refresh }),
-  revalidateCloud: (...args: unknown[]) => revalidateCloud(...args),
 }));
 
 vi.mock("@/contexts/BugReportContext", () => ({
@@ -159,6 +161,8 @@ vi.mock("@/components/command/CommandPalette", () => ({
 vi.mock("@/lib/apps", () => ({
   CURRENT_APP_ID: "question-maker",
   getLauncherApps: () => [
+    { id: "core", name: "EduAI", url: "https://core.test/" },
+    { id: "course-chat", name: "Ask AI", url: "https://core.test/chat" },
     { id: "question-maker", name: "Question Maker", url: "/", roles: ["TA", "INSTRUCTOR"] },
     { id: "admin-only", name: "Admin only", url: "/", roles: ["ADMIN"] },
   ],
@@ -192,6 +196,18 @@ afterEach(() => {
 const COURSE_42 = { id: 42, code: "BIOL 116", name: "Intro Biology", term: "W1", year: 2026 };
 
 describe("QmAppLayout", () => {
+  it("shows the Getting started button in the header on a non-dashboard route and sends it to /dashboard (#2070)", () => {
+    pathnameValue = "/courses";
+    userValue = { ...userValue, role: "INSTRUCTOR" };
+    render(<QmAppLayout />);
+    fireEvent.click(
+      within(screen.getByTestId("header-actions")).getByRole("button", {
+        name: "Show getting started checklist",
+      }),
+    );
+    expect(navigate).toHaveBeenCalledWith("/dashboard");
+  });
+
   it("renders the dashboard title for /dashboard", () => {
     pathnameValue = "/dashboard";
     render(<QmAppLayout />);
@@ -256,6 +272,8 @@ describe("QmAppLayout", () => {
     };
     render(<QmAppLayout />);
     expect(capturedShellProps.model.launcherApps.map((app: any) => app.id)).toEqual([
+      "core",
+      "course-chat",
       "question-maker",
     ]);
     expect(capturedShellProps.model.user.role).toBe("TA");
@@ -316,8 +334,14 @@ describe("QmAppLayout", () => {
 
   it("offers the bug report from the Help tray when a BugReportContext is present", () => {
     render(<QmAppLayout />);
-    expect(screen.queryByLabelText("Report a bug")).toBeNull();
     capturedShellProps.model.onReportBug();
+    expect(openBugReport).toHaveBeenCalled();
+  });
+
+  it("offers the bug report from the header's icon button (#2020)", () => {
+    render(<QmAppLayout />);
+    const header = screen.getByTestId("header-actions");
+    fireEvent.click(within(header).getByRole("button", { name: "Report a bug" }));
     expect(openBugReport).toHaveBeenCalled();
   });
 
@@ -325,13 +349,19 @@ describe("QmAppLayout", () => {
     bugReportValue = null;
     render(<QmAppLayout />);
     expect(capturedShellProps.model.onReportBug).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
   });
 
   it("makes Courses and Help trays and puts Back to EduAI in the Account tray", () => {
     render(<QmAppLayout />);
     const { model } = capturedShellProps;
+    // #2351 (round 4): the rail's own entries no longer carry a link back to
+    // EduAI — the permanent top tiles (built from model.launcherApps) do.
+    // Ask AI is restored as a regular link (review on #2360) since it isn't
+    // one of those tiles — it's part of Core, not a platform of its own.
     expect(model.entries.map((entry: any) => entry.tray ?? entry.link.label)).toEqual([
       "Dashboard",
+      "Ask AI",
       "help",
     ]);
     expect(model.helpLinks).toEqual([
@@ -343,13 +373,20 @@ describe("QmAppLayout", () => {
     ]);
   });
 
-  // Task 15: clicking the cloud chip now re-validates the key on demand
-  // first (revalidateCloud), then refreshes so the chip picks up the fresh
-  // cached verdict — it no longer just calls refresh() directly.
-  it("clicking the cloud chip revalidates the key, then refreshes", async () => {
+  it("gives the model EduAI for the top tiles, for every role including admin (#2351 round 4)", () => {
+    render(<QmAppLayout />);
+    expect(capturedShellProps.model.launcherApps.map((app: any) => app.id)).toContain("core");
+    cleanup();
+
+    userValue = { id: "2", name: "Ada", email: "ada@example.com", role: "ADMIN" };
+    render(<QmAppLayout />);
+    expect(capturedShellProps.model.launcherApps.map((app: any) => app.id)).toContain("core");
+  });
+
+  // #2275: a chip click only refreshes; QM no longer re-validates cloud keys.
+  it("clicking the status chip refreshes without a cloud-key check", async () => {
     render(<QmAppLayout />);
     fireEvent.click(screen.getByTestId("ai-indicators"));
-    expect(revalidateCloud).toHaveBeenCalled();
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 

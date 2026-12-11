@@ -11,7 +11,12 @@
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
     "format": "oxfmt .",
-    "format:check": "oxfmt --check ."
+    "format:check": "oxfmt --check .",
+    "test:qm-topic-files": "playwright test --config playwright.qm-topic.config.ts --grep @qm-topic-files",
+    "test:qm-generation-save": "playwright test --config playwright.qm-topic.config.ts --grep @qm-generation-save",
+    "test:qm-start-buttons": "playwright test --config playwright.qm-topic.config.ts --grep @qm-start-buttons",
+    "test:qm-topic-preferences": "playwright test --config playwright.qm-topic.config.ts --grep @qm-topic-preferences",
+    "test:qm-readable-drafts": "playwright test --config playwright.qm-topic.config.ts --grep @qm-readable-drafts"
   },
   "devDependencies": {
     "@playwright/test": "1.60.0",

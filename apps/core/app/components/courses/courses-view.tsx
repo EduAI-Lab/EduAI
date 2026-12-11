@@ -1,11 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { Link } from "react-router";
 import { IconPlus, IconBook } from "@tabler/icons-react";
 import {
   Button,
   Card,
   CardContent,
-  CourseCard,
   CourseListView,
   Dialog,
   DialogContent,
@@ -26,7 +24,6 @@ import {
   buildStatusFilterGroup,
   buildTermFilterGroup,
   buildDepartmentFilterGroup,
-  defaultColorIndexForCourse,
 } from "@eduai/ui";
 import { DatePickerField, termInfoFromDateInput, termLabelLong } from "@eduai/ui";
 import type { CourseListSection } from "@eduai/ui";
@@ -39,12 +36,13 @@ import type {
   UpdateCourseInput,
   CourseFilters,
 } from "~/hooks/api/use-courses";
-import { CourseCardCustomizePopover } from "~/components/courses/course-card-customize-popover";
-import { useCourseCardPreferences } from "~/hooks/use-course-card-preferences";
 import {
-  getCourseDisplayName,
-  resolveCourseAccentColor,
-} from "~/lib/courses/course-card-preferences";
+  CourseGridCard,
+  courseCardExtensions,
+  courseLinks,
+  managedCourseLinks,
+  type CourseKind,
+} from "~/components/dashboard/course-dashboard";
 import {
   PolicyTooltip,
   usePolicyGate,
@@ -167,6 +165,40 @@ export const COURSES_ROLE_CONFIG = {
 
 const NO_RESULTS_TEXT = "No courses match your search.";
 
+/**
+ * The dashboard's card (#2105) for admins and unit admins, who manage every
+ * course they see: the teaching menu with Edit and Delete, and the department
+ * pill the older card showed.
+ */
+function ManagedCourseCard({
+  course,
+  launcherRole,
+  departmentLabel,
+  onPublishToggle,
+  onEdit,
+  onDelete,
+  deleteDisabledReason,
+}: {
+  course: Course;
+  launcherRole: "ADMIN" | "UNIT_ADMIN";
+  departmentLabel?: string;
+  onPublishToggle: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  deleteDisabledReason?: string;
+}) {
+  return (
+    <CourseGridCard
+      course={{ ...course, callerEnrollmentRole: course.callerEnrollmentRole ?? null }}
+      kind="teaching"
+      canPublish
+      links={managedCourseLinks(course.id, launcherRole)}
+      extraBadges={departmentLabel ? [departmentLabel] : undefined}
+      menuActions={{ onPublishToggle, onEdit, onDelete, deleteDisabledReason }}
+    />
+  );
+}
+
 function NoResultsCard() {
   return (
     <Card>
@@ -215,6 +247,7 @@ function AdminCoursesBody({
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
   const [deletingCourse, setDeletingCourse] = useState<Course | null>(null);
   const [createDept, setCreateDept] = useState<string>("");
+  const [createSuffix, setCreateSuffix] = useState("");
   const [startDate, setStartDate] = useState<string>("");
   // Sep–Dec W1, Jan–Apr W2, May–Jun S1, Jul–Aug S2 — null until a date is picked.
   const termInfo = termInfoFromDateInput(startDate);
@@ -267,6 +300,7 @@ function AdminCoursesBody({
       return;
     }
     setCreateDept("");
+    setCreateSuffix("");
     setStartDate("");
     setSelectedInstructor("");
     setCreateOpen(false);
@@ -287,113 +321,130 @@ function AdminCoursesBody({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <PageHeading heading={config.heading} subheading="Manage all courses in the system" />
-
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <IconPlus className="w-4 h-4 mr-2" />
-              Create course
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Create new course</DialogTitle>
-              <DialogDescription>
-                The term is set automatically from the course's start date.
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleCreate} className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="create-name">Course name</Label>
-                <Input
-                  id="create-name"
-                  name="name"
-                  placeholder="Introduction to Computer Science"
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="create-dept">Course Code</Label>
-                <DepartmentCombobox
-                  departments={departmentOptions}
-                  value={createDept}
-                  onValueChange={setCreateDept}
-                  disabled={deptLoading}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="create-code">Course number</Label>
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
-                    {createDept || "—"}
-                  </span>
-                  <Input
-                    id="create-code"
-                    name="codeSuffix"
-                    placeholder="101"
-                    className="font-mono"
-                    required
-                  />
-                </div>
-                {createDept && (
-                  <p className="text-xs text-muted-foreground">
-                    Full code: <span className="font-mono">{createDept} 101</span>
-                  </p>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label>Section</Label>
-                  <Input name="section" placeholder="01" defaultValue="01" required />
-                </div>
-                <div className="grid gap-2">
-                  <Label>Start date</Label>
-                  <DatePickerField label="Start date" value={startDate} onChange={setStartDate} />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label>Term</Label>
-                {/* Derived from the start date, not picked: term and its academic-year
-                    label are two halves of one fact and must not disagree (#1088). */}
-                <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                  {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
-                </p>
-              </div>
-              <div className="grid gap-2">
-                <Label>Instructor</Label>
-                <Select value={selectedInstructor} onValueChange={setSelectedInstructor} required>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select instructor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {instructors.map((i) => (
-                      <SelectItem key={i.id} value={i.id}>
-                        {i.name ?? i.email}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>AI instructions</Label>
-                <Textarea name="aiInstructions" rows={2} />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={!selectedInstructor || !createDept || !startDate}>
-                  Create course
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+      <PageHeading heading={config.heading} subheading="Manage all courses in the system" />
 
       <CourseListView<Course>
+        actions={
+          <>
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <IconPlus className="w-4 h-4 mr-2" />
+                  Create course
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create new course</DialogTitle>
+                  <DialogDescription>
+                    The term is set automatically from the course's start date.
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleCreate} className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="create-name">Course name</Label>
+                    <Input
+                      id="create-name"
+                      name="name"
+                      placeholder="Introduction to Computer Science"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="create-dept">Course Code</Label>
+                    <DepartmentCombobox
+                      departments={departmentOptions}
+                      value={createDept}
+                      onValueChange={setCreateDept}
+                      disabled={deptLoading}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="create-code">Course number</Label>
+                    <div className="flex items-center gap-2">
+                      <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
+                        {createDept || "—"}
+                      </span>
+                      <Input
+                        id="create-code"
+                        name="codeSuffix"
+                        placeholder="101"
+                        className="font-mono"
+                        value={createSuffix}
+                        onChange={(e) => setCreateSuffix(e.target.value)}
+                        required
+                      />
+                    </div>
+                    {createDept && createSuffix.trim() && (
+                      <p className="text-xs text-muted-foreground">
+                        Full code:{" "}
+                        <span className="font-mono">
+                          {createDept} {createSuffix.trim()}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label>Section</Label>
+                      <Input name="section" placeholder="01" defaultValue="01" required />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Start date</Label>
+                      <DatePickerField
+                        label="Start date"
+                        value={startDate}
+                        onChange={setStartDate}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Term</Label>
+                    {/* Derived from the start date, not picked: term and its academic-year
+                    label are two halves of one fact and must not disagree (#1088). */}
+                    <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                      {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Instructor</Label>
+                    <Select
+                      value={selectedInstructor}
+                      onValueChange={setSelectedInstructor}
+                      required
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select instructor" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {instructors.map((i) => (
+                          <SelectItem key={i.id} value={i.id}>
+                            {i.name ?? i.email}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>AI instructions</Label>
+                    <Textarea name="aiInstructions" rows={2} />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={!selectedInstructor || !createDept || !startDate}
+                    >
+                      Create course
+                    </Button>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </>
+        }
         courses={courses}
         gridClassName="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
         getKey={(course) => course.id}
@@ -427,28 +478,13 @@ function AdminCoursesBody({
         }
         noResultsState={<NoResultsCard />}
         renderCard={(course) => (
-          <CourseCard
-            id={course.id}
-            code={course.code}
-            name={course.name}
-            description={course.description}
-            term={course.term}
-            year={course.year}
-            isPublished={course.isPublished}
-            department={course.department}
+          <ManagedCourseCard
+            course={course}
+            launcherRole="ADMIN"
             departmentLabel={course.department ? getDepartmentLabel(course.department) : undefined}
-            colorIndex={defaultColorIndexForCourse(course.id)}
-            href={`/courses/${course.id}`}
-            LinkComponent={Link}
-            actions={{
-              showPublish: config.cardActions.showPublish,
-              isPublished: course.isPublished,
-              onPublishToggle: () => onPublishToggle(course.id, !course.isPublished),
-              showEdit: config.cardActions.showEdit,
-              onEdit: () => setTimeout(() => setEditingCourse(course), 0),
-              showDelete: config.cardActions.showDelete,
-              onDelete: () => setTimeout(() => setDeletingCourse(course), 0),
-            }}
+            onPublishToggle={() => onPublishToggle(course.id, !course.isPublished)}
+            onEdit={() => setTimeout(() => setEditingCourse(course), 0)}
+            onDelete={() => setTimeout(() => setDeletingCourse(course), 0)}
           />
         )}
       />
@@ -463,7 +499,8 @@ function AdminCoursesBody({
               <strong>
                 {deletingCourse?.code} — {deletingCourse?.name}
               </strong>
-              ? This cannot be undone.
+              ? You can restore it later by creating a course with the same code, section and term.
+              Its Question Maker and AI Tutor content is deleted for good.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -657,140 +694,149 @@ function UnitAdminCoursesBody({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <PageHeading
-          heading={config.heading}
-          subheading={
-            <>
-              Managing: <span className="font-medium">{unitLabel}</span>
-            </>
-          }
-        />
-
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button disabled={authorizedDepts.length === 0}>
-              <IconPlus className="w-4 h-4 mr-2" />
-              Create course
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Create course</DialogTitle>
-              <DialogDescription>
-                New courses will be assigned to one of your authorized course codes.
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleCreate} className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="ua-name">Course name</Label>
-                <Input
-                  id="ua-name"
-                  name="name"
-                  placeholder="Introduction to Computer Science"
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="ua-dept">Course Code</Label>
-                {authorizedDepts.length === 1 ? (
-                  <>
-                    <input type="hidden" name="department" value={authorizedDepts[0].code} />
-                    <Input
-                      id="ua-dept"
-                      value={`${authorizedDepts[0].label} (${authorizedDepts[0].code})`}
-                      readOnly
-                      className="bg-muted"
-                    />
-                  </>
-                ) : (
-                  <DepartmentCombobox
-                    departments={authorizedDepts}
-                    value={selectedDept}
-                    onValueChange={setSelectedDept}
-                    placeholder="Select course code"
-                  />
-                )}
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="ua-code">Course number</Label>
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
-                    {selectedDept || authorizedDepts[0]?.code || "—"}
-                  </span>
-                  <Input
-                    id="ua-code"
-                    name="codeSuffix"
-                    placeholder="101"
-                    className="font-mono"
-                    required
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  The full course code will be e.g.{" "}
-                  <span className="font-mono">
-                    {selectedDept || authorizedDepts[0]?.code || "DEPT"} 101
-                  </span>
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label>Section</Label>
-                  <Input name="section" placeholder="01" defaultValue="01" required />
-                </div>
-                <div className="grid gap-2">
-                  <Label>Start date</Label>
-                  <DatePickerField label="Start date" value={startDate} onChange={setStartDate} />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label>Term</Label>
-                {/* Derived from the start date, not picked: term and its academic-year
-                    label are two halves of one fact and must not disagree (#1088). */}
-                <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                  {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
-                </p>
-              </div>
-              <div className="grid gap-2">
-                <Label>Instructor</Label>
-                <Select value={selectedInstructor} onValueChange={setSelectedInstructor} required>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select instructor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {instructors.map((i) => (
-                      <SelectItem key={i.id} value={i.id}>
-                        {i.name ?? i.email}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>AI instructions</Label>
-                <Textarea name="aiInstructions" rows={2} />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={
-                    !selectedInstructor ||
-                    (authorizedDepts.length > 1 && !selectedDept) ||
-                    !startDate
-                  }
-                >
-                  Create course
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+      <PageHeading
+        heading={config.heading}
+        subheading={
+          <>
+            Managing: <span className="font-medium">{unitLabel}</span>
+          </>
+        }
+      />
 
       <CourseListView<Course>
+        actions={
+          <>
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <DialogTrigger asChild>
+                <Button disabled={authorizedDepts.length === 0}>
+                  <IconPlus className="w-4 h-4 mr-2" />
+                  Create course
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create course</DialogTitle>
+                  <DialogDescription>
+                    New courses will be assigned to one of your authorized course codes.
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleCreate} className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="ua-name">Course name</Label>
+                    <Input
+                      id="ua-name"
+                      name="name"
+                      placeholder="Introduction to Computer Science"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="ua-dept">Course Code</Label>
+                    {authorizedDepts.length === 1 ? (
+                      <>
+                        <input type="hidden" name="department" value={authorizedDepts[0].code} />
+                        <Input
+                          id="ua-dept"
+                          value={`${authorizedDepts[0].label} (${authorizedDepts[0].code})`}
+                          readOnly
+                          className="bg-muted"
+                        />
+                      </>
+                    ) : (
+                      <DepartmentCombobox
+                        departments={authorizedDepts}
+                        value={selectedDept}
+                        onValueChange={setSelectedDept}
+                        placeholder="Select course code"
+                      />
+                    )}
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="ua-code">Course number</Label>
+                    <div className="flex items-center gap-2">
+                      <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
+                        {selectedDept || authorizedDepts[0]?.code || "—"}
+                      </span>
+                      <Input
+                        id="ua-code"
+                        name="codeSuffix"
+                        placeholder="101"
+                        className="font-mono"
+                        required
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      The full course code will be e.g.{" "}
+                      <span className="font-mono">
+                        {selectedDept || authorizedDepts[0]?.code || "DEPT"} 101
+                      </span>
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label>Section</Label>
+                      <Input name="section" placeholder="01" defaultValue="01" required />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Start date</Label>
+                      <DatePickerField
+                        label="Start date"
+                        value={startDate}
+                        onChange={setStartDate}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Term</Label>
+                    {/* Derived from the start date, not picked: term and its academic-year
+                    label are two halves of one fact and must not disagree (#1088). */}
+                    <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                      {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Instructor</Label>
+                    <Select
+                      value={selectedInstructor}
+                      onValueChange={setSelectedInstructor}
+                      required
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select instructor" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {instructors.map((i) => (
+                          <SelectItem key={i.id} value={i.id}>
+                            {i.name ?? i.email}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>AI instructions</Label>
+                    <Textarea name="aiInstructions" rows={2} />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={
+                        !selectedInstructor ||
+                        (authorizedDepts.length > 1 && !selectedDept) ||
+                        !startDate
+                      }
+                    >
+                      Create course
+                    </Button>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </>
+        }
         courses={courses}
         gridClassName="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
         getKey={(course) => course.id}
@@ -826,31 +872,15 @@ function UnitAdminCoursesBody({
         }
         noResultsState={<NoResultsCard />}
         renderCard={(course) => (
-          <CourseCard
-            id={course.id}
-            code={course.code}
-            name={course.name}
-            description={course.description}
-            term={course.term}
-            year={course.year}
-            isPublished={course.isPublished}
-            department={course.department}
+          <ManagedCourseCard
+            course={course}
+            launcherRole="UNIT_ADMIN"
             departmentLabel={course.department ? getDepartmentLabel(course.department) : undefined}
-            colorIndex={defaultColorIndexForCourse(course.id)}
-            href={`/courses/${course.id}`}
-            LinkComponent={Link}
-            actions={{
-              showPublish: config.cardActions.showPublish,
-              isPublished: course.isPublished,
-              onPublishToggle: () => onPublishToggle(course.id, !course.isPublished),
-              showEdit: config.cardActions.showEdit,
-              onEdit: () => setTimeout(() => setEditingCourse(course), 0),
-              // §2 / issue #807: delete stays visible, greyed when the policy is off.
-              showDelete: config.cardActions.showDelete,
-              onDelete: () => setTimeout(() => setDeletingCourse(course), 0),
-              deleteDisabled: !canDelete,
-              deleteDisabledReason: DEFAULT_POLICY_DISABLED_MESSAGE,
-            }}
+            onPublishToggle={() => onPublishToggle(course.id, !course.isPublished)}
+            onEdit={() => setTimeout(() => setEditingCourse(course), 0)}
+            onDelete={() => setTimeout(() => setDeletingCourse(course), 0)}
+            // §2 / issue #807: delete stays visible, greyed when the policy is off.
+            deleteDisabledReason={canDelete ? undefined : DEFAULT_POLICY_DISABLED_MESSAGE}
           />
         )}
       />
@@ -865,7 +895,8 @@ function UnitAdminCoursesBody({
               <strong>
                 {deletingCourse?.code} — {deletingCourse?.name}
               </strong>
-              ? This cannot be undone.
+              ? You can restore it later by creating a course with the same code, section and term.
+              Its Question Maker and AI Tutor content is deleted for good.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1025,103 +1056,110 @@ function InstructorCoursesBody({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-start justify-between gap-4">
-        <PageHeading heading={config.heading} subheading="Courses you are teaching" />
-
-        {!canCreate ? (
-          <PolicyTooltip flag="instructors.canCreateCourses">
-            <Button>
-              <IconPlus className="w-4 h-4 mr-2" />
-              Create course
-            </Button>
-          </PolicyTooltip>
-        ) : (
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <IconPlus className="w-4 h-4 mr-2" />
-                Create course
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create course</DialogTitle>
-                <DialogDescription>
-                  You will be assigned as the instructor for this course.
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleCreate} className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="ins-name">Course name</Label>
-                  <Input
-                    id="ins-name"
-                    name="name"
-                    placeholder="Introduction to Computer Science"
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="ins-dept">Course Code</Label>
-                  <DepartmentCombobox
-                    departments={departmentOptions}
-                    value={selectedDept}
-                    onValueChange={setSelectedDept}
-                    placeholder="No course code"
-                    disabled={deptLoading}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="ins-code">Course number</Label>
-                  <div className="flex items-center gap-2">
-                    <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
-                      {selectedDept || "—"}
-                    </span>
-                    <Input
-                      id="ins-code"
-                      name="codeSuffix"
-                      placeholder="101"
-                      className="font-mono"
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label>Section</Label>
-                    <Input name="section" placeholder="01" defaultValue="01" required />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label>Start date</Label>
-                    <DatePickerField label="Start date" value={startDate} onChange={setStartDate} />
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <Label>Term</Label>
-                  {/* Derived from the start date, not picked: term and its academic-year
-                      label are two halves of one fact and must not disagree (#1088). */}
-                  <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                    {termInfo ? termLabelLong(termInfo.term, termInfo.year) : "Pick a start date"}
-                  </p>
-                </div>
-                <div className="grid gap-2">
-                  <Label>AI instructions</Label>
-                  <Textarea name="aiInstructions" rows={2} />
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={!startDate}>
-                    Create course
-                  </Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
-        )}
-      </div>
+      <PageHeading heading={config.heading} subheading="Courses you are teaching" />
 
       <CourseListView<Course>
+        actions={
+          <>
+            {!canCreate ? (
+              <PolicyTooltip flag="instructors.canCreateCourses">
+                <Button>
+                  <IconPlus className="w-4 h-4 mr-2" />
+                  Create course
+                </Button>
+              </PolicyTooltip>
+            ) : (
+              <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                <DialogTrigger asChild>
+                  <Button>
+                    <IconPlus className="w-4 h-4 mr-2" />
+                    Create course
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create course</DialogTitle>
+                    <DialogDescription>
+                      You will be assigned as the instructor for this course.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <form onSubmit={handleCreate} className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="ins-name">Course name</Label>
+                      <Input
+                        id="ins-name"
+                        name="name"
+                        placeholder="Introduction to Computer Science"
+                        required
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="ins-dept">Course Code</Label>
+                      <DepartmentCombobox
+                        departments={departmentOptions}
+                        value={selectedDept}
+                        onValueChange={setSelectedDept}
+                        placeholder="No course code"
+                        disabled={deptLoading}
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="ins-code">Course number</Label>
+                      <div className="flex items-center gap-2">
+                        <span className="shrink-0 rounded-md border bg-muted px-3 py-2 text-sm font-mono text-muted-foreground">
+                          {selectedDept || "—"}
+                        </span>
+                        <Input
+                          id="ins-code"
+                          name="codeSuffix"
+                          placeholder="101"
+                          className="font-mono"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="grid gap-2">
+                        <Label>Section</Label>
+                        <Input name="section" placeholder="01" defaultValue="01" required />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label>Start date</Label>
+                        <DatePickerField
+                          label="Start date"
+                          value={startDate}
+                          onChange={setStartDate}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Term</Label>
+                      {/* Derived from the start date, not picked: term and its academic-year
+                      label are two halves of one fact and must not disagree (#1088). */}
+                      <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                        {termInfo
+                          ? termLabelLong(termInfo.term, termInfo.year)
+                          : "Pick a start date"}
+                      </p>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>AI instructions</Label>
+                      <Textarea name="aiInstructions" rows={2} />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={!startDate}>
+                        Create course
+                      </Button>
+                    </div>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            )}
+          </>
+        }
         courses={courses}
         gridClassName="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
         getKey={(course) => course.id}
@@ -1165,34 +1203,36 @@ function InstructorCoursesBody({
           </Card>
         }
         noResultsState={<NoResultsCard />}
-        renderCard={(course) => (
-          <CourseCard
-            id={course.id}
-            code={course.code}
-            name={course.name}
-            description={course.description}
-            term={course.term}
-            year={course.year}
-            isPublished={course.isPublished}
-            department={course.department}
-            colorIndex={defaultColorIndexForCourse(course.id)}
-            href={`/courses/${course.id}`}
-            LinkComponent={Link}
-            actions={{
-              showPublish: config.cardActions.showPublish,
-              isPublished: course.isPublished,
-              onPublishToggle: () => onPublishToggle(course.id, !course.isPublished),
-              publishDisabled: !canPublish,
-              publishDisabledReason: DEFAULT_POLICY_DISABLED_MESSAGE,
-              showEdit: config.cardActions.showEdit,
-              onEdit: () => setTimeout(() => setEditingCourse(course), 0),
-              showDelete: config.cardActions.showDelete,
-              onDelete: () => setTimeout(() => setDeletingCourse(course), 0),
-              deleteDisabled: !canDelete,
-              deleteDisabledReason: DEFAULT_POLICY_DISABLED_MESSAGE,
-            }}
-          />
-        )}
+        renderCard={(course) => {
+          // The dashboard's card (#2105). Every course here kept Edit/Delete
+          // before, so only a course this instructor merely assists or takes
+          // gets the learner card.
+          const kind: CourseKind =
+            course.callerEnrollmentRole === "TA"
+              ? "assisting"
+              : course.callerEnrollmentRole === "STUDENT"
+                ? "taking"
+                : "teaching";
+          const dashboardCourse = {
+            ...course,
+            callerEnrollmentRole: course.callerEnrollmentRole ?? null,
+          };
+          return (
+            <CourseGridCard
+              course={dashboardCourse}
+              kind={kind}
+              canPublish={canPublish}
+              links={courseLinks(dashboardCourse, kind, courseCardExtensions(course.id, kind))}
+              menuActions={{
+                onPublishToggle: () => onPublishToggle(course.id, !course.isPublished),
+                publishDisabledReason: canPublish ? undefined : DEFAULT_POLICY_DISABLED_MESSAGE,
+                onEdit: () => setTimeout(() => setEditingCourse(course), 0),
+                onDelete: () => setTimeout(() => setDeletingCourse(course), 0),
+                deleteDisabledReason: canDelete ? undefined : DEFAULT_POLICY_DISABLED_MESSAGE,
+              }}
+            />
+          );
+        }}
       />
 
       <Dialog open={!!deletingCourse} onOpenChange={(open) => !open && setDeletingCourse(null)}>
@@ -1204,7 +1244,8 @@ function InstructorCoursesBody({
               <strong>
                 {deletingCourse?.code} — {deletingCourse?.name}
               </strong>
-              ? This cannot be undone.
+              ? You can restore it later by creating a course with the same code, section and term.
+              Its Question Maker and AI Tutor content is deleted for good.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1277,8 +1318,6 @@ function MixedCoursesBody({
   total,
   onClearAll,
 }: MixedViewProps) {
-  const { getCoursePreference, setCoursePreference } = useCourseCardPreferences();
-
   // Presentation-only split: the backend already scoped `courses` to what the
   // caller may see. Every visible course must land in exactly one section:
   //   - `teaching` — active INSTRUCTOR enrollment (e.g. a non-platform-instructor
@@ -1376,9 +1415,11 @@ function MixedCoursesBody({
       }
       noResultsState={<NoResultsCard />}
       renderCard={(course) => {
-        const preference = getCoursePreference(course.id);
-        const accentColor = resolveCourseAccentColor(course.id, preference);
-        const displayName = getCourseDisplayName(course.name, preference);
+        const kind: CourseKind = instructorCourseIds.includes(course.id)
+          ? "teaching"
+          : taCourseIds.includes(course.id)
+            ? "assisting"
+            : "taking";
         const roleBadge = instructorCourseIds.includes(course.id)
           ? "Instructor"
           : taCourseIds.includes(course.id)
@@ -1388,30 +1429,18 @@ function MixedCoursesBody({
         // instructors reads "3 instructors" rather than silently showing one.
         const instructorsBadge = instructorsBadgeLabel(course.instructors ?? []);
         const extraBadges = instructorsBadge ? [roleBadge, instructorsBadge] : [roleBadge];
+        const dashboardCourse = {
+          ...course,
+          callerEnrollmentRole: course.callerEnrollmentRole ?? null,
+        };
+        // The dashboard's card (#2105); its menu carries the customise popover.
         return (
-          <CourseCard
-            id={course.id}
-            code={course.code}
-            name={course.name}
-            displayName={displayName}
-            description={course.description}
-            term={course.term}
-            year={course.year}
-            isPublished={course.isPublished}
-            department={course.department}
+          <CourseGridCard
+            course={dashboardCourse}
+            kind={kind}
+            canPublish={false}
+            links={courseLinks(dashboardCourse, kind, courseCardExtensions(course.id, kind))}
             extraBadges={extraBadges}
-            colorIndex={defaultColorIndexForCourse(course.id)}
-            accentColor={accentColor}
-            heroAction={
-              <CourseCardCustomizePopover
-                courseName={course.name}
-                courseCode={course.code}
-                preference={preference}
-                onApply={(update) => setCoursePreference(course.id, update)}
-              />
-            }
-            href={`/courses/${course.id}`}
-            LinkComponent={Link}
           />
         );
       }}

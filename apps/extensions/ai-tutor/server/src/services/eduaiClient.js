@@ -1,8 +1,10 @@
+import { z } from "zod";
 import {
   EduAiCoursePageSchema,
   EduAiTopicListSchema,
   EduAiEnrollmentListSchema,
   EduAiQuestionListSchema,
+  EduAiQuestionSchema,
 } from "../schemas/eduai.js";
 import { getEffectiveEduAiApiKey, serviceAuthHeader } from "./systemSettings.js";
 // TODO(#1647-followup): the inline `Bearer ${process.env.EDUAI_API_KEY}` reads
@@ -275,7 +277,7 @@ function getCoreBaseUrl() {
  */
 export async function listCoreAdminBugReports(
   cookie,
-  { source = "AI_TUTOR", limit = 100, offset = 0 } = {},
+  { source = "AI_TUTOR", limit = 100, offset = 0, archived } = {},
 ) {
   if (!cookie) {
     const error = new Error("Session cookie is required to list Core bug reports");
@@ -288,6 +290,7 @@ export async function listCoreAdminBugReports(
     limit: String(limit),
     offset: String(offset),
   });
+  if (typeof archived === "boolean") params.set("archived", String(archived));
   const url = `${getCoreBaseUrl()}/api/admin/bug-reports?${params}`;
   const response = await fetch(url, {
     headers: { cookie },
@@ -412,6 +415,22 @@ async function fetchCoreUsers(cookie, params, signal) {
  * enrollments) pairs the two for the same reason.
  */
 export async function patchCoreAdminBugReportStatus(cookie, bugReportId, coreStatus) {
+  return sendCoreAdminBugReportWrite(cookie, `/${bugReportId}`, "PATCH", { status: coreStatus });
+}
+
+/** PATCH Core admin bug report archive flag (#2210). */
+export async function patchCoreAdminBugReportArchived(cookie, bugReportId, archived) {
+  return sendCoreAdminBugReportWrite(cookie, `/${encodeURIComponent(bugReportId)}`, "PATCH", {
+    archived,
+  });
+}
+
+/** POST Core "archive resolved" for one source (#2210). */
+export async function postCoreArchiveResolvedBugReports(cookie, source = "AI_TUTOR") {
+  return sendCoreAdminBugReportWrite(cookie, "", "POST", { archiveResolved: true, source });
+}
+
+async function sendCoreAdminBugReportWrite(cookie, path, method, payload) {
   if (!cookie) {
     const error = new Error("Session cookie is required to update Core bug reports");
     error.status = 401;
@@ -425,21 +444,22 @@ export async function patchCoreAdminBugReportStatus(cookie, bugReportId, coreSta
     throw error;
   }
 
-  const url = `${getCoreBaseUrl()}/api/admin/bug-reports/${bugReportId}`;
-  const response = await fetch(url, {
-    method: "PATCH",
+  const url = `${getCoreBaseUrl()}/api/admin/bug-reports${path}`;
+  const init = {
+    method,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${serviceKey}`,
       cookie,
     },
-    body: JSON.stringify({ status: coreStatus }),
-  });
+    body: JSON.stringify(payload),
+  };
+  const response = await fetch(url, init);
 
   if (!response.ok) {
     const errorText = await response.text();
     const error = new Error(
-      errorText || `Core bug report PATCH failed with status ${response.status}`,
+      errorText || `Core bug report ${method} failed with status ${response.status}`,
     );
     error.status = response.status;
     throw error;
@@ -618,6 +638,25 @@ export async function listEduAiCourseEnrollmentsServiceKey(externalCourseId, opt
     err.cause = e;
     err.status = 502;
     throw err;
+  }
+}
+
+import { studentPreviewCourseSchema } from "./studentPreviewCourseSchema.js";
+
+export async function validateCoreStudentPreview(coreOfferingId, cookie) {
+  try {
+    const payload = await requestEduAi(
+      `/student-preview/${encodeURIComponent(coreOfferingId)}/session`,
+      {
+        cookie,
+      },
+    );
+    const course = studentPreviewCourseSchema.parse(payload);
+    if (course.id !== coreOfferingId) throw new Error("Core returned the wrong preview course");
+    return course;
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) return null;
+    throw error;
   }
 }
 
@@ -827,6 +866,46 @@ export async function listCourseTestableQuestions(
     return parsed.questions;
   } catch (e) {
     const err = new Error("Invalid response when fetching Core testable questions");
+    err.cause = e;
+    err.status = 502;
+    throw err;
+  }
+}
+
+/** Core's `GET /questions/:id` returns the raw Question row; these are the fields the bank checks. */
+const CoreQuestionSchema = EduAiQuestionSchema.extend({
+  courseId: z.string(),
+  topicId: z.string().nullable().optional(),
+  testable: z.boolean(),
+  selectAllThatApply: z.boolean(),
+});
+
+/**
+ * Fetch one Core question by id using the service key.
+ * Returns the question on 200, null on 404 (missing or soft-deleted).
+ * Throws on any other failure, with `status` set.
+ */
+export async function getCoreQuestion(questionId) {
+  // New code uses the effective key (#1647-followup), so a key saved in settings works too.
+  const authHeaders = serviceAuthHeader();
+  if (!authHeaders.Authorization) {
+    throw Object.assign(new Error("EDUAI_API_KEY not configured"), { status: 503 });
+  }
+
+  let data;
+  try {
+    data = await requestEduAi(`/questions/${encodeURIComponent(questionId)}`, {
+      headers: authHeaders,
+    });
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+
+  try {
+    return CoreQuestionSchema.parse(data);
+  } catch (e) {
+    const err = new Error("Invalid response when fetching a Core question");
     err.cause = e;
     err.status = 502;
     throw err;

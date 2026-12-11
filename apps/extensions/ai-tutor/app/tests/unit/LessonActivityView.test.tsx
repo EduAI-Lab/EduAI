@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 
 import {
   LessonActivityView,
+  LessonQuestionNav,
   type LessonActivityFeedbackState,
 } from "~/components/lessons/LessonActivityView";
 import type { Activity } from "~/lib/types";
@@ -67,10 +68,6 @@ function renderView(overrides: Partial<React.ComponentProps<typeof LessonActivit
         onGuideMe={vi.fn()}
         hintsRevealed={false}
         onToggleHints={vi.fn()}
-        canPrev={false}
-        canNext={false}
-        onPrev={vi.fn()}
-        onNext={vi.fn()}
         feedback={feedback}
         onFeedbackRating={vi.fn()}
         onFeedbackNote={vi.fn()}
@@ -83,6 +80,19 @@ function renderView(overrides: Partial<React.ComponentProps<typeof LessonActivit
 }
 
 describe("LessonActivityView", () => {
+  it("shows the attached figure with its alt text on the question card (#2295)", () => {
+    renderView({
+      activity: {
+        ...activity,
+        figure: { url: "/api/activities/1/figure?v=1", alt: "Flowchart of the if/else" },
+      },
+    });
+    expect(screen.getByRole("img", { name: "Flowchart of the if/else" })).toHaveAttribute(
+      "src",
+      expect.stringMatching(/\/api\/activities\/1\/figure\?v=1$/),
+    );
+  });
+
   it("disables Submit once the answer is correct (#1644 bug 5)", () => {
     renderView({ result: "Correct!", wasCorrect: true });
     expect(screen.getByRole("button", { name: /submit answer/i })).toBeDisabled();
@@ -156,10 +166,6 @@ describe("LessonActivityView", () => {
           onGuideMe={vi.fn()}
           hintsRevealed={false}
           onToggleHints={vi.fn()}
-          canPrev={false}
-          canNext={false}
-          onPrev={vi.fn()}
-          onNext={vi.fn()}
           feedback={feedback}
           onFeedbackRating={vi.fn()}
           onFeedbackNote={vi.fn()}
@@ -208,5 +214,30 @@ describe("LessonActivityView hints (#2029)", () => {
       "First",
       "Second",
     ]);
+  });
+
+  it("shows the lessonEnd link instead of Next on the last question only (#2213)", () => {
+    const lessonEnd = { href: "/student/lesson/7", label: "Next lesson" };
+    const navigation = (questionNumber: number) => (
+      <MemoryRouter>
+        <LessonQuestionNav
+          questionNumber={questionNumber}
+          questionCount={2}
+          lessonEnd={lessonEnd}
+          canPrev={questionNumber > 1}
+          canNext={questionNumber < 2}
+          onPrev={vi.fn()}
+          onNext={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(navigation(2));
+    expect(screen.getByRole("link", { name: /next lesson/i })).toHaveAttribute(
+      "href",
+      "/student/lesson/7",
+    );
+    rerender(navigation(1));
+    expect(screen.queryByRole("link", { name: /next lesson/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /^next/i })).toBeInTheDocument();
   });
 });

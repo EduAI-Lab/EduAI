@@ -17,9 +17,10 @@ export const parseQmAiProviderBudgets = (env = process.env) => {
     qmMaxExtractProviderCalls,
     // Every extraction call may make one JSON-repair call. A fresh caller must
     // therefore be able to reserve the full worst case for one extraction.
+    // The default also admits three ten-question progressive generation requests.
     qmAiProviderCallLimit: positiveInt(
       env.QM_AI_PROVIDER_CALL_LIMIT,
-      qmMaxExtractProviderCalls * 2,
+      Math.max(qmMaxExtractProviderCalls * 2, 90),
     ),
   };
 };
@@ -124,8 +125,11 @@ export const config = {
   qmMaxExtractTextChars: positiveInt(process.env.QM_MAX_EXTRACT_TEXT_CHARS, 120_000),
   qmMaxExtractChunks: positiveInt(process.env.QM_MAX_EXTRACT_CHUNKS, 24),
   qmMaxExtractProviderCalls: qmAiProviderBudgets.qmMaxExtractProviderCalls,
-  qmExtractDeadlineMs: positiveInt(process.env.QM_EXTRACT_DEADLINE_MS, 120_000),
+  qmExtractDeadlineMs: positiveInt(process.env.QM_EXTRACT_DEADLINE_MS, 180_000),
+  qmExtractConcurrency: positiveInt(process.env.QM_EXTRACT_CONCURRENCY, 3),
   qmAiProviderTimeoutMs: positiveInt(process.env.QM_AI_PROVIDER_TIMEOUT_MS, 30_000),
+  qmGenerateProviderTimeoutMs: positiveInt(process.env.QM_GENERATE_PROVIDER_TIMEOUT_MS, 120_000),
+  qmGenerateDeadlineMs: positiveInt(process.env.QM_GENERATE_DEADLINE_MS, 240_000),
   qmGeneratePromptMaxChars: positiveInt(process.env.QM_GENERATE_PROMPT_MAX_CHARS, 12_000),
   qmAiRateLimitWindowMs: positiveInt(process.env.QM_AI_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000),
   // AI routes are caller-admitted as a group. Request-count limiting is only

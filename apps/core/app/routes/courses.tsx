@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, redirect, useLoaderData } from "react-router";
+import { Link, redirect, useLoaderData, useNavigate } from "react-router";
 import { toast } from "sonner";
 import type { LoaderFunctionArgs } from "react-router";
 
@@ -104,6 +104,7 @@ export default function CoursesPage() {
     updateCourse,
     deleteCourse,
   } = useCourses();
+  const navigate = useNavigate();
 
   const handleFilterChange = (groupId: string, values: string[]) => {
     setFilter(groupId as CourseFilterKey, values);
@@ -117,8 +118,6 @@ export default function CoursesPage() {
   const isAdmin = user.role === "ADMIN";
   const isUnitAdmin = user.role === "UNIT_ADMIN";
   const isInstructor = user.role === "INSTRUCTOR";
-  // TA is a course-level enrollment role, not a platform role (#499).
-  const isTA = taCourseIds.length > 0;
 
   // Effective role drives which config/branch of the single CoursesView renders
   // (#1087 Group A) — order matters and mirrors the old ternary dispatch.
@@ -145,9 +144,16 @@ export default function CoursesPage() {
     reject: (reason: Error) => void;
   } | null>(null);
 
+  // #2162: land on the new course's Overview rather than leaving it to be found in the list.
+  const openCourse = (id: string, message: string) => {
+    toast.success(message);
+    void navigate(`/courses/${id}`);
+  };
+
   const handleCreateCourse = async (data: CreateCourseInput) => {
     try {
-      await createCourse(data);
+      const course = await createCourse(data);
+      openCourse(course.id, "Course created.");
     } catch (error) {
       if (error instanceof CourseDuplicateError) {
         return new Promise<void>((resolve, reject) =>
@@ -161,8 +167,9 @@ export default function CoursesPage() {
 
   const handleResolveDuplicate = async (resolution: DuplicateResolution) => {
     if (!duplicate) return;
+    let course;
     try {
-      await createCourse(duplicate.input, resolution);
+      course = await createCourse(duplicate.input, resolution);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to create course.";
       toast.error(message);
@@ -170,7 +177,8 @@ export default function CoursesPage() {
       setDuplicate(null);
       return;
     }
-    toast.success(
+    openCourse(
+      course.id,
       resolution.duplicateResolution === "restore" ? "Course restored." : "Course created.",
     );
     duplicate.resolve();
@@ -352,7 +360,7 @@ function Layout({ user, children }: { user: any; children: React.ReactNode }) {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to="/dashboard">Home</Link>
+                <Link to="/dashboard">EduAI</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />

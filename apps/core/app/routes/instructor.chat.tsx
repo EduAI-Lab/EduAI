@@ -5,6 +5,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import { z } from "zod";
 
 import { InstructorChatView } from "~/components/chat/instructor-chat-view";
+import { useCourseSwitchConfirmation } from "~/components/chat/use-course-switch-confirmation";
 import { CoreAppShell } from "~/components/layout/core-app-shell";
 import type { ChatCourseOption, ChatModelOption } from "~/components/chat/chat-view-types";
 import {
@@ -17,9 +18,11 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
+  ConfirmDialog,
 } from "@eduai/ui";
 import { fetchChatSession } from "~/hooks/api/use-chat-sessions";
 import prisma from "~/lib/prisma.server";
+import { filterCloudModels } from "~/lib/ai/cloud-providers.server";
 import { useAssistiveUi } from "~/components/assistive/assistive-ui-provider";
 import { logChatApiResponse, logChatUseChatError } from "~/lib/chat-client-log";
 import { getRequestSession } from "~/lib/auth/request-session.server";
@@ -107,11 +110,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
     throw notFound(session.user);
   }
 
-  const dbModels = await prisma.aIModel.findMany({
-    where: { isActive: true, supportsTools: true },
-    include: { provider: true },
-    orderBy: [{ provider: { name: "asc" } }, { name: "asc" }],
-  });
+  const dbModels = await filterCloudModels(
+    await prisma.aIModel.findMany({
+      where: { isActive: true, supportsTools: true },
+      include: { provider: true },
+      orderBy: [{ provider: { name: "asc" } }, { name: "asc" }],
+    }),
+    (model) => model.provider.name,
+  );
 
   const chatModels: ChatModelOption[] = dbModels.map((model) => ({
     id: `${model.provider.name}:${model.modelId}`,
@@ -181,7 +187,7 @@ export default function InstructorChatPage() {
   const { chatModels, courses, user } = useLoaderData<typeof loader>();
 
   const [selectedModel, setSelectedModel] = useState(chatModels.length > 0 ? chatModels[0].id : "");
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // #1659 review: keyed by course ID, not code — Course.code is not globally
   // unique (only (code, startDate, section) is), so a code-keyed selector
   // could collide across two offerings this instructor teaches. The API is
@@ -328,9 +334,28 @@ export default function InstructorChatPage() {
         setChatError(null);
       }
       setSelectedCourseIdState(id);
+      // #2351 review: the rail's AI Tutor/Question Maker links read
+      // `?courseId=` as a fallback for this page, so it needs to track the
+      // live (validated) selection, not just the id the page was opened
+      // with — otherwise switching course here left the rail silently
+      // pointed at the old one.
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("courseId", id);
+          return next;
+        },
+        { replace: true },
+      );
     },
-    [chatId, selectedCourseId, setInput, setMessages, stop],
+    [chatId, selectedCourseId, setInput, setMessages, setSearchParams, stop],
   );
+  const { requestCourseChange, dialogProps } = useCourseSwitchConfirmation({
+    input,
+    selectedCourseId,
+    chatId,
+    onSwitch: handleCourseChange,
+  });
 
   const selectedModelInfo = chatModels.find((model) => model.id === selectedModel);
 
@@ -387,7 +412,7 @@ export default function InstructorChatPage() {
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to="/dashboard">Home</Link>
+                <Link to="/chat">Ask AI</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
@@ -411,7 +436,7 @@ export default function InstructorChatPage() {
         selectedModelInfo={selectedModelInfo}
         selectedCourseId={selectedCourseId}
         selectedCourseCode={courses.find((course) => course.id === selectedCourseId)?.code ?? null}
-        setSelectedCourseId={handleCourseChange}
+        setSelectedCourseId={requestCourseChange}
         availableCourses={courses}
         messages={messages}
         input={input}
@@ -431,6 +456,7 @@ export default function InstructorChatPage() {
         routedModelByMessageId={routedModelByMessageId}
         streamingRoutedRegistryId={streamingRoutedRegistryId}
       />
+      <ConfirmDialog {...dialogProps} />
     </CoreAppShell>
   );
 }

@@ -1,6 +1,15 @@
+import type * as React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AIServiceIndicators } from "~/components/ai/ai-service-indicators";
+import { PolicyProvider } from "~/components/policy/policy-gate";
+
+/** The cloud chip only renders once an admin allows cloud providers (#2275). */
+function renderWithCloud(ui: React.ReactElement) {
+  return render(
+    <PolicyProvider policies={{ "ai.cloudProvidersEnabled": true }}>{ui}</PolicyProvider>,
+  );
+}
 
 const historyPayload = {
   windowHours: 72,
@@ -44,6 +53,17 @@ describe("Core AIServiceIndicators", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  // #2356: every role, students included, gets the per-model history that
+  // #2214 had kept to staff. The component takes no role input any more.
+  it("opens the per-model history for any signed-in user", async () => {
+    render(<AIServiceIndicators />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
+
+    expect(await screen.findByText("Server 01")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view full status/i })).toBeInTheDocument();
+  });
 
   it("does not fetch history until the popover is opened", async () => {
     render(<AIServiceIndicators />);
@@ -95,7 +115,7 @@ describe("Core AIServiceIndicators", () => {
   });
 
   it("does not fetch history when the cloud chip is clicked", async () => {
-    render(<AIServiceIndicators />);
+    renderWithCloud(<AIServiceIndicators />);
 
     fireEvent.click(await screen.findByRole("button", { name: /Managed cloud AI/i }));
 
@@ -112,5 +132,41 @@ describe("Core AIServiceIndicators", () => {
 
     const link = await screen.findByRole("link", { name: /view full status/i });
     expect(link).toHaveAttribute("href", "/status");
+  });
+
+  it("shows the cloud chip while the status request is still pending", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    renderWithCloud(<AIServiceIndicators />);
+
+    expect(await screen.findByRole("button", { name: /Managed cloud AI/i })).toBeInTheDocument();
+  });
+
+  it("hides the cloud chip while an admin has cloud providers off, the default (#2275)", async () => {
+    render(<AIServiceIndicators />);
+
+    await screen.findByRole("button", { name: /UBC-hosted AI/i });
+    expect(screen.queryByRole("button", { name: /Managed cloud AI/i })).toBeNull();
+  });
+
+  it("hides the cloud chip when no cloud key is configured", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          cloud: { state: "outage", detail: "No cloud API key configured." },
+          ubc: { state: "operational" },
+          checkedAt: "2026-09-18T11:59:00.000Z",
+          stale: false,
+        }),
+      })),
+    );
+    renderWithCloud(<AIServiceIndicators />);
+
+    await screen.findByRole("button", { name: /UBC-hosted AI/i });
+    expect(screen.queryByRole("button", { name: /Managed cloud AI/i })).toBeNull();
   });
 });

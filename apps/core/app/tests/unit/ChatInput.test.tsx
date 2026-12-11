@@ -54,6 +54,36 @@ describe("ChatInput — rendering", () => {
     expect(screen.getByRole("button", { name: /chat settings/i })).toBeInTheDocument();
   });
 
+  it("invites the user to choose a course when none is selected", () => {
+    render(<ChatInput {...makeProps()} />);
+    expect(screen.getByRole("button", { name: "Choose course" })).toHaveTextContent(
+      "Choose course",
+    );
+  });
+
+  it("shows the current course on the switch button and lets the user choose another", () => {
+    const setSelectedCourseId = vi.fn();
+    render(
+      <ChatInput
+        {...makeProps({
+          selectedCourseId: "COSC 101",
+          setSelectedCourseId,
+          availableCourses: [
+            { id: "c1", code: "COSC 101", label: "COSC 101 (Fall)", name: "Intro to CS" },
+            { id: "c2", code: "MATH 200", name: "Calculus" },
+          ],
+        })}
+      />,
+    );
+
+    const switchButton = screen.getByRole("button", { name: "Switch course COSC 101 (Fall)" });
+    expect(switchButton).toHaveTextContent("Switch course");
+    expect(switchButton).toHaveTextContent("COSC 101 (Fall)");
+    fireEvent.pointerDown(switchButton, { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole("menuitem", { name: /MATH 200/ }));
+    expect(setSelectedCourseId).toHaveBeenCalledWith("MATH 200");
+  });
+
   it("shows model names without provider labels in the model menu", () => {
     render(
       <ChatInput
@@ -186,6 +216,24 @@ describe("ChatInput — focus mode chip", () => {
     expect(focusChip).not.toBeDisabled();
     fireEvent.click(focusChip);
     expect(onFocusModeChange).toHaveBeenCalledWith(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Assistive Mode discoverability (#2246)
+// ---------------------------------------------------------------------------
+
+describe("ChatInput — Assistive Mode discoverability (#2246)", () => {
+  it("says what Assistive Mode does, not just its name", () => {
+    render(<ChatInput {...makeProps({ adhdAssist: false, onAdhdAssistChange: vi.fn() })} />);
+    const chip = screen.getByRole("button", { name: "Assistive Mode" });
+    expect(chip).toHaveAccessibleDescription(/summary.*short steps/i);
+  });
+
+  it("keeps the Assistive Mode label visible on small screens", () => {
+    render(<ChatInput {...makeProps({ adhdAssist: false, onAdhdAssistChange: vi.fn() })} />);
+    const chip = screen.getByRole("button", { name: "Assistive Mode" });
+    expect(chip.querySelector("span")).not.toHaveClass("hidden");
   });
 });
 
@@ -329,6 +377,28 @@ describe("ChatInput — attachments (#1902)", () => {
       ],
     });
     await waitFor(() => expect(screen.queryByText("notes.md")).toBeNull());
+  });
+
+  it("explains why Enter does nothing while an image is uploading (#2212)", async () => {
+    const release = stubUploadPending();
+    const onSubmit = vi.fn();
+    render(<ChatInput {...makeProps({ input: "what is this?", onSubmit })} />);
+
+    pick([new File(["x"], "graph.png", { type: "image/png" })]);
+    expect(screen.queryByText(/finish uploading/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /send message/i })).toHaveAttribute(
+      "title",
+      "Wait for the file to finish uploading before sending.",
+    );
+
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Wait for the file to finish uploading before sending.",
+    );
+
+    release("a chart", false);
+    await waitFor(() => expect(screen.queryByText(/finish uploading/i)).toBeNull());
   });
 
   it("keeps send disabled with attachments but no typed text", async () => {

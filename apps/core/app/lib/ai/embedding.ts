@@ -11,12 +11,16 @@ import { FALLBACK_TOPIC_NAME } from "../topics/fallback.server";
 import { getCourseRagSettings } from "../courses/server";
 import { randomUUID } from "crypto";
 import { SEMANTIC_CHUNK_SEPARATOR } from "./file-processing";
+import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 import {
+  type CourseEmbeddingFields,
   type EffectiveEmbeddingSettings,
   DEFAULT_OLLAMA_EMBEDDING_MODEL,
   DEFAULT_OPENROUTER_OPENAI_MODEL,
   DEFAULT_OPENAI_EMBEDDING_MODEL,
+  isIndexProviderMismatch,
   resolveEffectiveEmbeddingSettings,
+  resolveEnvEmbeddingProvider,
 } from "./embedding-config";
 import { formatPgVectorLiteral } from "./pgvector";
 import { providerErrorDiagnostic } from "~/lib/ai/provider-errors.server";
@@ -655,6 +659,7 @@ export {
   ALLOWED_CLOUD_EMBEDDING_MODELS,
   ALLOWED_LOCAL_EMBEDDING_MODELS,
   isEmbeddingIndexStale,
+  isIndexProviderMismatch,
   parseEmbeddingSettingsUpdate,
   resolveEffectiveEmbeddingSettings,
   validateEmbeddingSettingsUpdate,
@@ -670,10 +675,9 @@ export function getExpectedEmbeddingDimension(): number {
   return Math.floor(n);
 }
 
-/** True when global `EMBEDDING_PROVIDER` is `local` or `ollama`. */
+/** True unless global `EMBEDDING_PROVIDER` is `cloud` (local is the default, #2275). */
 export function wantsLocalEmbeddingProvider(): boolean {
-  const provider = process.env.EMBEDDING_PROVIDER?.trim().toLowerCase();
-  return provider === "local" || provider === "ollama";
+  return resolveEnvEmbeddingProvider() === "local";
 }
 
 function normalizeQueryForCache(query: string): string {
@@ -790,21 +794,24 @@ export function classifyRagRetrievalError(
 
 const courseSettingsCache = new Map<
   string,
-  { settings: EffectiveEmbeddingSettings; expiresAt: number }
+  { course: CourseEmbeddingFields | null; expiresAt: number }
 >();
 const COURSE_SETTINGS_CACHE_TTL_MS = 30_000;
+const warnedMismatchedIndexCourses = new Set<string>();
 
-async function loadEffectiveEmbeddingSettings(
-  courseId?: string,
-): Promise<EffectiveEmbeddingSettings> {
-  if (!courseId) {
-    return resolveEffectiveEmbeddingSettings(null);
+/** Thrown before any cloud embedding call while cloud providers are off (#2275). */
+export class CloudEmbeddingsDisabledError extends Error {
+  constructor() {
+    super("Cloud embedding providers are turned off by your administrator");
+    this.name = "CloudEmbeddingsDisabledError";
   }
+}
 
+async function loadCourseEmbeddingFields(courseId: string): Promise<CourseEmbeddingFields | null> {
   const now = Date.now();
   const cached = courseSettingsCache.get(courseId);
   if (cached && cached.expiresAt > now) {
-    return cached.settings;
+    return cached.course;
   }
 
   const course = await prisma.course.findUnique({
@@ -818,20 +825,26 @@ async function loadEffectiveEmbeddingSettings(
     },
   });
 
-  const settings = resolveEffectiveEmbeddingSettings(course);
-  courseSettingsCache.set(courseId, {
-    settings,
-    expiresAt: now + COURSE_SETTINGS_CACHE_TTL_MS,
-  });
-  return settings;
+  courseSettingsCache.set(courseId, { course, expiresAt: now + COURSE_SETTINGS_CACHE_TTL_MS });
+  return course;
+}
+
+/** Effective embedding settings for a course (or the server default), under the cloud policy. */
+export async function loadEffectiveEmbeddingSettings(
+  courseId?: string,
+): Promise<EffectiveEmbeddingSettings> {
+  const course = courseId ? await loadCourseEmbeddingFields(courseId) : null;
+  return resolveEffectiveEmbeddingSettings(course, await areCloudProvidersEnabled());
 }
 
 export function clearCourseEmbeddingSettingsCache(courseId?: string): void {
   if (courseId) {
     courseSettingsCache.delete(courseId);
+    warnedMismatchedIndexCourses.delete(courseId);
     return;
   }
   courseSettingsCache.clear();
+  warnedMismatchedIndexCourses.clear();
 }
 
 /**
@@ -1073,6 +1086,10 @@ async function embedWithConfiguredProvider<T>(
   requestOptions?: EmbeddingRequestOptions,
 ): Promise<T> {
   const settings = settingsSnapshot ?? (await loadEffectiveEmbeddingSettings(courseId));
+  // A frozen re-embed snapshot can still name cloud after an admin turned it off.
+  if (!settings.wantsLocal && !(await areCloudProvidersEnabled())) {
+    throw new CloudEmbeddingsDisabledError();
+  }
   const model = settings.wantsLocal
     ? getLocalEmbeddingModel(settings).model
     : getCloudEmbeddingModel(settings).model;
@@ -1199,6 +1216,28 @@ export async function generateEmbedding(
 }
 
 /**
+ * A query vector from one provider would not match an index built by another (e.g. cloud
+ * turned off, or the env default moved to local), so retrieval is skipped until re-embedded.
+ */
+async function isCourseIndexProviderMismatched(courseId: string): Promise<boolean> {
+  const course = await loadCourseEmbeddingFields(courseId);
+  const effective = resolveEffectiveEmbeddingSettings(course, await areCloudProvidersEnabled());
+  if (!isIndexProviderMismatch(course, effective)) return false;
+  if (!warnedMismatchedIndexCourses.has(courseId)) {
+    warnedMismatchedIndexCourses.add(courseId);
+    console.warn(
+      "[embedding] course materials were indexed by a different embedding provider than queries now use; RAG is skipped until the course is re-embedded",
+      {
+        courseId,
+        embeddedWithProvider: course?.embeddedWithProvider ?? null,
+        queryProvider: effective.provider,
+      },
+    );
+  }
+  return true;
+}
+
+/**
  * Find relevant content using cosine similarity search.
  *
  * Resolution order for each tunable:
@@ -1232,6 +1271,8 @@ export async function findRelevantContent(
     courseSettings?.ragSimilarityThreshold ??
     similarityThreshold ??
     getDefaultRagSimilarityThreshold();
+
+  if (await isCourseIndexProviderMismatched(courseId)) return [];
 
   const queryEmbedding = formatPgVectorLiteral(
     await generateEmbedding(userQuery, courseId, requestOptions),
@@ -1525,6 +1566,7 @@ async function markCourseEmbedded(
   } else {
     await prisma.course.update({ where: { id: courseId }, data });
   }
+  clearCourseEmbeddingSettingsCache(courseId);
 }
 
 export type ReEmbedProgress = {

@@ -36,6 +36,15 @@ describe("shared QM AI admission limiter", () => {
 
     expect(first.status).toBe(200);
     expect(second.status).toBe(429);
-    expect(second.body.error).toMatch(/AI request limit exceeded/i);
+    expect(second.body.error).toMatch(/AI request limit reached/i);
+    expect(second.body).toMatchObject({
+      code: "QM_AI_REQUEST_LIMIT_EXCEEDED",
+      limit: 1,
+      used: 2,
+      windowMs: 60_000,
+      retryAfterSeconds: expect.any(Number),
+    });
+    expect(Date.parse(second.body.resetAt)).not.toBeNaN();
+    expect(second.headers["retry-after"]).toBe(String(second.body.retryAfterSeconds));
   });
 });
