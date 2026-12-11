@@ -1,81 +1,35 @@
 # Canvas LMS Import Guide
 
-> This document used to be a pre-implementation feasibility analysis ("Import functionality is highly
-> feasible..."). Canvas import is now fully implemented — two separate flows, both one-way
-> (Canvas → Question Maker) and both proxied through EduAI Core (#1084), same as export. This document
-> describes what's actually there.
+Import a Canvas quiz as a new assessment or sync a Classic Canvas question bank into Question Maker. You need a Core instructor, unit administrator, or platform administrator account with at least instructor-level access to the destination course.
 
 ## Two import flows
 
-Question Maker has two distinct Canvas-import surfaces, each backed by its own dialog and route:
+| Task | Where to start |
+| --- | --- |
+| Import a quiz as a new assessment | Course **Canvas** tab → **Import from Canvas** |
+| Sync a Classic Canvas question bank | Course **Banks** tab → **Sync from Canvas** |
 
-| Flow | UI | Route | Backend service |
-|---|---|---|---|
-| Import a **quiz** as a new assessment | `components/canvas/CanvasImportDialog.tsx` | `POST /api/canvas/import/:canvasCourseId/quizzes/:quizId` | `importQuizFromCanvas` in `services/canvasService.js` |
-| Sync a Classic **question bank** | `components/canvas/CanvasBankSyncDialog.tsx` | `POST /api/canvas/import/:canvasCourseId/banks/:canvasBankId` | `importQuestionBankFromCanvas` in `services/canvasService.js` |
-
-Both require: the caller to be INSTRUCTOR/UNIT_ADMIN/ADMIN with instructor-level access to the local
-course (`middleware/courseAccess.js`), a working Canvas connection (proxied through Core), and the
-local course to already be linked to a specific Canvas course
-(`GET /api/canvas/mapping/:courseId` — there is no course picker in either dialog; both import *into*
-the course you opened them from, *from* whatever Canvas course that course is mapped to). If there's
-no mapping yet, both dialogs tell you to sync the course from Canvas first and stop.
+Connect your Canvas account under **Settings → Canvas**. For real imports, use your Canvas teacher account with permission to read the quiz or bank and its questions, and confirm that the connection is out of test mode. Fetch the Canvas course into Core and open the linked course in Question Maker. Each dialog uses that course's existing Canvas link.
 
 ## Flow 1 — Import a quiz
 
-1. Open a course, go to its **Canvas** tab (only shown once the course is linked to Canvas), and
-   click **"Import from Canvas"** — or trigger it from the Assessments tab / the assessment-variant
-   workflow's "OCR upload / Import from Canvas" step.
-2. Pick a quiz from the list (`GET /api/canvas/courses/:canvasCourseId/quizzes`, filtered to
-   `quiz_type === "assignment"` or `"graded_survey"`).
+1. Open the linked course and select **Import from Canvas** on the **Canvas** tab. You can also start from the assessment workflow where that action is available.
+2. Choose a graded quiz or graded survey from the list.
 3. Pick a **primary topic** — required; every imported question gets this one topic (there's no
    per-question topic mapping on import).
 4. Confirm/edit the assessment name (prefilled from the quiz title) and type.
 5. Click **"Import from Canvas"**.
 
-What happens on the backend (`importQuizFromCanvas`):
-
-- Verifies the local course's Canvas mapping matches the requested `canvasCourseId`.
-- Fetches the quiz and its question list, then re-fetches each question **individually by id** (the
-  list endpoint often returns `answers: null`) — a permission-denied response on that per-question
-  fetch falls back to the list item rather than aborting the whole import.
-- Creates one new `Assessments` row, one `AssessmentSections` row ("Imported Questions"), and one
-  `QuestionMetadata` + `Variants` row per convertible question, linked into that section.
-- Converts each Canvas question type: `multiple_choice_question`/`true_false_question` → MCQ (choices
-  + correct letter reconstructed from Canvas's `answers` array, or parsed from `question_text` as a
-  fallback when Canvas returns no structured answers), `essay_question` → LA, `short_answer_question`/
-  `fill_in_multiple_blanks_question` → SA. Any other Canvas question type is **skipped**, not
-  imported — the response reports `questionsSkipped` and a `skippedQuestions` array with each one's
-  position/name/type/reason.
-- **If any question fails to persist partway through**, the entire import (assessment, section,
-  every question/variant already created) is rolled back and deleted — you never end up with a
-  half-imported assessment.
-- Records/updates the course's `CanvasCourseMapping` (first import establishes it if the course
-  arrived unmapped through some other path).
+Question Maker creates a new assessment with one **Imported Questions** section. It imports multiple choice, true/false, essay, short answer, and fill-in-the-blank questions. It reports unsupported questions as skipped. A failed quiz import attempts to remove the partial assessment and questions. If that cleanup fails, inspect what remains before retrying.
 
 ## Flow 2 — Sync a Classic Canvas question bank
 
-1. Open a course and choose **"Sync question bank"** (from the Banks tab, or the Course Detail
-   "Sync from Canvas" action).
-2. Pick a Canvas Assessment Question Bank (`GET /api/canvas/courses/:canvasCourseId/banks`).
+1. Open the linked course and choose **Sync from Canvas** on the **Banks** tab.
+2. Choose a Canvas Assessment Question Bank.
 3. Pick a **primary topic** and either an existing local bank or "Create bank from Canvas name".
 4. Click **"Sync bank"**.
 
-What happens on the backend (`importQuestionBankFromCanvas`):
-
-- One Canvas bank maps to at most one local course per instructor
-  (`CanvasBankMapping @@unique([userId, canvasBankId])`) — re-syncing the same bank into a different
-  course is rejected.
-- Lists every question in the bank (paginated, capped at 50 pages — a bank larger than that is
-  reported as `truncated: true` rather than silently dropping the tail).
-- For each Canvas assessment question: if it was synced before
-  (`CanvasBankQuestionMapping`, keyed by `(userId, canvasAssessmentQuestionId, localCourseId)`),
-  **updates** the existing local question/variant in place; otherwise **creates** a new one and
-  records the mapping. This is what makes a re-sync idempotent instead of duplicating questions.
-- Adds every synced question to the target local bank (`questionBankService.addQuestionsToBank`).
-- A question whose type can't be converted, or that errors while persisting, is counted in `skipped`
-  and logged — it does not fail the whole sync.
-- Response: `{ bankId, created, updated, skipped, truncated, lastSyncedAt }`.
+The same Canvas bank can be mapped to only one destination course per staff account. Re-syncing updates questions that were previously imported and adds new ones. Review the counts of created, updated, and skipped questions. A truncated result means the sync reached its pagination limit before reading the entire bank.
 
 ## What does **not** round-trip
 
@@ -91,15 +45,8 @@ What happens on the backend (`importQuestionBankFromCanvas`):
 
 - **"This course is not linked to a Canvas course"** — sync/link the course from Canvas first; neither
   dialog lets you pick a Canvas course ad hoc.
-- **Questions skipped** — check `skippedQuestions` (quiz import) or the `skipped` count (bank sync);
-  the reason is almost always a genuinely unsupported Canvas question type (matching, numerical, and
-  others outside `multiple_choice_question`/`true_false_question`/`essay_question`/
-  `short_answer_question`/`fill_in_multiple_blanks_question`). Note that `fill_in_multiple_blanks_question`
-  itself is *not* skipped — it's imported as a Short Answer question, but only the first blank's answer
-  text is kept; the multi-blank structure isn't reconstructed.
+- **Questions skipped.** Review the skipped-question count and the imported questions. Matching and numerical questions are among the unsupported types. Fill-in-multiple-blanks questions become short-answer items with only the first blank's answer.
 - **"This Canvas question bank is already synced to another local course"** — a bank→course mapping
   is per-instructor and permanent; sync into the original course, or ask an instructor who owns that
   mapping.
-- **Import failed partway through** — for a quiz import this is safe to retry: the partial rows are
-  cleaned up automatically. If cleanup itself failed, the error explicitly says so and names what was
-  left behind.
+- **Import failed partway through.** Check the reported result before retrying. If automatic cleanup failed, inspect the partial assessment and questions first.
