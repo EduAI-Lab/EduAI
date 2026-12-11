@@ -120,7 +120,7 @@ describe("QuestionBank", () => {
     const mcq = makeEntry();
     const written = makeEntry({
       questionId: 2,
-      questionType: "LA",
+      questionType: "SA",
       variant: {
         ...mcq.variant,
         id: 2,
