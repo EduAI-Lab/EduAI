@@ -1,8 +1,8 @@
 /**
- * Step 1 of the composer wizard: pick how to start. Two large selectable cards — write it
- * yourself (or start from a copy of the original, for a variant) vs. generate with AI.
+ * Step 1 of the composer wizard: two buttons choose a starting method and open Details.
+ * Write it yourself (or start from a copy for a variant), or generate with AI.
  */
-import { Label, RadioGroup, RadioGroupItem, cn } from "@eduai/ui";
+import { cn } from "@eduai/ui";
 import { IconCheck, IconCopy, IconPencil, IconSparkles } from "@tabler/icons-react";
 import { selectableCardClass } from "@/lib/selectableCard";
 
@@ -50,23 +50,21 @@ export function WizardMethodStep({
   ];
 
   return (
-    <RadioGroup
-      value={value ?? ""}
-      onValueChange={(v) => onChange(v as WizardMethod)}
-      disabled={disabled}
-      aria-label="How to start"
-      className="grid grid-cols-1 gap-4 sm:grid-cols-2"
-    >
+    <div role="group" aria-label="How to start" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {options.map(({ value: optValue, label, hint, Icon }) => {
         const selected = value === optValue;
-        const id = `composer-method-${optValue}`;
         return (
-          <Label
+          <button
             key={optValue}
-            htmlFor={id}
-            className={cn("flex-col gap-4 p-6", selectableCardClass(selected, disabled))}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(optValue)}
+            disabled={disabled}
+            className={cn(
+              "items-center flex-col gap-4 p-6 text-left",
+              selectableCardClass(selected, disabled),
+            )}
           >
-            <RadioGroupItem id={id} value={optValue} className="sr-only" />
             <span
               className={cn(
                 "absolute right-3 top-3 flex size-5 items-center justify-center rounded-full bg-secondary text-secondary-foreground transition-opacity",
@@ -93,9 +91,9 @@ export function WizardMethodStep({
                 <span className="mt-2 text-xs leading-snug text-destructive">{aiStatusNote}</span>
               )}
             </span>
-          </Label>
+          </button>
         );
       })}
-    </RadioGroup>
+    </div>
   );
 }

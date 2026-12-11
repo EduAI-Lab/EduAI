@@ -59,6 +59,41 @@ High-level API prefixes: `/api/auth`, `/api/course`, `/api/topics`, `/api/questi
 
 **UI routes** are course-centric: `/dashboard` (default landing), `/courses` (course picker, role-scoped), `/courses/:courseId` (tabbed workspace — Overview / Questions / Banks / Assessments / Canvas), `/courses/:courseId/questions/new`, `/courses/:courseId/questions/:questionId/edit`, `/courses/:courseId/banks/:bankId`, `/courses/:courseId/assessments/:assessmentId`, `/courses/:courseId/assessments/:assessmentId/variants`, `/library` (cross-course question search), `/settings`, `/help`, `/admin/bug-reports` (ADMIN only). There is no `/login` route — sign-in is handled entirely by Core; `QmAppGate` (`src/components/auth/QmAppGate.tsx`) redirects unauthenticated visitors to Core. Older paths (`/home`, `/question-bank`, `/assessments`, `/assessments/:id/builder`, `/assessment-variant`, `/study`) still resolve but only as redirects into the routes above (`src/App.tsx`).
 
+## Adding questions to a bank
+
+Set course topics when creating a bank or use **Edit bank topics** later. The saved topics initialize the **Add questions** filters. Search existing questions by text or ID and narrow by type, difficulty, or one or more topics. Questions match when their primary topic or a secondary topic on the displayed draft is selected. Filtering preserves checked questions.
+
+When creating a question, select any of the banks that share a primary or secondary topic. In the AI review step, batch bank selections apply only to drafts with matching topics. Each draft can override its own bank selections.
+
+Choose **Edit banks** from a question card or its details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected.
+
+Deploy the Core database migration before enabling bank topics in QM. Existing banks start with empty topic lists. Topics are stored on banks and questions. The follow-up migration removes the unused membership topic column only if it contains no topic IDs.
+
+
+## AI question generation
+
+Leave topics unselected to generate general questions, or select a primary topic and secondary topics to ground generation in their course files. New composers do not select the first topic automatically; remembered selections are restored, including a cleared selection. Use **Clear topics for general generation** to remove a remembered selection. You can create, save, or import questions without a primary topic. **Add topic** in Details can create the course's first topic.
+
+An untagged question has no primary-topic badge. Secondary topics still appear on its card. Set a primary topic before marking a question reviewed in a course linked to Core. Attempting to review an untagged variant in such a course returns HTTP 422 with code QM_PRIMARY_TOPIC_REQUIRED_FOR_PUBLISH and preserves the draft. Deleting a primary topic clears that reference and preserves the question and its variants. Topic-restricted assessments require a matching primary topic.
+
+For API clients, omit `primaryTopicId` or send `null` when creating an untagged question. Send `primaryTopicId: null` on update to clear it. Omitting that field on update preserves the saved topic. For AI generation, omit `topicIds` or send `null` or `[]` to generate without course-file grounding. Apply the Question Maker migrations `20261208120000_allow_null_question_primary_topic` and `20261208130000_preserve_questions_when_topic_is_deleted` before deploying this version.
+
+For explicitly selected topics, Question Maker maps them to Core and retrieves passages from their linked, processed course files. Each selected topic must be synchronized with Core and covered by usable material. Foreign topics, missing files, or denied retrieval stop generation before the model is called; an unusable selected topic never silently falls back to general generation.
+
+Core's `POST /api/courses/:courseId/topic-material-context` accepts `topicIds` and an optional `query` in its JSON body. It requires the caller's session and at least TA course access, and returns a non-cacheable response. Question Maker forwards the caller's cookie for this retrieval and never retries a denied request with its service key. Core selects accepted, active topics and non-deleted READY files, deduplicates shared files, and ranks passages within each eligible file. Retrieval allows up to 20 selected topics and 40 files within a 48,000-character total context budget; missing chunks may fall back to extracted text from the same file.
+
+In the AI composer, **Save** persists the selected drafts and keeps the composer open. Saved drafts are removed from the pending list; unselected drafts remain. You can generate another batch and continue saving. **Save and Exit** persists the selected drafts and returns to the course. Both actions use the Draft/Reviewed and sharing choices and disable saving during writes; after a partial failure, already-saved drafts are removed so retrying does not save them again.
+
+Each composer request can generate up to **10 multiple-choice questions** or **5 short-answer or long-answer questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
+
+The original `POST /api/eduai/generate-questions` endpoint also accepts `streaming: true` for a newline-delimited JSON response. Existing clients can continue requesting a JSON response at the same URL. The composer accepts both response formats. Generation uses at most two concurrent batches, usually one question per batch and up to two for Qwen 2B multiple-choice generation. Repeated or incomplete drafts are excluded and can be replaced within the request budget.
+
+JSON and streaming requests use the same default difficulty mix when the caller omits one. The composer sends the difficulty selected in the UI.
+
+Main question generation defaults to a 120-second provider-call timeout and a 240-second overall deadline, including a possible JSON-repair call. Configure these independently with `QM_GENERATE_PROVIDER_TIMEOUT_MS` and `QM_GENERATE_DEADLINE_MS`; keep the overall deadline below the web proxy's 300-second timeout. Other AI operations retain their existing budgets.
+
+See the test inventory for [selected-topic file grounding](../../../TESTS.md#question-maker-selected-topic-file-grounding), [progressive generation](../../../TESTS.md#question-maker-progressive-generation), and [focused coverage for optional topics and rate limits](../../../TESTS.md#focused-coverage-for-optional-topics-and-rate-limits).
+
 ## Environment variables
 
 Copy `.env.example` → `.env` in **this directory**. Full commented list lives in `.env.example`. Canvas API keys are **not** set here — users connect Canvas from the app.
@@ -77,7 +112,9 @@ Copy `.env.example` → `.env` in **this directory**. Full commented list lives 
 | `DEEPSEEK_API_KEY` | No | Same |
 | `DEFAULT_NUM_QUESTIONS`, `MAX_QUESTIONS` | No | AI batch limits |
 | `QM_MAX_EXTRACT_TEXT_CHARS`, `QM_MAX_EXTRACT_CHUNKS`, `QM_MAX_EXTRACT_PROVIDER_CALLS` | No | OCR extraction caps (defaults: 120000 chars, 24 chunks, 36 EduAI calls) |
-| `QM_EXTRACT_DEADLINE_MS`, `QM_AI_PROVIDER_TIMEOUT_MS` | No | OCR total/provider deadlines (defaults: 120s / 30s) |
+| `QM_EXTRACT_DEADLINE_MS`, `QM_AI_PROVIDER_TIMEOUT_MS` | No | OCR total/provider deadlines (defaults: 180s / 30s) |
+| `QM_EXTRACT_CONCURRENCY` | No | OCR chunks extracted at once (default: 3) |
+| `QM_GENERATE_PROVIDER_TIMEOUT_MS`, `QM_GENERATE_DEADLINE_MS` | No | Main EduAI question-generation model call / total operation deadlines (defaults: 120s / 240s, including JSON repair). Other AI operations retain their existing budgets. |
 | `QM_GENERATE_PROMPT_MAX_CHARS` | No | Legacy generation prompt cap (default: 12000 chars) |
 | `QM_AI_RATE_LIMIT_WINDOW_MS`, `QM_AI_RATE_LIMIT_MAX` | No | Caller-keyed AI request quota (defaults: 15 minutes / 60 requests) |
 
@@ -166,3 +203,9 @@ The cron-based server job may be disabled or misconfigured. If releases do not a
 ## License
 
 MIT
+
+### Generated-question readability and discard
+
+Generation prompts request Markdown inside JSON question, choice and written-answer fields, with paragraphs, numbered tasks, fenced code and structured explanations. The review list renders that formatting, including equations; the editor offers a **Formatted preview** while keeping the Markdown source intact for saving. MCQ answer letters and correctness markers remain separate from the formatted choice text.
+
+Each generated card has **Discard**, which removes only that pending draft. Discarded drafts never enter the save request. Discard is disabled while saving or generating; removing the final draft returns to the empty generation state so another batch can be requested.

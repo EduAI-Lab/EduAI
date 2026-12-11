@@ -82,7 +82,12 @@ export function prepareApprovalQuestions(
     };
   });
 
-  if (normalizedQuestions.some((question) => !question.primaryTopicId)) {
+  if (
+    normalizedQuestions.some(
+      (question, index) =>
+        questions[index].primaryTopicId != null && question.primaryTopicId === null,
+    )
+  ) {
     return { error: "Each question must include a valid primaryTopicId" };
   }
 

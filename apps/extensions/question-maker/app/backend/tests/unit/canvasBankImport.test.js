@@ -154,8 +154,10 @@ describe("importQuestionBankFromCanvas", () => {
     });
   });
 
-  it("requires a primary topic", async () => {
-    await expect(importBank({})).rejects.toThrow(/Primary topic ID is required/);
+  it("accepts a null topic and proceeds to validate the destination bank", async () => {
+    await expect(importBank({ primaryTopicId: null, targetBankId: "missing" })).rejects.toThrow(
+      /bank/i,
+    );
   });
 
   it("rejects a missing targetBankId", async () => {

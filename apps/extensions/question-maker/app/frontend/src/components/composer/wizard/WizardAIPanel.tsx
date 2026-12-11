@@ -3,6 +3,7 @@
  * stepper, the model dropdown with its status inline, and the Generate / Regenerate button.
  */
 import { Link } from "react-router";
+import { maxWizardQuestions } from "@/utils/questionGenerationLimits";
 import { Button, HelpHint, Label, Textarea } from "@eduai/ui";
 import { IconMinus, IconPlus, IconSparkles } from "@tabler/icons-react";
 
@@ -14,7 +15,7 @@ import type { AIProvider, CampusProvider } from "@/services/apiKeyStorage";
 import type { QuestionGenerationPhase } from "@/hooks/useEduAIStatus";
 
 /** Most questions one wizard generation may request. */
-export const WIZARD_MAX_QUESTIONS = 5;
+export { maxWizardQuestions } from "@/utils/questionGenerationLimits";
 
 const FIELD_LABEL_CLASS = "text-xs font-medium uppercase tracking-wider text-muted-foreground";
 
@@ -41,6 +42,7 @@ interface WizardAIPanelProps {
   prompt: string;
   onPromptChange: (value: string) => void;
   questionCount: number;
+  questionType?: string;
   onQuestionCountChange: (count: number) => void;
   model: string;
   onModelChange: (value: string) => void;
@@ -56,6 +58,7 @@ interface WizardAIPanelProps {
   onSaveProviderApiKey: () => void;
   apiKeySaveState: "idle" | "saving" | "saved" | "error";
   onGenerate: () => void;
+  onStopGeneration?: () => void;
   isGenerating: boolean;
   hasGenerated: boolean;
   disabled?: boolean;
@@ -66,6 +69,7 @@ export function WizardAIPanel({
   prompt,
   onPromptChange,
   questionCount,
+  questionType,
   onQuestionCountChange,
   model,
   onModelChange,
@@ -81,11 +85,13 @@ export function WizardAIPanel({
   onSaveProviderApiKey,
   apiKeySaveState,
   onGenerate,
+  onStopGeneration,
   isGenerating,
   hasGenerated,
   disabled = false,
 }: WizardAIPanelProps) {
   const isVariant = mode === "variant";
+  const maximumQuestions = maxWizardQuestions(questionType);
   const busy = disabled || isGenerating;
 
   return (
@@ -172,10 +178,8 @@ export function WizardAIPanel({
                 size="icon"
                 className="size-9"
                 aria-label="More questions"
-                disabled={busy || questionCount >= WIZARD_MAX_QUESTIONS}
-                onClick={() =>
-                  onQuestionCountChange(Math.min(WIZARD_MAX_QUESTIONS, questionCount + 1))
-                }
+                disabled={busy || questionCount >= maximumQuestions}
+                onClick={() => onQuestionCountChange(Math.min(maximumQuestions, questionCount + 1))}
               >
                 <IconPlus className="size-4" />
               </Button>
@@ -219,6 +223,11 @@ export function WizardAIPanel({
           <IconSparkles className="size-4" aria-hidden />
           {isGenerating ? "Generating…" : hasGenerated ? "Regenerate" : "Generate"}
         </Button>
+        {isGenerating && onStopGeneration && (
+          <Button type="button" variant="outline" onClick={onStopGeneration} disabled={disabled}>
+            Stop generation
+          </Button>
+        )}
       </div>
 
       <ProviderApiKeyField

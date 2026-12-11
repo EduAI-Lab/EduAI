@@ -9,10 +9,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./sonner": "./src/ui/sonner.tsx",
+    "./accent": "./src/settings/accent.ts",
     "./page-loader": "./src/page-loader.tsx",
     "./not-found-state": "./src/not-found-state.tsx",
     "./theme-provider": "./src/theme-provider.tsx",
     "./theme-sync": "./src/lib/theme-sync.ts",
+    "./theme-bootstrap": "./src/lib/theme-bootstrap.ts",
     "./core-url": "./src/lib/core-url.ts",
     "./theme-sync-initializer": "./src/theme-sync-initializer.tsx",
     "./tooltip": "./src/ui/tooltip.tsx",

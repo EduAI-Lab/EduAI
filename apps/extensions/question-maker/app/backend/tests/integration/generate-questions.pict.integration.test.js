@@ -61,6 +61,12 @@ vi.mock("../../src/services/coreApiService.js", async () => {
   return mockCoreApiService(mockEnrollments);
 });
 
+// Topic retrieval has its own integration suite. Keep this matrix focused on
+// request validation, course access, and the legacy JSON generation contract.
+vi.mock("../../src/services/questionMaterialContext.js", () => ({
+  questionMaterialContext: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("../../src/services/eduaiService.js", () => ({
   default: eduaiService,
 }));

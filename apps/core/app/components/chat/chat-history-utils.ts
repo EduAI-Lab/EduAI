@@ -18,7 +18,18 @@ export function relativeChatTime(
 }
 
 export function chatHistoryRowLabel(chat: ChatHistoryItem): string {
-  return chat.preview || chat.title || "New conversation";
+  return chat.title || chat.preview || "New conversation";
+}
+
+/** Client-side filter over the already-loaded history rows (label and course code). */
+export function filterChatHistory(chats: ChatHistoryItem[], query: string): ChatHistoryItem[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return chats;
+  return chats.filter((chat) =>
+    [chatHistoryRowLabel(chat), chat.title, chat.courseCode].some((field) =>
+      field?.toLowerCase().includes(needle),
+    ),
+  );
 }
 
 /**

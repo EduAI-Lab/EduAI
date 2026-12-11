@@ -46,11 +46,11 @@ export interface ChatMessageProps {
   showMoreDetail?: boolean;
   onMoreDetail?: () => void;
   /**
-   * Course materials retrieved for this turn, from server metadata (#1936).
-   * Listed under the reply; undefined when the turn ran no course retrieval.
+   * Course materials retrieved for this turn, from server metadata (#1936), shown
+   * as "Based on" under the reply (#2304); undefined when no retrieval ran.
    */
   materialSources?: string[];
-  /** Topics this student turn shows in place of file titles (#1963); undefined on staff turns. */
+  /** Accepted topics a student turn also shows (#1963); undefined on staff turns. */
   materialTopics?: string[];
   /** The user is a student in this chat's course: course-material searches show as a status chip (#1963). */
   learnerView?: boolean;
@@ -250,7 +250,7 @@ function ChatMessageBody({
     // User message - flat transcript layout: right-aligned muted bubble, no avatar
     return (
       <div className={cn("flex justify-end mb-4", highlightClass)}>
-        <div className="rounded-2xl bg-muted/60 px-4 py-3 max-w-[80%] min-w-0">
+        <div className="rounded-2xl bg-muted/60 px-4 py-3 max-w-[80%] min-w-0 text-foreground dark:bg-muted dark:ring-1 dark:ring-border">
           <ChatAttachmentChips
             className="mb-2"
             items={(message.experimental_attachments ?? [])
@@ -374,7 +374,7 @@ function ChatMessageBody({
 
             {materialSources && materialSources.length > 0 ? (
               <p className="text-xs text-muted-foreground px-1">
-                Sources: {materialSources.join(", ")}
+                Based on: {materialSources.join("; ")}
               </p>
             ) : null}
 

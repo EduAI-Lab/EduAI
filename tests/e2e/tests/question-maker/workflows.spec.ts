@@ -117,26 +117,39 @@ test.describe("Question Maker course and onboarding workflows", () => {
     }
   });
 
-  test("INSTRUCTOR creates, lists, updates, and removes a question bank", async ({
-    playwright,
-  }) => {
+  test("INSTRUCTOR manages bank topics and edits question memberships", async ({ playwright }) => {
     const fixture = await createInstructorFixture(playwright, "bank-lifecycle");
     try {
       const banks = await fixture.ctx.get(`${QM}/api/course/${fixture.qmCourseId}/banks`);
       expect(banks.status()).toBe(200);
 
       const created = await fixture.ctx.post(`${QM}/api/course/${fixture.qmCourseId}/banks`, {
-        data: { name: "Workflow bank", description: "Bank created by E2E" },
+        data: {
+          name: "Workflow bank",
+          description: "Bank created by E2E",
+          topicIds: [fixture.topicId],
+        },
       });
       expect(created.status()).toBe(201);
       const bank = await bodyData(created);
+      expect(bank.topicIds).toEqual([fixture.topicId]);
+      const saved = await fixture.ctx.get(`${QM}/api/course/${fixture.qmCourseId}/banks`);
+      expect(saved.status()).toBe(200);
+      expect(await bodyData(saved)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: bank.id, topicIds: [fixture.topicId] }),
+        ]),
+      );
 
       const updated = await fixture.ctx.put(
         `${QM}/api/course/${fixture.qmCourseId}/banks/${bank.id}`,
-        { data: { name: "Renamed workflow bank" } },
+        { data: { name: "Renamed workflow bank", topicIds: [] } },
       );
       expect(updated.status()).toBe(200);
-      expect((await bodyData(updated)).name).toBe("Renamed workflow bank");
+      expect(await bodyData(updated)).toMatchObject({
+        name: "Renamed workflow bank",
+        topicIds: [],
+      });
 
       const question = await createQuestion(fixture.ctx, fixture.qmCourseId, fixture.topicId);
       const add = await fixture.ctx.post(
@@ -144,11 +157,39 @@ test.describe("Question Maker course and onboarding workflows", () => {
         { data: { questionMetadataId: question.id } },
       );
       expect(add.status()).toBe(201);
+      expect(await bodyData(add)).toMatchObject({
+        questionBankId: bank.id,
+        externalQuestionId: String(question.id),
+      });
+
+      const finalBankResponse = await fixture.ctx.post(
+        `${QM}/api/course/${fixture.qmCourseId}/banks`,
+        {
+          data: { name: "Final exam bank" },
+        },
+      );
+      expect(finalBankResponse.status()).toBe(201);
+      const finalBank = await bodyData(finalBankResponse);
+      const addFinal = await fixture.ctx.post(
+        `${QM}/api/course/${fixture.qmCourseId}/banks/${finalBank.id}/questions`,
+        { data: { questionMetadataId: question.id } },
+      );
+      expect(addFinal.status()).toBe(201);
+      const membershipsUrl = `${QM}/api/course/${fixture.qmCourseId}/banks/questions/${question.id}`;
+      const beforeEdit = await fixture.ctx.get(membershipsUrl);
+      expect(beforeEdit.status()).toBe(200);
+      const beforeIds: string[] = (await bodyData(beforeEdit)).bankIds;
+      expect(beforeIds).toEqual(expect.arrayContaining([bank.id, finalBank.id]));
 
       const remove = await fixture.ctx.delete(
         `${QM}/api/course/${fixture.qmCourseId}/banks/${bank.id}/questions/${question.id}`,
       );
       expect(remove.status()).toBe(200);
+      const afterEdit = await fixture.ctx.get(membershipsUrl);
+      expect(afterEdit.status()).toBe(200);
+      expect((await bodyData(afterEdit)).bankIds.sort()).toEqual(
+        beforeIds.filter((id) => id !== bank.id).sort(),
+      );
 
       const deleted = await fixture.ctx.delete(
         `${QM}/api/course/${fixture.qmCourseId}/banks/${bank.id}`,

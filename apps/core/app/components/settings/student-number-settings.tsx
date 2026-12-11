@@ -1,19 +1,11 @@
 import { useState } from "react";
 import { Spinner } from "@eduai/ui";
-import { IconLock, IconSchool } from "@tabler/icons-react";
+import { IconLock } from "@tabler/icons-react";
 
 import { linkCanvasRoster } from "~/lib/canvas/client";
 import { isValidUbcStudentNumber, UBC_STUDENT_NUMBER_MESSAGE } from "~/lib/canvas/student-number";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Input,
-  Label,
-} from "@eduai/ui";
+import { Button, Input, Label } from "@eduai/ui";
+import { SettingsActions, SettingsNote, SettingsRow, SettingsSection } from "./settings-rows";
 
 type StudentNumberSettingsProps = {
   initialStudentNumber: string | null;
@@ -62,76 +54,71 @@ export function StudentNumberSettings({ initialStudentNumber }: StudentNumberSet
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <IconSchool className="h-5 w-5" />
-          Student number
-        </CardTitle>
-        <CardDescription>
-          Link your UBC student number so we can match you to courses when your instructor syncs
-          Canvas.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && (
-          <p className="text-sm text-destructive" role="alert">
+    <SettingsSection
+      title="Student number"
+      description="Link your UBC student number so we can match you to courses when your instructor syncs Canvas."
+    >
+      {error && (
+        <SettingsNote>
+          <p className="text-destructive" role="alert">
             {error}
           </p>
-        )}
-        {success && (
-          <p className="text-sm text-green-600 dark:text-green-500" role="status">
+        </SettingsNote>
+      )}
+      {success && (
+        <SettingsNote>
+          <p className="text-green-600 dark:text-green-500" role="status">
             {success}
           </p>
-        )}
-
-        {isLocked ? (
-          <div className="space-y-2">
-            <Label htmlFor="settings-studentNumber">Student number</Label>
-            <Input
-              id="settings-studentNumber"
-              value={savedStudentNumber}
-              type="text"
-              readOnly
-              disabled
-              aria-readonly="true"
-            />
-            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        </SettingsNote>
+      )}
+      {isLocked ? (
+        <SettingsRow
+          label={<Label htmlFor="settings-studentNumber">Student number</Label>}
+          hint={
+            <p className="flex items-start gap-1.5 text-xs">
               <IconLock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Your student number is linked and can only be changed by an administrator. Contact
                 your instructor or an admin if this is incorrect.
               </span>
             </p>
-          </div>
-        ) : (
-          <>
-            <div className="space-y-2">
-              <Label htmlFor="settings-studentNumber">Student number</Label>
-              <Input
-                id="settings-studentNumber"
-                value={studentNumber}
-                onChange={(e) => {
-                  setStudentNumber(e.target.value);
-                  if (error === UBC_STUDENT_NUMBER_MESSAGE) setError(null);
-                }}
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="e.g. 12345678"
-                minLength={8}
-                maxLength={8}
-                pattern="\d{8}"
-                title={UBC_STUDENT_NUMBER_MESSAGE}
-                disabled={saving}
-              />
-              <p className="text-xs text-muted-foreground">
-                Must be exactly 8 digits and match your student ID in Canvas. You can link before
-                your instructor syncs; enrollments appear after they sync the course. Once saved,
-                only an administrator can change it.
-              </p>
-            </div>
-
+          }
+        >
+          <Input
+            id="settings-studentNumber"
+            value={savedStudentNumber}
+            type="text"
+            readOnly
+            disabled
+            aria-readonly="true"
+          />
+        </SettingsRow>
+      ) : (
+        <>
+          <SettingsRow
+            label={<Label htmlFor="settings-studentNumber">Student number</Label>}
+            hint="Must be exactly 8 digits and match your student ID in Canvas. You can link before your instructor syncs; enrollments appear after they sync the course. Once saved, only an administrator can change it."
+          >
+            <Input
+              id="settings-studentNumber"
+              value={studentNumber}
+              onChange={(e) => {
+                setStudentNumber(e.target.value);
+                if (error === UBC_STUDENT_NUMBER_MESSAGE) setError(null);
+              }}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="e.g. 12345678"
+              minLength={8}
+              maxLength={8}
+              pattern="\d{8}"
+              title={UBC_STUDENT_NUMBER_MESSAGE}
+              disabled={saving}
+            />
+          </SettingsRow>
+          <SettingsActions>
             <Button
               onClick={() => void handleSave()}
               disabled={saving || !trimmed || !formatValid || unchanged}
@@ -145,9 +132,9 @@ export function StudentNumberSettings({ initialStudentNumber }: StudentNumberSet
                 "Save student number"
               )}
             </Button>
-          </>
-        )}
-      </CardContent>
-    </Card>
+          </SettingsActions>
+        </>
+      )}
+    </SettingsSection>
   );
 }

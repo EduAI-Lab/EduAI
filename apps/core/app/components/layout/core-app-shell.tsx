@@ -2,9 +2,7 @@ import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import {
-  BugReportTriggerButton,
   GettingStartedButton,
-  CommandSearchButton,
   isNavHrefActive,
   NavShell,
   OnboardingChecklist,
@@ -20,7 +18,6 @@ import {
 import { AIServiceIndicators } from "~/components/ai/ai-service-indicators";
 import { BugReportSubmitDialog } from "~/components/shared/bug-report-submit-dialog";
 import { CommandPalette, CORE_COMMAND_EVENT } from "~/components/command/command-palette";
-import { CorePageHelp } from "~/components/help/core-page-help";
 import { AssistantHeaderButton, HelpAssistant } from "~/components/assistant/help-assistant";
 import { ADMIN_ROLES, useCoreNavModel } from "~/components/layout/core-nav-model";
 import {
@@ -45,7 +42,7 @@ export type { CourseNavConfig } from "@eduai/ui";
 const ROUTE_TITLES = new Map<string, string>([
   ["/dashboard", "Dashboard"],
   ["/courses", "Courses"],
-  ["/chat", "Course Chat"],
+  ["/chat", "Ask AI"],
   ["/settings", "Settings"],
   ["/admin/users", "Users"],
   ["/admin/ai-models", "AI Models"],
@@ -64,23 +61,17 @@ export function resolveCoreHeaderTitle(pathname: string, title?: string): string
 
 /**
  * The header's fixed right-hand action bundle, identical across every Core
- * page: quick search, live AI-service status, and the theme toggle, with the
- * page help (?) button pinned last so it sits in the top-right corner (#1754).
+ * page: live AI-service status and the theme toggle, with the page help (?)
+ * button pinned last so it sits in the top-right corner (#1754).
  * `extraActions` renders BEFORE this bundle, for the rare route that needs its
  * own control there too (e.g. the chat page's mobile history toggle).
  */
-// Server/model health is ops detail; students get the one-line status (#2214).
-const STATUS_DETAIL_ROLES = new Set(["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]);
-
 export function CoreHeaderActions({
   extraActions,
   assistant,
   help,
-  aiStatusDetails,
 }: {
   extraActions?: React.ReactNode;
-  /** Show server/model health detail in the AI status chips (staff only). */
-  aiStatusDetails?: boolean;
   /**
    * The help assistant's header trigger (#1822) — only shown on chat screens,
    * where a floating bubble would cover the composer. A slot for the same reason
@@ -93,8 +84,7 @@ export function CoreHeaderActions({
   return (
     <>
       {extraActions}
-      <CommandSearchButton eventName={CORE_COMMAND_EVENT} />
-      <AIServiceIndicators showDetails={aiStatusDetails} />
+      <AIServiceIndicators />
       {/* Wrapper carries the dashboard tour's anchor — ThemeToggle itself only
           accepts `className`, so this follows the same pattern as
           AIServiceIndicators' own `data-tour` wrapper span. */}
@@ -186,7 +176,7 @@ export function CoreAppShell({
   const openBugReport = () => setBugReportOpen(true);
   // Both hooks run on every page so hook order never changes; the path picks
   // which app the shell presents.
-  const coreModel = useCoreNavModel(user, openBugReport);
+  const coreModel = useCoreNavModel(user, openBugReport, chatApp?.courseId);
   const chatModel = useCourseChatNavModel(user, openBugReport, chatApp ?? {});
   const inCourseChat = isCourseChatPath(pathname);
   const model = !inCourseChat
@@ -217,7 +207,6 @@ export function CoreAppShell({
         headerActions={
           <CoreHeaderActions
             extraActions={actions}
-            aiStatusDetails={STATUS_DETAIL_ROLES.has(user.role ?? "")}
             assistant={<AssistantHeaderButton />}
             help={
               <>
@@ -234,8 +223,6 @@ export function CoreAppShell({
                   role={user.role}
                   dashboardTour="dashboard"
                 />
-                <BugReportTriggerButton onClick={openBugReport} />
-                <CorePageHelp role={user.role} />
               </>
             }
           />

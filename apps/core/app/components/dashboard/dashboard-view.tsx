@@ -383,7 +383,7 @@ export function RecentChatsPanel({
                   </span>
                 </div>
                 <p className="text-[13px] text-foreground leading-snug line-clamp-2">
-                  {chat.preview ?? chat.title ?? "New conversation"}
+                  {chat.title || chat.preview || "New conversation"}
                 </p>
               </button>
             ))}
@@ -464,23 +464,19 @@ export function DashboardView({
         ))}
       </div>
 
-      {/* Analytics charts */}
+      {/* Analytics charts. The tour anchor stays outside the scroll-reveal fade
+          so the step can highlight this section as soon as Next is pressed. */}
       {analytics && (
-        <ScrollReveal index={3} parallax={false}>
-          {/* The tour anchors on the whole section, not the charts: they start
-              collapsed (#2248) and don't mount until expanded, so a chart
-              anchor would make every new user's tour skip this step. */}
-          <div data-tour="dashboard-analytics">
-            <CollapsibleSection
-              title="At a glance"
-              storageKey="eduai.dashboard.analyticsCollapsed"
-              // #2248: folded away by default so the dashboard isn't crowded.
-              defaultCollapsed
-            >
-              {analytics}
-            </CollapsibleSection>
-          </div>
-        </ScrollReveal>
+        <div data-tour="dashboard-analytics">
+          <CollapsibleSection
+            title="At a glance"
+            storageKey="eduai.dashboard.analyticsCollapsed"
+            // #2248: folded away by default so the dashboard isn't crowded.
+            defaultCollapsed
+          >
+            {analytics}
+          </CollapsibleSection>
+        </div>
       )}
 
       {/* 2-column body */}

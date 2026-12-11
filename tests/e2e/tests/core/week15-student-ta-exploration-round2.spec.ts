@@ -511,25 +511,28 @@ test.describe("Chat history — delete, switch, IDOR, rename", () => {
     }
   });
 
-  test("chat rename is not an implemented feature (PATCH -> 405, not a permission gate)", async ({
+  test("chat rename: the owner can rename, others get 404, a bad title gets 400 (#2302)", async ({
     playwright,
   }) => {
     const ctx = await newAuthedContext(playwright, USERS.student1);
+    const taCtx = await newAuthedContext(playwright, USERS.taCS);
     try {
       const chatId = await createFastChat(ctx, "Round2 rename-probe chat", COURSES.cosc101);
-      const res = await ctx.patch(`${CORE_URL}/api/chats/${chatId}`, {
-        data: { title: "Attempted rename" },
-      });
-      // apps/core/app/routes/api/chats.$chatId.ts only exports a loader (GET)
-      // and an action gated to DELETE — any other method 405s. This confirms
-      // round 1's "known gap" framing was slightly off: rename isn't an
-      // untested workflow, it's a feature that doesn't exist yet (no route,
-      // no UI). Documented here, not filed as a bug or built as a feature —
-      // out of scope for this pass.
-      expect(res.status()).toBe(405);
-      await ctx.delete(`${CORE_URL}/api/chats/${chatId}`);
+      const url = `${CORE_URL}/api/chats/${chatId}`;
+
+      const renamed = await ctx.patch(url, { data: { title: "  Attempted rename  " } });
+      expect(renamed.status()).toBe(200);
+      expect((await renamed.json()).chat).toMatchObject({ id: chatId, title: "Attempted rename" });
+
+      expect((await ctx.patch(url, { data: { title: "   " } })).status()).toBe(400);
+      expect((await ctx.patch(url, { data: { title: "x".repeat(81) } })).status()).toBe(400);
+      // Owner only: another user gets the same no-leak 404 as DELETE.
+      expect((await taCtx.patch(url, { data: { title: "Not mine" } })).status()).toBe(404);
+
+      await ctx.delete(url);
     } finally {
       await ctx.dispose();
+      await taCtx.dispose();
     }
   });
 });
@@ -551,13 +554,13 @@ test.describe("Bug report — UI submission", () => {
       await page.goto(`${CORE_URL}/dashboard`);
       await page.waitForLoadState("networkidle");
 
-      // The bug report lives in the rail's Help tray (Canvas-style nav).
-      await page.getByRole("button", { name: "Help", exact: true }).click();
-      // Exact and inside the tray: the dashboard's Getting started checklist
-      // also has a button whose name mentions reporting a bug.
+      // The bug report is its own standalone rail tile now (#2351 review) —
+      // Help used to nest it, but that duplicated the tile.
       await page
-        .getByRole("dialog", { name: "Help" })
+        .getByRole("navigation", { name: "Global" })
+        .first()
         .getByRole("button", { name: "Report a bug", exact: true })
+        .first()
         .click();
       await expect(page.getByRole("heading", { name: "Report a bug" })).toBeVisible();
 
@@ -602,12 +605,12 @@ test.describe("Bug report — UI submission", () => {
       await page.goto(`${CORE_URL}/dashboard`);
       await page.waitForLoadState("networkidle");
 
-      await page.getByRole("button", { name: "Help", exact: true }).click();
-      // Exact and inside the tray: the dashboard's Getting started checklist
-      // also has a button whose name mentions reporting a bug.
+      // The bug report is its own standalone rail tile now (#2351 review).
       await page
-        .getByRole("dialog", { name: "Help" })
+        .getByRole("navigation", { name: "Global" })
+        .first()
         .getByRole("button", { name: "Report a bug", exact: true })
+        .first()
         .click();
       await page.getByTestId("bug-type").click();
       await page.getByRole("option", { name: "Other" }).click();

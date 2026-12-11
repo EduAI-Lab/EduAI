@@ -2,7 +2,7 @@
  * extractQuestionsFromText with mocked Course/Topics and EduAI — no real DB or network.
  * Uses ESM `vi.mock` so `aiService` sees the fakes.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const generateQuestions = vi.fn();
 const findByPk = vi.fn();
@@ -39,6 +39,7 @@ vi.mock("../../src/config/settings.js", () => ({
 }));
 
 const { extractQuestionsFromText } = await import("../../src/services/aiService.js");
+const { config } = await import("../../src/config/settings.js");
 
 describe("extractQuestionsFromText (EduAI mocked)", () => {
   beforeEach(() => {
@@ -200,8 +201,10 @@ describe("extractQuestionsFromText (EduAI mocked)", () => {
       },
     );
 
+    // Each call gets a signal linked to the caller's, so one failed chunk can
+    // cancel its siblings without cancelling the caller.
     expect(generateQuestions).toHaveBeenCalledWith(
-      expect.objectContaining({ signal: controller.signal, deadlineAt }),
+      expect.objectContaining({ signal: expect.any(AbortSignal), deadlineAt }),
     );
     expect(enrichCourseDetail).toHaveBeenCalledWith(
       expect.anything(),
@@ -257,5 +260,169 @@ describe("extractQuestionsFromText (EduAI mocked)", () => {
 
     await expect(extraction).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
     expect(generateQuestions).toHaveBeenCalledOnce();
+  });
+});
+
+/** Builds `count` numbered blocks of roughly `blockChars` characters each. */
+const buildExam = (count, blockChars = 1000) =>
+  Array.from(
+    { length: count },
+    (_, index) => `${index + 1}. Question ${index + 1} ${"x".repeat(blockChars)}`,
+  ).join("\n");
+
+/** A provider stub whose calls stay pending until the test settles them. */
+const deferredProvider = () => {
+  const pending = [];
+  generateQuestions.mockImplementation(
+    (params) =>
+      new Promise((resolve, reject) => {
+        pending.push({ params, resolve, reject });
+      }),
+  );
+  return pending;
+};
+
+const extractedRow = (label) => ({
+  content: label,
+  description: `Summary of ${label}`,
+  difficulty: "medium",
+  type: "SA",
+});
+
+describe("extractQuestionsFromText chunk scheduling (#2344)", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+    config.qmMaxExtractProviderCalls = 36;
+  });
+
+  afterEach(() => {
+    config.qmMaxExtractProviderCalls = 2;
+  });
+
+  it("runs up to three chunks at once instead of one after another", async () => {
+    // Four ~1,000-char blocks fit in one 5,000-char chunk, so 24 blocks make 6 chunks.
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(buildExam(24), 7, "m", {});
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledTimes(3));
+    // A fourth chunk must wait for a slot.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(generateQuestions).toHaveBeenCalledTimes(3);
+
+    pending[0].resolve([extractedRow("chunk 1")]);
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledTimes(4));
+
+    for (let settled = 1; settled < 6; settled++) {
+      await vi.waitFor(() => expect(pending.length).toBeGreaterThan(settled));
+      pending[settled].resolve([extractedRow(`chunk ${settled + 1}`)]);
+    }
+    await expect(extraction).resolves.toHaveLength(6);
+  });
+
+  it("keeps questions in exam order when later chunks finish first", async () => {
+    const pending = deferredProvider();
+    // 12 blocks make exactly 3 chunks.
+    const extraction = extractQuestionsFromText(buildExam(12), 7, "m", {});
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledTimes(3));
+    pending[2].resolve([extractedRow("third")]);
+    pending[1].resolve([extractedRow("second")]);
+    pending[0].resolve([extractedRow("first")]);
+
+    const out = await extraction;
+    expect(out.map((question) => question.question)).toEqual(["first", "second", "third"]);
+  });
+
+  it("does not cap a chunk with more than 15 questions at 15", async () => {
+    generateQuestions.mockResolvedValue([extractedRow("q")]);
+
+    // 25 short blocks fit in one 5,000-character chunk.
+    await extractQuestionsFromText(buildExam(25, 100), 7, "m", {});
+
+    expect(generateQuestions).toHaveBeenCalledOnce();
+    expect(generateQuestions.mock.calls[0][0].numQuestions).toBe(25);
+  });
+
+  it("cancels sibling chunks once one chunk fails for good", async () => {
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(buildExam(15), 7, "m", {});
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledTimes(3));
+    const limitError = Object.assign(new Error("limit"), {
+      code: "QM_EXTRACT_PROVIDER_CALL_LIMIT",
+    });
+    pending[0].reject(limitError);
+
+    await expect(extraction).rejects.toBe(limitError);
+    expect(pending[1].params.signal.aborted).toBe(true);
+    expect(pending[2].params.signal.aborted).toBe(true);
+  });
+
+  it("links each provider call to the caller's cancellation signal", async () => {
+    const controller = new AbortController();
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(
+      "Some exam text for extraction.",
+      7,
+      "m",
+      {},
+      { signal: controller.signal },
+    );
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledOnce());
+    controller.abort();
+    expect(pending[0].params.signal.aborted).toBe(true);
+    pending[0].reject(Object.assign(new Error("aborted"), { code: "QM_AI_OPERATION_DEADLINE" }));
+    await expect(extraction).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+  });
+
+  it("fails instead of returning a partial result when cancelled between chunks", async () => {
+    // PR #2346 review: a provider call that finishes despite the abort used to
+    // let its worker stop quietly, so the remaining chunks were skipped and a
+    // truncated question set came back as a success.
+    config.qmExtractConcurrency = 1;
+    onTestFinished(() => {
+      delete config.qmExtractConcurrency;
+    });
+    const controller = new AbortController();
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(
+      buildExam(12),
+      7,
+      "m",
+      {},
+      { signal: controller.signal },
+    );
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledOnce());
+    controller.abort();
+    pending[0].resolve([extractedRow("chunk 1")]);
+
+    await expect(extraction).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+    expect(generateQuestions).toHaveBeenCalledOnce();
+  });
+
+  it("reports a timeout as the upload-specific extraction message", async () => {
+    const deadlineAt = Date.now() + 30;
+    generateQuestions.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      throw Object.assign(new Error("AI operation deadline exceeded"), {
+        code: "QM_AI_OPERATION_DEADLINE",
+      });
+    });
+
+    await expect(
+      extractQuestionsFromText("Some exam text for extraction.", 7, "m", {}, { deadlineAt }),
+    ).rejects.toMatchObject({
+      code: "QM_EXTRACT_DEADLINE",
+      statusCode: 504,
+      message: expect.stringContaining("try a smaller upload"),
+    });
   });
 });

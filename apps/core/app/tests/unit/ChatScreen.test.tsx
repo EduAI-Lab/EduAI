@@ -1,10 +1,17 @@
 import type { JsonObject, JsonValue } from "~/lib/json-value";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { useMemo, useRef, useState } from "react";
+import { createMemoryRouter, RouterProvider, type LoaderFunction } from "react-router";
 
 import { ChatScreen } from "~/components/chat/chat-screen";
+import { ChatInput } from "~/components/chat/chat-input";
+import type { ChatViewSharedProps } from "~/components/chat/chat-view-types";
+import {
+  ChatChromeContext,
+  type ChatChromeBridge,
+  type ChatPageController,
+} from "~/components/chat/chat-chrome";
 import { MORE_DETAIL_REQUEST } from "~/lib/chat/more-detail";
 import { PolicyProvider } from "~/components/policy/policy-gate";
 import { SidebarProvider } from "@eduai/ui";
@@ -14,7 +21,7 @@ import type { ChatTranscript } from "~/hooks/api/use-chat-history";
 const captureCourseViewProps = vi.hoisted(() => vi.fn());
 const captureUseChatOptions = vi.hoisted(() => vi.fn());
 const captureApiKeysOwner = vi.hoisted(() => vi.fn());
-const chatState = vi.hoisted(() => ({ isLoading: false }));
+const chatState = vi.hoisted(() => ({ isLoading: false, renderComposer: false }));
 const {
   handleSubmitMock,
   handleInputChangeMock,
@@ -45,16 +52,23 @@ vi.mock("@ai-sdk/react", () => ({
       setChatMessages(...args);
       setMessagesState(...args);
     };
+    const [input, setInputState] = useState("");
     return {
       messages,
-      input: "",
-      handleInputChange: handleInputChangeMock,
+      input,
+      handleInputChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+        handleInputChangeMock(event);
+        setInputState(event.target.value);
+      },
       handleSubmit: handleSubmitMock,
       isLoading: chatState.isLoading,
       stop: stopChat,
       append: appendMock,
       setMessages,
-      setInput: setChatInput,
+      setInput: (value: string) => {
+        setChatInput(value);
+        setInputState(value);
+      },
     };
   },
 }));
@@ -120,6 +134,8 @@ vi.mock("~/hooks/use-api-keys", () => ({
     captureApiKeysOwner(ownerId);
     return {
       getValidApiKeys: vi.fn(() => ({})),
+      apiKeys: {},
+      isProviderConfigured: () => false,
     };
   },
 }));
@@ -136,13 +152,9 @@ vi.mock("~/components/assistive/assistive-ui-provider", () => ({
 }));
 
 vi.mock("~/components/chat/chat-course-scoped-view", () => ({
-  ChatCourseScopedView: (props: {
-    onSelectPrompt?: (prompt: string) => void;
-    routedModelByMessageId?: Record<string, string>;
-    cappedMessageIds?: Set<string>;
-    onContinue?: (messageId: string) => Promise<void>;
-  }) => {
+  ChatCourseScopedView: (props: ChatViewSharedProps) => {
     captureCourseViewProps(props);
+    if (chatState.renderComposer) return <ChatInput {...props} courseSelectionKey="id" />;
 
     return (
       <button
@@ -209,6 +221,7 @@ beforeEach(() => {
   // .finally() on it to clear its in-flight guard, so the mock must resolve.
   appendMock.mockResolvedValue(undefined);
   chatState.isLoading = false;
+  chatState.renderComposer = false;
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
   Object.defineProperty(window, "matchMedia", {
     writable: true,
@@ -263,6 +276,7 @@ function renderBlankChat(initialEntry = "/chat") {
     [
       {
         path: "/chat",
+        action: async () => null,
         element: (
           <PolicyProvider policies={{}}>
             <SidebarProvider>
@@ -308,11 +322,18 @@ function makePersistedTranscript(): ChatTranscript {
   };
 }
 
-function renderPersistedChatWithBlankChatRoute(transcript: ChatTranscript) {
+function renderPersistedChatWithBlankChatRoute(
+  transcript: ChatTranscript,
+  loadBlankChat?: LoaderFunction,
+) {
   const wrap = (initialTranscript: ChatTranscript | null) => (
     <PolicyProvider policies={{}}>
       <SidebarProvider>
-        <ChatScreen data={baseData} initialTranscript={initialTranscript} />
+        <ChatScreen
+          key={initialTranscript?.chat.id ?? "new-chat"}
+          data={baseData}
+          initialTranscript={initialTranscript}
+        />
       </SidebarProvider>
     </PolicyProvider>
   );
@@ -326,6 +347,7 @@ function renderPersistedChatWithBlankChatRoute(transcript: ChatTranscript) {
       {
         path: "/chat",
         action: async () => null,
+        loader: loadBlankChat,
         element: wrap(null),
       },
     ],
@@ -352,9 +374,9 @@ describe("ChatScreen — header", () => {
     expect(captureApiKeysOwner).toHaveBeenCalledWith(baseData.user.id);
   });
 
-  it('renders the live page header as "Course Chat"', () => {
+  it('renders the live page header as "Ask AI"', () => {
     renderChatScreen();
-    expect(screen.getByRole("heading", { level: 1, name: "Course Chat" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ask AI" })).toBeInTheDocument();
   });
   it("uses the configured Assist model only when Auto is selected", () => {
     const assistAutoData: ChatBaseData = {
@@ -1039,6 +1061,158 @@ describe("ChatScreen — header", () => {
       responseOptions.onFinish({ id: "assistant-2", role: "assistant" });
     });
     expect(router.state.location.pathname).toBe("/chat");
+  });
+});
+
+describe("ChatScreen — switching courses with an unsent message", () => {
+  const latestView = () => captureCourseViewProps.mock.lastCall?.[0];
+  const typeDraft = (value: string) => act(() => latestView().onInputChange({ target: { value } }));
+  const selectCourse = (id: string) =>
+    act(async () => {
+      latestView().setSelectedCourseId(id);
+    });
+
+  it("keeps the saved chat, course, and draft when the user cancels", async () => {
+    const { router } = renderPersistedChatWithBlankChatRoute(makePersistedTranscript());
+    typeDraft("Unsent question");
+    await selectCourse("c2");
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(router.state.location.pathname).toBe("/chat/chat-1");
+    expect(latestView()).toMatchObject({ selectedCourseId: "c1", input: "Unsent question" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(router.state.location.pathname).toBe("/chat/chat-1");
+    expect(latestView()).toMatchObject({ selectedCourseId: "c1", input: "Unsent question" });
+    expect(setChatMessages).not.toHaveBeenCalled();
+    expect(setChatInput).not.toHaveBeenCalled();
+  });
+
+  it("discards the draft and starts a new chat only after confirming in a saved chat", async () => {
+    const { router } = renderPersistedChatWithBlankChatRoute(makePersistedTranscript());
+    typeDraft("Unsent question");
+    await selectCourse("c2");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard and switch" }),
+    );
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat"));
+    expect(latestView()).toMatchObject({ selectedCourseId: "c2", input: "", messages: [] });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("returns keyboard focus to the unsent message when Escape dismisses the warning", async () => {
+    chatState.renderComposer = true;
+    renderBlankChat();
+    const composer = screen.getByRole("textbox");
+    fireEvent.change(composer, { target: { value: "Unsent question" } });
+    const picker = screen.getByRole("button", { name: "Switch course COSC 101" });
+    picker.focus();
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /PHYS 121/ }));
+
+    const cancel = within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    fireEvent.keyDown(cancel, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(composer).toHaveFocus());
+    expect(composer).toHaveValue("Unsent question");
+    expect(latestView().selectedCourseId).toBe("c1");
+  });
+
+  it("disables the composer until the new course and its clean URL have both loaded", async () => {
+    chatState.renderComposer = true;
+    let finishLoad!: () => void;
+    const loadBlankChat = () =>
+      new Promise<null>((resolve) => {
+        finishLoad = () => resolve(null);
+      });
+    const { router } = renderPersistedChatWithBlankChatRoute(
+      makePersistedTranscript(),
+      loadBlankChat,
+    );
+    const outgoing = screen.getByRole("textbox");
+    fireEvent.change(outgoing, { target: { value: "Unsent question" } });
+    await selectCourse("c2");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard and switch" }),
+    );
+
+    await waitFor(() => expect(outgoing).toBeDisabled());
+    expect(router.state.location.pathname).toBe("/chat/chat-1");
+    expect(outgoing).toHaveAttribute("placeholder", "Switching courses…");
+    await act(async () => finishLoad());
+
+    await waitFor(() => expect(router.state.location.search).toBe("?courseId=c2"));
+    const incoming = screen.getByRole("textbox");
+    expect(incoming).toBeDisabled();
+    await act(async () => finishLoad());
+
+    await waitFor(() => expect(incoming).toBeEnabled());
+    expect(router.state.location.search).toBe("");
+    expect(latestView().selectedCourseId).toBe("c2");
+    fireEvent.change(incoming, { target: { value: "My question for PHYS 121" } });
+    expect(incoming).toHaveValue("My question for PHYS 121");
+  });
+
+  it("keeps the draft when the user confirms a switch in a new chat", async () => {
+    renderBlankChat();
+    typeDraft("Unsent question");
+    await selectCourse("c2");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Switch course" }),
+    );
+
+    await waitFor(() =>
+      expect(latestView()).toMatchObject({ selectedCourseId: "c2", input: "Unsent question" }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("lets the user cancel or confirm a course-tray link before leaving a saved chat", async () => {
+    const { router, visited } = renderPersistedChatWithBlankChatRoute(makePersistedTranscript());
+    typeDraft("Unsent question");
+    const destination = "/chat?courseId=c2";
+    const followCourseLink = () =>
+      act(async () => {
+        await router.navigate(destination);
+      });
+
+    await followCourseLink();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(visited).not.toContain(destination);
+    expect(router.state.location.pathname).toBe("/chat/chat-1");
+    expect(latestView()).toMatchObject({ selectedCourseId: "c1", input: "Unsent question" });
+
+    await followCourseLink();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard and switch" }),
+    );
+    await waitFor(() => expect(visited).toContain(destination));
+    expect(router.state.location.pathname).toBe("/chat");
+    expect(latestView()).toMatchObject({ selectedCourseId: "c2", input: "", messages: [] });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("switches immediately for a whitespace-only draft", async () => {
+    renderBlankChat();
+    typeDraft("  \t ");
+    await selectCourse("c2");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(latestView().selectedCourseId).toBe("c2");
+  });
+
+  it("keeps the draft without prompting when reselecting the current course", async () => {
+    renderBlankChat();
+    typeDraft("Unsent question");
+    await selectCourse("c1");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(latestView()).toMatchObject({ selectedCourseId: "c1", input: "Unsent question" });
   });
 });
 
@@ -1851,8 +2025,59 @@ describe("ChatScreen — inside the Course Chat app (#1996)", () => {
     // The read-only transcript is a modal sheet, so the shell behind it is
     // aria-hidden while it is open. #2105: a non-admin keeps Core's rail on chat.
     const rail = screen.getByRole("navigation", { name: "Global", hidden: true });
-    expect(
-      within(rail).getByRole("link", { name: "Course Chat", hidden: true }),
-    ).toBeInTheDocument();
+    expect(within(rail).getByRole("link", { name: "Ask AI", hidden: true })).toBeInTheDocument();
+  });
+});
+
+describe("ChatScreen — course breadcrumb clears with the open chat", () => {
+  const previousCourse: ChatChromeBridge = {
+    courseCode: "OLD 101",
+    focusMode: false,
+    activeChatId: "old-chat",
+    liveMessageCount: 2,
+  };
+
+  function renderBridgedChat(data: ChatBaseData = baseData) {
+    let latest = previousCourse;
+    function Harness() {
+      const [bridge, setBridge] = useState<ChatChromeBridge | null>(previousCourse);
+      const controllerRef = useRef<ChatPageController | null>(null);
+      latest = bridge ?? previousCourse;
+      const api = useMemo(() => ({ setBridge, controllerRef }), []);
+      return (
+        <ChatChromeContext.Provider value={api}>
+          <PolicyProvider policies={{}}>
+            <SidebarProvider>
+              <ChatScreen data={data} initialTranscript={null} />
+            </SidebarProvider>
+          </PolicyProvider>
+        </ChatChromeContext.Provider>
+      );
+    }
+    const router = createMemoryRouter([{ path: "/chat", element: <Harness /> }], {
+      initialEntries: ["/chat"],
+    });
+    render(<RouterProvider router={router} />);
+    return { courseCode: () => latest.courseCode };
+  }
+
+  it("drops the previous course once a chat with no course has settled", async () => {
+    coursesState.courses = [];
+    coursesState.loading = false;
+    const bridge = renderBridgedChat({ ...baseData, lastCourseCode: null });
+    await waitFor(() => expect(bridge.courseCode()).toBeNull());
+  });
+
+  it("keeps the previous course only while the next one is still loading", async () => {
+    coursesState.courses = [];
+    coursesState.loading = true;
+    const bridge = renderBridgedChat({ ...baseData, lastCourseCode: null });
+    await act(async () => {});
+    expect(bridge.courseCode()).toBe("OLD 101");
+  });
+
+  it("replaces the previous course when the new chat has its own", async () => {
+    const bridge = renderBridgedChat();
+    await waitFor(() => expect(bridge.courseCode()).toBe("COSC 101"));
   });
 });

@@ -9,4 +9,9 @@ describe("student-journey tour definition", () => {
       expect(step.emptyTarget, `step "${step.id}" is missing an emptyTarget`).toBeTruthy();
     }
   });
+
+  it("points at the rail's Ask AI link right after the intro (#2305)", () => {
+    const [, second] = AI_TUTOR_TOURS["student-journey"].steps;
+    expect(second).toMatchObject({ id: "student-journey-ask-ai", target: "ask-ai" });
+  });
 });

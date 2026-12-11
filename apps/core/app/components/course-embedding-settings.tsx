@@ -190,7 +190,7 @@ export function CourseEmbeddingSettings({
         setSuccess(`Settings saved. ${formatReEmbedJobMessage(finalJob)}`);
         onSettingsSaved?.();
       } else if (result.needsReEmbed) {
-        setSuccess("Settings saved. Reprocess materials so course chat uses the new model.");
+        setSuccess("Settings saved. Reprocess materials so Ask AI uses the new model.");
       } else {
         setSuccess("Search settings saved.");
       }
@@ -246,7 +246,7 @@ export function CourseEmbeddingSettings({
             <IconAlertCircle className="h-4 w-4" />
             <AlertDescription>
               Cloud embedding providers are turned off, so this course uses the UBC-hosted model.
-              Course chat won&apos;t search materials processed with a cloud model until they are
+              Ask AI won&apos;t search materials processed with a cloud model until they are
               reprocessed.
             </AlertDescription>
           </Alert>

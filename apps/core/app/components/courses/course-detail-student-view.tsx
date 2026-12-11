@@ -146,6 +146,10 @@ export function CourseDetailStudentView({ course, topics, tas = [], aiTutorUrl }
                 </span>
               )}
             </p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              This course already knows the materials your instructor shared. You don't have to
+              upload anything.
+            </p>
           </Section>
 
           {course.studentFilesVisible && (

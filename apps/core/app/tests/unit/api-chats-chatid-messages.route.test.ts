@@ -20,6 +20,7 @@ vi.mock("~/lib/chat/revive-message.server", () => ({
 
 vi.mock("~/lib/chat/learner-sources.server", () => ({
   loadVisibleLearnerTopicNames: vi.fn().mockResolvedValue(new Set(["Limits"])),
+  loadVisibleLearnerMaterialTitles: vi.fn().mockResolvedValue(new Set()),
   readerSeesMaterialFiles: vi.fn().mockResolvedValue(true),
 }));
 

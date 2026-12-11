@@ -231,7 +231,9 @@ const AssessmentBuilderPage = () => {
           questionDescription: question.description,
           questionType: question.type,
           primaryTopicId: question.primaryTopicId,
-          primaryTopicName: resolveTopicName(question.primaryTopicId),
+          primaryTopicName: question.primaryTopicId
+            ? resolveTopicName(question.primaryTopicId)
+            : undefined,
           courseId: question.courseId,
           courseName: question.course?.name,
           courseCode: question.course?.code,
@@ -509,7 +511,7 @@ const AssessmentBuilderPage = () => {
     questionId: number,
     _updates: {
       description?: string | null;
-      primaryTopicId?: string;
+      primaryTopicId?: string | null;
       type?: string;
       primaryTopicName?: string;
     },
@@ -532,7 +534,9 @@ const AssessmentBuilderPage = () => {
           questionDescription: fetched.description ?? null,
           questionType: fetched.type,
           primaryTopicId: fetched.primaryTopicId,
-          primaryTopicName: resolveTopicName(fetched.primaryTopicId),
+          primaryTopicName: fetched.primaryTopicId
+            ? resolveTopicName(fetched.primaryTopicId)
+            : undefined,
           courseId: fetched.courseId,
           courseName: fetched.course?.name,
           courseCode: fetched.course?.code,

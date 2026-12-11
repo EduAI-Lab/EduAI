@@ -4,7 +4,9 @@ import {
   buildCappedRagContextText,
   buildRagAnswerInstructions,
   buildRagSystemBlock,
+  messageDisplayText,
   buildEmptyCourseRagBlock,
+  EMPTY_COURSE_RAG_INSTRUCTION,
   capRagHitsForTool,
   capToolResultsInMessages,
   estimateMessageCharsForModel,
@@ -23,6 +25,7 @@ import {
   RAG_ANSWER_RULES,
   RAG_GENERAL_CS_CARVE_OUT,
   SHORT_FIRST_ANSWER_INSTRUCTION,
+  BROAD_QUESTION_INSTRUCTION,
   UNTRUSTED_RAG_OPEN,
   UNTRUSTED_RAG_CLOSE,
   HYBRID_RAG_MAX_CHUNKS,
@@ -103,6 +106,17 @@ describe("SHORT_FIRST_ANSWER_INSTRUCTION", () => {
     expect(SHORT_FIRST_ANSWER_INSTRUCTION).toContain(
       "Course instructions on response style take priority",
     );
+  });
+});
+
+describe("BROAD_QUESTION_INSTRUCTION", () => {
+  it("answers a broad question directly instead of asking the student to narrow it down (#2297)", () => {
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("is not the same as an ambiguous one");
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("answer it directly with a short overview first");
+    expect(BROAD_QUESTION_INSTRUCTION).toContain(
+      "do not ask the student to narrow it down or say what background they have",
+    );
+    expect(BROAD_QUESTION_INSTRUCTION).toContain("genuinely ambiguous");
   });
 });
 
@@ -196,6 +210,60 @@ describe("buildRagAnswerInstructions", () => {
     expect(buildRagAnswerInstructions({ allowGeneralCsCarveOut: false })).not.toContain(
       "general programming",
     );
+  });
+});
+
+describe("tutorPolicy variants (#1918, #1909)", () => {
+  const tutor = buildRagSystemBlock("Fact one.", { tutorPolicy: true });
+
+  it("leaves the default output byte-for-byte unchanged", () => {
+    const rules = `Treat the course excerpts below as authoritative for this course.\n\n${RAG_ANSWER_RULES}\n${RAG_GENERAL_CS_CARVE_OUT}`;
+    const head =
+      "Here are relevant excerpts from the course materials to help answer the user's question:\n\nFact one.\n\n";
+    const plain = `${head}${rules}\n\nBased on this information, provide a comprehensive answer to the user's question.`;
+
+    expect(buildRagSystemBlock("Fact one.")).toBe(plain);
+    expect(buildRagSystemBlock("Fact one.", { tutorPolicy: false })).toBe(plain);
+    expect(buildRagSystemBlock("Fact one.", { toolPath: true })).toBe(
+      `${head}${rules}\n\nBased on this information, provide a comprehensive answer. Use getInformation only if these excerpts are insufficient.`,
+    );
+    const empty = EMPTY_COURSE_RAG_INSTRUCTION;
+    expect(buildEmptyCourseRagBlock()).toBe(empty);
+    expect(buildEmptyCourseRagBlock({ tutorPolicy: false })).toBe(empty);
+  });
+
+  it("closes the excerpt block by deferring to the tutoring rules", () => {
+    expect(tutor).toContain("Fact one.");
+    expect(tutor).not.toContain("comprehensive answer");
+    expect(tutor.endsWith("following the course tutoring rules above.")).toBe(true);
+  });
+
+  it("keeps the retrieval hint on the tool path", () => {
+    const toolBlock = buildRagSystemBlock("Fact one.", { tutorPolicy: true, toolPath: true });
+    expect(toolBlock).toContain("Use getInformation only if these excerpts are insufficient.");
+  });
+
+  it("lets a pasted question bring its own numbers and allows agreed general information", () => {
+    expect(tutor).toContain("are not course facts");
+    expect(tutor).toContain("unless the student said yes to general information");
+    expect(tutor).toContain("already discussed in this chat");
+    // Rules 5-7 are shared with the default block.
+    expect(tutor).toContain("5. If excerpts conflict");
+    expect(tutor).toContain("7. Do not write source names, file names, or a Sources line");
+    // #2240: keep one deck's content from being presented as another's.
+    expect(tutor).toContain("8. Each excerpt is headed by its source number");
+    expect(tutor).toContain("never present another source's content as part of it");
+  });
+
+  it("does not tell the model to turn the student away when nothing was retrieved", () => {
+    const block = buildEmptyCourseRagBlock({ tutorPolicy: true });
+    expect(block).toContain("did not return relevant excerpts");
+    // #1918: the 9B wrote the full solution to pasted graded work with no hits
+    // until this block said so outright.
+    expect(block).toContain("never write the solution code or the final answer");
+    expect(block).toContain("ask whether they want general information");
+    expect(block).not.toContain("do not contain an answer");
+    expect(block).not.toContain("Do not substitute general world knowledge");
   });
 });
 
@@ -709,6 +777,7 @@ describe("prepareBoundedSessionContext", () => {
 
   it("drops oldest messages when everything is recent but still over budget", () => {
     const messages = [
+      { id: "0", role: "user", content: "z".repeat(400) },
       { id: "1", role: "user", content: "a".repeat(400) },
       { id: "2", role: "assistant", content: "b".repeat(400) },
       { id: "3", role: "user", content: "c".repeat(400) },
@@ -716,11 +785,72 @@ describe("prepareBoundedSessionContext", () => {
 
     const bounded = prepareBoundedSessionContext(messages, {
       charBudget: 500,
+      recentCount: 4,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(500);
+  });
+
+  it("keeps the previous exchange when a short follow-up comes after a long reply (#2294)", () => {
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      {
+        id: "2",
+        role: "assistant",
+        content: `&& is logical AND with short-circuit evaluation. ${"x".repeat(4_000)}`,
+      },
+      { id: "3", role: "user", content: "can i get a practice problem" },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 1_000,
       recentCount: 3,
     });
 
-    expect(bounded.length).toBeLessThan(messages.length);
-    expect(totalModelChars(bounded)).toBeLessThanOrEqual(500);
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    expect(bounded[0].content).toBe("what does && mean");
+    expect(bounded[2].content).toBe("can i get a practice problem");
+    expect(String(bounded[1].content)).toContain("short-circuit");
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(1_000);
+  });
+
+  it("keeps the latest message whole and truncates an older turn instead, when the latest is close to budget (#2294 review)", () => {
+    const tailMarker = "QUESTION: what is wrong with my loop on line 40?";
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      { id: "2", role: "assistant", content: "x".repeat(10_000) },
+      { id: "3", role: "user", content: `${"y".repeat(24_950)}\n${tailMarker}` },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 28_000,
+      recentCount: 3,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["1", "2", "3"]);
+    // The latest message is kept whole — its tail (the real question) survives.
+    expect(String(bounded[2].content)).toContain(tailMarker);
+    expect(String(bounded[2].content).length).toBe(messages[2].content.length);
+    // The older reply is the one that gets truncated to make room.
+    expect(String(bounded[1].content).length).toBeLessThan(10_000);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(28_000);
+  });
+
+  it("drops earlier turns when the latest message fills the budget (#2294 review)", () => {
+    const messages = [
+      { id: "1", role: "user", content: "what does && mean" },
+      { id: "2", role: "assistant", content: "x".repeat(10_000) },
+      { id: "3", role: "user", content: "y".repeat(30_000) },
+    ];
+
+    const bounded = prepareBoundedSessionContext(messages, {
+      charBudget: 28_000,
+      recentCount: 3,
+    });
+
+    expect(bounded.map((message) => message.id)).toEqual(["3"]);
+    expect(totalModelChars(bounded)).toBeLessThanOrEqual(28_000);
   });
 
   it("does not digest when total chars equal the 28k session budget exactly (#225 RAG-11)", () => {
@@ -862,5 +992,32 @@ describe("excerpt headers (#1963)", () => {
     expect(
       selectCappedRagExcerpts(budgetHits, 4, 400, header).map((hit) => hit.materialId),
     ).toEqual(["m1"]);
+  });
+
+  it("keeps the full text on a copy the cap cuts short (#2240)", () => {
+    const long = "y".repeat(300);
+    const [capped] = selectCappedRagExcerpts(
+      [{ content: long, similarity: 0.9, materialTitle: "" }],
+      4,
+      150,
+    );
+    expect(capped.content.endsWith("…")).toBe(true);
+    expect(capped.fullContent).toBe(long);
+  });
+});
+
+describe("messageDisplayText (#2302)", () => {
+  it("keeps only readable text, never JSON", () => {
+    const parts = [
+      { type: "text", text: "What is this graph?" },
+      { type: "image", image: "data:image/png;base64,AAAA" },
+    ];
+    expect(messageDisplayText({ role: "user", content: parts })).toBe("What is this graph?");
+    expect(messageDisplayText({ role: "user", content: { type: "image", image: "data:x" } })).toBe(
+      "",
+    );
+    expect(
+      messageDisplayText({ role: "user", content: "", parts: [{ type: "text", text: "hi" }] }),
+    ).toBe("hi");
   });
 });

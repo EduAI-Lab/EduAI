@@ -112,6 +112,9 @@ const extractAdmission = qmAiProviderCallAdmission({
     return { providerCalls: logicalCalls * 2 };
   },
   getCost: (req) => req.aiAdmission.providerCalls,
+  // Uploads fan out into several provider calls, so they get their own
+  // deadline instead of the shared 90 s AI default (#2344).
+  getDeadlineMs: () => config.qmExtractDeadlineMs ?? 180_000,
 });
 
 /** Reject a TA editing/deleting a question they did not create (§19, #312). */
@@ -185,7 +188,7 @@ router.post(
         typeof rawDescription === "string" && rawDescription.trim() ? rawDescription.trim() : null;
 
       const primaryTopicId = normalizePrimaryTopicId(rawPrimaryTopicId);
-      if (!primaryTopicId) {
+      if (rawPrimaryTopicId != null && primaryTopicId === null) {
         return res.status(400).json({
           success: false,
           error: "Valid primaryTopicId is required",
@@ -522,7 +525,7 @@ router.put(
 
       if (primaryTopicId !== undefined) {
         const resolvedTopicId = normalizePrimaryTopicId(primaryTopicId);
-        if (!resolvedTopicId) {
+        if (primaryTopicId !== null && resolvedTopicId === null) {
           return res.status(400).json({
             success: false,
             error: "Valid primaryTopicId is required",
@@ -588,7 +591,7 @@ router.post(
       if (denyTaNotOwner(req, res)) return;
 
       const resolvedTopicId = normalizePrimaryTopicId(req.body?.primaryTopicId);
-      if (!resolvedTopicId) {
+      if (req.body?.primaryTopicId !== null && resolvedTopicId === null) {
         return res.status(400).json({
           success: false,
           error: "Valid primaryTopicId is required",
@@ -726,7 +729,8 @@ router.post(
 
       const result = await saveExtractedQuestions(req.qmCourse.userId, {
         courseId: req.qmCourse.id,
-        primaryTopicId: normalizePrimaryTopicId(primaryTopicId) ?? undefined,
+        primaryTopicId:
+          primaryTopicId === null ? null : (normalizePrimaryTopicId(primaryTopicId) ?? undefined),
         topicName,
         questions,
         assessment,

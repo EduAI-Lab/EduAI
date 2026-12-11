@@ -48,6 +48,8 @@ export function appRailEntries(
         icon: appRailIcon(app.id),
         // The study tools' accent, else the app switcher's colour (EduAI blue, QM orange).
         color: studyToolFor(app.id)?.color ?? app.color,
+        description: studyToolFor(app.id)?.description,
+        tourId: studyToolFor(app.id)?.tourId,
         external: true,
       },
     }));

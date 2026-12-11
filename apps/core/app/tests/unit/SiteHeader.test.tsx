@@ -28,8 +28,8 @@ describe("resolveCoreHeaderTitle", () => {
     expect(resolveCoreHeaderTitle("/dashboard")).toBe("Dashboard");
   });
 
-  it('derives "Course Chat" from the /chat route when no title prop is passed', () => {
-    expect(resolveCoreHeaderTitle("/chat")).toBe("Course Chat");
+  it('derives "Ask AI" from the /chat route when no title prop is passed', () => {
+    expect(resolveCoreHeaderTitle("/chat")).toBe("Ask AI");
   });
 
   it("falls back to Settings for the bare /settings route (no breadcrumbs, no explicit title)", () => {
@@ -46,13 +46,13 @@ describe("resolveCoreHeaderTitle", () => {
 });
 
 describe("CoreHeaderActions", () => {
-  it("renders the common action bundle: search and theme toggle, without the bug report (the shell adds it beside page help)", () => {
+  it("renders the common action bundle: theme toggle, without search or the bug report (the shell adds the bug report beside page help)", () => {
     render(
       <ThemeProvider>
         <CoreHeaderActions />
       </ThemeProvider>,
     );
-    expect(screen.getByRole("button", { name: "Open command palette" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open command palette" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Switch to (dark|light) mode/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Report a bug" })).not.toBeInTheDocument();
   });

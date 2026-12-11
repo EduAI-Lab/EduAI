@@ -8,8 +8,8 @@
 // now-synced instructor copy.
 import type { ChatViewSharedProps } from "~/components/chat/chat-view-types";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { render, screen, act, fireEvent, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
 
 type UseChatOptions = {
   onResponse?: (response: Response) => void | Promise<void>;
@@ -24,19 +24,22 @@ const capturedChatViewSharedProps = vi.hoisted(() => ({
   current: null as ChatViewSharedProps | null,
 }));
 const handleSubmitMock = vi.hoisted(() => vi.fn());
+const draft = vi.hoisted(() => ({ input: "" }));
 
 vi.mock("@ai-sdk/react", () => ({
   useChat: (options: UseChatOptions) => {
     capturedUseChatOptions.current = options;
     return {
       messages: [],
-      input: "",
+      input: draft.input,
       handleInputChange: vi.fn(),
       handleSubmit: handleSubmitMock,
       isLoading: false,
       stop: vi.fn(),
       setMessages: vi.fn(),
-      setInput: vi.fn(),
+      setInput: (value: string) => {
+        draft.input = value;
+      },
     };
   },
 }));
@@ -49,7 +52,10 @@ vi.mock("react-router", async (importActual) => {
       chatModels: [
         { id: "openai:gpt-4", name: "GPT-4", description: "Test model", provider: "openai" },
       ],
-      courses: [{ id: "course-1", code: "CS101", name: "Intro to CS" }],
+      courses: [
+        { id: "course-1", code: "CS101", name: "Intro to CS" },
+        { id: "course-2", code: "CS201", name: "Data Structures" },
+      ],
       user: {
         id: "instructor-1",
         name: "Instructor User",
@@ -87,11 +93,10 @@ vi.mock("~/lib/chat-client-log", () => ({
 import InstructorChatPage from "~/routes/instructor.chat";
 
 function renderInstructorChatPage() {
-  return render(
-    <MemoryRouter>
-      <InstructorChatPage />
-    </MemoryRouter>,
-  );
+  const router = createMemoryRouter([{ path: "/instructor/chat", Component: InstructorChatPage }], {
+    initialEntries: ["/instructor/chat"],
+  });
+  return render(<RouterProvider router={router} />);
 }
 
 /** The `{ error, code }` shape /api/chat's chatApiReject rejections take. */
@@ -105,9 +110,34 @@ async function fireOnError(body: ChatRejectionBody) {
 }
 
 beforeEach(() => {
+  draft.input = "";
   capturedUseChatOptions.current = null;
   capturedChatViewSharedProps.current = null;
   handleSubmitMock.mockClear();
+});
+
+it("keeps the instructor's saved chat and draft until a course switch is confirmed", async () => {
+  draft.input = "Question about the current course";
+  renderInstructorChatPage();
+  await act(async () => {
+    await capturedUseChatOptions.current?.onResponse?.(
+      new Response(null, { headers: { "X-Chat-Id": "saved-chat" } }),
+    );
+  });
+  const chooseSecondCourse = () =>
+    act(() => capturedChatViewSharedProps.current?.setSelectedCourseId("course-2"));
+
+  chooseSecondCourse();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+  expect(capturedChatViewSharedProps.current?.selectedCourseId).toBe("course-1");
+  expect(capturedChatViewSharedProps.current?.input).toBe("Question about the current course");
+
+  chooseSecondCourse();
+  fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard and switch" }),
+  );
+  expect(capturedChatViewSharedProps.current?.selectedCourseId).toBe("course-2");
+  expect(capturedChatViewSharedProps.current?.input).toBe("");
 });
 
 describe("InstructorChatPage — error banner (#1659)", () => {

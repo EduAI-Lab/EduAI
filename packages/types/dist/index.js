@@ -3,6 +3,7 @@
 // (ai-tutor/server, question-maker backend), which do not resolve extensionless
 // relative imports even though `moduleResolution: bundler` accepts them here.
 export * from "./errors.js";
+export * from "./figureReference.js";
 // Runtime constants for JavaScript consumers (e.g. QM backend)
 export const USER_ROLE_VALUES = [
     "ADMIN",

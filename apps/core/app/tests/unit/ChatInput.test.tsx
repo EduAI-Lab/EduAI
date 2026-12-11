@@ -54,6 +54,36 @@ describe("ChatInput — rendering", () => {
     expect(screen.getByRole("button", { name: /chat settings/i })).toBeInTheDocument();
   });
 
+  it("invites the user to choose a course when none is selected", () => {
+    render(<ChatInput {...makeProps()} />);
+    expect(screen.getByRole("button", { name: "Choose course" })).toHaveTextContent(
+      "Choose course",
+    );
+  });
+
+  it("shows the current course on the switch button and lets the user choose another", () => {
+    const setSelectedCourseId = vi.fn();
+    render(
+      <ChatInput
+        {...makeProps({
+          selectedCourseId: "COSC 101",
+          setSelectedCourseId,
+          availableCourses: [
+            { id: "c1", code: "COSC 101", label: "COSC 101 (Fall)", name: "Intro to CS" },
+            { id: "c2", code: "MATH 200", name: "Calculus" },
+          ],
+        })}
+      />,
+    );
+
+    const switchButton = screen.getByRole("button", { name: "Switch course COSC 101 (Fall)" });
+    expect(switchButton).toHaveTextContent("Switch course");
+    expect(switchButton).toHaveTextContent("COSC 101 (Fall)");
+    fireEvent.pointerDown(switchButton, { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole("menuitem", { name: /MATH 200/ }));
+    expect(setSelectedCourseId).toHaveBeenCalledWith("MATH 200");
+  });
+
   it("shows model names without provider labels in the model menu", () => {
     render(
       <ChatInput

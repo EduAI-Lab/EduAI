@@ -54,6 +54,25 @@ beforeEach(() => {
 });
 
 describe("publishApprovedVariant compensation", () => {
+  it("rolls an untagged question back to draft and explains how to publish it", async () => {
+    const message = "Choose a primary topic before marking this question reviewed.";
+    pushVariantToCore.mockRejectedValue(
+      Object.assign(new Error(message), { code: "QM_PRIMARY_TOPIC_REQUIRED_FOR_PUBLISH" }),
+    );
+    const result = await publish();
+    expect(rollbackVariantApproval).toHaveBeenCalledWith(VARIANT.id, "u1", VARIANT);
+    expect(linkVariantToCore).not.toHaveBeenCalled();
+    const json = vi.fn();
+    const response = { status: vi.fn(() => ({ json })) };
+    expect(respondToPublishFailure(response, result)).toBe(true);
+    expect(response.status).toHaveBeenCalledWith(422);
+    expect(json).toHaveBeenCalledWith({
+      success: false,
+      code: "QM_PRIMARY_TOPIC_REQUIRED_FOR_PUBLISH",
+      error: message,
+    });
+  });
+
   it("withdraws the pushed Core question when the link is refused", async () => {
     linkVariantToCore.mockResolvedValue({ applied: false, variant: { id: 11 } });
 

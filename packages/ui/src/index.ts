@@ -6,6 +6,7 @@ export { ThemeProvider, useTheme } from "./theme-provider";
 export { initThemeSync, broadcastThemeChange, closeThemeSync } from "./lib/theme-sync";
 export type { Theme as ThemeType } from "./lib/theme-sync";
 export { ThemeSyncInitializer } from "./theme-sync-initializer";
+export { DEFAULT_THEME, THEME_BOOTSTRAP_SCRIPT, THEME_STORAGE_KEY } from "./lib/theme-bootstrap";
 
 // ── Bug report ─────────────────────────────────────────────────────────────
 export { BugReportDialog } from "./bug-report-dialog";
@@ -202,9 +203,10 @@ export type {
 } from "./hooks/use-ai-service-status";
 export { useHistoryOnOpen } from "./hooks/use-history-on-open";
 export type { UseHistoryOnOpenOptions, UseHistoryOnOpenResult } from "./hooks/use-history-on-open";
-export { AccessibilitySettings } from "./settings/accessibility-settings";
+export { AccessibilitySettings, UI_ACCENT_VALUES } from "./settings/accessibility-settings";
 export type {
   AccessibilitySettingsProps,
+  UiAccent as AccessibilityUiAccent,
   UiDensity as AccessibilityUiDensity,
   UiTheme as AccessibilityUiTheme,
 } from "./settings/accessibility-settings";

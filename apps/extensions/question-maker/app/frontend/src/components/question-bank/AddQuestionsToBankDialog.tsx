@@ -16,10 +16,13 @@ import {
 } from "@eduai/ui";
 import { isAxiosError } from "axios";
 import { toast } from "sonner";
+import { courseService } from "../../services/courseService";
 import { questionService } from "../../services/questionService";
 import { questionBankService } from "../../services/questionBankService";
 import type { Question } from "../../types/question";
+import type { Topic } from "../../types/topic";
 import { questionTypeLabels } from "../../types/question";
+import { BankTopicPicker } from "./BankTopicPicker";
 
 interface AddQuestionsToBankDialogProps {
   open: boolean;
@@ -27,8 +30,12 @@ interface AddQuestionsToBankDialogProps {
   courseId: number | null;
   bankId: string | null;
   bankName?: string;
+  initialTopicIds?: string[];
   onAdded?: (addedCount: number) => void;
 }
+
+const filterControlClass =
+  "h-9 w-full rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50";
 
 function questionLabel(q: Question): string {
   const text = q.variants?.[0]?.questionText?.trim();
@@ -43,12 +50,23 @@ export function AddQuestionsToBankDialog({
   courseId,
   bankId,
   bankName,
+  initialTopicIds,
   onAdded,
 }: AddQuestionsToBankDialogProps) {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [memberIds, setMemberIds] = useState<Set<number>>(new Set());
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedQuestions, setSelectedQuestions] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState("");
+  const [topics, setTopics] = useState<Topic[] | null>([]);
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [type, setType] = useState("");
+  const [difficulty, setDifficulty] = useState("");
+
+  const clearFilters = () => {
+    setSelectedTopics([]);
+    setType("");
+    setDifficulty("");
+  };
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -56,28 +74,28 @@ export function AddQuestionsToBankDialog({
   useEffect(() => {
     if (!open || !courseId || !bankId) return;
     let cancelled = false;
-    setSelectedIds(new Set());
+    setSelectedQuestions(new Set());
     setSearch("");
+    setSelectedTopics([]);
+    setType("");
+    setDifficulty("");
+    setTopics([]);
     setLoadError(null);
     setIsLoading(true);
     void (async () => {
       try {
-        const [allPage, inBankPage] = await Promise.all([
-          questionService.getQuestionsPage({
-            courseId,
-            limit: 200,
-            offset: 0,
-          }),
-          questionService.getQuestionsPage({
-            courseId,
-            questionBankId: bankId,
-            limit: 200,
-            offset: 0,
-          }),
+        const [allQuestions, bankQuestions, courseTopics] = await Promise.all([
+          questionService.getQuestions({ courseId }),
+          questionService.getQuestions({ courseId, questionBankId: bankId }),
+          courseService.getCourseTopics(courseId).catch(() => null),
         ]);
         if (cancelled) return;
-        setQuestions(allPage.items);
-        setMemberIds(new Set(inBankPage.items.map((q) => q.id)));
+        setQuestions(allQuestions);
+        setMemberIds(new Set(bankQuestions.map((question) => question.id)));
+        setTopics(courseTopics ?? null);
+        setSelectedTopics(
+          (initialTopicIds ?? []).filter((id) => courseTopics?.some((topic) => topic.id === id)),
+        );
       } catch (error: any) {
         if (!cancelled) {
           setQuestions([]);
@@ -93,21 +111,33 @@ export function AddQuestionsToBankDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, courseId, bankId]);
+  }, [open, courseId, bankId, initialTopicIds]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return questions;
-    return questions.filter((item) => {
-      const hay =
-        `${item.id} ${item.description ?? ""} ${item.variants?.[0]?.questionText ?? ""}`.toLowerCase();
-      return hay.includes(q);
+    const query = search.trim().toLowerCase();
+    return questions.filter((question) => {
+      const variant = question.variants?.[0];
+      if (type && question.type !== type) return false;
+      if (difficulty && variant?.difficulty !== difficulty) return false;
+      if (
+        selectedTopics.length &&
+        !selectedTopics.some(
+          (topicId) =>
+            question.primaryTopicId === topicId || variant?.secondaryTopicsId?.includes(topicId),
+        )
+      )
+        return false;
+
+      const text = `${question.id} ${question.description ?? ""} ${variant?.questionText ?? ""}`;
+      return text.toLowerCase().includes(query);
     });
-  }, [questions, search]);
+  }, [questions, search, selectedTopics, type, difficulty]);
+
+  const hasFilters = selectedTopics.length > 0 || type !== "" || difficulty !== "";
 
   const toggle = (id: number) => {
     if (memberIds.has(id)) return;
-    setSelectedIds((prev) => {
+    setSelectedQuestions((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -116,13 +146,13 @@ export function AddQuestionsToBankDialog({
   };
 
   const handleAdd = async () => {
-    if (!courseId || !bankId || selectedIds.size === 0 || isSaving) return;
+    if (!courseId || !bankId || selectedQuestions.size === 0 || isSaving) return;
     setIsSaving(true);
     let added = 0;
     let alreadyInBank = 0;
     let failed = 0;
     try {
-      for (const questionId of selectedIds) {
+      for (const questionId of selectedQuestions) {
         if (memberIds.has(questionId)) continue;
         try {
           await questionBankService.addQuestionToBank(courseId, bankId, questionId);
@@ -167,7 +197,7 @@ export function AddQuestionsToBankDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add questions to bank</DialogTitle>
           <DialogDescription>
@@ -185,6 +215,65 @@ export function AddQuestionsToBankDialog({
           disabled={isLoading}
         />
 
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1 text-sm font-medium">
+              <span>Question type</span>
+              <select
+                className={filterControlClass}
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                disabled={isLoading}
+              >
+                <option value="">All types</option>
+                {Object.entries(questionTypeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-sm font-medium">
+              <span>Difficulty</span>
+              <select
+                className={filterControlClass}
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value)}
+                disabled={isLoading}
+              >
+                <option value="">All difficulties</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+          </div>
+          {topics?.length ? (
+            <details className="rounded-md border border-border px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-medium">
+                Topics ·{" "}
+                {selectedTopics.length ? `${selectedTopics.length} selected` : "All topics"}
+              </summary>
+              <div className="mt-2">
+                <BankTopicPicker
+                  label="Filter by any selected topic"
+                  topics={topics}
+                  selected={selectedTopics}
+                  onChange={setSelectedTopics}
+                  disabled={isLoading}
+                />
+              </div>
+            </details>
+          ) : topics === null ? (
+            <p className="text-sm text-muted-foreground">Topic filters are unavailable.</p>
+          ) : null}
+          {hasFilters && (
+            <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
+
         <div className="max-h-72 overflow-y-auto rounded-md border border-border">
           {isLoading ? (
             <p className="p-4 text-sm text-muted-foreground">Loading questions…</p>
@@ -193,12 +282,14 @@ export function AddQuestionsToBankDialog({
               {loadError}
             </p>
           ) : filtered.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">No questions found.</p>
+            <p className="p-4 text-sm text-muted-foreground">
+              No questions match your search or filters.
+            </p>
           ) : (
             <ul className="divide-y divide-border" data-testid="add-to-bank-question-list">
               {filtered.map((q) => {
                 const alreadyInBank = memberIds.has(q.id);
-                const checked = selectedIds.has(q.id);
+                const checked = selectedQuestions.has(q.id);
                 return (
                   <li key={q.id}>
                     <label
@@ -239,12 +330,12 @@ export function AddQuestionsToBankDialog({
           <Button
             type="button"
             onClick={() => void handleAdd()}
-            disabled={isSaving || selectedIds.size === 0 || !courseId || !bankId}
+            disabled={isSaving || selectedQuestions.size === 0 || !courseId || !bankId}
             data-testid="add-to-bank-confirm"
           >
             {isSaving
               ? "Adding…"
-              : `Add ${selectedIds.size || ""} question${selectedIds.size === 1 ? "" : "s"}`.trim()}
+              : `Add ${selectedQuestions.size || ""} question${selectedQuestions.size === 1 ? "" : "s"}`.trim()}
           </Button>
         </DialogFooter>
       </DialogContent>

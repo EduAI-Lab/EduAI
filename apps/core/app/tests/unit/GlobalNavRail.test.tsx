@@ -108,7 +108,7 @@ describe("GlobalNavRail — entries", () => {
     // #2105: Course Chat sits in the learner's rail, extensions after it.
     // Extension entries depend on which VITE_*_URL vars the env sets.
     const labels = railLabels(rail).filter((l) => l !== "AI Tutor");
-    expect(labels).toEqual(["Account", "Dashboard", "Courses", "Course Chat", "Help"]);
+    expect(labels).toEqual(["Account", "Dashboard", "Courses", "Ask AI", "Help", "Report a bug"]);
   });
 
   it("adds Admin and Admin Chatbot for ADMIN, in order", () => {
@@ -118,8 +118,10 @@ describe("GlobalNavRail — entries", () => {
       "Dashboard",
       "Courses",
       "Admin",
+      "Ask AI",
       "Admin Chatbot",
       "Help",
+      "Report a bug",
     ]);
   });
 
@@ -135,17 +137,22 @@ describe("GlobalNavRail — entries", () => {
 
   it("puts Course Chat and Course Assistant in an instructor's rail (#2105)", () => {
     renderRail("INSTRUCTOR", { rootData: { canUseCourseAssistant: true } });
-    expect(screen.getByRole("link", { name: "Course Chat" })).toHaveAttribute("href", "/chat");
+    expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("href", "/chat");
+    // #2305: the dashboard tour points at it.
+    expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("data-tour", "ask-ai");
     expect(screen.getByRole("link", { name: "Course Assistant" })).toHaveAttribute(
       "href",
       "/instructor/chat",
     );
   });
 
-  it.each(["ADMIN", "UNIT_ADMIN"])("leaves Course Chat to the Course Chat app for %s", (role) => {
-    renderRail(role);
-    expect(screen.queryByRole("link", { name: "Course Chat" })).toBeNull();
-  });
+  it.each(["ADMIN", "UNIT_ADMIN"])(
+    "shows Ask AI for %s too — it's a normal Core page for every role (#2351)",
+    (role) => {
+      renderRail(role);
+      expect(screen.getByRole("link", { name: "Ask AI" })).toHaveAttribute("href", "/chat");
+    },
+  );
 
   it("shows the UNIT_ADMIN Invitations entry as a link when unitAdmins.canInvite is on", () => {
     renderRail("UNIT_ADMIN", { policies: { "unitAdmins.canInvite": true } });
@@ -178,18 +185,21 @@ describe("GlobalNavRail — trays", () => {
   });
 
   it("opens a tray focused, and closes it on Escape with focus back on its trigger", async () => {
+    // Courses, not Help (#2351) — Help goes straight to Help & guide now, so
+    // it no longer opens a tray; Courses still does and serves this generic
+    // open/focus/Escape-close behavior just as well.
     renderRail("STUDENT");
-    const trigger = screen.getByRole("button", { name: "Help" });
+    const trigger = screen.getByRole("button", { name: "Courses" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(trigger);
-    const tray = await screen.findByRole("dialog", { name: "Help" });
+    const tray = await screen.findByRole("dialog", { name: "Courses" });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     await waitFor(() => expect(tray.contains(document.activeElement)).toBe(true));
 
     fireEvent.keyDown(tray, { key: "Escape" });
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: "Courses" })).not.toBeInTheDocument(),
     );
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(document.activeElement).toBe(trigger);
@@ -197,9 +207,9 @@ describe("GlobalNavRail — trays", () => {
 
   it("closes from its X button", async () => {
     renderRail("STUDENT");
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
-    fireEvent.click(within(tray).getByRole("button", { name: "Close Help menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Courses" }));
+    const tray = await screen.findByRole("dialog", { name: "Courses" });
+    fireEvent.click(within(tray).getByRole("button", { name: "Close Courses menu" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -217,16 +227,14 @@ describe("GlobalNavRail — trays", () => {
     );
   });
 
-  it("offers Help & guide and Report a bug in the Help tray", async () => {
+  it("sends Help straight to Help & guide, and keeps Report a bug as its own tile (#2351)", () => {
     const { onReportBug } = renderRail("STUDENT");
-    fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    const tray = await screen.findByRole("dialog", { name: "Help" });
+    const rail = screen.getByRole("navigation", { name: "Global" });
 
-    expect(within(tray).getByRole("link", { name: "Help & guide" })).toHaveAttribute(
-      "href",
-      "/help",
-    );
-    fireEvent.click(within(tray).getByRole("button", { name: "Report a bug" }));
+    expect(within(rail).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/help");
+    expect(screen.queryByRole("dialog", { name: "Help" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(rail).getByRole("button", { name: "Report a bug" }));
     expect(onReportBug).toHaveBeenCalledOnce();
   });
 

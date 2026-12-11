@@ -4,6 +4,7 @@
 
 import type { RouterTier } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
+import { parseModelIdentifier } from "~/lib/ai/provider-types";
 import { isLocalVllmRouting, isVllmRegistryId } from "./local-vllm";
 import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 import { isCloudModelIdentifier } from "~/lib/ai/provider-types";
@@ -114,6 +115,7 @@ export function invalidateTierModelCache(): void {
   cacheGeneration += 1;
   cache = null;
   loading = null;
+  activeChatModelCache.clear();
 }
 
 function sortKey(row: TierModelRow, tieBreak: "energy" | "carbon"): number {
@@ -166,4 +168,37 @@ export async function pickModelForSpec(spec: PickSpec): Promise<TierModelRow | n
     ? rows
     : rows.filter((row) => !isCloudModelIdentifier(row.registryId));
   return pickFromCandidates(allowed, spec);
+}
+
+// Holds the pending lookup too, so concurrent misses share one query.
+const activeChatModelCache = new Map<string, { active: Promise<boolean>; expiresAt: number }>();
+
+/**
+ * True when `provider:modelId` is an active chat model on an active provider, tiered or not.
+ * Follows the local-vLLM-only rule and the cloud switch like the tier pool, and caches
+ * the database lookup for the same TTL.
+ */
+export async function isActiveChatModel(registryId: string): Promise<boolean> {
+  if (isLocalVllmRouting() && !isVllmRegistryId(registryId)) return false;
+  // #2275: a cloud model with cloud off would 403 every coding question; let the tiers answer.
+  if (isCloudModelIdentifier(registryId) && !(await areCloudProvidersEnabled())) return false;
+  const cached = activeChatModelCache.get(registryId);
+  if (cached && Date.now() < cached.expiresAt) return cached.active;
+  const parsed = parseModelIdentifier(registryId);
+  if (!parsed) return false;
+  const active = prisma.aIModel
+    .findFirst({
+      where: {
+        modelId: parsed.modelId,
+        isActive: true,
+        type: "CHAT",
+        provider: { name: parsed.providerId, isActive: true },
+      },
+      select: { id: true },
+    })
+    .then((row) => row !== null);
+  activeChatModelCache.set(registryId, { active, expiresAt: Date.now() + CACHE_TTL_MS });
+  // A failed lookup isn't cached, so the next call tries again.
+  active.catch(() => activeChatModelCache.delete(registryId));
+  return active;
 }

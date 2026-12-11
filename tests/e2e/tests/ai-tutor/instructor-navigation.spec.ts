@@ -19,12 +19,11 @@ import {
   commandPalette,
   confirmBugReportSent,
   gotoAiTutor,
-  openAppSwitcher,
   openBugReport,
   openHelpTourEntry,
   openRailTray,
+  platformTiles,
   sidebar,
-  sidebarHrefs,
 } from "../helpers/at-ui";
 
 let fx: InstructorFixture;
@@ -58,34 +57,44 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     await expect(account.getByText("Admin", { exact: true })).toHaveCount(0);
   });
 
-  test("the rail offers exactly Dashboard, Courses, EduAI and the other apps, Help and Back to EduAI", async ({
+  test("the rail offers EduAI and the other apps as top tiles, Dashboard, Ask AI, Courses, Help and Back to EduAI", async ({
     page,
   }) => {
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
 
-    // The links are the Dashboard entry, a way back to EduAI, and the other apps
-    // Core's rail lists for teaching staff — Course Chat and Question Maker (#2245). The top
-    // tile opens the app switcher, and Courses and Help open trays, so they
-    // are buttons. App origins come from AI Tutor's build-time URLs, which
-    // need not match this runner's, so only their shape is pinned.
-    const hrefs = await sidebarHrefs(page);
-    expect(hrefs).toHaveLength(4);
-    expect(hrefs[0]).toBe("/dashboard");
-    await expect(sidebar(page).getByRole("link", { name: "EduAI", exact: true })).toHaveAttribute(
+    // EduAI and Question Maker are the permanent top platform tiles (#2351
+    // round 4); Ask AI isn't one of those (it's part of Core, not a
+    // platform of its own) so it's a regular link instead, restored
+    // (#2351 review) same as before #2351. Help is also a direct link now
+    // (#2351 review); only Courses still opens a tray. App origins come
+    // from AI Tutor's build-time URLs, which need not match this runner's,
+    // so only their shape is pinned.
+    const rail = sidebar(page);
+    await expect(rail.getByRole("link", { name: "EduAI", exact: true })).toHaveAttribute(
       "href",
       /^https?:\/\/[^/]+\/?$/,
     );
-    await expect(sidebar(page).getByRole("link", { name: "Course Chat" })).toHaveAttribute(
+    await expect(rail.getByRole("link", { name: "Question Maker", exact: true })).toHaveAttribute(
+      "href",
+      /^https?:\/\/[^/]+\/?$/,
+    );
+    await expect(rail.getByRole("link", { name: "AI Tutor", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(rail.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute(
+      "href",
+      "/dashboard",
+    );
+    await expect(rail.getByRole("link", { name: "Ask AI", exact: true })).toHaveAttribute(
       "href",
       /^https?:\/\/[^/]+\/chat$/,
     );
-    await expect(sidebar(page).getByRole("link", { name: "Question Maker" })).toHaveAttribute(
+    await expect(rail.getByRole("link", { name: "Help", exact: true })).toHaveAttribute(
       "href",
-      /^https?:\/\/[^/]+\/?$/,
+      "/help",
     );
-    for (const tray of ["Courses", "Help"]) {
-      await expect(sidebar(page).getByRole("button", { name: tray, exact: true })).toBeVisible();
-    }
+    await expect(rail.getByRole("button", { name: "Courses", exact: true })).toBeVisible();
     await (await openRailTray(page, "Courses")).getByRole("link", { name: "All courses" }).click();
     await page.waitForURL(`${AI_TUTOR_URL}/instructor`);
 
@@ -171,21 +180,20 @@ test.describe("INSTRUCTOR shell and navigation", () => {
     await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   });
 
-  test("the app launcher offers the other EduAI apps", async ({ page }) => {
+  test("the top tiles offer the other EduAI apps, permanently (#2351 round 4)", async ({
+    page,
+  }) => {
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
 
-    const apps = await openAppSwitcher(page);
-    await expect(apps.getByRole("link", { name: /^EduAI/ })).toBeVisible();
-    await expect(apps.getByRole("link", { name: /Question Maker/ })).toBeVisible();
-    // AI Tutor marks itself as the current app rather than offering a no-op
-    // jump: listed, marked "Current", and not a link.
-    const current = apps.locator('[aria-current="page"]', { hasText: "AI Tutor" });
-    await expect(current).toContainText("Current");
-    await expect(apps.getByRole("link", { name: /AI Tutor/ })).toHaveCount(0);
-    // The Account tray no longer carries the switcher.
-    await page.keyboard.press("Escape");
-    const account = await openRailTray(page, "Account");
-    await expect(account.getByRole("link", { name: /^EduAI/ })).toHaveCount(0);
+    const rail = platformTiles(page);
+    await expect(rail.getByRole("link", { name: "EduAI", exact: true })).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Question Maker", exact: true })).toBeVisible();
+    // AI Tutor's own tile is still a link — marked aria-current rather than
+    // losing its href (the old "Switch app" dropdown's current row had none).
+    await expect(rail.getByRole("link", { name: "AI Tutor", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   test("the header reports AI service availability", async ({ page }) => {

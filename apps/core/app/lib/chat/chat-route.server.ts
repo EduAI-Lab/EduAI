@@ -9,6 +9,7 @@ import { resolveChatReadAccess, getChatMessages } from "~/lib/chat-history/serve
 import { reviveStoredMessage, toLearnerTranscript } from "~/lib/chat/revive-message.server";
 import {
   readerSeesMaterialFiles,
+  loadVisibleLearnerMaterialTitles,
   loadVisibleLearnerTopicNames,
 } from "~/lib/chat/learner-sources.server";
 import { withAutoChatModel } from "~/lib/chat-auto-model";
@@ -143,8 +144,7 @@ export async function loadChatTranscript(
   if (!access) return null;
 
   const { chat, canEdit } = access;
-  // #1963: a student reading their own course chat never receives file names,
-  // and #2002: only the topics the course shows students now.
+  // #2002/#2304: a student sees only the topics and files the course shows them now.
   const [rows, seesFiles] = await Promise.all([
     getChatMessages(chatId),
     readerSeesMaterialFiles(viewer, access),
@@ -167,7 +167,11 @@ export async function loadChatTranscript(
     },
     messages: seesFiles
       ? revived
-      : toLearnerTranscript(revived, await loadVisibleLearnerTopicNames(chat.courseId)),
+      : toLearnerTranscript(
+          revived,
+          await loadVisibleLearnerTopicNames(chat.courseId),
+          await loadVisibleLearnerMaterialTitles(chat.courseId),
+        ),
     canEdit,
   };
 }

@@ -9,7 +9,7 @@
  *
  * Same mocked-DB pattern as questionRbac.test.js — no live Core or test DB required.
  */
-import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach, onTestFinished } from "vitest";
 import supertest from "supertest";
 
 const {
@@ -68,6 +68,7 @@ vi.mock("../../src/config/settings.js", () => {
     maxQuestions: 5,
     qmAiProviderCallLimit: 4,
     qmAiOperationDeadlineMs: 50,
+    qmExtractDeadlineMs: 120_000,
   };
   return { config: cfg, default: cfg };
 });
@@ -118,6 +119,7 @@ vi.mock("../../src/config/database.js", () => ({
 
 const { default: app } = await import("../../src/app.js");
 const { resetQmAiAdmissionForTests } = await import("../../src/middleware/aiAdmission.js");
+const { config } = await import("../../src/config/settings.js");
 const request = () => supertest.agent(app).set("Authorization", "Bearer k");
 
 const INSTRUCTOR = { id: "inst-1", role: "INSTRUCTOR", email: "i@t.co", name: "I" };
@@ -411,6 +413,23 @@ describe("PUT /api/questions/:id", () => {
     expect(res.body.error).toMatch(/Valid courseId is required/);
   });
 
+  it("clears a question primary topic when the client sends null", async () => {
+    authAs(INSTRUCTOR, "INSTRUCTOR");
+    loadQuestion(INSTRUCTOR.id);
+    mockUpdate.mockResolvedValue({ id: 7, primaryTopicId: null });
+    const res = await request(app)
+      .put("/api/questions/7")
+      .set("Cookie", "session=v")
+      .send({ primaryTopicId: null });
+
+    expect(res.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith(
+      "7",
+      expect.anything(),
+      expect.objectContaining({ primaryTopicId: null }),
+    );
+  });
+
   it("rejects an empty primaryTopicId", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
     loadQuestion(INSTRUCTOR.id);
@@ -466,6 +485,25 @@ describe("PUT /api/questions/:id", () => {
   });
 });
 
+describe("POST /api/questions", () => {
+  it.each([{}, { primaryTopicId: null }])("creates an untagged question with %j", async (topic) => {
+    authAs(INSTRUCTOR, "INSTRUCTOR");
+    mockCreate.mockResolvedValue({ id: 7, primaryTopicId: null });
+
+    const response = await request(app)
+      .post("/api/questions")
+      .set("Cookie", "session=v")
+      .send({ courseId: 1, type: "SA", ...topic });
+
+    expect(response.status).toBe(201);
+    expect(response.body.data.primaryTopicId).toBeNull();
+    expect(mockCreate).toHaveBeenCalledWith(
+      COURSE.userId,
+      expect.objectContaining({ courseId: 1, primaryTopicId: null }),
+    );
+  });
+});
+
 describe("POST /api/questions/:id/topic-check", () => {
   it("rejects a missing primaryTopicId without calling the service", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
@@ -481,19 +519,22 @@ describe("POST /api/questions/:id/topic-check", () => {
     expect(mockTopicCheck).not.toHaveBeenCalled();
   });
 
-  it("returns 200 when the topic change is allowed", async () => {
-    authAs(INSTRUCTOR, "INSTRUCTOR");
-    loadQuestion(INSTRUCTOR.id);
-    mockTopicCheck.mockResolvedValue(undefined);
+  it.each(["topic-b", null])(
+    "returns 200 when changing the topic to %j is allowed",
+    async (topic) => {
+      authAs(INSTRUCTOR, "INSTRUCTOR");
+      loadQuestion(INSTRUCTOR.id);
+      mockTopicCheck.mockResolvedValue(undefined);
 
-    const res = await request(app)
-      .post("/api/questions/7/topic-check")
-      .set("Cookie", "session=v")
-      .send({ primaryTopicId: "topic-b" });
+      const res = await request(app)
+        .post("/api/questions/7/topic-check")
+        .set("Cookie", "session=v")
+        .send({ primaryTopicId: topic });
 
-    expect(res.status).toBe(200);
-    expect(mockTopicCheck).toHaveBeenCalledWith("7", COURSE.userId, "topic-b");
-  });
+      expect(res.status).toBe(200);
+      expect(mockTopicCheck).toHaveBeenCalledWith("7", COURSE.userId, topic);
+    },
+  );
 
   it("surfaces the service's topic conflict as a 409", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
@@ -591,6 +632,21 @@ describe("POST /api/questions/extract", () => {
     );
   });
 
+  it("gives extraction its own longer deadline than other AI routes (#2344)", async () => {
+    authAs(INSTRUCTOR, "INSTRUCTOR");
+    mockExtractQuestions.mockResolvedValue([{ id: "extracted-1" }]);
+
+    const startedAt = Date.now();
+    await request(app)
+      .post("/api/questions/extract")
+      .set("Cookie", "session=v")
+      .send({ courseId: 1, text: "Some OCR text" });
+
+    const { deadlineAt } = mockExtractQuestions.mock.calls[0][4];
+    // The shared AI deadline here is 50 ms; extraction must use its own 120 s.
+    expect(deadlineAt - startedAt).toBeGreaterThan(100_000);
+  });
+
   it("reserves the full four-call worst case for one chunk", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
     mockExtractQuestions.mockResolvedValue([]);
@@ -609,8 +665,12 @@ describe("POST /api/questions/extract", () => {
     expect(second.body.code).toBe("QM_AI_PROVIDER_BUDGET_EXCEEDED");
   });
 
-  it("cancels extraction at the shared operation deadline", async () => {
+  it("cancels extraction at the extraction deadline", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
+    config.qmExtractDeadlineMs = 50;
+    onTestFinished(() => {
+      config.qmExtractDeadlineMs = 120_000;
+    });
     mockExtractQuestions.mockImplementation(
       (_text, _courseId, _model, _apiKeys, { signal }) =>
         new Promise((_, reject) => {
@@ -720,15 +780,18 @@ describe("POST /api/questions/approve", () => {
     expect(mockCourseFindOne).toHaveBeenCalledWith({ where: { id: 1 } });
   });
 
-  it("rejects when a question is missing primaryTopicId", async () => {
+  it("approves questions with omitted and null primary topics", async () => {
     authAs(INSTRUCTOR, "INSTRUCTOR");
+    mockCreateMultiple.mockResolvedValue([{ id: 1 }, { id: 2 }]);
     const res = await request(app)
       .post("/api/questions/approve")
       .set("Cookie", "session=v")
-      .send({ courseId: 1, questions: [{ description: "no topic" }] });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/valid primaryTopicId/);
-    expect(mockCreateMultiple).not.toHaveBeenCalled();
+      .send({ courseId: 1, questions: [{ description: "no topic" }, { primaryTopicId: null }] });
+    expect(res.status).toBe(201);
+    expect(mockCreateMultiple).toHaveBeenCalledWith(COURSE.userId, [
+      expect.objectContaining({ primaryTopicId: null }),
+      expect.objectContaining({ primaryTopicId: null }),
+    ]);
   });
 
   it("returns 404 when the target course does not exist", async () => {

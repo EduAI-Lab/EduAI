@@ -885,13 +885,6 @@ export const importQuizFromCanvas = async (
     const assessmentName = options.assessmentName || quiz.title || "Imported Quiz";
 
     const primaryTopicId = options.primaryTopicId || null;
-    if (!primaryTopicId) {
-      throw canvasError(
-        "Primary topic ID is required for importing questions. Please select a topic.",
-        400,
-      );
-    }
-
     // Create assessment (owner-scoped). Semester is derived from the course's
     // Core term (#1072 §4 step 8 / #1077) — no longer accepted from options.
     assessment = await createAssessment(ownerId, {
@@ -1147,12 +1140,6 @@ export const importQuestionBankFromCanvas = async (
       typeof options.primaryTopicId === "string" && options.primaryTopicId.trim()
         ? options.primaryTopicId.trim()
         : null;
-    if (!primaryTopicId) {
-      throw new Error(
-        "Primary topic ID is required for importing questions. Please select a topic.",
-      );
-    }
-
     // One Canvas bank → one local course per instructor.
     const existingMapping = await prisma.canvasBankMapping.findUnique({
       where: {

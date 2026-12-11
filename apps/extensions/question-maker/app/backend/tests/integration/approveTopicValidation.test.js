@@ -4,8 +4,8 @@
  * Topics use CUID string PKs and question_metadata.primary_topic_id is a real FK to
  * topics.id. The old `primaryTopicId: q.primaryTopicId ?? 1` default coerced a missing
  * topic to "1", which matches no topic and (the FK being enforced) blows up the insert →
- * 500, partially committing the batch. The route must instead reject a missing/invalid
- * topic id up front with a 400, exactly like POST /api/questions does.
+ * 500, partially committing the batch. The route now forwards missing or null topics
+ * as null while rejecting malformed explicit IDs before the service is called.
  *
  * No DB / live Core: questionService, schema, and the Core reads are mocked.
  */
@@ -90,11 +90,33 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("POST /api/questions/approve topic validation (#4)", () => {
-  it("rejects a question with no primaryTopicId → 400, never reaching the service", async () => {
+  it.each([{}, { primaryTopicId: null }])(
+    "approves an untagged question with %j",
+    async (topic) => {
+      mockCreateMultiple.mockResolvedValue([{ id: 9, primaryTopicId: null }]);
+      const res = await request(app)
+        .post("/api/questions/approve")
+        .set("Cookie", "session=v")
+        .send({
+          courseId: 1,
+          questions: [{ courseId: 1, description: "Q", type: "MCQ", ...topic }],
+        });
+
+      expect(res.status).toBe(201);
+      expect(mockCreateMultiple).toHaveBeenCalledWith(INSTRUCTOR.id, [
+        expect.objectContaining({ primaryTopicId: null }),
+      ]);
+    },
+  );
+
+  it("rejects an explicitly provided blank primary topic ID", async () => {
     const res = await request(app)
       .post("/api/questions/approve")
       .set("Cookie", "session=v")
-      .send({ courseId: 1, questions: [{ courseId: 1, description: "Q", type: "MCQ" }] });
+      .send({
+        courseId: 1,
+        questions: [{ courseId: 1, description: "Q", type: "MCQ", primaryTopicId: "" }],
+      });
 
     expect(res.status).toBe(400);
     expect(String(res.body.error || "")).toMatch(/topic/i);

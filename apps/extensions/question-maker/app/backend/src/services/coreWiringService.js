@@ -95,6 +95,15 @@ export async function pushVariantToCore(variant, course, cookieHeader) {
     });
   }
 
+  if (qm.primaryTopicId == null) {
+    throw Object.assign(
+      new Error("Choose a primary topic before marking this question reviewed."),
+      {
+        code: "QM_PRIMARY_TOPIC_REQUIRED_FOR_PUBLISH",
+        status: 422,
+      },
+    );
+  }
   const primaryTopic = await prisma.topics.findUnique({ where: { id: qm.primaryTopicId } });
   if (!primaryTopic) throw new Error("Primary topic not found locally");
 

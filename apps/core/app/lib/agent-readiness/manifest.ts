@@ -453,6 +453,14 @@ export const CORE_API_ENDPOINTS: ApiEndpointEntry[] = [
     routeFile: "routes/api/courses.topics.$.ts",
   }),
   entry({
+    method: "POST",
+    path: "/api/courses/:courseId/topic-material-context",
+    readiness: "excluded",
+    reason: "Question Maker retrieves course passages under the caller's session.",
+    errorEnvelope: "standard",
+    routeFile: "routes/api/courses.topic-material-context.ts",
+  }),
+  entry({
     method: "GET",
     path: "/api/courses/:courseId/topics/:topicId",
     readiness: "ready",
