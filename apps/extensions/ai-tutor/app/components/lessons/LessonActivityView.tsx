@@ -27,6 +27,7 @@ import StudentActivityFeedbackCard from "~/components/StudentActivityFeedbackCar
 import { QuestionFigure } from "~/components/QuestionFigure";
 import { Spinner } from "@eduai/ui";
 import type { Activity } from "~/lib/types";
+import { looksLikeCode } from "~/lib/question-text";
 import { cn } from "~/lib/utils";
 
 export type LessonActivityFeedbackState = {
@@ -94,11 +95,6 @@ type LessonActivityViewProps = {
  * Renders the current activity's question, answer input, submit/guide
  * actions, immediate result, and post-submission feedback prompt.
  */
-/** Questions are plain text; an indented line or a line ending in ; { or } marks a code snippet. */
-export function looksLikeCode(chunk: string): boolean {
-  return /^[ \t]+\S|[;{}][ \t]*$/m.test(chunk);
-}
-
 export function LessonActivityView({
   activity,
   questionChunks,

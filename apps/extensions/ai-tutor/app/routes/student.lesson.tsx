@@ -78,6 +78,7 @@ import { accentForCourse } from "~/lib/course-display";
 import { KNOWLEDGE_LEVELS } from "~/lib/knowledge-levels";
 import { AI_TUTOR_HELP } from "~/lib/help/help-hints";
 import { cn } from "~/lib/utils";
+import { splitQuestionText } from "~/lib/question-text";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
 
 /**
@@ -322,9 +323,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const canPrev = idx > 0;
 
   const questionChunks = useMemo(
-    // Blank lines separate paragraphs; single newlines and indentation stay
-    // inside a chunk so code keeps its shape.
-    () => (activity?.question || "").split(/\n\s*\n/).filter((chunk) => chunk.trim()),
+    () => splitQuestionText(activity?.question || ""),
     [activity?.question],
   );
 
