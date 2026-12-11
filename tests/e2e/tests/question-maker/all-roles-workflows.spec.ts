@@ -121,6 +121,65 @@ test.describe("Question Maker role access", () => {
 });
 
 test.describe("Question Maker authoring and AI workflows", () => {
+  test("INSTRUCTOR sees a UBC outage only when the current fleet snapshot reports one", async ({
+    page,
+    playwright,
+  }) => {
+    const ctx = await playwright.request.newContext();
+    try {
+      const instructor = await createInstructor(ctx, { prefix: "qm-ai-status" });
+      const { qmCourseId } = await createQmCourseForInstructor(playwright, ctx, {
+        name: "QM AI status workflow",
+        code: "QM-AI-STATUS",
+      });
+      let fleetState: "outage" | "operational" = "outage";
+      await page.route("**/api/eduai/ai-status", (route) =>
+        route.fulfill({
+          json: {
+            ubc: { state: fleetState },
+            cloud: { state: "unknown" },
+            cloudEnabled: false,
+            checkedAt: new Date().toISOString(),
+            stale: false,
+          },
+        }),
+      );
+      await page.route("**/api/eduai/test-api-key", (route) =>
+        route.fulfill({ status: 429, json: { success: false, error: "Rate limited" } }),
+      );
+
+      await signInThroughPage(
+        page,
+        instructor,
+        `${QM_FRONTEND_URL}/courses/${qmCourseId}/questions/new`,
+      );
+      const aiChoice = page.getByRole("button", { name: /Generate with AI/ });
+      await expect(aiChoice).toContainText("UBC-hosted AI is temporarily unavailable.");
+
+      fleetState = "operational";
+      const failedProbe = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/eduai/test-api-key") && response.status() === 429,
+      );
+      await page.reload();
+      await failedProbe;
+      await expect(page.getByRole("button", { name: /UBC-hosted AI: operational/i })).toBeVisible();
+      await expect(aiChoice).toBeEnabled();
+      await expect(aiChoice).not.toContainText(/offline|temporarily unavailable|VPN/i);
+      await aiChoice.click();
+      await page.getByRole("button", { name: "Continue" }).click();
+      const statusChip = page.getByRole("button", { name: "UBC-hosted AI status", exact: true });
+      await expect(statusChip.locator("span[aria-hidden]")).toHaveClass(/bg-emerald-500/);
+      await statusChip.hover();
+      await expect(page.getByRole("tooltip")).toContainText("UBC-hosted AI · Online");
+      await expect(page.getByText(/connection check was unsuccessful|needs UBC wifi/i)).toHaveCount(
+        0,
+      );
+    } finally {
+      await ctx.dispose();
+    }
+  });
+
   test("INSTRUCTOR can open the AI composer and review a generated question before saving", async ({
     page,
     playwright,
@@ -179,10 +238,8 @@ test.describe("Question Maker authoring and AI workflows", () => {
         `${QM_FRONTEND_URL}/courses/${qmCourseId}/questions/new`,
       );
       // Wizard: step 1 picks the AI path, step 2 keeps the default details.
-      // Click the card (its label), as a user does; the radio itself is visually hidden.
-      await page.getByText("Generate with AI", { exact: true }).click();
-      await expect(page.getByRole("radio", { name: /Generate with AI/ })).toBeChecked();
-      await page.getByRole("button", { name: "Continue" }).click();
+      // Choosing a start method opens Details immediately.
+      await page.getByRole("button", { name: /Generate with AI/ }).click();
       await page.getByRole("button", { name: "Continue" }).click();
       const prompt = page.getByRole("textbox", { name: "What should the questions cover?" });
       await expect(prompt).toBeVisible();
@@ -198,7 +255,7 @@ test.describe("Question Maker authoring and AI workflows", () => {
       );
       await expect(page.getByRole("textbox", { name: "Option A" })).toHaveValue("Queue");
       await expect(page.getByRole("radio", { name: "Reviewed" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Save question" })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
     } finally {
       await instructorContext.dispose();
     }
@@ -272,10 +329,8 @@ test.describe("Question Maker authoring and AI workflows", () => {
         instructor,
         `${QM_FRONTEND_URL}/courses/${qmCourseId}/questions/new`,
       );
-      // Click the card (its label), as a user does; the radio itself is visually hidden.
-      await page.getByText("Generate with AI", { exact: true }).click();
-      await expect(page.getByRole("radio", { name: /Generate with AI/ })).toBeChecked();
-      await page.getByRole("button", { name: "Continue" }).click();
+      // Choosing a start method opens Details immediately.
+      await page.getByRole("button", { name: /Generate with AI/ }).click();
       await page.getByRole("button", { name: "Continue" }).click();
       await page
         .getByRole("textbox", { name: "What should the questions cover?" })
@@ -291,7 +346,7 @@ test.describe("Question Maker authoring and AI workflows", () => {
 
       // Keep drafts 1 and 3, drop draft 2; only kept drafts are saved.
       await page.getByRole("checkbox", { name: "Keep draft 2" }).click();
-      await page.getByRole("button", { name: "Save 2 questions" }).click();
+      await page.getByRole("button", { name: "Save and Exit", exact: true }).click();
 
       await expect(page).toHaveURL(new RegExp(`/courses/${qmCourseId}\\?tab=questions`));
 

@@ -120,11 +120,10 @@ type DraftQuestion = Required<Pick<ExtractedQuestion, "question">> &
   };
 
 const difficultyOptions: QuestionDifficulty[] = ["easy", "medium", "hard"];
-const questionTypes: QuestionType[] = ["SA", "MCQ", "LA"];
+const questionTypes: QuestionType[] = ["SA", "MCQ"];
 const questionTypeLabels = {
   MCQ: "Multiple Choice",
-  SA: "Short Answer",
-  LA: "Long Answer",
+  SA: "Written Response",
 } satisfies Record<QuestionType, string>;
 function QuestionFileUploadZone({
   id,
@@ -256,8 +255,7 @@ export function mapExtractedToDraftQuestions(items: ExtractedQuestion[]): DraftQ
             ? (item.difficulty as QuestionDifficulty)
             : "medium",
         answer: item.answer ?? "",
-        type:
-          item.type && ["MCQ", "SA", "LA"].includes(item.type) ? (item.type as QuestionType) : "SA",
+        type: item.type === "MCQ" ? "MCQ" : "SA",
         summary: item.summary.trim(),
         primaryTopicId,
         secondaryTopicIds,
@@ -803,7 +801,7 @@ export const QuestionUploadDialog = ({
       const storedQuestions: StoredQuestion[] = draftQuestions.map((draft) => ({
         id: draft.id,
         text: draft.question.slice(0, 200),
-        type: draft.type === "MCQ" ? "mcq" : draft.type === "SA" ? "short_answer" : "fill_in_blank",
+        type: draft.type === "MCQ" ? "mcq" : "short_answer",
         summary: draft.summary,
         ...(draft.type === "MCQ" &&
           draft.choices &&
@@ -835,7 +833,7 @@ export const QuestionUploadDialog = ({
       const storedQuestions: StoredQuestion[] = draftQuestions.map((draft) => ({
         id: draft.id,
         text: draft.question.slice(0, 200),
-        type: draft.type === "MCQ" ? "mcq" : draft.type === "SA" ? "short_answer" : "fill_in_blank",
+        type: draft.type === "MCQ" ? "mcq" : "short_answer",
         summary: draft.summary,
         ...(draft.type === "MCQ" &&
           draft.choices &&
@@ -874,11 +872,8 @@ export const QuestionUploadDialog = ({
         question: sq.text,
         summary: sq.summary ?? "",
         difficulty: "medium" as QuestionDifficulty,
-        type: (sq.type === "mcq"
-          ? "MCQ"
-          : sq.type === "short_answer"
-            ? "SA"
-            : "LA") as QuestionType,
+        // Older history stored long answers as "fill_in_blank"; they are written responses now.
+        type: (sq.type === "mcq" ? "MCQ" : "SA") as QuestionType,
         primaryTopicId: null,
         secondaryTopicIds: [],
         include: true,

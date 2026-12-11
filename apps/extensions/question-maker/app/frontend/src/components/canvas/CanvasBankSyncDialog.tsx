@@ -75,21 +75,24 @@ export const CanvasBankSyncDialog = ({
   }, [open]);
 
   useEffect(() => {
+    setSelectedTopicId("");
+    setTopics([]);
+    setLocalBanks([]);
+    setTargetBankId(selectedLocalBankId ? String(selectedLocalBankId) : "__new__");
     if (!open || !localCourseId) return;
+    let current = true;
     void (async () => {
       const [topicList, bankList] = await Promise.all([
         courseService.getCourseTopics(localCourseId),
         questionBankService.listBanks(localCourseId),
       ]);
+      if (!current) return;
       setTopics(topicList);
       setLocalBanks(bankList);
-      if (selectedLocalBankId) {
-        setTargetBankId(String(selectedLocalBankId));
-      }
-      if (topicList[0]) {
-        setSelectedTopicId(String(topicList[0].id));
-      }
     })();
+    return () => {
+      current = false;
+    };
   }, [open, localCourseId, selectedLocalBankId]);
 
   useEffect(() => {
@@ -140,7 +143,7 @@ export const CanvasBankSyncDialog = ({
   };
 
   const handleSync = async () => {
-    if (!localCourseId || !linkedCanvasCourse || !selectedCanvasBankId || !selectedTopicId) {
+    if (!localCourseId || !linkedCanvasCourse || !selectedCanvasBankId) {
       toast.error("Missing fields", {
         description: "Select a Canvas bank and a local topic.",
       });
@@ -153,7 +156,7 @@ export const CanvasBankSyncDialog = ({
         Number(selectedCanvasBankId),
         localCourseId,
         {
-          primaryTopicId: selectedTopicId,
+          primaryTopicId: selectedTopicId || null,
           targetBankId: targetBankId === "__new__" ? undefined : targetBankId,
         },
       );
@@ -172,11 +175,7 @@ export const CanvasBankSyncDialog = ({
   };
 
   const canSync =
-    integration?.isConnected &&
-    linkedCanvasCourse &&
-    selectedCanvasBankId &&
-    selectedTopicId &&
-    !isLoading;
+    integration?.isConnected && linkedCanvasCourse && selectedCanvasBankId && !isLoading;
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
@@ -244,11 +243,15 @@ export const CanvasBankSyncDialog = ({
 
               <div className="space-y-2">
                 <Label>Local topic</Label>
-                <Select value={selectedTopicId} onValueChange={setSelectedTopicId}>
+                <Select
+                  value={selectedTopicId || "none"}
+                  onValueChange={(value) => setSelectedTopicId(value === "none" ? "" : value)}
+                >
                   <SelectTrigger>
                     <SelectValue placeholder="Select topic" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="none">No topic</SelectItem>
                     {topics.map((t) => (
                       <SelectItem key={t.id} value={String(t.id)}>
                         {t.name}

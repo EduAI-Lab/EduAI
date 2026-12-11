@@ -292,6 +292,27 @@ describe("PUT /api/questions/variants/:id — Core push on approval", () => {
     );
   });
 
+  it("returns an actionable 422 and restores the draft when approving without a primary topic", async () => {
+    const variant = makeVariant();
+    variant.questionMetadata.primaryTopicId = null;
+    setup({ updated: variant });
+    const code = "QM_PRIMARY_TOPIC_REQUIRED_FOR_PUBLISH";
+    const error = "Choose a primary topic before marking this question reviewed.";
+    mockPushVariantToCore.mockRejectedValueOnce(
+      Object.assign(new Error(error), { code, status: 422 }),
+    );
+
+    const res = await request(app)
+      .put("/api/questions/variants/42")
+      .set("Cookie", "session=valid")
+      .send({ isDraft: false });
+
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ success: false, code, error });
+    expect(mockRollbackVariantApproval).toHaveBeenCalledExactlyOnceWith(42, COURSE.userId, variant);
+    expect(mockLinkVariantToCore).not.toHaveBeenCalled();
+  });
+
   // #225 SEAM-03 / #1197 fix: a Core push failure must surface as an error and
   // roll the variant back to draft so the next approval is not VARIANT_LOCKED.
   it("returns 502 CORE_PUSH_FAILED when Core is unreachable, rolls back to draft", async () => {

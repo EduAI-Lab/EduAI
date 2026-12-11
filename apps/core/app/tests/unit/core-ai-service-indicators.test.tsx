@@ -54,20 +54,19 @@ describe("Core AIServiceIndicators", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("gives students a one-line status with no history fetch or status link", async () => {
+  // #2356: every role, students included, gets the per-model history that
+  // #2214 had kept to staff. The component takes no role input any more.
+  it("opens the per-model history for any signed-in user", async () => {
     render(<AIServiceIndicators />);
 
     fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
 
-    expect(await screen.findByText("Operational: working normally.")).toBeInTheDocument();
-    expect(screen.queryByText("Server 01")).toBeNull();
-    expect(screen.queryByRole("link", { name: /view full status/i })).toBeNull();
-    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls;
-    expect(calls.some(([url]) => String(url).includes("/history"))).toBe(false);
+    expect(await screen.findByText("Server 01")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view full status/i })).toBeInTheDocument();
   });
 
   it("does not fetch history until the popover is opened", async () => {
-    render(<AIServiceIndicators showDetails />);
+    render(<AIServiceIndicators />);
 
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls;
@@ -75,7 +74,7 @@ describe("Core AIServiceIndicators", () => {
   });
 
   it("loads and renders history when the UBC chip is clicked", async () => {
-    render(<AIServiceIndicators showDetails />);
+    render(<AIServiceIndicators />);
 
     fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
 
@@ -104,7 +103,7 @@ describe("Core AIServiceIndicators", () => {
       ),
     );
 
-    render(<AIServiceIndicators showDetails />);
+    render(<AIServiceIndicators />);
     fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
     expect(await screen.findByText(/could not load status history/i)).toBeInTheDocument();
 
@@ -116,7 +115,7 @@ describe("Core AIServiceIndicators", () => {
   });
 
   it("does not fetch history when the cloud chip is clicked", async () => {
-    renderWithCloud(<AIServiceIndicators showDetails />);
+    renderWithCloud(<AIServiceIndicators />);
 
     fireEvent.click(await screen.findByRole("button", { name: /Managed cloud AI/i }));
 
@@ -127,7 +126,7 @@ describe("Core AIServiceIndicators", () => {
   });
 
   it("offers a way through to the full status page", async () => {
-    render(<AIServiceIndicators showDetails />);
+    render(<AIServiceIndicators />);
 
     fireEvent.click(await screen.findByRole("button", { name: /UBC-hosted AI/i }));
 
@@ -140,13 +139,13 @@ describe("Core AIServiceIndicators", () => {
       "fetch",
       vi.fn(() => new Promise(() => {})),
     );
-    renderWithCloud(<AIServiceIndicators showDetails />);
+    renderWithCloud(<AIServiceIndicators />);
 
     expect(await screen.findByRole("button", { name: /Managed cloud AI/i })).toBeInTheDocument();
   });
 
   it("hides the cloud chip while an admin has cloud providers off, the default (#2275)", async () => {
-    render(<AIServiceIndicators showDetails />);
+    render(<AIServiceIndicators />);
 
     await screen.findByRole("button", { name: /UBC-hosted AI/i });
     expect(screen.queryByRole("button", { name: /Managed cloud AI/i })).toBeNull();
@@ -165,7 +164,7 @@ describe("Core AIServiceIndicators", () => {
         }),
       })),
     );
-    renderWithCloud(<AIServiceIndicators showDetails />);
+    renderWithCloud(<AIServiceIndicators />);
 
     await screen.findByRole("button", { name: /UBC-hosted AI/i });
     expect(screen.queryByRole("button", { name: /Managed cloud AI/i })).toBeNull();

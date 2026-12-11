@@ -5,9 +5,9 @@
  * remove attributes so OFF states stay pixel-identical to baseline.
  *
  * Theme is intentionally NOT owned here. The platform standardises on
- * next-themes (class-based `.dark`, localStorage key `theme`) so that the theme
- * choice carries across the Core, AI Tutor, and Question Maker apps via the
- * shared storage key. Read/write theme through `useTheme` from `@eduai/ui`.
+ * next-themes (class-based `.dark`) so that the theme choice carries across the
+ * Core, AI Tutor, and Question Maker apps via the shared theme cookie (see
+ * `@eduai/ui` theme-sync). Read/write theme through `useTheme` from `@eduai/ui`.
  */
 import type { PreferenceUpdates } from "~/lib/user-preferences";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";

@@ -1,5 +1,11 @@
 import * as React from "react";
-import { useLocation, useRouteLoaderData, useSubmit } from "react-router";
+import {
+  useLocation,
+  useMatches,
+  useRouteLoaderData,
+  useSearchParams,
+  useSubmit,
+} from "react-router";
 import {
   IconBooks,
   IconBrain,
@@ -40,6 +46,7 @@ import {
 } from "@eduai/ui";
 import type { User } from "~/lib/auth/types";
 import { CURRENT_APP_ID, getLauncherApps } from "~/lib/apps";
+import { getRouteCourseId } from "~/lib/route-course";
 import { getNavForUser, getNavSecondaryForUser, type NavItemKey } from "~/lib/rbac";
 import { usePolicyGate } from "~/components/policy/policy-gate";
 import { useCronJobStatuses, type CronStatusColor } from "~/hooks/api/use-cron-job-status";
@@ -145,11 +152,40 @@ export function CronBadgeDot({ color }: { color: CronStatusColor }) {
 export function useSharedNavParts(
   user: User,
   onReportBug?: () => void,
+  /**
+   * The open `/chat` conversation's course, reported through
+   * `ChatChromeBridge` rather than the URL (review on #2360) — `/chat`
+   * strips its own `?courseId=` once read, and the composer's "clean URL"
+   * state depends on that staying true, so this page's live course can't
+   * be sourced from `searchParams` the way instructor.chat.tsx's is below.
+   */
+  chatCourseId?: string | null,
 ): Omit<NavShellModel, "entries" | "adminLinks" | "currentAppId"> {
   const { pathname } = useLocation();
   const submit = useSubmit();
+  const matches = useMatches();
+  const [searchParams] = useSearchParams();
   const rootData = useRouteLoaderData<typeof rootLoader>("root");
-  const coreCourseId = pathname.match(/^\/courses\/([^/]+)/)?.[1] ?? null;
+  // #2351: the rail's AI Tutor/Question Maker links lost the current course
+  // once you left `/courses/:id` for a course-scoped page elsewhere (chat,
+  // instructor chat) — clicking them dropped you into that app's own course
+  // picker instead of deep-linking back into the course you were just on.
+  // Route loader data is the source of truth (mirrors AI Tutor's own
+  // `getRouteCourseId`); the pathname is a fallback for `/courses/:id`
+  // itself. Both the `chatCourseId` param and the `?courseId=` query param
+  // are scoped to the chat routes specifically (review on #2360):
+  // instructor.chat.tsx keeps the query param in sync with its validated,
+  // live course selection, but an unrelated page could use the same param
+  // name for something else (a filter, say), so reading it everywhere would
+  // be a false-positive risk. Mirrors course-chat-nav-model.tsx's
+  // `isCourseChatPath` (duplicated rather than imported, to avoid a
+  // circular import between the two files).
+  const isChatPath = /^\/(?:instructor\/)?chat(?:\/[^/]*)?\/?$/.test(pathname);
+  const coreCourseId =
+    getRouteCourseId(matches) ??
+    pathname.match(/^\/courses\/([^/]+)/)?.[1] ??
+    (isChatPath ? (chatCourseId ?? searchParams.get("courseId")) : null) ??
+    null;
   const launcherRole = rootData?.hasTeachingAssistantEnrollment ? "TA" : user.role;
   const onLogout = React.useCallback(
     () => submit(null, { method: "post", action: "/auth/logout", replace: true }),
@@ -166,12 +202,13 @@ export function useSharedNavParts(
   };
 }
 
-/** Rail entries that belong to the Course Chat app instead of Core's rail (#1996). */
-const COURSE_CHAT_KEYS = new Set<NavItemKey>(["chat", "instructor-chat"]);
-
-export function useCoreNavModel(user: User, onReportBug?: () => void): NavShellModel {
+export function useCoreNavModel(
+  user: User,
+  onReportBug?: () => void,
+  chatCourseId?: string | null,
+): NavShellModel {
   const { isEnabled } = usePolicyGate();
-  const shared = useSharedNavParts(user, onReportBug);
+  const shared = useSharedNavParts(user, onReportBug, chatCourseId);
   const { pathname } = shared;
   // Prefer the server-resolved flags from the root loader (authoritative,
   // default-aware, no paint flash); fall back to the SSR-seeded policy gate.
@@ -225,14 +262,20 @@ export function useCoreNavModel(user: User, onReportBug?: () => void): NavShellM
     }
   }
 
-  // #2105: learners and teaching staff get Course Chat and the extensions as
-  // rail entries (Canvas-style) instead of hunting for them in the app switcher.
-  const flattenApps = !ADMIN_ROLES.has(user.role ?? "");
+  // #2351 (round 4): cross-platform switching lives in the permanent top
+  // tiles now (every role, every app it can see), not injected here — Ask AI
+  // stays a normal Core page in this list for every role, same as Dashboard.
   for (const item of secondaryItems) {
-    if (COURSE_CHAT_KEYS.has(item.key) && !flattenApps) continue;
     if (item.key === "help") {
-      if (flattenApps) entries.push(...extensionEntries(shared.launcherApps));
-      entries.push({ kind: "tray", tray: "help", label: "Help", icon: NAV_ICONS.help });
+      // Goes straight to Help & guide (#2351) — Report a bug is its own
+      // separate rail tile, so a tray here would just duplicate it.
+      entries.push({
+        kind: "tray",
+        tray: "help",
+        label: "Help",
+        icon: NAV_ICONS.help,
+        href: "/help",
+      });
     } else {
       entries.push({ kind: "link", link: toNavLink(item) });
     }

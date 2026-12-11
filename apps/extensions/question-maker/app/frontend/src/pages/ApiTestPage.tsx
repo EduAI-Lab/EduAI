@@ -96,6 +96,7 @@ export const ApiTestPage = () => {
     difficultyEasy: "1",
     difficultyMedium: "2",
     difficultyHard: "2",
+    topicIds: "",
   });
   const [eduaiQuestionResult, setEduaiQuestionResult] = useState<ResultState>(defaultResult);
 
@@ -317,8 +318,7 @@ export const ApiTestPage = () => {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="MCQ">MCQ</SelectItem>
-                      <SelectItem value="SA">Short Answer</SelectItem>
-                      <SelectItem value="LA">Long Answer</SelectItem>
+                      <SelectItem value="SA">Written Response</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -336,13 +336,9 @@ export const ApiTestPage = () => {
               </div>
               <Button
                 onClick={() => {
-                  if (
-                    !questionForm.courseId ||
-                    !questionForm.primaryTopicId ||
-                    !questionForm.description.trim()
-                  ) {
+                  if (!questionForm.courseId || !questionForm.description.trim()) {
                     toast.error("Missing required fields", {
-                      description: "Course ID, primary topic ID, and description are required.",
+                      description: "Course ID and description are required.",
                     });
                     return;
                   }
@@ -364,7 +360,7 @@ export const ApiTestPage = () => {
                       api.post("/api/questions", {
                         description: questionForm.description,
                         courseId: Number(questionForm.courseId),
-                        primaryTopicId: Number(questionForm.primaryTopicId),
+                        primaryTopicId: questionForm.primaryTopicId.trim() || null,
                         type: questionForm.type,
                         questionOrder: parsedOrder,
                       }),
@@ -861,6 +857,17 @@ export const ApiTestPage = () => {
                   }
                 />
               </div>
+              <div className="space-y-1">
+                <Label htmlFor="eduai-topic-ids">Question Maker topic IDs</Label>
+                <Input
+                  id="eduai-topic-ids"
+                  value={eduaiQuestionForm.topicIds}
+                  placeholder="Enter one or more IDs separated by commas"
+                  onChange={(event) =>
+                    setEduaiQuestionForm((prev) => ({ ...prev, topicIds: event.target.value }))
+                  }
+                />
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
                   <Label htmlFor="eduai-num-questions">Number of Questions</Label>
@@ -926,9 +933,17 @@ export const ApiTestPage = () => {
               </div>
               <Button
                 onClick={() => {
-                  if (!eduaiQuestionForm.courseCode.trim() || !eduaiQuestionForm.prompt.trim()) {
+                  const topicIds = eduaiQuestionForm.topicIds
+                    .split(",")
+                    .map((id) => id.trim())
+                    .filter(Boolean);
+                  if (
+                    !eduaiQuestionForm.courseCode.trim() ||
+                    !eduaiQuestionForm.prompt.trim() ||
+                    topicIds.length === 0
+                  ) {
                     toast.error("Missing required fields", {
-                      description: "Course code and prompt are required.",
+                      description: "Course code, prompt, and at least one topic ID are required.",
                     });
                     return;
                   }
@@ -950,6 +965,7 @@ export const ApiTestPage = () => {
                       eduaiService.generateQuestions({
                         prompt: eduaiQuestionForm.prompt,
                         courseCode: eduaiQuestionForm.courseCode,
+                        topicIds,
                         model: eduaiQuestionForm.model,
                         apiKeys: await apiKeyStorage.buildApiKeysForModel(eduaiQuestionForm.model),
                         numQuestions,

@@ -35,7 +35,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@eduai/ui";
 import { Badge, Switch, cn, QuestionStatusBadge, VariantBadge, ConfirmDialog } from "@eduai/ui";
 import { LocalTour, PermissionGate, type LocalTourProps } from "@eduai/ui";
 import { Tooltip } from "@/components/ui/tooltip";
-import { generatedReviewNote } from "@/lib/generatedQuestionDraft";
+import { generatedReviewNote, inferGeneratedType } from "@/lib/generatedQuestionDraft";
 import {
   Question,
   QuestionDifficulty,
@@ -93,7 +93,7 @@ import {
 } from "../../lib/difficulty";
 
 // ── View-mode constants ──────────────────────────────────────────────────────
-const QUESTION_TYPES: QuestionType[] = ["MCQ", "SA", "LA"];
+const QUESTION_TYPES: QuestionType[] = ["MCQ", "SA"];
 /**
  * The two timestamp spellings variant rows carried before the camelCase
  * migration. Only these two fields, because only these two are ever read.
@@ -102,8 +102,7 @@ type LegacyVariantTimestamps = { created_at?: string; updated_at?: string };
 
 const QUESTION_TYPE_LABELS = {
   MCQ: "Multiple Choice",
-  SA: "Short Answer",
-  LA: "Long Answer",
+  SA: "Written Response",
 } satisfies Record<QuestionType, string>;
 const DIFFICULTIES: QuestionDifficulty[] = ["easy", "medium", "hard"];
 
@@ -170,6 +169,7 @@ interface AddQuestionViewProps {
   relatedVariants: QuestionVariantEntry[];
   onClose: () => void;
   onCreateVariant: (entry: QuestionVariantEntry) => void;
+  onChangeBank?: (entry: QuestionVariantEntry) => void;
   onDeleteVariant: (entry: QuestionVariantEntry) => void;
   onSelectVariant: (entry: QuestionVariantEntry) => void;
   onUpdateVariant?: (
@@ -190,7 +190,7 @@ interface AddQuestionViewProps {
     questionId: number,
     updates: {
       description?: string | null;
-      primaryTopicId?: string;
+      primaryTopicId?: string | null;
       type?: QuestionType;
       primaryTopicName?: string;
     },
@@ -253,7 +253,7 @@ const reasoningLevelLabels = {
   analytical: "Analytical",
   application: "Application",
 } satisfies Record<ReasoningLevel, string>;
-const questionTypes: QuestionType[] = ["MCQ", "SA", "LA"];
+const questionTypes: QuestionType[] = ["MCQ", "SA"];
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -302,13 +302,11 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
   // Checked here so Send never shares a question AI Tutor would then refuse (same rule as its server).
   const sendBlockedReason = !isApproved
     ? "Review this question first."
-    : viewEntry?.questionType === "LA"
-      ? "Long-answer questions can't become AI Tutor activities yet."
-      : viewVariant?.selectAllThatApply
-        ? "Select-all-that-apply questions can't become AI Tutor activities yet."
-        : courseLoadFailed
-          ? "Couldn't load this course. Close and reopen the question to try again."
-          : null;
+    : viewVariant?.selectAllThatApply
+      ? "Select-all-that-apply questions can't become AI Tutor activities yet."
+      : courseLoadFailed
+        ? "Couldn't load this course. Close and reopen the question to try again."
+        : null;
   const canEditDraft = canEditResource(viewOwner) && !isApproved;
   const canEditMetadata = canEditResource(viewOwner);
 
@@ -741,7 +739,6 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
         setAssessments(assessmentsResponse);
         setForm((prev) => ({
           ...prev,
-          primaryTopicId: prev.primaryTopicId || (topicsResponse[0]?.id.toString() ?? ""),
         }));
       } catch (loadError) {
         console.error("Failed to load topics/assessments", loadError);
@@ -970,9 +967,6 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       missing.push({ label: "Question text", fieldId: "field-variant-text" });
     if (createMode === "variant") {
       if (!form.baseSelection) missing.push({ label: "Base variant selection", fieldId: null });
-    } else {
-      if (!form.primaryTopicId.trim())
-        missing.push({ label: "Primary topic", fieldId: "field-primary-topic" });
     }
     const isMcq = form.questionType === "MCQ";
     if (isMcq) {
@@ -1099,8 +1093,13 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
             }
           }
         }
-        if (topics.length > 0) {
-          const topicLines = topics.map((topic) => `- [${topic.id}] ${topic.name}`).join("\n");
+        const topicLines = topics
+          .filter((topic) =>
+            [form.primaryTopicId, ...form.variantSecondaryTopics].includes(String(topic.id)),
+          )
+          .map((topic) => `- [${topic.id}] ${topic.name}`)
+          .join("\n");
+        if (topicLines) {
           sections.push(
             `Course topics:\n${topicLines}\n\nUse these topic IDs for "primary_topic_id" and "secondary_topic_ids".`,
           );
@@ -1116,11 +1115,15 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
           : undefined;
       const apiKeys = await apiKeyStorage.buildApiKeysForModel(form.generationModel);
       const generateParams: EduAIQuestionGenerationRequest = {
+        topicIds: [...new Set([form.primaryTopicId, ...form.variantSecondaryTopics])].filter(
+          Boolean,
+        ),
         prompt: promptWithTopics,
         courseId,
         courseCode: courseCode || undefined,
         model: form.generationModel,
         numQuestions: 1,
+        questionType: form.questionType,
         difficultyDistribution,
         reasoningDistribution,
         apiKeys,
@@ -1133,10 +1136,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       const generated = response?.data?.questions?.[0];
       if (!generated)
         throw new Error("AI service did not return a question. Try a different prompt.");
-      const inferredType: QuestionType =
-        generated.type === "SA" || generated.type === "MCQ" || generated.type === "LA"
-          ? generated.type
-          : "MCQ";
+      const inferredType: QuestionType = inferGeneratedType(generated);
       const inferredDifficulty: QuestionDifficulty =
         generated.difficulty === "easy" || generated.difficulty === "hard"
           ? generated.difficulty
@@ -1317,8 +1317,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
       }
       const description =
         form.questionDescription.trim() || createDescriptionFromText(form.variantText) || null;
-      const primaryTopicId = form.primaryTopicId.trim();
-      if (!primaryTopicId) throw new Error("Valid primary topic is required.");
+      const primaryTopicId = form.primaryTopicId.trim() || null;
       // #1974: check before createQuestion so a rejected variant can't strand a question.
       const chosenAssessment = assessments.find(
         (a) => a.id.toString() === form.variantAssessmentId,
@@ -1516,7 +1515,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                   </div>
                 </section>
 
-                {/* MCQ choices — card-grid vocabulary; SA/LA fall through to the answer block */}
+                {/* MCQ choices — card-grid vocabulary; written responses fall through to the answer block */}
                 {viewEntry.questionType === "MCQ" &&
                   (editingChoices ? (
                     <section>
@@ -1688,7 +1687,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                     </section>
                   ))}
 
-                {/* Answer — green-rail summary for SA/LA and the resolved MCQ key */}
+                {/* Answer — green-rail summary for written responses and the resolved MCQ key */}
                 {(viewVariant.answer ||
                   (viewEntry.questionType === "MCQ" &&
                     viewVariant.selectAllThatApply &&
@@ -1789,9 +1788,11 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                       <div className="space-y-2">
                         <Label>Primary topic</Label>
                         <Select
-                          value={editPrimaryTopicId}
-                          onValueChange={setEditPrimaryTopicId}
-                          disabled={isApproved || viewTopicsLoading || viewTopics.length === 0}
+                          value={editPrimaryTopicId || "none"}
+                          onValueChange={(value) =>
+                            setEditPrimaryTopicId(value === "none" ? "" : value)
+                          }
+                          disabled={isApproved || viewTopicsLoading}
                         >
                           <SelectTrigger>
                             <SelectValue
@@ -1805,6 +1806,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                             />
                           </SelectTrigger>
                           <SelectContent>
+                            <SelectItem value="none">No topic</SelectItem>
                             {viewTopics.map((t) => (
                               <SelectItem key={t.id} value={String(t.id)}>
                                 {t.name}
@@ -1884,9 +1886,8 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                       <div className="flex gap-2 pt-2">
                         <Button
                           size="sm"
-                          disabled={savingMetadata || !editPrimaryTopicId}
+                          disabled={savingMetadata}
                           onClick={async () => {
-                            if (!editPrimaryTopicId) return;
                             setSavingMetadata(true);
                             try {
                               // #1080: type + primary topic feed the Core push payload just like
@@ -1904,7 +1905,9 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                               await questionService.updateQuestion(viewEntry.questionId, {
                                 description: editDescription || undefined,
                                 courseId: viewEntry.courseId,
-                                ...(primaryTopicChanged && { primaryTopicId: editPrimaryTopicId }),
+                                ...(primaryTopicChanged && {
+                                  primaryTopicId: editPrimaryTopicId || null,
+                                }),
                                 ...(typeChanged && { type: editType }),
                               });
                               const variantUpdates = buildVariantMetadataUpdates({
@@ -1941,7 +1944,7 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                               // onUpdateQuestionMetadata refetches the question and rebuilds secondaryTopicNames, so saved tags refresh in-place.
                               vp.onUpdateQuestionMetadata?.(viewEntry.questionId, {
                                 description: editDescription || null,
-                                primaryTopicId: editPrimaryTopicId,
+                                primaryTopicId: editPrimaryTopicId || null,
                                 type: editType,
                                 primaryTopicName,
                               });
@@ -2089,7 +2092,16 @@ export const AddQuestionDialog = (props: AddQuestionDialogProps) => {
                 </Button>
               </PermissionGate>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {vp.onChangeBank && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => vp.onChangeBank?.(viewEntry)}
+                >
+                  Edit banks
+                </Button>
+              )}
               <PermissionGate allow={canCreateQuestion}>
                 <Button
                   type="button"

@@ -24,6 +24,16 @@ function isUniqueViolation(cause: unknown): boolean {
   return cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === "P2002";
 }
 
+async function resolveBankTopicIds(courseId: string, values?: string[]) {
+  const ids = [...new Set(values ?? [])];
+  if (!ids.length) return ids;
+  const topics = await prisma.courseTopic.findMany({
+    where: { courseId, deletedAt: null, id: { in: ids } },
+    select: { id: true },
+  });
+  return topics.length === ids.length ? ids : null;
+}
+
 export async function ensureDefaultBank(courseId: string, db: DbClient = prisma) {
   const existing = await db.questionBank.findFirst({
     where: { courseId, isDefault: true },
@@ -72,6 +82,9 @@ export async function createQuestionBank(courseId: string, payload: CreateQuesti
     return { error: "Course not found" } as const;
   }
 
+  const topicIds = await resolveBankTopicIds(courseId, parsed.data.topicIds);
+  if (!topicIds) return { error: "Bank topics must belong to this course" } as const;
+
   await ensureDefaultBank(courseId);
 
   const bank = await prisma.questionBank.create({
@@ -79,6 +92,7 @@ export async function createQuestionBank(courseId: string, payload: CreateQuesti
       courseId,
       name: parsed.data.name.trim(),
       description: parsed.data.description ?? null,
+      topicIds,
       isDefault: false,
     },
   });
@@ -103,6 +117,12 @@ export async function updateQuestionBank(
     return { error: "Question bank not found" } as const;
   }
 
+  const topicIds =
+    parsed.data.topicIds === undefined
+      ? undefined
+      : await resolveBankTopicIds(courseId, parsed.data.topicIds);
+  if (topicIds === null) return { error: "Bank topics must belong to this course" } as const;
+
   const updated = await prisma.questionBank.update({
     where: { id: bankId },
     // Prisma leaves a column untouched when its update value is `undefined`,
@@ -110,6 +130,7 @@ export async function updateQuestionBank(
     data: {
       name: parsed.data.name !== undefined ? parsed.data.name.trim() : undefined,
       description: parsed.data.description,
+      topicIds,
     },
   });
 
@@ -390,7 +411,11 @@ export async function moveQuestionBetweenBanks(
       }
 
       const membership = await tx.questionBankMembership.create({
-        data: { questionBankId: targetBankId, source, externalQuestionId },
+        data: {
+          questionBankId: targetBankId,
+          source,
+          externalQuestionId,
+        },
       });
       await tx.questionBankMembership.delete({ where: { id: current.id } });
 

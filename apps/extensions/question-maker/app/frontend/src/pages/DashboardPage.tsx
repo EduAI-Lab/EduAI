@@ -26,7 +26,6 @@ const STAFF_ROLES = new Set(["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]);
 const TYPE_COLORS = {
   MCQ: "var(--color-series-3)",
   SA: "var(--color-series-7)",
-  LA: "var(--color-series-8)",
 } satisfies Record<QuestionType, string>;
 // Pull from the shared difficulty tokens (index.css) so meters match every other
 // difficulty surface and adapt to light/dark automatically.
@@ -57,7 +56,7 @@ function StaffDashboard() {
   );
 
   const analytics = useMemo<QmDashboardAnalytics>(() => {
-    const typeCounts = { MCQ: 0, SA: 0, LA: 0 } satisfies Record<QuestionType, number>;
+    const typeCounts = { MCQ: 0, SA: 0 } satisfies Record<QuestionType, number>;
     let easy = 0;
     let medium = 0;
     let hard = 0;
@@ -80,7 +79,7 @@ function StaffDashboard() {
       }
     }
 
-    const typeComposition = (["MCQ", "SA", "LA"] as const)
+    const typeComposition = (["MCQ", "SA"] as const)
       .map((t) => ({
         label: questionTypeLabels[t],
         value: typeCounts[t] ?? 0,

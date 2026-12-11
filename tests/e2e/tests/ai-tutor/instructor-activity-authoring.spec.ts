@@ -250,7 +250,7 @@ test.describe("INSTRUCTOR activity authoring", () => {
     // field, rather than leaving both on screen for the author to reconcile.
     // It is a radio group, not a pair of buttons — the two types are exclusive.
     await expect(dialog.getByRole("textbox", { name: "Option A" })).toBeVisible();
-    await dialog.getByRole("radio", { name: "Short answer" }).click();
+    await dialog.getByRole("radio", { name: "Written response" }).click();
     await expect(dialog.getByRole("textbox", { name: "Option A" })).toHaveCount(0);
     await expect(dialog.getByLabel(/answer/i).first()).toBeVisible();
   });

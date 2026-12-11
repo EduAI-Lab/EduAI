@@ -243,7 +243,7 @@ export const canvasService = {
       assessmentType?: AssessmentType;
       assessmentName?: string;
       /** Local topic CUID — never coerced to a number (#1652 review). */
-      primaryTopicId: string;
+      primaryTopicId: string | null;
     },
   ): Promise<CanvasImportResult> {
     const response = await api.post(`/api/canvas/import/${canvasCourseId}/quizzes/${quizId}`, {
@@ -272,7 +272,7 @@ export const canvasService = {
     canvasCourseId: number,
     canvasBankId: number,
     localCourseId: number,
-    options: { primaryTopicId: string; targetBankId?: string },
+    options: { primaryTopicId: string | null; targetBankId?: string },
   ): Promise<CanvasBankSyncResult> {
     const response = await api.post(`/api/canvas/import/${canvasCourseId}/banks/${canvasBankId}`, {
       localCourseId,

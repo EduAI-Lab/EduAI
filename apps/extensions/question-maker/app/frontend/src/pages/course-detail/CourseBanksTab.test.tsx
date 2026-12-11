@@ -84,6 +84,7 @@ describe("CourseBanksTab", () => {
     render(
       <CourseBanksTab
         banks={[]}
+        topics={[{ id: "loops", name: "Loops", courseId: 7, createdAt: "", updatedAt: "" }]}
         canWrite
         onCreateBank={onCreateBank}
         onSyncFromCanvas={vi.fn()}
@@ -95,10 +96,11 @@ describe("CourseBanksTab", () => {
     fireEvent.change(screen.getByPlaceholderText(/bank name/i), {
       target: { value: " Quiz prep " },
     });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Loops" }));
     fireEvent.click(screen.getByRole("button", { name: /^create$/i }));
 
     await waitFor(() => {
-      expect(onCreateBank).toHaveBeenCalledWith("Quiz prep");
+      expect(onCreateBank).toHaveBeenCalledWith("Quiz prep", ["loops"]);
     });
   });
 

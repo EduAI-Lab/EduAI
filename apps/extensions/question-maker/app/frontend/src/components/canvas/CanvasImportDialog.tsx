@@ -153,9 +153,6 @@ export const CanvasImportDialog = ({
     try {
       const topicList = await courseService.getCourseTopics(courseId);
       setTopics(topicList);
-      if (topicList.length > 0 && !selectedTopicId) {
-        setSelectedTopicId(topicList[0].id.toString());
-      }
     } catch (error) {
       console.error("Failed to load topics:", error);
       setTopics([]);
@@ -177,13 +174,6 @@ export const CanvasImportDialog = ({
       return;
     }
 
-    if (!selectedTopicId) {
-      toast.error("Topic required", {
-        description: "Please select a primary topic for the imported questions.",
-      });
-      return;
-    }
-
     if (!assessmentName.trim()) {
       toast.error("Assessment name required", {
         description: "Please enter a name for the assessment.",
@@ -202,7 +192,7 @@ export const CanvasImportDialog = ({
           assessmentName: assessmentName.trim(),
           // Local topic ids are CUIDs; `parseInt` turned every one into NaN,
           // which serialized to null and failed the route's topic check.
-          primaryTopicId: selectedTopicId,
+          primaryTopicId: selectedTopicId || null,
         },
       );
 
@@ -251,7 +241,6 @@ export const CanvasImportDialog = ({
     integration?.isConnected &&
     linkedCanvasCourse &&
     selectedQuizId &&
-    selectedTopicId &&
     assessmentName.trim() &&
     !isLoading;
 
@@ -326,19 +315,23 @@ export const CanvasImportDialog = ({
 
               {/* Topic Selection */}
               <div className="space-y-2">
-                <Label htmlFor="topic">Primary Topic (Required)</Label>
+                <Label htmlFor="topic">Primary Topic (Optional)</Label>
                 {isLoadingTopics ? (
                   <div className="text-sm text-muted-foreground">Loading topics...</div>
                 ) : topics.length === 0 ? (
                   <div className="text-sm text-muted-foreground">
-                    No topics found. Please create a topic for this course first.
+                    No topics are available. Questions can be imported without a topic.
                   </div>
                 ) : (
-                  <Select value={selectedTopicId} onValueChange={setSelectedTopicId}>
+                  <Select
+                    value={selectedTopicId || "none"}
+                    onValueChange={(value) => setSelectedTopicId(value === "none" ? "" : value)}
+                  >
                     <SelectTrigger id="topic">
                       <SelectValue placeholder="Select a topic" />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="none">No topic</SelectItem>
                       {topics.map((topic) => (
                         <SelectItem key={topic.id} value={topic.id.toString()}>
                           {topic.name}
@@ -348,7 +341,7 @@ export const CanvasImportDialog = ({
                   </Select>
                 )}
                 <p className="text-xs text-muted-foreground">
-                  All imported questions will be assigned to this topic.
+                  Choose a topic to assign it to all imported questions.
                 </p>
               </div>
 

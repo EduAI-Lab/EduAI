@@ -62,6 +62,7 @@ import {
   validateGenerationBudget,
 } from "../middleware/aiAdmission.js";
 import { chunkByQuestionBlocks, normalizeExtractText } from "../services/extractionUtils.js";
+import { QUESTION_TYPES, toQuestionType } from "../utils/questionType.js";
 
 const router = express.Router();
 
@@ -112,6 +113,9 @@ const extractAdmission = qmAiProviderCallAdmission({
     return { providerCalls: logicalCalls * 2 };
   },
   getCost: (req) => req.aiAdmission.providerCalls,
+  // Uploads fan out into several provider calls, so they get their own
+  // deadline instead of the shared 90 s AI default (#2344).
+  getDeadlineMs: () => config.qmExtractDeadlineMs ?? 180_000,
 });
 
 /** Reject a TA editing/deleting a question they did not create (§19, #312). */
@@ -168,16 +172,16 @@ router.post(
     try {
       const rawDescription = req.body.description ?? req.body.content;
       const rawPrimaryTopicId = req.body.primaryTopicId;
-      const type = req.body.type || "MCQ";
+      const requestedType = req.body.type || "MCQ";
       const questionOrder = req.body.questionOrder;
       const isAiGenerated = req.body.isAiGenerated;
       const isDraft = req.body.isDraft;
 
-      const allowedTypes = ["MCQ", "SA", "LA"];
-      if (type && !allowedTypes.includes(type)) {
+      const type = toQuestionType(requestedType);
+      if (!type) {
         return res.status(400).json({
           success: false,
-          error: `Invalid question type. Allowed values: ${allowedTypes.join(", ")}`,
+          error: `Invalid question type. Allowed values: ${QUESTION_TYPES.join(", ")}`,
         });
       }
 
@@ -185,7 +189,7 @@ router.post(
         typeof rawDescription === "string" && rawDescription.trim() ? rawDescription.trim() : null;
 
       const primaryTopicId = normalizePrimaryTopicId(rawPrimaryTopicId);
-      if (!primaryTopicId) {
+      if (rawPrimaryTopicId != null && primaryTopicId === null) {
         return res.status(400).json({
           success: false,
           error: "Valid primaryTopicId is required",
@@ -522,7 +526,7 @@ router.put(
 
       if (primaryTopicId !== undefined) {
         const resolvedTopicId = normalizePrimaryTopicId(primaryTopicId);
-        if (!resolvedTopicId) {
+        if (primaryTopicId !== null && resolvedTopicId === null) {
           return res.status(400).json({
             success: false,
             error: "Valid primaryTopicId is required",
@@ -532,14 +536,14 @@ router.put(
       }
 
       if (type !== undefined) {
-        const allowedTypes = ["MCQ", "SA", "LA"];
-        if (!allowedTypes.includes(type)) {
+        const storedType = toQuestionType(type);
+        if (!storedType) {
           return res.status(400).json({
             success: false,
-            error: `Invalid question type. Allowed values: ${allowedTypes.join(", ")}`,
+            error: `Invalid question type. Allowed values: ${QUESTION_TYPES.join(", ")}`,
           });
         }
-        updates.type = type;
+        updates.type = storedType;
       }
 
       if (questionOrder !== undefined) {
@@ -588,7 +592,7 @@ router.post(
       if (denyTaNotOwner(req, res)) return;
 
       const resolvedTopicId = normalizePrimaryTopicId(req.body?.primaryTopicId);
-      if (!resolvedTopicId) {
+      if (req.body?.primaryTopicId !== null && resolvedTopicId === null) {
         return res.status(400).json({
           success: false,
           error: "Valid primaryTopicId is required",
@@ -726,7 +730,8 @@ router.post(
 
       const result = await saveExtractedQuestions(req.qmCourse.userId, {
         courseId: req.qmCourse.id,
-        primaryTopicId: normalizePrimaryTopicId(primaryTopicId) ?? undefined,
+        primaryTopicId:
+          primaryTopicId === null ? null : (normalizePrimaryTopicId(primaryTopicId) ?? undefined),
         topicName,
         questions,
         assessment,

@@ -182,10 +182,21 @@ describeDb("canvasService import/export (integration, Core proxies mocked)", () 
       expect(String(mapping.canvasCourseId)).toBe("101");
     });
 
-    it("requires a primary topic id", async () => {
-      await expect(
-        canvas.importQuizFromCanvas(USER.id, 101, 1, courseId, {}, USER.id, TEST_COOKIE),
-      ).rejects.toThrow(/Primary topic ID is required/);
+    it("imports a quiz with a null primary topic", async () => {
+      const result = await canvas.importQuizFromCanvas(
+        USER.id,
+        101,
+        1,
+        courseId,
+        { primaryTopicId: null },
+        USER.id,
+        TEST_COOKIE,
+      );
+      const variant = await prisma.variants.findFirstOrThrow({
+        where: { assessmentId: result.assessmentId },
+        include: { questionMetadata: true },
+      });
+      expect(variant.questionMetadata.primaryTopicId).toBeNull();
     });
 
     it("throws when the local course is not found", async () => {

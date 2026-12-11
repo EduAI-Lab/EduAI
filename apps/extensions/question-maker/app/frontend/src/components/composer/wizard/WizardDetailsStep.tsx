@@ -1,10 +1,9 @@
 /**
- * Step 2 of the composer wizard: format, topic, difficulty + thinking skill, and a collapsed
- * "More options" disclosure for secondary topics and the description/label. In variant mode
- * the format and topic are inherited from the original and shown read-only.
+ * Step 2 of the composer wizard: format, topics, difficulty and thinking skill.
+ * In variant mode, the format and primary topic are inherited and read-only.
  */
 import type { ReactNode } from "react";
-import { Card, CardContent, Label, cn } from "@eduai/ui";
+import { Button, Card, CardContent, Label, cn } from "@eduai/ui";
 import { IconLock } from "@tabler/icons-react";
 
 import { QuestionTypeSelector } from "../QuestionTypeSelector";
@@ -96,6 +95,32 @@ export function WizardDetailsStep({
           onChange={(v) => onChange({ primaryTopicId: v })}
           onCreateTopic={isVariant ? undefined : onCreateTopic}
         />
+        {!isVariant && (
+          <div className="-mt-4 flex flex-col items-start gap-2">
+            <p className="text-xs text-muted-foreground">
+              Leave topics unselected to generate and save general questions.
+            </p>
+            {(value.primaryTopicId || value.secondaryTopicIds.length > 0) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled}
+                onClick={() => onChange({ primaryTopicId: "", secondaryTopicIds: [] })}
+              >
+                Clear topics for general generation
+              </Button>
+            )}
+          </div>
+        )}
+        <SecondaryTopicsField
+          primaryTopicId={value.primaryTopicId}
+          secondaryTopicIds={value.secondaryTopicIds}
+          topics={topics}
+          disabled={disabled || topicsLoading}
+          selectLabel="Add topic"
+          onChange={(v) => onChange({ secondaryTopicIds: v })}
+        />
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <OptionList
@@ -124,13 +149,6 @@ export function WizardDetailsStep({
             More options
           </summary>
           <div className="mt-4 flex flex-col gap-4">
-            <SecondaryTopicsField
-              primaryTopicId={value.primaryTopicId}
-              secondaryTopicIds={value.secondaryTopicIds}
-              topics={topics}
-              disabled={disabled}
-              onChange={(v) => onChange({ secondaryTopicIds: v })}
-            />
             <DescriptionField
               value={value.description}
               disabled={disabled}

@@ -271,20 +271,16 @@ router.post(
       const { canvasCourseId, quizId } = req.params;
       const { assessmentType, assessmentName, primaryTopicId } = req.body;
 
-      if (!primaryTopicId) {
-        return res.status(400).json({
-          success: false,
-          error: "Primary topic ID is required for importing questions",
-        });
-      }
-
       // Eagerly confirm the topic exists and belongs to this course before
       // creating questions — otherwise the FK insert crashes mid-import (#7). A
       // supplied-but-nonexistent topic is a missing resource, so 404 (#3).
-      const topic = await prisma.topics.findFirst({
-        where: { id: primaryTopicId, courseId: req.qmCourse.id },
-      });
-      if (!topic) {
+      const topic =
+        primaryTopicId == null
+          ? null
+          : await prisma.topics.findFirst({
+              where: { id: String(primaryTopicId), courseId: req.qmCourse.id },
+            });
+      if (primaryTopicId != null && !topic) {
         return res.status(404).json({
           success: false,
           error: "Primary topic not found in this course",
@@ -299,7 +295,7 @@ router.post(
         {
           assessmentType,
           assessmentName,
-          primaryTopicId,
+          primaryTopicId: topic?.id ?? null,
         },
         req.qmCourse.userId,
         req.headers.cookie,
@@ -382,17 +378,13 @@ router.post(
       }
       const { primaryTopicId, targetBankId } = req.body;
 
-      if (!primaryTopicId) {
-        return res.status(400).json({
-          success: false,
-          error: "Primary topic ID is required for importing questions",
-        });
-      }
-
-      const topic = await prisma.topics.findFirst({
-        where: { id: String(primaryTopicId), courseId: req.qmCourse.id },
-      });
-      if (!topic) {
+      const topic =
+        primaryTopicId == null
+          ? null
+          : await prisma.topics.findFirst({
+              where: { id: String(primaryTopicId), courseId: req.qmCourse.id },
+            });
+      if (primaryTopicId != null && !topic) {
         return res.status(404).json({
           success: false,
           error: "Primary topic not found in this course",
@@ -405,7 +397,7 @@ router.post(
         canvasBankId,
         req.qmCourse.id,
         {
-          primaryTopicId: String(primaryTopicId),
+          primaryTopicId: topic?.id ?? null,
           targetBankId: targetBankId ? String(targetBankId) : undefined,
         },
         req.qmCourse.userId,

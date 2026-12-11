@@ -8,13 +8,14 @@ import { useAssistiveUi } from "~/components/assistive/assistive-ui-provider";
 import { useUiPreferences } from "~/components/assistive/ui-preferences-provider";
 import {
   AccessibilitySettings,
+  DEFAULT_THEME,
   UI_ACCENT_VALUES,
   useTheme,
   type AccessibilityUiAccent,
 } from "@eduai/ui";
 import { useState } from "react";
 import { isBrowser } from "@eduai/ui/runtime-env";
-import { DEFAULT_UI_PREFERENCES, type UiTheme } from "~/lib/ui-preferences";
+import type { UiTheme } from "~/lib/ui-preferences";
 
 // Read by the no-flash script in root.tsx, which sets <html data-accent> pre-hydration.
 // shortcut: device-local like the `theme` key; move to /api/preferences if accent must follow the account (#2303).
@@ -35,10 +36,10 @@ export function AccessibilitySettingsTab() {
   const { motionReduced, density, setMotionReduced, setDensity } = useUiPreferences();
   const { theme: nextTheme, setTheme: setNextTheme } = useTheme();
 
-  // Theme is owned by next-themes (shared `theme` localStorage key carries the
-  // choice across Core/AI Tutor/Question Maker). We also mirror it to the
+  // Theme is owned by next-themes (the shared theme cookie carries the choice
+  // across Core/AI Tutor/Question Maker). We also mirror it to the
   // account so the preference survives across devices.
-  const theme = (nextTheme as UiTheme | undefined) ?? DEFAULT_UI_PREFERENCES.theme;
+  const theme = (nextTheme as UiTheme | undefined) ?? DEFAULT_THEME;
 
   // Read on first render so the picker doesn't flash "Default"; storage can be blocked.
   const [accent, setAccent] = useState<AccessibilityUiAccent>(readStoredAccent);

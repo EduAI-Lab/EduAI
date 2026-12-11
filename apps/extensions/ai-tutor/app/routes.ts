@@ -8,6 +8,7 @@ export default [
     route("/admin", "routes/admin.tsx"),
     route("/settings", "routes/settings.tsx"),
     route("/help", "routes/help.tsx"),
+    route("/student-preview/:coreOfferingId", "routes/student-preview.tsx"),
     route("/student", "routes/student.tsx"),
     route("/student/courses/:courseId", "routes/student.course.tsx"),
     route("/student/module/:moduleId", "routes/student.module.tsx"),

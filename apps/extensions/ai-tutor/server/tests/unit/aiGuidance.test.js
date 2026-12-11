@@ -534,10 +534,10 @@ describe("buildQuestionBankContext", () => {
 
   it("omits Answer line when answer is null/empty", () => {
     const questions = [
-      { type: "LA", difficulty: "EASY", content: "Describe sorting.", choices: null, answer: null },
+      { type: "SA", difficulty: "EASY", content: "Describe sorting.", choices: null, answer: null },
     ];
     const result = buildQuestionBankContext(questions);
-    expect(result).toContain("[LA, EASY] Describe sorting.");
+    expect(result).toContain("[SA, EASY] Describe sorting.");
     expect(result).not.toContain("Answer:");
   });
 

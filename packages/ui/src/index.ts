@@ -6,6 +6,7 @@ export { ThemeProvider, useTheme } from "./theme-provider";
 export { initThemeSync, broadcastThemeChange, closeThemeSync } from "./lib/theme-sync";
 export type { Theme as ThemeType } from "./lib/theme-sync";
 export { ThemeSyncInitializer } from "./theme-sync-initializer";
+export { DEFAULT_THEME, THEME_BOOTSTRAP_SCRIPT, THEME_STORAGE_KEY } from "./lib/theme-bootstrap";
 
 // ── Bug report ─────────────────────────────────────────────────────────────
 export { BugReportDialog } from "./bug-report-dialog";

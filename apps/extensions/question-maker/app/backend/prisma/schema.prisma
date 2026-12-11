@@ -104,7 +104,7 @@ model QuestionMetadata {
   description    String?
   type           QuestionType
   courseId       Int          @map("course_id")
-  primaryTopicId String       @map("primary_topic_id")
+  primaryTopicId String?      @map("primary_topic_id")
   /// Dictionary mapping assessment IDs to order numbers: {assessmentId: orderNumber}
   questionOrder  Json?        @map("question_order")
   /// users.id of the creator (RBAC §16/§19 TA own-only). Null = no owner → instructor-and-up only.
@@ -113,7 +113,7 @@ model QuestionMetadata {
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
 
   course                     Course                      @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  primaryTopic               Topics                      @relation("QuestionMetadataPrimaryTopic", fields: [primaryTopicId], references: [id], onDelete: Cascade)
+  primaryTopic               Topics?                     @relation("QuestionMetadataPrimaryTopic", fields: [primaryTopicId], references: [id], onDelete: SetNull)
   creator                    User?                       @relation("QuestionMetadataCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   variants                   Variants[]
   selectionCursors           VariantSelectionCursor[]
@@ -125,10 +125,10 @@ model QuestionMetadata {
   @@map("question_metadata")
 }
 
+/// SA is the written-response type; long answer (LA) was folded into it.
 enum QuestionType {
   MCQ
   SA
-  LA
 }
 
 /// Assessment blueprints (midterm, quiz, etc.) tied to a course. `courseId` is

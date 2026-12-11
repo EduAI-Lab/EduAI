@@ -175,6 +175,7 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof CourseDetailMa
     onDeleteMaterial: vi.fn().mockResolvedValue(undefined),
     courseId: "c1",
     currentUserId: "user-instructor",
+    canPreviewAsStudent: false,
     ...overrides,
   };
 }
@@ -1080,6 +1081,11 @@ describe("CourseDetailManagerView — instructor candidate fetch gating (#1840 r
 });
 
 describe("CourseDetailManagerView — access-gated visibility", () => {
+  it.each([true, false])("uses teaching eligibility (%s) for an administrator", (eligible) => {
+    renderView({ access: "admin", canPreviewAsStudent: eligible });
+    expect(Boolean(screen.queryByRole("button", { name: "View as student" }))).toBe(eligible);
+  });
+
   it("shows the settings tab for unit-admin course access", () => {
     renderView({ access: "unit" });
     expect(getCourseNavEntry(/^settings$/i)).toBeInTheDocument();

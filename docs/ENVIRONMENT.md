@@ -211,7 +211,7 @@ The table above covers what `apps/core/.env.example` ships. The groups below are
 | Variable | Default | Purpose |
 |---|---|---|
 | `QM_BACKEND_URL` / `AI_TUTOR_SERVER_URL` | — | Extension base URLs Core calls outward to for best-effort cascade-delete on course deletion. Unset ⇒ the call is skipped and the extension's nightly reconcile self-heals |
-| `COOKIE_DOMAIN` | — | Cross-subdomain auth cookie domain (e.g. `.eduai.ok.ubc.ca`). Loopback values are ignored so `crossSubDomainCookies` stays off locally |
+| `COOKIE_DOMAIN` | — | Cross-subdomain auth and Student Preview cookie domain (e.g. `.eduai.ok.ubc.ca`). Leave unset for host-only cookies. Loopback values are treated as unset. |
 | `COOKIE_PREFIX` | `better-auth` | Prefix for the auth cookie names. Dev sets `eduai-dev` so its session cookie doesn't overwrite prod's on the shared `.eduai.ok.ubc.ca` domain (#2129). Letters, digits, `-` and `_` only; anything else stops Core at startup |
 | `LOG_LEVEL` | `info` | Server log verbosity |
 | `TOPIC_ANALYSIS_MODEL` | `vllm:qwen3.8-27b-instruct` | See the main table — resolves `TOPIC_ANALYSIS_MODEL` → `AI_JOB_DEFAULT_MODEL` → the default |
@@ -308,8 +308,9 @@ Additional variables read by `app/backend/src/**` (all optional; defaults live i
 | `USER_ROW_CACHE_TTL_MS` / `USER_ROW_CACHE_MAX` | `900000` / `5000` | Memoizes the FK-integrity `users` upsert on side-effect-free reads. `0` disables it for reads; mutating requests always upsert |
 | `CORE_MIRROR_THROTTLE_MS` | — | Minimum interval between Core mirror refreshes |
 | `CORE_PUBLIC_ORIGIN` | — | Public Core origin used when building browser-facing links behind a proxy |
-| `QM_MAX_EXTRACT_TEXT_CHARS` / `QM_MAX_EXTRACT_CHUNKS` / `QM_MAX_EXTRACT_PROVIDER_CALLS` / `QM_EXTRACT_DEADLINE_MS` | `120000` / `24` / `36` / `120000` | OCR-extraction budgets |
+| `QM_MAX_EXTRACT_TEXT_CHARS` / `QM_MAX_EXTRACT_CHUNKS` / `QM_MAX_EXTRACT_PROVIDER_CALLS` / `QM_EXTRACT_DEADLINE_MS` / `QM_EXTRACT_CONCURRENCY` | `120000` / `24` / `36` / `180000` / `3` | OCR-extraction budgets |
 | `QM_AI_PROVIDER_TIMEOUT_MS` / `QM_AI_OPERATION_DEADLINE_MS` / `QM_AI_PROVIDER_CALL_LIMIT` | `30000` / — / — | Per-call and per-operation AI deadlines and call ceilings |
+| `QM_GENERATE_PROVIDER_TIMEOUT_MS` / `QM_GENERATE_DEADLINE_MS` | `120000` / `240000` | Separate provider-call and overall deadlines for main question generation, including a possible JSON-repair call. These leave other AI-operation budgets unchanged. Keep the overall deadline below the web proxy's 300000ms timeout. |
 | `QM_AI_RATE_LIMIT_WINDOW_MS` / `QM_AI_RATE_LIMIT_MAX` | `900000` / `60` | Caller-keyed AI quota |
 | `QM_GENERATE_PROMPT_MAX_CHARS` | `12000` | Cap on the legacy `/generate` prompt |
 | `QM_CHAT_MAX_MESSAGES` / `QM_CHAT_MAX_MESSAGE_CHARS` / `QM_CHAT_MAX_AGGREGATE_CHARS` | — | Bounded chat ingress on QM's AI endpoints |

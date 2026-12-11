@@ -74,7 +74,7 @@ function rnd(): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 const pick = <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
-const QTYPES = ["MCQ", "SA", "LA"] as const;
+const QTYPES = ["MCQ", "SA"] as const;
 const DIFFS = ["EASY", "MEDIUM", "HARD"] as const;
 const REASON = ["FACTUAL", "ANALYTICAL", "APPLICATION"] as const;
 

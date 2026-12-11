@@ -116,8 +116,8 @@ const ARTICLES: HelpArticle[] = [
             <li>Select a course.</li>
             <li>Click “Add Question”.</li>
             <li>
-              Fill in the question details: Primary Topic (required), Description, Type (MCQ / SA /
-              LA).
+              Fill in the question details: Primary Topic (optional), Description, Type (Multiple
+              choice / Written response).
             </li>
             <li>
               Fill variant details (every question needs at least one variant): Question Text
@@ -386,7 +386,7 @@ const ARTICLES: HelpArticle[] = [
     body: (
       <ul className="list-inside list-disc space-y-1">
         <li>
-          Primary topic is required for manual questions; add or sync topics from the course
+          Primary topic is optional for manual questions; add or sync topics from the course
           overview hero if missing.
         </li>
         <li>Drafts block exports; mark variants reviewed before exporting.</li>

@@ -1,13 +1,13 @@
 /**
  * Card type selector for the full-page Question Composer.
- * Renders Multiple choice / Short answer / Long answer as an accessible RadioGroup
- * styled as three equal cards. The raw radio dot is visually hidden (it was redundant
+ * Renders Multiple choice / Written response as an accessible RadioGroup
+ * styled as two equal cards. The raw radio dot is visually hidden (it was redundant
  * next to the icon and read as clutter) — selection is shown by a single brand-accent
  * ring + tinted icon tile + a corner check, so the choice reads at a glance without the
  * old blue/cyan/gold rainbow. Unselected cards stay neutral. Tabler icons only (DS rule).
  */
 import { RadioGroup, RadioGroupItem, Label, cn } from "@eduai/ui";
-import { IconListCheck, IconAbc, IconFileText, IconCheck } from "@tabler/icons-react";
+import { IconListCheck, IconFileText, IconCheck } from "@tabler/icons-react";
 
 import type { QuestionType } from "../../types/question";
 import { selectableCardClass } from "../../lib/selectableCard";
@@ -34,14 +34,8 @@ const OPTIONS: TypeOption[] = [
   },
   {
     value: "SA",
-    label: "Short answer",
-    hint: "A brief written response",
-    Icon: IconAbc,
-  },
-  {
-    value: "LA",
-    label: "Long answer",
-    hint: "An extended / essay response",
+    label: "Written response",
+    hint: "A written answer, short or extended",
     Icon: IconFileText,
   },
 ];
@@ -56,7 +50,7 @@ export function QuestionTypeSelector({
       value={value}
       onValueChange={(v) => onChange(v as QuestionType)}
       disabled={disabled}
-      className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
     >
       {OPTIONS.map(({ value: optValue, label, hint, Icon }) => {
         const selected = value === optValue;

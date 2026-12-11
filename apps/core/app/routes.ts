@@ -43,8 +43,14 @@ export default [
   route("/courses/self-enroll", "routes/courses.self-enroll.tsx"),
   route("/courses/self-enroll/complete", "routes/courses.self-enroll.complete.tsx"),
   route("/courses/:courseId", "routes/courses.$courseId.tsx"),
+  route("/api/student-preview/:courseId/session", "routes/api/student-preview-session.ts"),
+  route("/student-preview/:courseId", "routes/student-preview.$courseId.tsx"),
   route("/units/:department/chats", "routes/units.$department.chats.tsx"),
   route("/api/courses/:courseId/materials", "routes/api/courses.materials.$.ts"),
+  route(
+    "/api/courses/:courseId/topic-material-context",
+    "routes/api/courses.topic-material-context.ts",
+  ),
   route(
     "/api/courses/:courseId/materials/:materialId/reprocess",
     "routes/api/courses.materials.$.ts",

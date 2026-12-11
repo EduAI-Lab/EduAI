@@ -19,8 +19,12 @@ vi.mock("sonner", () => ({
 
 vi.mock("../../services/questionService", () => ({
   questionService: {
-    getQuestionsPage: vi.fn(),
+    getQuestions: vi.fn(),
   },
+}));
+
+vi.mock("../../services/courseService", () => ({
+  courseService: { getCourseTopics: vi.fn().mockResolvedValue([]) },
 }));
 
 vi.mock("../../services/questionBankService", () => ({
@@ -63,14 +67,11 @@ describe("AddQuestionsToBankDialog", () => {
   });
 
   beforeEach(() => {
-    vi.mocked(questionService.getQuestionsPage).mockImplementation(async (opts: any) => {
+    vi.mocked(questionService.getQuestions).mockImplementation(async (opts: any) => {
       if (opts?.questionBankId) {
-        return { items: [makeQuestion(1, "Already in bank")], total: 1 };
+        return [makeQuestion(1, "Already in bank")];
       }
-      return {
-        items: [makeQuestion(1, "Already in bank"), makeQuestion(2, "Available question")],
-        total: 2,
-      };
+      return [makeQuestion(1, "Already in bank"), makeQuestion(2, "Available question")];
     });
     vi.mocked(questionBankService.addQuestionToBank).mockResolvedValue(undefined as any);
   });

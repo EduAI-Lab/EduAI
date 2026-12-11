@@ -1,0 +1,37 @@
+# Use with docker-compose.e2e.yml and project name eduai-qm-topic-tests.
+services:
+  e2e-eduai-app:
+    environment:
+      VLLM_BASE_URL: http://qm-topic-fixtures:19091/v1
+      VLLM_API_KEY: test-vllm-key
+  qm-topic-fixtures:
+    image: eduai-e2e/eduai-app
+    working_dir: /app/apps/core
+    entrypoint: ["node", "/fixtures/qm-topic-provider.mjs"]
+    environment:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@e2e-eduai-db:5432/eduai_e2e
+      QM_TOPIC_FIXTURE_PORT: "19091"
+      QM_TOPIC_FIXTURE_HOST: 0.0.0.0
+    volumes:
+      - ./tests/e2e/fixtures/qm-topic-provider.mjs:/fixtures/qm-topic-provider.mjs:ro
+    ports:
+      - "127.0.0.1:19091:19091"
+    depends_on:
+      e2e-eduai-app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:19091/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  e2e-runner:
+    volumes:
+      - ./artifacts/qm-topic-playwright-results:/artifacts/qm-topic-playwright-results
+    environment:
+      E2E_SUITES: question-maker
+      QM_TOPIC_FIXTURE_URL: http://localhost:19091
+
+networks:
+  default:
+    name: eduai-qm-topic-test-network

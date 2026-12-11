@@ -17,12 +17,11 @@ export type DeleteActionType =
   | { type: "variant"; sectionId: number; variantId: number }
   | null;
 
-export const QUESTION_TYPES: QuestionType[] = ["MCQ", "SA", "LA"];
+export const QUESTION_TYPES: QuestionType[] = ["MCQ", "SA"];
 
 export const QUESTION_TYPE_LABELS = {
   MCQ: "Multiple Choice",
-  SA: "Short Answer",
-  LA: "Long Answer",
+  SA: "Written Response",
 } satisfies Record<QuestionType, string>;
 
 export const defaultReasoningData = (): ReasoningDataState => ({

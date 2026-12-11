@@ -2,7 +2,7 @@
  * extractQuestionsFromText with mocked Course/Topics and EduAI — no real DB or network.
  * Uses ESM `vi.mock` so `aiService` sees the fakes.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const generateQuestions = vi.fn();
 const findByPk = vi.fn();
@@ -39,6 +39,7 @@ vi.mock("../../src/config/settings.js", () => ({
 }));
 
 const { extractQuestionsFromText } = await import("../../src/services/aiService.js");
+const { config } = await import("../../src/config/settings.js");
 
 describe("extractQuestionsFromText (EduAI mocked)", () => {
   beforeEach(() => {
@@ -200,8 +201,10 @@ describe("extractQuestionsFromText (EduAI mocked)", () => {
       },
     );
 
+    // Each call gets a signal linked to the caller's, so one failed chunk can
+    // cancel its siblings without cancelling the caller.
     expect(generateQuestions).toHaveBeenCalledWith(
-      expect.objectContaining({ signal: controller.signal, deadlineAt }),
+      expect.objectContaining({ signal: expect.any(AbortSignal), deadlineAt }),
     );
     expect(enrichCourseDetail).toHaveBeenCalledWith(
       expect.anything(),
@@ -257,5 +260,368 @@ describe("extractQuestionsFromText (EduAI mocked)", () => {
 
     await expect(extraction).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
     expect(generateQuestions).toHaveBeenCalledOnce();
+  });
+});
+
+/** Builds `count` numbered blocks of roughly `blockChars` characters each. */
+const buildExam = (count, blockChars = 1000) =>
+  Array.from(
+    { length: count },
+    (_, index) => `${index + 1}. Question ${index + 1} ${"x".repeat(blockChars)}`,
+  ).join("\n");
+
+/** A provider stub whose calls stay pending until the test settles them. */
+const deferredProvider = () => {
+  const pending = [];
+  generateQuestions.mockImplementation(
+    (params) =>
+      new Promise((resolve, reject) => {
+        pending.push({ params, resolve, reject });
+      }),
+  );
+  return pending;
+};
+
+const extractedRow = (label) => ({
+  content: label,
+  description: `Summary of ${label}`,
+  difficulty: "medium",
+  type: "SA",
+});
+
+describe("extractQuestionsFromText chunk scheduling (#2344)", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+    config.qmMaxExtractProviderCalls = 36;
+  });
+
+  afterEach(() => {
+    config.qmMaxExtractProviderCalls = 2;
+  });
+
+  it("runs up to three chunks at once instead of one after another", async () => {
+    // Four ~1,000-char blocks fit in one 5,000-char chunk, so 24 blocks make 6 chunks.
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(buildExam(24), 7, "m", {});
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledTimes(3));
+    // A fourth chunk must wait for a slot.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(generateQuestions).toHaveBeenCalledTimes(3);
+
+    pending[0].resolve([extractedRow("chunk 1")]);
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledTimes(4));
+
+    for (let settled = 1; settled < 6; settled++) {
+      await vi.waitFor(() => expect(pending.length).toBeGreaterThan(settled));
+      pending[settled].resolve([extractedRow(`chunk ${settled + 1}`)]);
+    }
+    await expect(extraction).resolves.toHaveLength(6);
+  });
+
+  it("keeps questions in exam order when later chunks finish first", async () => {
+    const pending = deferredProvider();
+    // 12 blocks make exactly 3 chunks.
+    const extraction = extractQuestionsFromText(buildExam(12), 7, "m", {});
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledTimes(3));
+    pending[2].resolve([extractedRow("third")]);
+    pending[1].resolve([extractedRow("second")]);
+    pending[0].resolve([extractedRow("first")]);
+
+    const out = await extraction;
+    expect(out.map((question) => question.question)).toEqual(["first", "second", "third"]);
+  });
+
+  it("does not cap a chunk with more than 15 questions at 15", async () => {
+    generateQuestions.mockResolvedValue([extractedRow("q")]);
+
+    // 25 short blocks fit in one 5,000-character chunk.
+    await extractQuestionsFromText(buildExam(25, 100), 7, "m", {});
+
+    expect(generateQuestions).toHaveBeenCalledOnce();
+    expect(generateQuestions.mock.calls[0][0].numQuestions).toBe(25);
+  });
+
+  it("cancels sibling chunks once one chunk fails for good", async () => {
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(buildExam(15), 7, "m", {});
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledTimes(3));
+    const limitError = Object.assign(new Error("limit"), {
+      code: "QM_EXTRACT_PROVIDER_CALL_LIMIT",
+    });
+    pending[0].reject(limitError);
+
+    await expect(extraction).rejects.toBe(limitError);
+    expect(pending[1].params.signal.aborted).toBe(true);
+    expect(pending[2].params.signal.aborted).toBe(true);
+  });
+
+  it("links each provider call to the caller's cancellation signal", async () => {
+    const controller = new AbortController();
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(
+      "Some exam text for extraction.",
+      7,
+      "m",
+      {},
+      { signal: controller.signal },
+    );
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledOnce());
+    controller.abort();
+    expect(pending[0].params.signal.aborted).toBe(true);
+    pending[0].reject(Object.assign(new Error("aborted"), { code: "QM_AI_OPERATION_DEADLINE" }));
+    await expect(extraction).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+  });
+
+  it("fails instead of returning a partial result when cancelled between chunks", async () => {
+    // PR #2346 review: a provider call that finishes despite the abort used to
+    // let its worker stop quietly, so the remaining chunks were skipped and a
+    // truncated question set came back as a success.
+    config.qmExtractConcurrency = 1;
+    onTestFinished(() => {
+      delete config.qmExtractConcurrency;
+    });
+    const controller = new AbortController();
+    const pending = deferredProvider();
+    const extraction = extractQuestionsFromText(
+      buildExam(12),
+      7,
+      "m",
+      {},
+      { signal: controller.signal },
+    );
+
+    await vi.waitFor(() => expect(generateQuestions).toHaveBeenCalledOnce());
+    controller.abort();
+    pending[0].resolve([extractedRow("chunk 1")]);
+
+    await expect(extraction).rejects.toMatchObject({ code: "QM_AI_OPERATION_DEADLINE" });
+    expect(generateQuestions).toHaveBeenCalledOnce();
+  });
+
+  it("reports a timeout as the upload-specific extraction message", async () => {
+    const deadlineAt = Date.now() + 30;
+    generateQuestions.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      throw Object.assign(new Error("AI operation deadline exceeded"), {
+        code: "QM_AI_OPERATION_DEADLINE",
+      });
+    });
+
+    await expect(
+      extractQuestionsFromText("Some exam text for extraction.", 7, "m", {}, { deadlineAt }),
+    ).rejects.toMatchObject({
+      code: "QM_EXTRACT_DEADLINE",
+      statusCode: 504,
+      message: expect.stringContaining("try a smaller upload"),
+    });
+  });
+});
+
+const vehicleChoices = [
+  { letter: "A", text: "Access speed in its own instance methods." },
+  { letter: "B", text: "Access speed only through Vehicle.speed." },
+  { letter: "C", text: "Access speed only if it is static." },
+  { letter: "D", text: "Never access speed." },
+];
+
+const vehicleMcq = (overrides) => ({
+  content: "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+  description: "Protected field access from a subclass",
+  difficulty: "easy",
+  type: "MCQ",
+  choices: vehicleChoices,
+  ...overrides,
+});
+
+describe("extractQuestionsFromText inline MCQ answers", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+  });
+
+  /** Runs one extraction whose provider returns `row`, and gives back the one question. */
+  const extractOne = async (row) => {
+    generateQuestions.mockResolvedValue([row]);
+    const out = await extractQuestionsFromText("1. Some exam question text.", 7, "m", {});
+    expect(out).toHaveLength(1);
+    return out[0];
+  };
+
+  it("asks the model for the choice letter alone as an MCQ answer", async () => {
+    await extractOne(vehicleMcq({ answer: "A" }));
+    const { systemPromptOverride } = generateQuestions.mock.calls[0][0];
+    expect(systemPromptOverride).toMatch(/MCQ[^\n]*answer[^\n]*letter/i);
+  });
+
+  it("keeps only the letter when the model returns the letter with the choice text", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        answer:
+          "A — Access speed in its own instance methods.. A protected instance field is accessible from subclass code.",
+      }),
+    );
+    expect(question.answer).toBe("A");
+  });
+
+  it("keeps only the letter when a lowercase letter comes with the choice text", async () => {
+    const question = await extractOne(
+      vehicleMcq({ answer: "b. Access speed only through Vehicle.speed — subclass code only." }),
+    );
+    expect(question.answer).toBe("B");
+  });
+
+  it("does not read a sentence that starts with a capital A as choice A", async () => {
+    const question = await extractOne(
+      vehicleMcq({ answer: "A protected instance field is accessible from subclass code." }),
+    );
+    expect(question.answer).toBeNull();
+  });
+
+  it("reads a lowercase letter in parentheses as that choice", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "(b)" }));
+    expect(question.answer).toBe("B");
+  });
+
+  it("maps an answer given as a choice's text to that choice's letter", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "never access speed" }));
+    expect(question.answer).toBe("D");
+  });
+
+  it("drops an MCQ answer whose letter is not one of the choices", async () => {
+    const question = await extractOne(vehicleMcq({ answer: "E" }));
+    expect(question.answer).toBeNull();
+  });
+
+  it("takes the answer from an Answer line left in the question text", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: A — Access speed in its own instance methods.. A protected instance field is accessible from subclass code.",
+        answer: null,
+      }),
+    );
+    expect(question.answer).toBe("A");
+    expect(question.question).toBe(
+      "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+    );
+  });
+
+  it("removes an Answer line from the question text even when the answer is set", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: A",
+        answer: "A",
+      }),
+    );
+    expect(question.question).not.toMatch(/Answer:/);
+    expect(question.answer).toBe("A");
+  });
+
+  it("does not take a blank Answer line for students to write on as the answer", async () => {
+    const question = await extractOne({
+      content: "3. Name the keyword that calls a superclass constructor.\nAnswer: ____________",
+      difficulty: "easy",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.answer).toBeNull();
+  });
+
+  it("keeps every part of a question whose parts each have a blank Answer line", async () => {
+    const question = await extractOne({
+      content:
+        "5. Consider class Car.\n(a) Explain what protected means.\nAnswer: ________\n(b) Write a constructor for Car.\nAnswer: ________",
+      difficulty: "medium",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.question).toBe(
+      "5. Consider class Car.\n(a) Explain what protected means.\n(b) Write a constructor for Car.",
+    );
+    expect(question.answer).toBeNull();
+  });
+
+  it("takes the answer from a filled Answer line after a blank one", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: ____\n\nAnswer: A",
+        answer: null,
+      }),
+    );
+    expect(question.answer).toBe("A");
+    expect(question.question).toBe(
+      "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+    );
+  });
+
+  it("moves each part's filled Answer line out of the question text and into the answer", async () => {
+    const question = await extractOne({
+      content:
+        "6. Consider class Car.\n(a) What does protected mean?\nAnswer: Visible to subclasses.\n(b) Can Car read speed?\nAnswer: Yes, through inheritance.\nIt is declared protected.",
+      difficulty: "medium",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.question).toBe(
+      "6. Consider class Car.\n(a) What does protected mean?\n(b) Can Car read speed?",
+    );
+    expect(question.answer).toBe(
+      "Visible to subclasses.\nYes, through inheritance.\nIt is declared protected.",
+    );
+  });
+
+  it("keeps a written answer's full text", async () => {
+    const question = await extractOne({
+      content: "2. Explain why constructors are not inherited.",
+      difficulty: "medium",
+      type: "SA",
+      answer: "C — they are invoked with super(...), not inherited.",
+    });
+    expect(question.answer).toBe("C — they are invoked with super(...), not inherited.");
+  });
+});
+
+describe("extractQuestionsFromText question types", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+  });
+
+  it("stores a long-answer (LA) question as a written response (SA)", async () => {
+    generateQuestions.mockResolvedValue([
+      { content: "4. Explain dynamic dispatch.", difficulty: "hard", type: "LA", answer: "…" },
+    ]);
+    const [question] = await extractQuestionsFromText("4. Explain dynamic dispatch.", 7, "m", {});
+    expect(question.type).toBe("SA");
+  });
+
+  it("asks the model for MCQ or SA types only", async () => {
+    generateQuestions.mockResolvedValue([{ content: "1. Q", type: "SA" }]);
+    await extractQuestionsFromText("1. Q", 7, "m", {});
+    const { systemPromptOverride } = generateQuestions.mock.calls[0][0];
+    expect(systemPromptOverride).toContain('"type": "MCQ/SA"');
+    expect(systemPromptOverride).not.toMatch(/\bLA\b/);
   });
 });

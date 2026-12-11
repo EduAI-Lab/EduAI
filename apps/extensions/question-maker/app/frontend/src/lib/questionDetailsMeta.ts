@@ -25,8 +25,7 @@ export const THINKING_SKILL_OPTIONS: DetailOption<ReasoningLevel>[] = [
 
 export const FORMAT_LABELS = {
   MCQ: "Multiple choice",
-  SA: "Short answer",
-  LA: "Long answer",
+  SA: "Written response",
 } satisfies Record<QuestionType, string>;
 
 export const difficultyLabel = (value: QuestionDifficulty) =>

@@ -1,18 +1,19 @@
-/**
- * #1762 — target-bank picker for moving a question out of the bank in view, or
- * adding it to another bank. Service calls are mocked; the dialog UI renders for real.
- */
+/** Bank membership editor tests. Service calls are mocked; the dialog UI renders for real. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const { moveQuestionToBank, addQuestionToBank, listBankIdsForQuestion } = vi.hoisted(() => ({
-  moveQuestionToBank: vi.fn(),
+const { addQuestionToBank, removeQuestionFromBank, listBankIdsForQuestion } = vi.hoisted(() => ({
   addQuestionToBank: vi.fn(),
+  removeQuestionFromBank: vi.fn(),
   listBankIdsForQuestion: vi.fn(),
 }));
 
 vi.mock("@/services/questionBankService", () => ({
-  questionBankService: { moveQuestionToBank, addQuestionToBank, listBankIdsForQuestion },
+  questionBankService: {
+    addQuestionToBank,
+    removeQuestionFromBank,
+    listBankIdsForQuestion,
+  },
 }));
 
 import { MoveQuestionToBankDialog } from "@/components/question-bank/MoveQuestionToBankDialog";
@@ -33,139 +34,197 @@ const BANKS = [
 
 function renderDialog(overrides: Partial<Parameters<typeof MoveQuestionToBankDialog>[0]> = {}) {
   const onOpenChange = vi.fn();
-  const onSuccess = vi.fn();
+  const onEdited = vi.fn();
   render(
     <MoveQuestionToBankDialog
       open
       onOpenChange={onOpenChange}
-      mode="move"
       courseId={5}
       questionId={42}
       banks={BANKS}
-      currentBankId="b1"
-      onSuccess={onSuccess}
+      onEdited={onEdited}
       {...overrides}
     />,
   );
-  return { onOpenChange, onSuccess };
-}
-
-function pickTarget(name: string) {
-  fireEvent.click(screen.getByLabelText("Target bank"));
-  fireEvent.click(screen.getByRole("option", { name }));
+  return { onOpenChange, onEdited };
 }
 
 describe("MoveQuestionToBankDialog", () => {
-  it("explains the whole-question scope and excludes the current bank when moving", () => {
+  it("shows an empty state and blocks saving when there are no banks", async () => {
+    renderDialog({ banks: [] });
+
+    expect(await screen.findByText("Create a bank on the Banks tab first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save banks" })).toBeDisabled();
+  });
+
+  it("requires at least one selected bank before saving", async () => {
+    listBankIdsForQuestion.mockResolvedValue(["b1"]);
     renderDialog();
-
-    expect(screen.getByText("Moves question #42 and all its variants.")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Target bank"));
-    expect(screen.getByRole("option", { name: "Midterm" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Course bank (default)" })).not.toBeInTheDocument();
+    const save = await screen.findByRole("button", { name: "Save banks" });
+    expect(save).toBeEnabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Course bank (default)" }));
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Midterm" }));
+    expect(save).toBeEnabled();
   });
 
-  it("shows an empty state when there is no other bank", () => {
-    renderDialog({ banks: [BANKS[0]] });
-
-    expect(screen.getByText("Create a bank on the Banks tab first.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Move" })).toBeDisabled();
-  });
-
-  it("keeps confirm disabled until a target is chosen", () => {
-    renderDialog();
-    expect(screen.getByRole("button", { name: "Move" })).toBeDisabled();
-    pickTarget("Midterm");
-    expect(screen.getByRole("button", { name: "Move" })).toBeEnabled();
-  });
-
-  it("moves the question, reports the target bank and closes", async () => {
-    moveQuestionToBank.mockResolvedValue(undefined);
-    const { onOpenChange, onSuccess } = renderDialog();
-
-    pickTarget("Midterm");
-    fireEvent.click(screen.getByRole("button", { name: "Move" }));
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(BANKS[1]));
-    expect(moveQuestionToBank).toHaveBeenCalledWith(5, "b1", 42, "b2");
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it("adds the question to the chosen bank in add mode", async () => {
+  it("prefills all memberships and saves only the changes, adding before removing", async () => {
+    listBankIdsForQuestion.mockResolvedValue(["b1", "b2"]);
     addQuestionToBank.mockResolvedValue(undefined);
-    const { onSuccess } = renderDialog({ mode: "add", currentBankId: null });
-
-    pickTarget("Course bank (default)");
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(BANKS[0]));
-    expect(addQuestionToBank).toHaveBeenCalledWith(5, "b1", 42);
-    expect(moveQuestionToBank).not.toHaveBeenCalled();
-  });
-
-  it("offers a bank the question is already in as an unselectable target", async () => {
-    listBankIdsForQuestion.mockResolvedValue(["b2"]);
-    renderDialog();
-
-    await waitFor(() => expect(listBankIdsForQuestion).toHaveBeenCalledWith(5, 42));
-    fireEvent.click(screen.getByLabelText("Target bank"));
-
-    const option = await screen.findByRole("option", {
-      name: "Midterm — already in this bank",
+    removeQuestionFromBank.mockResolvedValue(undefined);
+    const { onEdited } = renderDialog({
+      banks: [...BANKS, { id: "b3", courseId: 5, name: "Final", isDefault: false }],
     });
-    expect(option).toHaveAttribute("aria-disabled", "true");
+
+    const midterm = await screen.findByRole("checkbox", { name: "Midterm" });
+    expect(midterm).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Course bank (default)" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Select all banks" }));
+    expect(screen.getByRole("checkbox", { name: "Final" })).toBeChecked();
+    fireEvent.click(midterm);
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    await waitFor(() => expect(onEdited).toHaveBeenCalledWith(["b1", "b3"]));
+    expect(addQuestionToBank).toHaveBeenCalledExactlyOnceWith(5, "b3", 42);
+    expect(removeQuestionFromBank).toHaveBeenCalledExactlyOnceWith(5, "b2", 42);
+    expect(addQuestionToBank).toHaveBeenCalledBefore(removeQuestionFromBank);
   });
 
-  it("does not move a question into a bank that already holds it", async () => {
-    listBankIdsForQuestion.mockResolvedValue(["b2"]);
-    renderDialog();
+  it("keeps existing memberships when adding a selected bank fails", async () => {
+    listBankIdsForQuestion.mockResolvedValue(["b1"]);
+    addQuestionToBank.mockRejectedValue(new Error("Bank unavailable"));
+    const { onEdited } = renderDialog();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Course bank (default)" }));
+    expect(screen.getByRole("button", { name: "Save banks" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Midterm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
 
-    await waitFor(() => expect(listBankIdsForQuestion).toHaveBeenCalled());
-    fireEvent.click(screen.getByLabelText("Target bank"));
-    fireEvent.click(screen.getByRole("option", { name: "Midterm — already in this bank" }));
-
-    // The open select portal aria-hides the footer, so reach the button through it.
-    expect(screen.getByRole("button", { name: "Move", hidden: true })).toBeDisabled();
-    expect(screen.getByLabelText("Target bank")).toHaveTextContent("Choose a bank");
-    expect(moveQuestionToBank).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Bank unavailable");
+    expect(removeQuestionFromBank).not.toHaveBeenCalled();
+    expect(onEdited).not.toHaveBeenCalled();
   });
 
-  it("says so when every other bank already holds the question", async () => {
-    listBankIdsForQuestion.mockResolvedValue(["b2"]);
-    renderDialog();
+  it("retries a partially saved edit without repeating the successful add", async () => {
+    listBankIdsForQuestion
+      .mockResolvedValueOnce(["b1"])
+      .mockResolvedValueOnce(["b1"])
+      .mockResolvedValueOnce(["b1", "b2"]);
+    addQuestionToBank.mockResolvedValue(undefined);
+    removeQuestionFromBank
+      .mockRejectedValueOnce(new Error("Removal failed"))
+      .mockResolvedValueOnce(undefined);
+    const { onEdited } = renderDialog();
 
-    expect(
-      await screen.findByText("This question is already in every other bank."),
-    ).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Course bank (default)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Midterm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Removal failed");
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    await waitFor(() => expect(onEdited).toHaveBeenCalledWith(["b2"]));
+    expect(addQuestionToBank).toHaveBeenCalledExactlyOnceWith(5, "b2", 42);
+    expect(removeQuestionFromBank).toHaveBeenCalledTimes(2);
   });
 
-  it("falls back to every bank being selectable when the lookup fails", async () => {
+  it("refreshes stale memberships and asks the user to review before saving again", async () => {
+    listBankIdsForQuestion
+      .mockResolvedValueOnce(["b1", "b2"])
+      .mockResolvedValueOnce(["b2", "b4"])
+      .mockResolvedValueOnce(["b2", "b4"]);
+    const { onEdited } = renderDialog({
+      banks: [
+        ...BANKS,
+        { id: "b3", courseId: 5, name: "Final", isDefault: false },
+        { id: "b4", courseId: 5, name: "Practice", isDefault: false },
+      ],
+    });
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Course bank (default)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Final" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Review the updated selections");
+    expect(screen.getByRole("checkbox", { name: "Course bank (default)" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Midterm" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Final" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Practice" })).toBeChecked();
+    expect(addQuestionToBank).not.toHaveBeenCalled();
+    expect(removeQuestionFromBank).not.toHaveBeenCalled();
+    expect(onEdited).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Final" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Practice" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    await waitFor(() => expect(onEdited).toHaveBeenCalledWith(["b2", "b3"]));
+    expect(addQuestionToBank).toHaveBeenCalledExactlyOnceWith(5, "b3", 42);
+    expect(removeQuestionFromBank).toHaveBeenCalledExactlyOnceWith(5, "b4", 42);
+  });
+
+  it("asks the user to reselect a bank if concurrent removals would leave no memberships", async () => {
+    listBankIdsForQuestion
+      .mockResolvedValueOnce(["b1", "b2"])
+      .mockResolvedValueOnce(["b1"])
+      .mockResolvedValueOnce(["b1"]);
+    const { onEdited } = renderDialog();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Course bank (default)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Bank memberships changed");
+    expect(addQuestionToBank).not.toHaveBeenCalled();
+    expect(removeQuestionFromBank).not.toHaveBeenCalled();
+    const midterm = screen.getByRole("checkbox", { name: "Midterm" });
+    expect(midterm).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Course bank (default)" }));
+    fireEvent.click(midterm);
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
+
+    await waitFor(() => expect(onEdited).toHaveBeenCalledWith(["b2"]));
+    expect(addQuestionToBank).toHaveBeenCalledExactlyOnceWith(5, "b2", 42);
+    expect(removeQuestionFromBank).toHaveBeenCalledExactlyOnceWith(5, "b1", 42);
+  });
+
+  it("shows a course bank load failure instead of the empty-bank message", async () => {
+    listBankIdsForQuestion.mockResolvedValue(["b1"]);
+    renderDialog({ banks: [], banksError: "Try again later." });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load course banks");
+    expect(screen.queryByText("Create a bank on the Banks tab first.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save banks" })).toBeDisabled();
+  });
+
+  it("blocks saving while the course bank list loads", async () => {
+    listBankIdsForQuestion.mockResolvedValue(["b1"]);
+    renderDialog({ banks: [], banksLoading: true });
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading course banks");
+    expect(screen.getByRole("button", { name: "Save banks" })).toBeDisabled();
+  });
+
+  it("blocks changes if the current memberships cannot be loaded", async () => {
     listBankIdsForQuestion.mockRejectedValue(new Error("offline"));
-    moveQuestionToBank.mockResolvedValue(undefined);
-    const { onSuccess } = renderDialog();
+    renderDialog();
 
-    await waitFor(() => expect(listBankIdsForQuestion).toHaveBeenCalled());
-    pickTarget("Midterm");
-    fireEvent.click(screen.getByRole("button", { name: "Move" }));
-
-    // The server-side guard is the backstop when the picker can't pre-filter.
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(BANKS[1]));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the current banks");
+    expect(screen.getByRole("button", { name: "Save banks" })).toBeDisabled();
+    expect(addQuestionToBank).not.toHaveBeenCalled();
   });
 
   it("shows the server error inline and stays open", async () => {
-    moveQuestionToBank.mockRejectedValue(
+    listBankIdsForQuestion.mockResolvedValue(["b1"]);
+    addQuestionToBank.mockRejectedValue(
       Object.assign(new Error("Request failed with status code 404"), {
         isAxiosError: true,
         response: { data: { error: "Question is not a member of this bank" } },
       }),
     );
-    const { onOpenChange, onSuccess } = renderDialog();
-
-    pickTarget("Midterm");
-    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    const { onOpenChange, onEdited } = renderDialog();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Course bank (default)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Midterm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save banks" }));
 
     expect(await screen.findByText("Question is not a member of this bank")).toBeInTheDocument();
-    expect(onSuccess).not.toHaveBeenCalled();
+    expect(onEdited).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });

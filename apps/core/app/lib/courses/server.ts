@@ -1514,10 +1514,17 @@ export async function deleteCourseTopic(
     }
   }
 
-  await prisma.courseTopic.update({
-    where: { id: target.id },
-    data: { deletedAt: new Date(), deletedBy: deletedBy || null },
-  });
+  await prisma.$transaction([
+    prisma.courseTopic.update({
+      where: { id: target.id },
+      data: { deletedAt: new Date(), deletedBy: deletedBy || null },
+    }),
+    prisma.$executeRaw`
+      UPDATE "question_banks"
+      SET "topicIds" = array_remove("topicIds", ${target.id}), "updatedAt" = NOW()
+      WHERE "courseId" = ${courseId} AND ${target.id} = ANY("topicIds")
+    `,
+  ]);
 
   // Deleting a real topic may have emptied the course; the fallback comes back
   // underneath so authoring is never blocked. Not called for the fallback

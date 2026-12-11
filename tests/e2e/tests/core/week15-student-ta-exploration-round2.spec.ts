@@ -554,13 +554,13 @@ test.describe("Bug report — UI submission", () => {
       await page.goto(`${CORE_URL}/dashboard`);
       await page.waitForLoadState("networkidle");
 
-      // The bug report lives in the rail's Help tray (Canvas-style nav).
-      await page.getByRole("button", { name: "Help", exact: true }).click();
-      // Exact and inside the tray: the dashboard's Getting started checklist
-      // also has a button whose name mentions reporting a bug.
+      // The bug report is its own standalone rail tile now (#2351 review) —
+      // Help used to nest it, but that duplicated the tile.
       await page
-        .getByRole("dialog", { name: "Help" })
+        .getByRole("navigation", { name: "Global" })
+        .first()
         .getByRole("button", { name: "Report a bug", exact: true })
+        .first()
         .click();
       await expect(page.getByRole("heading", { name: "Report a bug" })).toBeVisible();
 
@@ -605,12 +605,12 @@ test.describe("Bug report — UI submission", () => {
       await page.goto(`${CORE_URL}/dashboard`);
       await page.waitForLoadState("networkidle");
 
-      await page.getByRole("button", { name: "Help", exact: true }).click();
-      // Exact and inside the tray: the dashboard's Getting started checklist
-      // also has a button whose name mentions reporting a bug.
+      // The bug report is its own standalone rail tile now (#2351 review).
       await page
-        .getByRole("dialog", { name: "Help" })
+        .getByRole("navigation", { name: "Global" })
+        .first()
         .getByRole("button", { name: "Report a bug", exact: true })
+        .first()
         .click();
       await page.getByTestId("bug-type").click();
       await page.getByRole("option", { name: "Other" }).click();

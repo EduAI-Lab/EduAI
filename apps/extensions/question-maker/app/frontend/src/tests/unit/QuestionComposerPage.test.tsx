@@ -11,7 +11,9 @@
  * `vi.hoisted` to avoid a TDZ ReferenceError.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { EduAIQuestionGenerationRequest } from "@/services/eduaiService";
+import type { GenerationStreamOptions } from "@/services/questionGenerationStream";
 
 afterEach(cleanup);
 
@@ -22,7 +24,9 @@ const {
   toastFn,
   useQmPermissionsForCourseMock,
   eduaiStatusMock,
+  fleetStatusMock,
   questionService,
+  questionBankService,
   courseService,
   eduaiService,
   apiKeyStorage,
@@ -36,6 +40,7 @@ const {
     navigateMock: vi.fn(),
     toastFn: toast,
     useQmPermissionsForCourseMock: vi.fn(),
+    fleetStatusMock: { ubc: { state: "operational" }, stale: false },
     eduaiStatusMock: {
       status: "ok" as "ok" | "error",
       message: undefined,
@@ -44,6 +49,7 @@ const {
       setQuestionGenerationPhase: vi.fn(),
       refresh: vi.fn(),
     },
+    questionBankService: { listBanks: vi.fn(), addQuestionToBank: vi.fn() },
     questionService: {
       getQuestion: vi.fn(),
       updateVariant: vi.fn(),
@@ -55,6 +61,7 @@ const {
     courseService: {
       getCourse: vi.fn(),
       getCourseTopics: vi.fn(),
+      createTopic: vi.fn(),
     },
     eduaiService: {
       listModels: vi.fn(),
@@ -74,6 +81,7 @@ const {
 vi.mock("react-router", () => ({
   Link: ({ children, to }: any) => <a href={to}>{children}</a>,
   useNavigate: () => navigateMock,
+  useOutletContext: () => fleetStatusMock,
   useParams: () => routeParams.current,
   useSearchParams: () => [searchParamsBox.current, vi.fn()],
 }));
@@ -88,6 +96,7 @@ vi.mock("@/hooks/useEduAIStatus", () => ({
   useEduAIStatus: () => eduaiStatusMock,
 }));
 
+vi.mock("@/services/questionBankService", () => ({ questionBankService }));
 vi.mock("@/services/questionService", () => ({ questionService }));
 vi.mock("@/services/courseService", () => ({ courseService }));
 vi.mock("@/services/eduaiService", () => ({ default: eduaiService }));
@@ -177,10 +186,32 @@ vi.mock("@/components/composer/wizard/WizardDetailsStep", () => ({
     <div data-testid="details-step" data-mode={props.mode}>
       <span data-testid="details-type">{props.value.questionType}</span>
       <span data-testid="details-difficulty">{props.value.difficulty}</span>
+      <span data-testid="details-primary">{props.value.primaryTopicId}</span>
+      <span data-testid="details-secondary">{props.value.secondaryTopicIds.join(",")}</span>
+      <button onClick={() => props.onChange({ primaryTopicId: "t2" })}>choose-topic-2</button>
+      <button onClick={() => props.onChange({ secondaryTopicIds: ["t3"] })}>
+        choose-secondary-3
+      </button>
+      <button
+        onClick={() => {
+          props.onChange({ primaryTopicId: "t2" });
+          props.onChange({ secondaryTopicIds: ["t3"] });
+        }}
+      >
+        patch-both-topics
+      </button>
       <span data-testid="original-difficulty">{props.original?.difficulty ?? ""}</span>
       <span data-testid="primary-topic-error">{props.topicError ?? ""}</span>
       <button onClick={() => props.onChange({ questionType: "SA" })}>set-type-sa</button>
       <button onClick={() => props.onChange({ primaryTopicId: "t1" })}>set-primary-topic</button>
+      <button
+        onClick={async () => {
+          const topic = await props.onCreateTopic("First course topic");
+          props.onChange({ primaryTopicId: topic.id });
+        }}
+      >
+        create-first-topic
+      </button>
       <button onClick={() => props.onChange({ difficulty: "hard" })}>set-difficulty-hard</button>
       <button onClick={() => props.onChange({ description: "a description" })}>
         set-description
@@ -192,7 +223,7 @@ vi.mock("@/components/composer/wizard/WizardDetailsStep", () => ({
 vi.mock("@/components/composer/wizard/WizardDetailsSummary", () => ({
   WizardDetailsSummary: (props: any) => (
     <div data-testid="details-summary">
-      {[props.format, props.topic, props.difficulty, props.thinkingSkill].join(" · ")}
+      {[props.format, ...props.topicNames, props.difficulty, props.thinkingSkill].join(" · ")}
       <button onClick={props.onEdit}>Edit details</button>
     </div>
   ),
@@ -204,6 +235,7 @@ vi.mock("@/components/composer/wizard/WizardAIPanel", () => ({
       <button onClick={props.onGenerate}>{props.hasGenerated ? "Regenerate" : "Generate"}</button>
       <button onClick={() => props.onPromptChange("a great prompt")}>set-prompt</button>
       <button onClick={() => props.onQuestionCountChange(3)}>set-count-3</button>
+      <button onClick={() => props.onQuestionCountChange(10)}>set-count-10</button>
       <button onClick={() => props.onProviderApiKeyChange("sk-test")}>set-key</button>
       <button onClick={props.onSaveProviderApiKey}>save-key</button>
       <span data-testid="api-key-state">{props.apiKeySaveState}</span>
@@ -216,12 +248,21 @@ vi.mock("@/components/composer/wizard/WizardDraftList", () => ({
   WizardDraftList: (props: any) => (
     <ol aria-label="Generated drafts">
       {props.drafts.map((d: any, i: number) => (
-        <li key={i} data-testid={`draft-${i + 1}`} data-keep={String(d.keep)}>
+        <li
+          key={d.id}
+          data-testid={`draft-${i + 1}`}
+          data-keep={String(d.keep)}
+          data-regenerating={String(props.regeneratingIndex === i)}
+        >
           <span>{d.questionText}</span>
           <button onClick={() => props.onKeepChange(i, !d.keep)}>toggle-keep-{i + 1}</button>
           <button onClick={() => props.onEdit(i)}>edit-{i + 1}</button>
           <button onClick={() => props.onRegenerate(i)}>regenerate-{i + 1}</button>
+          <button disabled={props.disabled} onClick={() => props.onDiscard(i)}>
+            discard-{i + 1}
+          </button>
           <span>{props.errors?.[i] ?? ""}</span>
+          {props.renderBankChoices?.(i)}
         </li>
       ))}
     </ol>
@@ -229,16 +270,19 @@ vi.mock("@/components/composer/wizard/WizardDraftList", () => ({
 }));
 
 import { QuestionComposerPage } from "@/pages/QuestionComposerPage";
+import { saveQuestionTopicPreferences } from "@/lib/questionTopicPreferences";
 
 function setDefaultMocks() {
   routeParams.current = { courseId: "5" };
   searchParamsBox.current = new URLSearchParams();
   useQmPermissionsForCourseMock.mockReturnValue({
+    user: { id: "author-1" },
     canApproveVariant: true,
     canCreateQuestion: true,
     hasCourseAccess: true,
     accessLoading: false,
   });
+  questionBankService.listBanks.mockResolvedValue([]);
   courseService.getCourse.mockResolvedValue({ id: 5, code: "TST101", name: "Testing" });
   courseService.getCourseTopics.mockResolvedValue([{ id: "t1", name: "Topic 1" }]);
   eduaiService.listModels.mockResolvedValue([{ id: "gpt", name: "GPT" }]);
@@ -246,10 +290,14 @@ function setDefaultMocks() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.clearAllMocks();
   eduaiStatusMock.status = "ok";
+  fleetStatusMock.ubc.state = "operational";
+  fleetStatusMock.stale = false;
   eduaiStatusMock.questionGenerationPhase = null;
   setDefaultMocks();
+  saveQuestionTopicPreferences("author-1", 5, { primaryTopicId: "t1", secondaryTopicIds: [] });
 });
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -258,7 +306,6 @@ const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("butto
 async function goToStep3(method: "manual" | "ai", title = "New question") {
   await screen.findByText(title);
   fireEvent.click(screen.getByText(`choose-${method}`));
-  click("Continue");
   await screen.findByTestId("details-step");
   click("Continue");
 }
@@ -324,13 +371,42 @@ describe("QuestionComposerPage gate states", () => {
 });
 
 describe("QuestionComposerPage wizard navigation", () => {
-  it("starts on step 1 with Continue disabled until a start method is picked", async () => {
+  it("keeps both topic updates when details emits two patches in one event", async () => {
+    render(<QuestionComposerPage />);
+    await screen.findByText("New question");
+    fireEvent.click(screen.getByText("choose-manual"));
+    fireEvent.click(await screen.findByText("patch-both-topics"));
+    expect(screen.getByTestId("details-primary")).toHaveTextContent("t2");
+    expect(screen.getByTestId("details-secondary")).toHaveTextContent("t3");
+  });
+
+  it("remembers selected primary and secondary topics when starting another question", async () => {
+    courseService.getCourseTopics.mockResolvedValue([
+      { id: "t1", name: "First" },
+      { id: "t2", name: "Second" },
+      { id: "t3", name: "Third" },
+    ]);
+    const view = render(<QuestionComposerPage />);
+    await screen.findByText("New question");
+    await waitFor(() => expect(courseService.getCourseTopics).toHaveBeenCalled());
+    fireEvent.click(screen.getByText("choose-ai"));
+    fireEvent.click(screen.getByText("choose-topic-2"));
+    fireEvent.click(screen.getByText("choose-secondary-3"));
+    view.unmount();
+    render(<QuestionComposerPage />);
+    await screen.findByText("New question");
+    fireEvent.click(screen.getByText("choose-manual"));
+    await waitFor(() => expect(screen.getByTestId("details-primary")).toHaveTextContent("t2"));
+    expect(screen.getByTestId("details-secondary")).toHaveTextContent("t3");
+  });
+
+  it.each(["manual", "ai"])("opens Details immediately when choosing %s", async (method) => {
     render(<QuestionComposerPage />);
     expect(await screen.findByText("New question")).toBeInTheDocument();
-    expect(screen.getByTestId("method-step")).toHaveAttribute("data-mode", "question");
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    fireEvent.click(screen.getByText("choose-manual"));
+    fireEvent.click(screen.getByText(`choose-${method}`));
+    expect(screen.getByTestId("details-step")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     await waitFor(() => expect(courseService.getCourseTopics).toHaveBeenCalledWith(5));
   });
@@ -364,7 +440,7 @@ describe("QuestionComposerPage wizard navigation", () => {
     click("Back");
     fireEvent.click(screen.getByText("set-difficulty-hard"));
     click("Back");
-    click("Continue");
+    fireEvent.click(screen.getByText("choose-manual"));
     expect(screen.getByTestId("details-difficulty")).toHaveTextContent("hard");
     click("Continue");
     expect(screen.getByTestId("question-text")).toHaveTextContent("What is 2+2?");
@@ -383,20 +459,32 @@ describe("QuestionComposerPage wizard navigation", () => {
     expect(screen.getByTestId("details-step")).toBeInTheDocument();
   });
 
-  it("shows the UBC-offline note only when the UBC model is selected and offline", async () => {
-    eduaiStatusMock.status = "error";
+  it("shows an outage only when Core reports a current UBC outage", async () => {
+    fleetStatusMock.ubc.state = "outage";
     eduaiService.listModels.mockResolvedValue([]);
     render(<QuestionComposerPage />);
     await screen.findByText("New question");
-    expect(screen.getByTestId("ai-status-note")).toHaveTextContent(/UBC model offline/);
+    expect(screen.getByTestId("ai-status-note")).toHaveTextContent(
+      "UBC-hosted AI is temporarily unavailable.",
+    );
   });
 
-  it("omits the UBC-offline note while the service is up", async () => {
-    eduaiService.listModels.mockResolvedValue([]);
-    render(<QuestionComposerPage />);
-    await screen.findByText("New question");
-    expect(screen.getByTestId("ai-status-note")).toHaveTextContent("");
-  });
+  it.each([
+    { state: "operational", stale: false },
+    { state: "outage", stale: true },
+    { state: "unknown", stale: false },
+  ])(
+    "does not call AI offline on a failed probe with fleet status %j",
+    async ({ state, stale }) => {
+      eduaiStatusMock.status = "error";
+      fleetStatusMock.ubc.state = state;
+      fleetStatusMock.stale = stale;
+      eduaiService.listModels.mockResolvedValue([]);
+      render(<QuestionComposerPage />);
+      await screen.findByText("New question");
+      expect(screen.getByTestId("ai-status-note")).toBeEmptyDOMElement();
+    },
+  );
 });
 
 describe("QuestionComposerPage create mode (manual path)", () => {
@@ -432,15 +520,19 @@ describe("QuestionComposerPage create mode (manual path)", () => {
     expect(await screen.findByText("Add at least 2 choices with text.")).toBeInTheDocument();
   });
 
-  it("returns to Details with the topic error when no primary topic is set", async () => {
+  it("saves a manual question without a primary topic", async () => {
+    questionService.createQuestion.mockResolvedValue({ id: 99 });
+    questionService.createVariant.mockResolvedValue({ id: 1 });
     courseService.getCourseTopics.mockResolvedValue([]);
     render(<QuestionComposerPage />);
     await goToStep3("manual");
     fillValidMcq();
     click(/save question/i);
-    expect(await screen.findByTestId("details-step")).toBeInTheDocument();
-    expect(screen.getByTestId("primary-topic-error")).toHaveTextContent("Select a primary topic.");
-    expect(questionService.createQuestion).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(questionService.createQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({ primaryTopicId: null }),
+      ),
+    );
   });
 
   it("creates a question + variant as a draft on valid save", async () => {
@@ -465,6 +557,54 @@ describe("QuestionComposerPage create mode (manual path)", () => {
     expect(navigateMock).toHaveBeenCalledWith("/courses/5?tab=questions");
   });
 
+  it.each([true, false])(
+    "offers primary and secondary topic matches, adding them only with consent (%s)",
+    async (accept) => {
+      useQmPermissionsForCourseMock.mockReturnValue({
+        ...useQmPermissionsForCourseMock(),
+        canManageAssessment: true,
+      });
+      questionBankService.listBanks.mockResolvedValue([
+        { id: "primary", name: "Primary bank", topicIds: ["t1"] },
+        { id: "secondary", name: "Secondary bank", topicIds: ["t3"] },
+        { id: "both", name: "Combined bank", topicIds: ["t1", "t3"] },
+        { id: "other", name: "Unrelated bank", topicIds: ["t2"] },
+      ]);
+      questionService.createQuestion.mockResolvedValue({ id: 99 });
+      questionService.createVariant.mockResolvedValue({ id: 1 });
+      render(<QuestionComposerPage />);
+      await screen.findByText("New question");
+      fireEvent.click(screen.getByText("choose-manual"));
+      await screen.findByTestId("details-step");
+      fireEvent.click(screen.getByText("choose-secondary-3"));
+      click("Continue");
+      fillValidMcq();
+
+      const offer = within(await screen.findByRole("group", { name: "Matching banks" }));
+      const choices = offer.getAllByRole("checkbox");
+      expect(choices.map((choice) => choice.parentElement?.textContent)).toEqual([
+        "Primary bank",
+        "Secondary bank",
+        "Combined bank",
+      ]);
+      for (const choice of choices) {
+        expect(choice).not.toBeChecked();
+        if (accept) fireEvent.click(choice);
+      }
+      click(/save question/i);
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/courses/5?tab=questions"));
+      expect(questionBankService.addQuestionToBank.mock.calls).toEqual(
+        accept
+          ? [
+              [5, "primary", 99],
+              [5, "secondary", 99],
+              [5, "both", 99],
+            ]
+          : [],
+      );
+    },
+  );
+
   it("marks the created variant reviewed when Save as Reviewed is chosen", async () => {
     questionService.createQuestion.mockResolvedValue({ id: 99 });
     questionService.createVariant.mockResolvedValue({ id: 1 });
@@ -480,6 +620,20 @@ describe("QuestionComposerPage create mode (manual path)", () => {
       ),
     );
     expect(toastFn).toHaveBeenCalledWith("Question saved as reviewed.");
+  });
+
+  it("blocks reviewed saves without a primary topic before creating anything", async () => {
+    courseService.getCourseTopics.mockResolvedValue([]);
+    render(<QuestionComposerPage />);
+    await goToStep3("manual");
+    fillValidMcq();
+    chooseReviewed();
+    click(/save question/i);
+    expect(
+      await screen.findByText(/choose a primary topic for each question/i),
+    ).toBeInTheDocument();
+    expect(questionService.createQuestion).not.toHaveBeenCalled();
+    expect(questionService.createVariant).not.toHaveBeenCalled();
   });
 
   it("gates sharing on Reviewed and clears it when switched back to Draft", async () => {
@@ -562,7 +716,6 @@ describe("QuestionComposerPage create mode (manual path)", () => {
     render(<QuestionComposerPage />);
     await screen.findByText("New question");
     fireEvent.click(screen.getByText("choose-manual"));
-    click("Continue");
     fireEvent.click(screen.getByText("set-type-sa"));
     fireEvent.click(screen.getByText("set-description"));
     click("Continue");
@@ -625,13 +778,18 @@ describe("QuestionComposerPage variant mode", () => {
   });
 
   it("passes the original's details to step 2", async () => {
+    saveQuestionTopicPreferences("author-1", 5, {
+      primaryTopicId: "remembered-other-topic",
+      secondaryTopicIds: ["remembered-secondary"],
+    });
     render(<QuestionComposerPage />);
     await screen.findByText("New variant");
     fireEvent.click(screen.getByText("choose-manual"));
-    click("Continue");
     expect(screen.getByTestId("details-step")).toHaveAttribute("data-mode", "variant");
     expect(screen.getByTestId("original-difficulty")).toHaveTextContent("easy");
     expect(screen.getByTestId("details-difficulty")).toHaveTextContent("easy");
+    expect(screen.getByTestId("details-primary")).toHaveTextContent("t1");
+    expect(screen.getByTestId("details-secondary")).toBeEmptyDOMElement();
   });
 
   it("starts from a copy of the original and creates a variant referencing it", async () => {
@@ -681,7 +839,8 @@ describe("QuestionComposerPage variant mode", () => {
     expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
       expect.objectContaining({ numQuestions: 1, mcqRequiredChoiceCount: 2 }),
     );
-    click(/add variant/i);
+    expect(eduaiService.generateQuestions.mock.calls[0][0]).not.toHaveProperty("topicIds");
+    click("Save and Exit");
     await waitFor(() =>
       expect(questionService.createVariant).toHaveBeenCalledWith(
         7,
@@ -843,6 +1002,35 @@ const mcq = (content: string) => ({
 });
 
 describe("QuestionComposerPage AI generation", () => {
+  it("generates general questions when a course has no topics", async () => {
+    localStorage.clear();
+    courseService.getCourseTopics.mockResolvedValue([]);
+    eduaiService.generateQuestions.mockResolvedValue({
+      data: { questions: [{ ...mcq("General draft?"), primary_topic_id: null }] },
+    });
+    render(<QuestionComposerPage />);
+    await goToStep3("ai");
+    fireEvent.click(screen.getByText("set-prompt"));
+    click("Generate");
+    expect(await screen.findByText("General draft?")).toBeInTheDocument();
+    expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
+      expect.objectContaining({ topicIds: [] }),
+      expect.anything(),
+    );
+  });
+  it("wires topic creation in the wizard for a course without topics", async () => {
+    localStorage.clear();
+    courseService.getCourseTopics.mockResolvedValue([]);
+    courseService.createTopic.mockResolvedValue({ id: "first-topic", name: "First course topic" });
+    render(<QuestionComposerPage />);
+    await screen.findByText("New question");
+    fireEvent.click(screen.getByText("choose-ai"));
+    fireEvent.click(await screen.findByText("create-first-topic"));
+    await waitFor(() =>
+      expect(screen.getByTestId("details-primary")).toHaveTextContent("first-topic"),
+    );
+    expect(courseService.createTopic).toHaveBeenCalledWith(5, "First course topic");
+  });
   it("requires a topic prompt before generating", async () => {
     render(<QuestionComposerPage />);
     await goToStep3("ai");
@@ -910,10 +1098,74 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
     await screen.findByTestId("draft-1");
   }
 
+  it("inherits batch bank choices and saves independent overrides for each draft", async () => {
+    useQmPermissionsForCourseMock.mockReturnValue({
+      ...useQmPermissionsForCourseMock(),
+      canManageAssessment: true,
+    });
+    questionBankService.listBanks.mockResolvedValue([
+      { id: "batch", name: "Batch bank", topicIds: ["t1"] },
+      { id: "extra", name: "Extra bank", topicIds: ["t1"] },
+      { id: "other", name: "Unrelated bank", topicIds: ["t2"] },
+    ]);
+    questionService.createQuestion
+      .mockResolvedValueOnce({ id: 21 })
+      .mockResolvedValueOnce({ id: 22 });
+    questionService.createVariant.mockResolvedValue({ id: 1 });
+    await generateBatch(["First question?", "Second question?"]);
+
+    const batch = within(
+      await screen.findByRole("group", { name: "Matching banks for all drafts" }),
+    );
+    const first = within(screen.getByRole("group", { name: "Banks for draft 1" }));
+    const second = within(screen.getByRole("group", { name: "Banks for draft 2" }));
+    expect(batch.queryByRole("checkbox", { name: "Unrelated bank" })).not.toBeInTheDocument();
+    fireEvent.click(batch.getByRole("checkbox", { name: "Batch bank" }));
+    expect(first.getByRole("checkbox", { name: "Batch bank" })).toBeChecked();
+    expect(second.getByRole("checkbox", { name: "Batch bank" })).toBeChecked();
+
+    fireEvent.click(first.getByRole("checkbox", { name: "Batch bank" }));
+    fireEvent.click(first.getByRole("checkbox", { name: "Extra bank" }));
+    expect(second.getByRole("checkbox", { name: "Extra bank" })).not.toBeChecked();
+    expect(batch.getByRole("checkbox", { name: "Batch bank" })).toBeChecked();
+    click("Save and Exit");
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/courses/5?tab=questions"));
+    expect(questionBankService.addQuestionToBank.mock.calls).toEqual([
+      [5, "extra", 21],
+      [5, "batch", 22],
+    ]);
+  });
+
+  it("discards one draft and saves only the remaining questions", async () => {
+    questionService.createQuestion.mockResolvedValue({ id: 99 });
+    questionService.createVariant.mockResolvedValue({ id: 1 });
+    await generateBatch(["Q1?", "Q2?", "Q3?"]);
+    fireEvent.click(screen.getByText("discard-2"));
+    expect(screen.queryByText("Q2?")).toBeNull();
+    expect(screen.getByTestId("draft-2")).toHaveTextContent("Q3?");
+    click("Save");
+    await waitFor(() => expect(questionService.createVariant).toHaveBeenCalledTimes(2));
+    expect(
+      questionService.createVariant.mock.calls.map((call: any[]) => call[1].questionText),
+    ).toEqual(["Q1?", "Q3?"]);
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("returns to an empty generation screen after discarding the last draft", async () => {
+    await generateBatch(["Only?"], 1);
+    fireEvent.click(screen.getByText("discard-1"));
+    expect(screen.queryByText("Only?")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Generated drafts" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save and Exit" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
+    expect(questionService.createQuestion).not.toHaveBeenCalled();
+  });
+
   it("keeps Save disabled until something has been generated", async () => {
     render(<QuestionComposerPage />);
     await goToStep3("ai");
-    expect(screen.getByRole("button", { name: /save question/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^save and exit$/i })).toBeDisabled();
   });
 
   it("requests one question by default", async () => {
@@ -921,10 +1173,15 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
     expect(eduaiService.generateQuestions).toHaveBeenCalledWith(
       expect.objectContaining({
         numQuestions: 1,
+        topicIds: ["t1"],
         difficultyDistribution: { easy: 0, medium: 1, hard: 0 },
       }),
+      expect.objectContaining({
+        onQuestion: expect.any(Function),
+        signal: expect.any(AbortSignal),
+      }),
     );
-    expect(screen.getByRole("button", { name: /save question/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^save and exit$/i })).toBeEnabled();
   });
 
   it("requests N questions with a matching difficulty count and lists every draft", async () => {
@@ -934,11 +1191,15 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
         numQuestions: 3,
         difficultyDistribution: { easy: 0, medium: 3, hard: 0 },
       }),
+      expect.objectContaining({
+        onQuestion: expect.any(Function),
+        signal: expect.any(AbortSignal),
+      }),
     );
     expect(screen.getByText("Q1?")).toBeInTheDocument();
     expect(screen.getByText("Q3?")).toBeInTheDocument();
     expect(screen.getByTestId("draft-2")).toHaveAttribute("data-keep", "true");
-    expect(screen.getByRole("button", { name: "Save 3 questions" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save and Exit" })).toBeEnabled();
   });
 
   it("saves only the kept drafts and returns to the bank", async () => {
@@ -947,7 +1208,7 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
     await generateBatch(["Q1?", "Q2?", "Q3?"]);
     fireEvent.click(screen.getByText("toggle-keep-2"));
     expect(screen.getByTestId("draft-2")).toHaveAttribute("data-keep", "false");
-    click("Save 2 questions");
+    click("Save and Exit");
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/courses/5?tab=questions"));
     expect(questionService.createQuestion).toHaveBeenCalledTimes(2);
     const savedTexts = questionService.createVariant.mock.calls.map(
@@ -961,10 +1222,40 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
     expect(toastFn).toHaveBeenCalledWith("2 questions saved as drafts.");
   });
 
+  it("saves selected drafts without exiting and can save the remaining draft later", async () => {
+    questionService.createQuestion.mockResolvedValue({ id: 99 });
+    questionService.createVariant.mockResolvedValue({ id: 1 });
+    await generateBatch(["Q1?", "Q2?", "Q3?"]);
+    fireEvent.click(screen.getByText("toggle-keep-2"));
+    click("Save");
+    await waitFor(() => expect(screen.queryByText("Q1?")).toBeNull());
+    expect(screen.queryByText("Q3?")).toBeNull();
+    expect(screen.getByText("Q2?")).toBeInTheDocument();
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save and Exit" })).toBeDisabled();
+
+    fireEvent.click(screen.getByText("toggle-keep-1"));
+    click("Save");
+    await waitFor(() => expect(screen.queryByText("Q2?")).toBeNull());
+    expect(questionService.createVariant.mock.calls.map((c: any[]) => c[1].questionText)).toEqual([
+      "Q1?",
+      "Q3?",
+      "Q2?",
+    ]);
+    expect(navigateMock).not.toHaveBeenCalled();
+
+    eduaiService.generateQuestions.mockResolvedValue({ data: { questions: [mcq("More?")] } });
+    click("Generate");
+    expect(await screen.findByText("More?")).toBeInTheDocument();
+    click("Save and Exit");
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/courses/5?tab=questions"));
+  });
+
   it("disables Save when no draft is kept", async () => {
     await generateBatch(["Q1?"], 1);
     fireEvent.click(screen.getByText("toggle-keep-1"));
-    expect(screen.getByRole("button", { name: /save question/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^save and exit$/i })).toBeDisabled();
   });
 
   it("edits a draft in the manual editor and keeps the edit", async () => {
@@ -978,15 +1269,26 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
     click("Back to drafts");
     expect(screen.getByTestId("draft-2")).toHaveTextContent("What is 2+2?");
     expect(screen.getByTestId("draft-1")).toHaveTextContent("Q1?");
-    click("Save 2 questions");
+    click("Save and Exit");
     await waitFor(() => expect(questionService.createVariant).toHaveBeenCalledTimes(2));
     expect(questionService.createVariant.mock.calls[1][1].questionText).toBe("What is 2+2?");
   });
 
   it("regenerates a single draft in place", async () => {
     await generateBatch(["Q1?", "Q2?", "Q3?"]);
-    eduaiService.generateQuestions.mockResolvedValue({ data: { questions: [mcq("New Q2?")] } });
+    let finish: (result: { data: { questions: ReturnType<typeof mcq>[] } }) => void = () => {};
+    eduaiService.generateQuestions.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
     fireEvent.click(screen.getByText("regenerate-2"));
+    await waitFor(() =>
+      expect(screen.getByTestId("draft-2")).toHaveAttribute("data-regenerating", "true"),
+    );
+    expect(screen.getByTestId("draft-1")).toHaveAttribute("data-regenerating", "false");
+    expect(screen.getByText("discard-1")).toBeDisabled();
+    finish({ data: { questions: [mcq("New Q2?")] } });
     expect(await screen.findByText("New Q2?")).toBeInTheDocument();
     expect(eduaiService.generateQuestions).toHaveBeenLastCalledWith(
       expect.objectContaining({ numQuestions: 1 }),
@@ -1007,27 +1309,30 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
     fireEvent.click(screen.getByText("set-count-3"));
     click("Generate");
     await screen.findByTestId("draft-2");
-    click("Save 2 questions");
+    click("Save and Exit");
     expect(await screen.findByText("Editing draft 2")).toBeInTheDocument();
     expect(screen.getByText("Question text is required.")).toBeInTheDocument();
     expect(questionService.createQuestion).not.toHaveBeenCalled();
   });
 
-  it("drops saved drafts and stays on the step when a later save fails", async () => {
-    questionService.createQuestion
-      .mockResolvedValueOnce({ id: 99 })
-      .mockRejectedValueOnce(new Error("boom"));
-    questionService.createVariant.mockResolvedValue({ id: 1 });
-    await generateBatch(["Q1?", "Q2?", "Q3?"]);
-    click("Save 3 questions");
-    expect(
-      await screen.findByText(/Saved 1 of 3; the rest were not saved\. boom/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Q1?")).toBeNull();
-    expect(screen.getByText("Q2?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save 2 questions" })).toBeEnabled();
-    expect(navigateMock).not.toHaveBeenCalled();
-  });
+  it.each(["Save", "Save and Exit"])(
+    "%s drops saved drafts and stays when a later save fails",
+    async (action) => {
+      questionService.createQuestion
+        .mockResolvedValueOnce({ id: 99 })
+        .mockRejectedValueOnce(new Error("boom"));
+      questionService.createVariant.mockResolvedValue({ id: 1 });
+      await generateBatch(["Q1?", "Q2?", "Q3?"]);
+      click(action);
+      expect(
+        await screen.findByText(/Saved 1 of 3; the rest were not saved\. boom/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Q1?")).toBeNull();
+      expect(screen.getByText("Q2?")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save and Exit" })).toBeEnabled();
+      expect(navigateMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("handles a partial result", async () => {
     await generateBatch(["Q1?", "Q2?"]);
@@ -1080,11 +1385,98 @@ describe("QuestionComposerPage AI drafts (#1973)", () => {
     resolveGeneration({ data: { questions: ["Q1?", "Q2?", "Q3?"].map(mcq) } });
     await screen.findByTestId("draft-3");
 
-    click("Save 3 questions");
+    click("Save and Exit");
     await waitFor(() =>
       expect(questionService.createQuestion).toHaveBeenCalledWith(
         expect.objectContaining({ primaryTopicId: "t1" }),
       ),
     );
+  });
+});
+
+describe("QuestionComposerPage progressive generation", () => {
+  it("renders and counts a completed draft while the rest of the request is pending", async () => {
+    let options: any;
+    let finish: (value: { data: { questions: ReturnType<typeof mcq>[] } }) => void = () => {};
+    eduaiService.generateQuestions.mockImplementation(
+      (_request: EduAIQuestionGenerationRequest, config: GenerationStreamOptions) => {
+        options = config;
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      },
+    );
+    render(<QuestionComposerPage />);
+    await goToStep3("ai");
+    fireEvent.click(screen.getByText("set-prompt"));
+    fireEvent.click(screen.getByText("set-count-10"));
+    click("Generate");
+    await waitFor(() => expect(options).toBeDefined());
+    await act(async () => options.onQuestion(mcq("First completed draft"), 1));
+    expect(screen.getByTestId("draft-1")).toHaveTextContent("First completed draft");
+    expect(screen.getByRole("status")).toHaveTextContent("Generating 1 of 10");
+    expect(screen.queryByTestId("draft-2")).toBeNull();
+    await act(async () =>
+      finish({
+        data: { questions: [mcq("First completed draft"), mcq("Second completed draft")] },
+      }),
+    );
+    expect(await screen.findByTestId("draft-2")).toHaveTextContent("Second completed draft");
+  });
+
+  it("retains received drafts after a later network failure", async () => {
+    let options: any;
+    let fail: (error: Error) => void = () => {};
+    eduaiService.generateQuestions.mockImplementation(
+      (_request: EduAIQuestionGenerationRequest, config: GenerationStreamOptions) => {
+        options = config;
+        return new Promise((_resolve, reject) => {
+          fail = reject;
+        });
+      },
+    );
+    render(<QuestionComposerPage />);
+    await goToStep3("ai");
+    fireEvent.click(screen.getByText("set-prompt"));
+    click("Generate");
+    await waitFor(() => expect(options).toBeDefined());
+    await act(async () => options.onQuestion(mcq("Keep this received draft"), 1));
+    await act(async () => fail(new Error("Connection interrupted")));
+    expect(screen.getByTestId("draft-1")).toHaveTextContent("Keep this received draft");
+    expect(screen.getByRole("button", { name: /^save and exit$/i })).toBeEnabled();
+  });
+
+  it("clamps ten selected MCQs back to five after switching to short answer", async () => {
+    eduaiService.generateQuestions.mockResolvedValue({ data: { questions: [mcq("Q?")] } });
+    render(<QuestionComposerPage />);
+    await goToStep3("ai");
+    fireEvent.click(screen.getByText("set-count-10"));
+    click("Edit details");
+    fireEvent.click(screen.getByText("set-type-sa"));
+    click("Continue");
+    fireEvent.click(screen.getByText("set-prompt"));
+    click("Generate");
+    await waitFor(() => expect(eduaiService.generateQuestions).toHaveBeenCalled());
+    expect(eduaiService.generateQuestions.mock.calls[0][0]).toMatchObject({
+      numQuestions: 5,
+      questionType: "SA",
+    });
+  });
+
+  it("aborts the generation request when leaving the composer", async () => {
+    let options: any;
+    eduaiService.generateQuestions.mockImplementation(
+      (_request: EduAIQuestionGenerationRequest, config: GenerationStreamOptions) => {
+        options = config;
+        return new Promise(() => {});
+      },
+    );
+    const view = render(<QuestionComposerPage />);
+    await goToStep3("ai");
+    fireEvent.click(screen.getByText("set-prompt"));
+    click("Generate");
+    await waitFor(() => expect(options).toBeDefined());
+    view.unmount();
+    expect(options.signal.aborted).toBe(true);
   });
 });
