@@ -1,10 +1,6 @@
 # Adding an instructor to an existing course
 
-**Status:** the common case is now the course page. Tracked by
-[#1839](https://github.com/EduAI-Lab/EduAI/issues/1839). [#1840](https://github.com/EduAI-Lab/EduAI/issues/1840)
-shipped **Add instructor** on the course page's **TAs** tab. Use that. The API steps below are
-the fallback for when you are not in the UI, plus the record of how the first
-ones were done.
+Use **Add instructor** on the course page’s **TAs** tab. The API procedure below is an administrator fallback for the app’s browser console.
 
 ---
 
@@ -21,9 +17,7 @@ lists ADMIN, UNIT_ADMIN and INSTRUCTOR accounts, and since
 dropdown does too. The first instructor added to a course with no head becomes the
 primary. **Make primary** only moves `Course.instructorId`.
 
-The old **Replace** control is gone. It used to deactivate the sitting instructor
-before writing the new one. A deactivated instructor row in the verify script is
-a leftover from that control, not from **Add instructor**.
+Check the verification script’s deactivated rows when confirming the prior instructors still have active enrollments.
 
 The sections after this are the API fallback: same end state, for a console
 session when you are not on the course page. `Enrollment` still supports any
@@ -47,14 +41,10 @@ The enrollment row is never read for an ADMIN, and an in-unit `UNIT_ADMIN`
 short-circuits to `unit` the same way. Both outrank `instructor`, so the enrollment
 adds no authority they did not already have.
 
-**It also does not open `/instructor/chat` for an admin.**
-`listMyPublishedInstructorCourses` in
-[`app/routes/instructor.chat.tsx`](../../../../apps/core/app/routes/instructor.chat.tsx)
-returns an empty list for every ADMIN, and drops courses inside a `UNIT_ADMIN`'s own
-units. That matches `/api/chat`'s instructor-mode guard, which would refuse those
-callers anyway because they never resolve to `instructor`. The root loader hides the
-**Course Assistant** link for an ADMIN for the same reason. Those accounts use
-`/admin/chat`.
+**Course Assistant** lists eligible published courses. [`listInstructorChatCourses`](../../../../apps/core/app/lib/auth/instructor-chat-courses.server.ts)
+excludes platform admins and excludes a unit admin's courses within their authorized units.
+The sidebar uses that same course list, which follows the instructor-mode access guard.
+Platform admins can use `/admin/chat`. In-unit unit admins can verify the enrollment on the course roster.
 
 So, concretely:
 
@@ -74,7 +64,8 @@ platform role.
 
 ## Prerequisites
 
-- A real **ADMIN browser session** on the target environment. `x-api-key` does not
+- A real **ADMIN browser session** on the target environment for the full console
+  procedure, which includes a platform-wide user lookup. `x-api-key` does not
   work: `enableSessionForAPIKeys` is `false`
   ([`app/lib/auth/server.ts`](../../../../apps/core/app/lib/auth/server.ts)) and the
   enrollments route never calls `enforceAdminIfApiKey`, so the POST half has no
@@ -83,8 +74,8 @@ platform role.
 - The commands below are run **from the browser console on the app's own origin**, so
   the root `CROSS_ORIGIN_MUTATION` middleware sees a same-site `Origin`. A `fetch`
   typed into the console of a different tab will be rejected with `403 CROSS_ORIGIN_MUTATION`.
-- Rank ≥ 3 (ADMIN or UNIT_ADMIN) — `requiredRankForEnrollmentRole` returns `3` for
-  `INSTRUCTOR`. An INSTRUCTOR-ranked caller gets `403`.
+- The enrollment POST requires course access rank ≥ 3. That admits platform admins
+  and unit admins with unit access to the course. An instructor-ranked caller gets `403`.
 - Everyone you are adding already has an account. `addEnrollment` answers
   `422 USER_NOT_FOUND` otherwise; invite them at `/admin/invitations` first and wait
   for them to accept.
@@ -159,9 +150,7 @@ const addInstructor = async (courseId, userId) => {
 await addInstructor("<courseId>", "<userId>");
 ```
 
-`201` is success. It creates an **additional** active `INSTRUCTOR` enrollment, leaves
-`Course.instructorId` and every other enrollment untouched, and writes an
-`ENROLLMENT_ADDED` audit row.
+`201` confirms a created or reactivated `INSTRUCTOR` enrollment. Core keeps the previous enrollments and writes an `ENROLLMENT_ADDED` audit row. If the primary is vacant, the newly added instructor becomes primary. Otherwise Core keeps the existing primary.
 
 ### 4. Verify
 
@@ -181,10 +170,9 @@ nobody moved into the deactivated list.
 - Platform-role `INSTRUCTOR`: have them open `/instructor/chat` and confirm the course
   is in the picker. It requires the course to be **published** as well as the
   enrollment to be active.
-- Platform-role `ADMIN`, or a `UNIT_ADMIN` on a course in their units: do **not** use
-  `/instructor/chat` as the check. It will not list the course for them, by design
-  (see the table above). Confirm instead that they appear under **Instructor & TAs**
-  on the course page and in step 4's verify output. Use `/admin/chat` for chat.
+- Platform-role `ADMIN` or a `UNIT_ADMIN` on a course in their units: confirm that
+  they appear under **Instructor & TAs** on the course page and in step 4's output.
+  Platform admins can use `/admin/chat`.
 - A `UNIT_ADMIN` on a course outside their units behaves as a platform `INSTRUCTOR`
   here, so use the first check.
 

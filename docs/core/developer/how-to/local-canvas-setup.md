@@ -24,33 +24,7 @@ The Quick Start environment is **development-only** (no production email, simpli
 
 ## How EduAI talks to Canvas
 
-Canvas is reached with a **per-instructor personal access token**, stored in Core's `canvas_integrations` table and encrypted at rest with AES-256-GCM under Core's `ENCRYPTION_KEY`. There is no Canvas API token in any `.env.example` — see [`environment.md` § Canvas credentials](../reference/environment.md#canvas-credentials--not-in-any-envexample).
-Question Maker no longer stores Canvas tokens of its own; it reaches Canvas through Core.
-
-All Canvas server code lives under `apps/core/app/lib/canvas/`:
-
-| Module | Responsibility |
-|---|---|
-| `client.server.ts` | Raw Canvas API calls — paginated fetch, file download, SSRF-guarded URL validation |
-| `client.ts` | Browser-facing wrapper (types only; re-exports from `schemas.ts` / `@eduai/types`) |
-| `encryption.ts` | AES-256-GCM encrypt/decrypt for the stored token |
-| `integration.server.ts` | Store / retrieve / delete an instructor's Canvas credentials |
-| `courses.server.ts` | Course listing, upsert, instructor enrollment |
-| `sync.server.ts` | Orchestrates `syncCanvasCourses` (delta between current and requested) |
-| `roster.server.ts` | Student/TA roster sync into the `CanvasRosterMember` staging table |
-| `link-roster.server.ts`, `enrollment-link.server.ts`, `student-id.server.ts`, `student-number.ts` | Linking staged roster rows to real EduAI users by student number |
-| `materials.server.ts` | Discover importable Canvas files and sync them as `CourseMaterial` rows |
-| `quizzes.server.ts`, `question-banks.server.ts` | Quiz and question-bank import/export |
-| `term.server.ts` | Canvas term → EduAI term/year mapping |
-| `onboarding.server.ts` | First-connect setup flow |
-| `guards.server.ts` | Per-user rate limiting for sync and roster-link |
-| `schemas.ts` | Zod schemas for every Canvas API input |
-
-HTTP surface: everything is served by the single catch-all route `apps/core/app/routes/api/canvas.$.ts` (`/api/canvas/*`) — `integration`, `courses`, `connect`, `sync`, `disconnect`, `link-roster`, `quizzes`, `question-banks`.
-
-Rate limits are in-memory and per user: `CANVAS_SYNC_RATE_LIMIT` / `CANVAS_SYNC_RATE_WINDOW_MS` (default 1 per 30 s) and `CANVAS_LINK_ROSTER_RATE_LIMIT` / `CANVAS_LINK_ROSTER_RATE_WINDOW_MS` (default 10 per 15 min).
-
-Canvas activity is audited: `CANVAS_INTEGRATION_SAVED` / `_DELETED`, `CANVAS_READ`, `CANVAS_QUIZ_WRITE`, `CANVAS_CALLBACK_RECEIVED`, and `CANVAS_ACCESS_DENIED` — see [`logging.md`](../reference/logging.md).
+Core stores the instructor's Canvas connection and makes API requests from its server. Use a Canvas origin reachable from the Core process. For the credential flow, Core endpoints, role checks, and test mode, see [Core Canvas endpoints](canvas-api-integration-guide.md#core-canvas-endpoints).
 
 ---
 
@@ -200,10 +174,7 @@ Use these exports only if you hit that class of failure.
 
 **Permission error on `Gemfile.lock`:**
 
-```bash
-sudo chmod -R 777 ~/canvas-lms/
-./script/docker_dev_setup.sh
-```
+Check ownership and write access on `Gemfile.lock` and its parent directory. Correct the affected path for your local account, then rerun `./script/docker_dev_setup.sh`.
 
 ---
 
@@ -410,7 +381,7 @@ More detail: [canvas-lms/doc/docker](https://github.com/instructure/canvas-lms/t
 | `permission denied` on `docker` (Linux) | User not in `docker` group     | `sudo usermod -aG docker $USER`; log out and back in             |
 | Setup script BuildKit errors     | Docker BuildKit on some setups        | `export DOCKER_BUILDKIT=0` and retry (see above)                 |
 | Daemon check fails in WSL        | Docker Desktop integration            | Enable WSL integration; try WSL `dev_setup.sh` sed patch         |
-| `Gemfile.lock` permission denied | File ownership or clone on `/mnt/c/` | Use `~/canvas-lms` on WSL; `sudo chmod -R 777 ~/canvas-lms/` and retry |
+| `Gemfile.lock` permission denied | File ownership or clone on `/mnt/c/` | Use `~/canvas-lms` on WSL. Correct ownership or write access on `Gemfile.lock` and its parent as needed for your account, then retry. |
 | Slow build / I/O errors on WSL   | Repo cloned under `/mnt/c/...`       | Move or re-clone to `~/canvas-lms` inside WSL                          |
 | Port already in use              | Another app on same host port         | Change left side of mapping (e.g. `8080:80` → `8888:80`)         |
 | Core + Canvas both fail on 3000  | Port conflict                         | Map Canvas to 8080 (or another free port)                        |
