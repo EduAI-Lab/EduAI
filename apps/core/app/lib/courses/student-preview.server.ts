@@ -14,7 +14,6 @@ import { canViewMaterial } from "~/lib/rbac/permissions";
 import { LEARNER_TOPIC_WHERE } from "~/lib/topics/learner-view.server";
 
 const FILE_PAGE_SIZE = 30;
-const studentAccess = accessLevelFor("student");
 
 const PREVIEW_SECONDS = 30 * 60;
 const previewSession = z.object({ sessionId: z.string(), expiresAt: z.number() });
@@ -100,6 +99,7 @@ export async function loadStudentPreview(instructorId: string, courseId: string,
       ? requestedPage
       : 1;
   const fileId = url.searchParams.get("file");
+  const studentAccess = accessLevelFor("student");
   const canReadFiles = canViewMaterial("student", course);
   const [instructors, topics, tas, rows, fileRead] = await Promise.all([
     getCourseInstructors([course.id]),
