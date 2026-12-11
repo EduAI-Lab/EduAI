@@ -259,12 +259,43 @@ const buildDifficultyCounts = (total) => {
   };
 };
 
+/** An "Answer: …" or "Solution: …" line, when a source prints answers under its questions. */
+const INLINE_ANSWER_LINE_RE = /^[ \t]*(?:correct\s+)?(?:answer|solution)\s*:[ \t]*(.*)$/i;
+
+/** A blank "Answer: ______" line is space for the student, not an answer. */
+const hasAnswerText = (text) => /[\p{L}\p{N}]/u.test(text);
+
 /**
- * An "Answer: …" or "Solution: …" line and everything after it, when a source
- * prints each answer under its question. Never at the very start, so a block
- * can't be emptied by it.
+ * Takes Answer lines out of a question's text so they never reach students,
+ * and returns what they held. The last filled Answer line keeps the lines
+ * after it as a rationale; an earlier one (one per part) is a single line, so
+ * the parts that follow it stay in the question. The first line is never an
+ * Answer line, so a block can't be emptied.
  */
-const INLINE_ANSWER_LINE_RE = /\n[ \t]*(?:correct\s+)?(?:answer|solution)\s*:[ \t]*([\s\S]*)$/i;
+const splitInlineAnswers = (rawContent) => {
+  const lines = rawContent.split("\n");
+  const answerLineIndexes = lines.flatMap((line, index) =>
+    index > 0 && INLINE_ANSWER_LINE_RE.test(line) ? [index] : [],
+  );
+  const lastFilled = answerLineIndexes.findLast((index) =>
+    hasAnswerText(lines[index].match(INLINE_ANSWER_LINE_RE)[1]),
+  );
+  const contentLines = [];
+  const answers = [];
+  for (const [index, line] of lines.entries()) {
+    if (lastFilled !== undefined && index > lastFilled) {
+      answers.push(line);
+      continue;
+    }
+    const answerText = answerLineIndexes.includes(index)
+      ? line.match(INLINE_ANSWER_LINE_RE)[1].trim()
+      : null;
+    if (answerText === null) contentLines.push(line);
+    else if (hasAnswerText(answerText)) answers.push(answerText);
+  }
+  const answer = answers.join("\n").trim();
+  return { content: contentLines.join("\n").trim(), inlineAnswer: answer || null };
+};
 
 /**
  * Reduces an MCQ answer to the letter of one of its choices, or null. Models
@@ -282,14 +313,7 @@ const normalizeMcqAnswer = (answer, choices) => {
 /** Cleans and normalizes EduAI question objects into the format expected by uploads. */
 const sanitizeEduAIQuestion = (question) => {
   const rawContent = typeof question?.content === "string" ? question.content.trim() : "";
-  // The answer line is kept out of the question text so it never reaches students.
-  const inlineAnswerMatch = rawContent.match(INLINE_ANSWER_LINE_RE);
-  const content = inlineAnswerMatch
-    ? rawContent.slice(0, inlineAnswerMatch.index).trim()
-    : rawContent;
-  // A blank "Answer: ______" line is space for the student, not an answer.
-  const inlineAnswerText = inlineAnswerMatch?.[1]?.trim() ?? "";
-  const inlineAnswer = /[\p{L}\p{N}]/u.test(inlineAnswerText) ? inlineAnswerText : null;
+  const { content, inlineAnswer } = splitInlineAnswers(rawContent);
   if (!content) return null;
   const summarySource =
     typeof question?.description === "string" && question.description.trim().length > 0

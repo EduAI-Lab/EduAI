@@ -543,6 +543,50 @@ describe("extractQuestionsFromText inline MCQ answers", () => {
     expect(question.answer).toBeNull();
   });
 
+  it("keeps every part of a question whose parts each have a blank Answer line", async () => {
+    const question = await extractOne({
+      content:
+        "5. Consider class Car.\n(a) Explain what protected means.\nAnswer: ________\n(b) Write a constructor for Car.\nAnswer: ________",
+      difficulty: "medium",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.question).toBe(
+      "5. Consider class Car.\n(a) Explain what protected means.\n(b) Write a constructor for Car.",
+    );
+    expect(question.answer).toBeNull();
+  });
+
+  it("takes the answer from a filled Answer line after a blank one", async () => {
+    const question = await extractOne(
+      vehicleMcq({
+        content:
+          "1. A class Vehicle declares protected int speed. What can a subclass Car do?\nAnswer: ____\n\nAnswer: A",
+        answer: null,
+      }),
+    );
+    expect(question.answer).toBe("A");
+    expect(question.question).toBe(
+      "1. A class Vehicle declares protected int speed. What can a subclass Car do?",
+    );
+  });
+
+  it("moves each part's filled Answer line out of the question text and into the answer", async () => {
+    const question = await extractOne({
+      content:
+        "6. Consider class Car.\n(a) What does protected mean?\nAnswer: Visible to subclasses.\n(b) Can Car read speed?\nAnswer: Yes, through inheritance.\nIt is declared protected.",
+      difficulty: "medium",
+      type: "SA",
+      answer: null,
+    });
+    expect(question.question).toBe(
+      "6. Consider class Car.\n(a) What does protected mean?\n(b) Can Car read speed?",
+    );
+    expect(question.answer).toBe(
+      "Visible to subclasses.\nYes, through inheritance.\nIt is declared protected.",
+    );
+  });
+
   it("keeps a written answer's full text", async () => {
     const question = await extractOne({
       content: "2. Explain why constructors are not inherited.",
