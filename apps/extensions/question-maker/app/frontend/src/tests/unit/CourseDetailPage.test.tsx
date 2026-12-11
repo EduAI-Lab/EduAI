@@ -187,9 +187,6 @@ vi.mock("@/components/question-bank/QuestionBank", () => ({
           {props.onMoveToBank && (
             <button onClick={() => props.onMoveToBank(props.variants[0])}>move-to-bank</button>
           )}
-          {props.onAddToBank && (
-            <button onClick={() => props.onAddToBank(props.variants[0])}>add-to-bank</button>
-          )}
         </>
       )}
     </div>
@@ -347,9 +344,7 @@ vi.mock("@/components/question-bank/MoveQuestionToBankDialog", () => ({
   MoveQuestionToBankDialog: (props: any) =>
     props.open ? (
       <div data-testid="bank-action-dialog">
-        <span>
-          {props.mode}:{props.questionId}
-        </span>
+        <span>edit:{props.questionId}</span>
         <button
           onClick={() => {
             props.onEdited(["bank-3"]);
@@ -816,7 +811,6 @@ describe("CourseDetailPage question filters", () => {
     setDefaultMocks({ tab: "questions" });
     render(<CourseDetailPage />);
     await screen.findByText("view-variant");
-    expect(screen.queryByText("add-to-bank")).not.toBeInTheDocument();
     expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
   });
 
@@ -831,7 +825,6 @@ describe("CourseDetailPage question filters", () => {
     });
     render(<CourseDetailPage />);
     await screen.findByText("view-variant");
-    expect(screen.queryByText("add-to-bank")).not.toBeInTheDocument();
     expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
   });
 });

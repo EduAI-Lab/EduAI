@@ -52,7 +52,6 @@ interface QuestionBankProps {
   onUploadQuestions: () => void;
   onRemoveFromBank?: (entry: QuestionVariantEntry) => void;
   onMoveToBank?: (entry: QuestionVariantEntry) => void;
-  onAddToBank?: (entry: QuestionVariantEntry) => void;
   isLoading?: boolean;
   courseName?: string;
   emptyMessage?: string;
@@ -82,7 +81,6 @@ export const QuestionBank = ({
   onUploadQuestions,
   onRemoveFromBank,
   onMoveToBank,
-  onAddToBank,
   isLoading = false,
   courseName,
   emptyMessage,
@@ -313,7 +311,6 @@ export const QuestionBank = ({
               onCreateVariant={onCreateVariant}
               onRemoveFromBank={onRemoveFromBank}
               onMoveToBank={onMoveToBank}
-              onAddToBank={onAddToBank}
               compact={dense}
               expanded={expandedIds.has(entry.variant.id)}
               onToggleExpanded={() =>

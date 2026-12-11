@@ -18,7 +18,6 @@ import {
   IconChevronUp,
   IconCopy,
   IconDots,
-  IconFolderPlus,
   IconFolderShare,
   IconTrash,
 } from "@tabler/icons-react";
@@ -37,8 +36,6 @@ interface QuestionCardProps {
   onRemoveFromBank?: (entry: QuestionVariantEntry) => void;
   /** Move the whole question out of the bank in view — shown in the kebab when provided. */
   onMoveToBank?: (entry: QuestionVariantEntry) => void;
-  /** Add the whole question to another bank — shown in the kebab when provided. */
-  onAddToBank?: (entry: QuestionVariantEntry) => void;
   /**
    * 1-based ordinal of this variant among its question's variants (the primary/base
    * variant is excluded). Resolved by the caller, which sees the full variant list.
@@ -73,7 +70,6 @@ export const QuestionCard = ({
   onCreateVariant,
   onRemoveFromBank,
   onMoveToBank,
-  onAddToBank,
   variantNumber,
   compact = false,
   expanded = false,
@@ -117,7 +113,7 @@ export const QuestionCard = ({
       : undefined;
 
   const canCreateVariant = canCreateQuestion && canWriteInCourse;
-  const showMenu = canCreateVariant || Boolean(onRemoveFromBank || onMoveToBank || onAddToBank);
+  const showMenu = canCreateVariant || Boolean(onRemoveFromBank || onMoveToBank);
   const menu = showMenu ? (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -136,11 +132,6 @@ export const QuestionCard = ({
         {onMoveToBank && (
           <DropdownMenuItem onSelect={() => onMoveToBank(entry)}>
             <IconFolderShare className="size-4" /> Edit banks…
-          </DropdownMenuItem>
-        )}
-        {onAddToBank && (
-          <DropdownMenuItem onSelect={() => onAddToBank(entry)}>
-            <IconFolderPlus className="size-4" /> Add to bank…
           </DropdownMenuItem>
         )}
         {onRemoveFromBank && (

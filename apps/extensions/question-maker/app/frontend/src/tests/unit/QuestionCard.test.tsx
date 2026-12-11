@@ -273,25 +273,6 @@ describe("QuestionCard", () => {
     expect(onMoveToBank).toHaveBeenCalledWith(entry);
   }, 15000);
 
-  it("fires onAddToBank from the kebab menu", async () => {
-    const onAddToBank = vi.fn();
-    const entry = baseEntry();
-    render(
-      <QuestionCard
-        entry={entry}
-        questionNumber={1}
-        onView={vi.fn()}
-        onCreateVariant={vi.fn()}
-        onAddToBank={onAddToBank}
-      />,
-    );
-
-    await openMenu();
-    fireEvent.click(await screen.findByText("Add to bank…", {}, { timeout: 10000 }));
-
-    expect(onAddToBank).toHaveBeenCalledWith(entry);
-  }, 15000);
-
   it("shows the menu for a bank action even without create permission", async () => {
     permissionsState.canCreateQuestion = false;
     render(
@@ -322,6 +303,5 @@ describe("QuestionCard", () => {
     await openMenu();
     await screen.findByText("Create variant", {}, { timeout: 10000 });
     expect(screen.queryByText("Edit banks…")).not.toBeInTheDocument();
-    expect(screen.queryByText("Add to bank…")).not.toBeInTheDocument();
   }, 15000);
 });

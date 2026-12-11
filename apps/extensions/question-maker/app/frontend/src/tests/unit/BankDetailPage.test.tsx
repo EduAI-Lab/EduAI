@@ -329,7 +329,6 @@ describe("BankDetailPage", () => {
     });
     expect(await screen.findByText("move-dialog")).toBeInTheDocument();
     expect(lastMoveDialogProps).toMatchObject({
-      mode: "edit",
       courseId: 5,
       questionId: 42,
     });

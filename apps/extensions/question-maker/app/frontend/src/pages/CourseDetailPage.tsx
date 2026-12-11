@@ -1229,7 +1229,6 @@ export const CourseDetailPage = () => {
           onOpenChange={(open) => {
             if (!open) setBankAction(null);
           }}
-          mode="edit"
           courseId={course.id}
           questionId={bankAction.questionId}
           banks={banks}
