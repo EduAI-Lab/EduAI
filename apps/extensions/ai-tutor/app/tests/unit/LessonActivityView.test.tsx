@@ -5,9 +5,9 @@ import { MemoryRouter } from "react-router";
 import {
   LessonActivityView,
   LessonQuestionNav,
-  looksLikeCode,
   type LessonActivityFeedbackState,
 } from "~/components/lessons/LessonActivityView";
+import { looksLikeCode } from "~/lib/question-text";
 import type { Activity } from "~/lib/types";
 
 /**
