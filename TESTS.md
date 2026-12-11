@@ -2534,3 +2534,9 @@ npx playwright test tests/core/student-preview.spec.ts tests/cross-service/stude
 ```
 
 The default configuration starts readiness checks for all extension services. Use the matching E2E suite selection when running only one spec. The Core E2E image builds with the AI Tutor browser URL from `AI_TUTOR_URL`, which defaults to `http://localhost:3001`. The localhost stack shares cookies across ports. To verify the shared-domain cookie, repeat the signed-in handoff on the separate Core and AI Tutor hostnames.
+
+## Core policy audit browser-test isolation
+
+| Test | Coverage |
+|---|---|
+| [core-admin-unitadmin-instructor-ui.spec.ts](tests/e2e/tests/core/core-admin-unitadmin-instructor-ui.spec.ts) | Writes a policy's existing value to produce an audit event without disabling permissions used by parallel tests. Filters security logs by the test request's IP and checks its unique request ID; retries reads until the asynchronous audit write is visible. |
