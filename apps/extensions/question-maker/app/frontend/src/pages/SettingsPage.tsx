@@ -30,6 +30,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  DEFAULT_THEME,
   useTheme,
 } from "@eduai/ui";
 import { eduaiService, type EduAIModelOption } from "../services/eduaiService";
@@ -80,11 +81,11 @@ export default function SettingsPage() {
   const { user, logout } = useAuth();
   const { canManageCanvas } = useQmPermissions();
 
-  // ── Theme (from @eduai/ui ThemeProvider, shared `theme` localStorage key) ──
+  // ── Theme (from @eduai/ui ThemeProvider; the shared cookie syncs it across apps) ──
   const { theme: nextTheme, setTheme: setNextTheme } = useTheme();
-  const theme = (nextTheme as "system" | "light" | "dark" | undefined) ?? "system";
+  const theme = (nextTheme as "system" | "light" | "dark" | undefined) ?? DEFAULT_THEME;
 
-  // QM has no per-account preference API; we just update next-themes localStorage.
+  // QM has no per-account preference API; next-themes and theme-sync persist the choice.
   // Motion-reduced and density are not persisted in QM (no backend), so we keep
   // them as local state that applies for the session and mirrors the CSS attributes.
   const [motionReduced, setMotionReducedState] = useState(() => {

@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 
 import {
   LessonActivityView,
+  LessonQuestionNav,
   type LessonActivityFeedbackState,
 } from "~/components/lessons/LessonActivityView";
 import type { Activity } from "~/lib/types";
@@ -67,10 +68,6 @@ function renderView(overrides: Partial<React.ComponentProps<typeof LessonActivit
         onGuideMe={vi.fn()}
         hintsRevealed={false}
         onToggleHints={vi.fn()}
-        canPrev={false}
-        canNext={false}
-        onPrev={vi.fn()}
-        onNext={vi.fn()}
         feedback={feedback}
         onFeedbackRating={vi.fn()}
         onFeedbackNote={vi.fn()}
@@ -169,10 +166,6 @@ describe("LessonActivityView", () => {
           onGuideMe={vi.fn()}
           hintsRevealed={false}
           onToggleHints={vi.fn()}
-          canPrev={false}
-          canNext={false}
-          onPrev={vi.fn()}
-          onNext={vi.fn()}
           feedback={feedback}
           onFeedbackRating={vi.fn()}
           onFeedbackNote={vi.fn()}
@@ -225,13 +218,25 @@ describe("LessonActivityView hints (#2029)", () => {
 
   it("shows the lessonEnd link instead of Next on the last question only (#2213)", () => {
     const lessonEnd = { href: "/student/lesson/7", label: "Next lesson" };
-    const { unmount } = renderView({ questionNumber: 2, questionCount: 2, lessonEnd });
+    const navigation = (questionNumber: number) => (
+      <MemoryRouter>
+        <LessonQuestionNav
+          questionNumber={questionNumber}
+          questionCount={2}
+          lessonEnd={lessonEnd}
+          canPrev={questionNumber > 1}
+          canNext={questionNumber < 2}
+          onPrev={vi.fn()}
+          onNext={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(navigation(2));
     expect(screen.getByRole("link", { name: /next lesson/i })).toHaveAttribute(
       "href",
       "/student/lesson/7",
     );
-    unmount();
-    renderView({ questionNumber: 1, questionCount: 2, lessonEnd });
+    rerender(navigation(1));
     expect(screen.queryByRole("link", { name: /next lesson/i })).toBeNull();
     expect(screen.getByRole("button", { name: /^next/i })).toBeInTheDocument();
   });

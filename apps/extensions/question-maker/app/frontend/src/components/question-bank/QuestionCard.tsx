@@ -14,12 +14,14 @@ import {
 import type { QuestionCardChoice, QuestionDifficulty as UiDifficulty } from "@eduai/ui";
 
 import {
+  IconChevronDown,
+  IconChevronUp,
   IconCopy,
   IconDots,
-  IconFolderPlus,
   IconFolderShare,
   IconTrash,
 } from "@tabler/icons-react";
+import { Button } from "@eduai/ui";
 import { useQmPermissionsForCourse } from "@/hooks/useQmPermissions";
 import { formatCourseAccessLevel } from "@/lib/rbac/course-labels";
 import { markCorrectChoices } from "@/lib/mcq";
@@ -34,8 +36,6 @@ interface QuestionCardProps {
   onRemoveFromBank?: (entry: QuestionVariantEntry) => void;
   /** Move the whole question out of the bank in view — shown in the kebab when provided. */
   onMoveToBank?: (entry: QuestionVariantEntry) => void;
-  /** Add the whole question to another bank — shown in the kebab when provided. */
-  onAddToBank?: (entry: QuestionVariantEntry) => void;
   /**
    * 1-based ordinal of this variant among its question's variants (the primary/base
    * variant is excluded). Resolved by the caller, which sees the full variant list.
@@ -44,6 +44,8 @@ interface QuestionCardProps {
   variantNumber?: number;
   /** Dense single-column variant for the cross-course Question Bank page. */
   compact?: boolean;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 }
 
 const TYPE_LABELS = {
@@ -68,9 +70,10 @@ export const QuestionCard = ({
   onCreateVariant,
   onRemoveFromBank,
   onMoveToBank,
-  onAddToBank,
   variantNumber,
   compact = false,
+  expanded = false,
+  onToggleExpanded,
 }: QuestionCardProps) => {
   const { canCreateQuestion, access, accessLoading, hasCourseAccess } = useQmPermissionsForCourse(
     entry.courseId ?? null,
@@ -110,7 +113,7 @@ export const QuestionCard = ({
       : undefined;
 
   const canCreateVariant = canCreateQuestion && canWriteInCourse;
-  const showMenu = canCreateVariant || Boolean(onRemoveFromBank || onMoveToBank || onAddToBank);
+  const showMenu = canCreateVariant || Boolean(onRemoveFromBank || onMoveToBank);
   const menu = showMenu ? (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -131,11 +134,6 @@ export const QuestionCard = ({
             <IconFolderShare className="size-4" /> Edit banks…
           </DropdownMenuItem>
         )}
-        {onAddToBank && (
-          <DropdownMenuItem onSelect={() => onAddToBank(entry)}>
-            <IconFolderPlus className="size-4" /> Add to bank…
-          </DropdownMenuItem>
-        )}
         {onRemoveFromBank && (
           <DropdownMenuItem
             className="text-destructive focus:text-destructive"
@@ -151,8 +149,8 @@ export const QuestionCard = ({
   return (
     <QuestionPreviewCard
       onClick={() => onView(entry)}
-      size={compact ? "compact" : "default"}
-      className={compact ? "h-full" : undefined}
+      size={compact || !expanded ? "compact" : "default"}
+      preview={!expanded}
       type={TYPE_LABELS[entry.questionType]}
       difficulty={capitalize(difficulty)}
       difficultyLevel={difficulty as UiDifficulty}
@@ -164,7 +162,28 @@ export const QuestionCard = ({
       answer={choices ? undefined : (variant.answer ?? undefined)}
       topics={topics}
       updatedLabel={formatUpdated(variant.updatedAt ?? variant.createdAt)}
-      menu={menu}
+      menu={
+        <>
+          {onToggleExpanded && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="size-8"
+              aria-label={expanded ? `Collapse ${identity}` : `Expand ${identity}`}
+              aria-expanded={expanded}
+              onClick={onToggleExpanded}
+            >
+              {expanded ? (
+                <IconChevronUp className="size-4" />
+              ) : (
+                <IconChevronDown className="size-4" />
+              )}
+            </Button>
+          )}
+          {menu}
+        </>
+      }
     />
   );
 };

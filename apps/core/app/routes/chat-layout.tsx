@@ -125,7 +125,7 @@ export default function ChatLayout() {
           actions={
             <ChatHistoryHeaderActions {...historyListProps} alwaysVisible={bridge?.focusMode} />
           }
-          chatApp={{ onNewChat }}
+          chatApp={{ onNewChat, courseId: bridge?.courseId ?? null }}
           insetClassName="min-h-0 h-svh max-h-svh overflow-hidden"
           mainClassName="flex flex-1 min-h-0 flex-col overflow-hidden"
           providerClassName="h-svh max-h-svh overflow-hidden"

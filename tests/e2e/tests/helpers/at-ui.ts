@@ -64,21 +64,23 @@ export async function signInAs(
 }
 
 /**
- * The global nav rail (`@eduai/ui`'s `GlobalNavRail`): the app switcher, then
- * the Account, Courses and Help tray buttons and the plain nav links. The mobile
- * drawer reuses the "Global" name, but it is only mounted while open, so at the
- * suite's desktop viewport the first match is always the rail.
+ * The global nav rail (`@eduai/ui`'s `GlobalNavRail`): the permanent top
+ * platform tiles, then the Account and Courses tray buttons, Help and
+ * Report a bug, and the plain nav links. The mobile drawer reuses the
+ * "Global" name, but it is only mounted while open, so at the suite's
+ * desktop viewport the first match is always the rail.
  */
 export function sidebar(page: Page) {
   return page.getByRole("navigation", { name: "Global" }).first();
 }
 
-export type RailTray = "Account" | "Courses" | "Administration" | "Help";
+export type RailTray = "Account" | "Courses" | "Administration";
 
 /**
  * Open one of the rail's flyout trays and return it. Account holds Settings,
  * Back to EduAI, the theme switch and Log out; Courses lists the
- * user's courses plus "All courses"; Help holds the guide and Report a bug.
+ * user's courses plus "All courses". Help isn't one of these any more
+ * (#2351 review) — it's a direct link to `/help`, not a tray.
  */
 export async function openRailTray(page: Page, tray: RailTray): Promise<Locator> {
   await sidebar(page).getByRole("button", { name: tray, exact: true }).click();
@@ -88,16 +90,15 @@ export async function openRailTray(page: Page, tray: RailTray): Promise<Locator>
 }
 
 /**
- * Open the app switcher from the rail's top tile (the current app's icon) and
- * return its tray: one row per app, the current one marked and not a link.
+ * The rail's permanent top platform tiles (#2351 round 4): EduAI plus every
+ * sibling app this role can see, always visible and clickable — nothing to
+ * open any more. Each tile is a link named for its app (`app.name`); the
+ * current platform's tile is also a link, marked `aria-current="page"`
+ * instead of losing its href the way the old "Switch app" dropdown's
+ * current row did. Replaces this helper's old `openAppSwitcher`.
  */
-export async function openAppSwitcher(page: Page): Promise<Locator> {
-  await sidebar(page)
-    .getByRole("button", { name: /^Switch app/ })
-    .click();
-  const panel = page.getByRole("dialog", { name: "Switch app" });
-  await expect(panel).toBeVisible();
-  return panel;
+export function platformTiles(page: Page): Locator {
+  return sidebar(page);
 }
 
 /**
@@ -108,10 +109,13 @@ export function courseMenuLink(page: Page, name: string) {
   return page.getByRole("navigation", { name: "Course" }).getByRole("link", { name, exact: true });
 }
 
-/** Open the bug-report dialog from the Help tray (it left the header). */
+/**
+ * Open the bug-report dialog from the rail's own standalone tile. It used
+ * to live inside the Help tray, nested; #2351's review split it out so it
+ * no longer duplicates Help's one real link.
+ */
 export async function openBugReport(page: Page): Promise<void> {
-  const help = await openRailTray(page, "Help");
-  await help.getByRole("button", { name: "Report a bug" }).click();
+  await sidebar(page).getByRole("button", { name: "Report a bug", exact: true }).first().click();
 }
 
 /** After a submit: wait for the "Report sent" confirmation (only shown on success), then close it. */
@@ -152,8 +156,8 @@ export async function openHelpTourEntry(page: Page): Promise<Locator> {
  * locator, so `toHaveCount(0)` is a valid assertion that the entry is absent.
  *
  * Scoped to the rail's entry list rather than the whole rail, so links inside
- * an open tray never match. Courses and Help are tray buttons, not links; reach
- * their destinations through `openRailTray`.
+ * an open tray, or one of the top platform tiles, never match. Courses is a
+ * tray button, not a link; reach its destinations through `openRailTray`.
  */
 export function sidebarLink(page: Page, href: string) {
   return sidebar(page).locator(`ul a[href="${href}"]`);
@@ -165,8 +169,9 @@ export function shellMain(page: Page) {
 }
 
 /**
- * Every `href` in the rail, in render order: just the plain nav links (the app
- * switcher and tray entries are buttons and carry none).
+ * Every `href` in the rail, in render order: the top platform tiles and the
+ * plain nav links, Help included (tray entries like Account/Courses are
+ * buttons and carry none).
  *
  * For "this destination has no navigation affordance at all" assertions, where
  * asking for one link by name would pass simply because the name changed.

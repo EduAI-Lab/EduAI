@@ -23,6 +23,7 @@ import { UiPreferencesProvider } from "~/components/settings/ui-preferences";
 // for everyone, so keep its UI imports minimal.
 import { ThemeProvider } from "@eduai/ui/theme-provider";
 import { ThemeSyncInitializer } from "@eduai/ui/theme-sync-initializer";
+import { THEME_BOOTSTRAP_SCRIPT } from "@eduai/ui/theme-bootstrap";
 import { Toaster } from "@eduai/ui/sonner";
 import { PageLoader } from "@eduai/ui/page-loader";
 import { NotFoundState } from "@eduai/ui/not-found-state";
@@ -43,7 +44,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <link rel="icon" href="/eduai-graduation.svg" type="image/svg+xml" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||(t==='system'||!t)&&window.matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.classList.add('dark')}}catch(e){}})()`,
+            __html: THEME_BOOTSTRAP_SCRIPT,
           }}
         />
         <Meta />

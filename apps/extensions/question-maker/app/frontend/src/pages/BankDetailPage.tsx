@@ -384,7 +384,6 @@ export function BankDetailPage() {
           onOpenChange={(open) => {
             if (!open) setMoveTarget(null);
           }}
-          mode="edit"
           courseId={courseId}
           questionId={moveTarget.questionId}
           banks={courseBanks}

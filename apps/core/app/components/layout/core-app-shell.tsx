@@ -66,18 +66,12 @@ export function resolveCoreHeaderTitle(pathname: string, title?: string): string
  * `extraActions` renders BEFORE this bundle, for the rare route that needs its
  * own control there too (e.g. the chat page's mobile history toggle).
  */
-// Server/model health is ops detail; students get the one-line status (#2214).
-const STATUS_DETAIL_ROLES = new Set(["ADMIN", "UNIT_ADMIN", "INSTRUCTOR"]);
-
 export function CoreHeaderActions({
   extraActions,
   assistant,
   help,
-  aiStatusDetails,
 }: {
   extraActions?: React.ReactNode;
-  /** Show server/model health detail in the AI status chips (staff only). */
-  aiStatusDetails?: boolean;
   /**
    * The help assistant's header trigger (#1822) — only shown on chat screens,
    * where a floating bubble would cover the composer. A slot for the same reason
@@ -90,7 +84,7 @@ export function CoreHeaderActions({
   return (
     <>
       {extraActions}
-      <AIServiceIndicators showDetails={aiStatusDetails} />
+      <AIServiceIndicators />
       {/* Wrapper carries the dashboard tour's anchor — ThemeToggle itself only
           accepts `className`, so this follows the same pattern as
           AIServiceIndicators' own `data-tour` wrapper span. */}
@@ -182,7 +176,7 @@ export function CoreAppShell({
   const openBugReport = () => setBugReportOpen(true);
   // Both hooks run on every page so hook order never changes; the path picks
   // which app the shell presents.
-  const coreModel = useCoreNavModel(user, openBugReport);
+  const coreModel = useCoreNavModel(user, openBugReport, chatApp?.courseId);
   const chatModel = useCourseChatNavModel(user, openBugReport, chatApp ?? {});
   const inCourseChat = isCourseChatPath(pathname);
   const model = !inCourseChat
@@ -213,7 +207,6 @@ export function CoreAppShell({
         headerActions={
           <CoreHeaderActions
             extraActions={actions}
-            aiStatusDetails={STATUS_DETAIL_ROLES.has(user.role ?? "")}
             assistant={<AssistantHeaderButton />}
             help={
               <>

@@ -139,7 +139,8 @@ export function AIServiceIndicators({
       active={isServiceActive(ubc.state)}
       onClick={ubcHistory ? undefined : onRefresh}
     >
-      <span className="text-[11px] font-bold leading-none tracking-tight">UBC</span>
+      {/* Reads "AI" (#2356); the accessible name keeps "UBC-hosted AI", which contains it. */}
+      <span className="text-sm font-bold leading-none tracking-tight">AI</span>
     </Chip>
   );
 
