@@ -11,15 +11,15 @@ Operational reference for EduAI's scheduled jobs: how to read them, run them, ch
 
 ## Job layers
 
-There are two distinct layers of scheduled work in EduAI:
+EduAI schedules work through Core and through the extension servers:
 
 | Layer | Where it runs | Managed by | Can trigger from admin panel? |
 |---|---|---|---|
 | **Infra shell scripts** | Spawned by a Core process (the dedicated cron worker, or a web server) | Core's `node-cron` scheduler + a Postgres execution lease | Yes |
-| **Core handlers** | In-process inside Core (no shell script) | Same scheduler; `execution: "CORE"` in the registry | Yes |
+| **Core handlers** | Inside the dedicated Core cron worker | Same scheduler; `execution: "CORE"` in the registry | Yes |
 | **Extension in-process jobs** | Inside the AI Tutor and Question Maker Node servers | Each extension's own scheduler | No (external) |
 
-The admin panel at **Admin → Cron Jobs** surfaces both layers in one view. Triggering an infra job records an admin run for the dedicated worker; it is dispatched during the next reconciliation cycle under `eduai-cron`. Extension-managed jobs show an "External" badge and cannot be triggered from Core.
+The admin panel at **Admin → Cron Jobs** lists Core-managed and extension-managed jobs. Triggering an infra job records an admin run for the dedicated worker; it is dispatched during the next reconciliation cycle under `eduai-cron`. Extension-managed jobs show an "External" badge and cannot be triggered from Core.
 
 ---
 
@@ -58,7 +58,7 @@ M  H  D  Mo W
 | `0 */6 * * *` | Every 6 hours (at :00) |
 | `0 4 * * 1-5` | Weekdays at 04:00 UTC |
 
-All EduAI production jobs run in UTC (enforced by the Core scheduler via `{ timezone: "UTC" }`).
+Core's scheduler uses UTC. The AI Tutor and Question Maker schedulers use their process time zone.
 
 ---
 
@@ -147,7 +147,7 @@ Scripts launched by Core receive `CORE_CRON_RUN_ID` and skip this path because C
 
 ## Execution safety and crash recovery
 
-Core starts the scheduler when the server process loads. The scheduler does not wait for an HTML page or API request. Each Core replica can schedule the same expression, but PostgreSQL grants one live execution lease per job. Losing replicas reuse the winner's run ID and do not start another child process.
+The Core web process starts a scheduler for shell-script jobs at startup when `CRON_WEB_SCHEDULER` is enabled. The production template disables the web scheduler and uses the dedicated cron worker. Core handler jobs are always scheduled by the dedicated worker. When multiple processes schedule the same expression, PostgreSQL grants one live execution lease per job.
 
 The child renews its lease while it runs. If a process crashes, the lease expires. Server startup or the next trigger changes the expired attempt to `ERROR` and creates one successor.
 The expired row remains in history. An old process cannot renew or finish a run after its owner token or lease expires.
@@ -218,7 +218,7 @@ If the job runs inside an extension server (no shell script):
   name: "my-extension-job",
   description: "Runs inside the extension server",
   schedule: "0 3 * * *",
-  scheduleLabel: "Daily at 03:00 UTC (extension server)",
+  scheduleLabel: "Daily at 03:00 (extension server time zone)",
   script: "",
   triggerEnabled: false,
 },
@@ -269,6 +269,8 @@ SELECT * FROM cron_job_runs WHERE status = 'RUNNING';
 
 ## Current job registry
 
+These are repository defaults. Admin overrides, the services enabled on a host, and the live schedule require verification in the target environment. See the [Core job registry](../../../../apps/core/app/lib/db.cron-jobs.server.ts).
+
 | Job | Schedule | Type | Purpose |
 |---|---|---|---|
 | `ai-status-probe` | every `AI_STATUS_POLL_MINUTES` minutes (default 15) | Core handler (`execution: "CORE"`) | Sample UBC fleet health per model and store a status history point for the AI status indicators |
@@ -280,9 +282,10 @@ SELECT * FROM cron_job_runs WHERE status = 'RUNNING';
 | `notify-api-key-expiry` | `0 4 * * *` (04:00 UTC) | Core handler (`execution: "CORE"`) | Email users whose provider API keys expire in 7 days |
 | `notify-invitation-expiry` | `30 4 * * *` (04:30 UTC) | Core handler (`execution: "CORE"`) | Email pending invitees before their invitation expires; lead time derived from `INVITE_EXPIRY_HOURS` |
 | `purge-deleted-materials` | `0 5 * * *` (05:00 UTC) | Core handler (`execution: "CORE"`) | Permanently delete course materials soft-deleted more than `retainDays` days ago (default 90, admin-editable), with their chunks and embeddings, skipping rows under a live extraction lease or updated within the last hour (a Canvas re-sync restore in flight); one `MATERIAL_PURGED` audit entry per material, written in the same transaction as its delete so a failed audit write rolls the delete back and fails the run |
+| `api-usage-report` | `0 15 * * *` (15:00 UTC) | Core handler | Email a daily API usage report and flag heavy use. See [API usage report](#api-usage-report-2039) |
 | `help-docs-reindex` | `30 5 * * *` (05:30 UTC) | Core handler (`execution: "CORE"`) | Re-embed the help assistant's user-guide corpus (`help_doc_chunks`) when the corpus hash changed — a guide edit shipped in a deploy, or a different embedding provider/model/dimension. A no-op otherwise. The first question after a deploy also builds an empty index on demand, so this job only keeps a stale index from lingering (#1819) |
-| `ai-tutor-reconcile` | `0 2 * * *` (02:00 UTC) | Extension | Nullify stale Core references in AI Tutor |
-| `qm-reconcile` | `0 2 * * *` (02:00 UTC) | Extension | Nullify stale Core references in Question Maker |
+| `ai-tutor-reconcile` | `0 2 * * *` (02:00 in the process timezone) | Extension | Reconcile stale Core course anchors and Tutor enrollment mirrors |
+| `qm-reconcile` | `0 2 * * *` (02:00 in the process timezone) | Extension | Reconcile stale Core course anchors and linked question references |
 
 ### Per-job settings
 
@@ -292,9 +295,9 @@ For data lifecycle jobs (user expiry, course deletion, etc.) see the [spec](../s
 
 ## Scheduler worker deployment
 
-Run one dedicated worker per environment with `npm run cron:worker -w edu-ai` (`apps/core/scripts/cron-worker.ts`). It calls `refreshCronSchedules()` at startup and again every 30 seconds, and stops the scheduler cleanly on `SIGINT`/`SIGTERM`. Monitor the process and its `[cron-worker]` logs; restart it if it exits unexpectedly.
+For host setup, follow the [production worker runbook](../../../../infra/production/README.md#application-cron-worker) or [s378 installation](../../../../infra/s378/GO-LIVE.md#one-time-host-installation). Run one dedicated worker per environment with `npm run cron:worker -w edu-ai` (`apps/core/scripts/cron-worker.ts`). It calls `refreshCronSchedules()` at startup and again every 30 seconds, and stops the scheduler cleanly on `SIGINT`/`SIGTERM`. Monitor the process and its `[cron-worker]` logs; restart it if it exits unexpectedly.
 
-**Core web servers also start an in-process scheduler.** `entry.server.tsx` calls `startCoreServerRuntime()` during module startup (before the first HTTP request), which runs `ensureCronSchedulerRunning()` — reaping expired leases and registering a `node-cron` timer for every `KNOWN_CRON_JOBS` entry that has a `script` **and is not `execution: "CORE"`**. Extension-managed jobs (empty `script`) and CORE jobs are both skipped. A failed init retries every 5 s rather than silently disabling cron.
+**Core web servers can also start an in-process scheduler.** The production unit sets `CRON_WEB_SCHEDULER=false` and delegates scheduling to the dedicated worker. `entry.server.tsx` calls `startCoreServerRuntime()` during module startup (before the first HTTP request), which runs `ensureCronSchedulerRunning()` — reaping expired leases and registering a `node-cron` timer for every `KNOWN_CRON_JOBS` entry that has a `script` **and is not `execution: "CORE"`**. Extension-managed jobs (empty `script`) and CORE jobs are both skipped. A failed init retries every 5 s rather than silently disabling cron.
 
 That is deliberate and safe: **the database lease prevents double execution, and the CORE skip prevents wrong-mode execution.** Every replica may hold a timer for the same SCRIPT expression, but Postgres grants exactly one live `RUNNING` row per job (a partial unique index), so losing replicas reuse the winner's run id and never spawn a second child process. CORE jobs are excluded from web replicas entirely, because their `script` field is the placeholder `"Core handler"` — a web replica dispatching one would run `bash ./Core handler` and fail the run. Scheduled work therefore does not depend on web traffic, and the dedicated worker is the only process that executes CORE handlers.
 
