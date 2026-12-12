@@ -69,4 +69,28 @@ describe("splitQuestionText (#2367)", () => {
       splitQuestionText("What does this print?\r\n\r\nint x = 5;\r\nSystem.out.println(x);"),
     ).toEqual(["What does this print?", "int x = 5;\nSystem.out.println(x);"]);
   });
+
+  it("keeps a prompt directly above an Allman block as prose", () => {
+    expect(splitQuestionText("What is printed?\n{\n    int x = 1;\n}")).toEqual([
+      "What is printed?",
+      "{\n    int x = 1;\n}",
+    ]);
+    expect(splitQuestionText("Given the array:\n{1, 2, 3}\nWhat is a[1]?")).toEqual([
+      "Given the array:",
+      "{1, 2, 3}",
+      "What is a[1]?",
+    ]);
+  });
+
+  it("does not treat a prompt ending in ) as a block header", () => {
+    expect(splitQuestionText("Which of these is true (choose one)\n  a) x\n  b) y")).toEqual([
+      "Which of these is true (choose one)",
+      "  a) x\n  b) y",
+    ]);
+  });
+
+  it("keeps a brace-less for with an unindented body in the code", () => {
+    const code = "for (int i = 0; i < n; i++)\nsum += i;";
+    expect(splitQuestionText(`What is sum?\n${code}`)).toEqual(["What is sum?", code]);
+  });
 });

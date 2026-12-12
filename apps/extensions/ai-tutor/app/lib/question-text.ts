@@ -1,23 +1,27 @@
 /**
  * Question text is plain text with no code fences, so code is recognised by
  * shape: an indented line, a `//` comment, a line ending in `;`, `{` or `}`,
- * an annotation, a line before an Allman `{`, or a block header (a line ending
- * in `)` or `else`/`do`/`try`, followed by an indented one, like `for (...)`).
- * Prose ending in `?`, `.` or `:` is never a header.
+ * an annotation, or a block header. A header is a control statement
+ * (`for (...)`, `if (...)`, `else`, ...), or a method signature (modifier or
+ * type first, ending in `)`) followed by an indented line or an Allman `{`.
+ * Prose such as "Which is true (choose one)" never matches.
  */
+const CONTROL_HEADER =
+  /^\s*((for|while|if|switch|catch|synchronized)\s*\(.*\)|else\b.*|do|try|finally)[ \t]*$/;
+const SIGNATURE_HEADER =
+  /^\s*(public|private|protected|static|final|abstract|void|int|long|double|boolean|char|String)\b.*\)[ \t]*$/;
+
 function isCodeLine(lines: string[], index: number): boolean {
   const line = lines[index] ?? "";
   const next = lines[index + 1] ?? "";
   if (!line.trim()) return false;
-  if (
-    /^[ \t]+\S/.test(line) ||
-    /^\s*(\/\/|@)/.test(line) ||
-    /[;{}][ \t]*$/.test(line) ||
-    /^\s*\{/.test(next)
-  ) {
+  if (/^[ \t]+\S/.test(line) || /^\s*(\/\/|@)/.test(line) || /[;{}][ \t]*$/.test(line)) {
     return true;
   }
-  return /^[ \t]+\S/.test(next) && /(\)|^\s*(else|do|try))[ \t]*$/.test(line);
+  // A brace-less `for (...)` may have an unindented body, so control headers need no next-line check.
+  return (
+    CONTROL_HEADER.test(line) || (/^([ \t]+\S|\s*\{)/.test(next) && SIGNATURE_HEADER.test(line))
+  );
 }
 
 /** Flags code lines, pulling a wrapped statement's earlier lines (`a +`) into the code. */
