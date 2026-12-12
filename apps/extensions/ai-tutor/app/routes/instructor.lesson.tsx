@@ -37,6 +37,7 @@
  *          hooks/useCourseTopics. Course-level topic sync/create now lives in
  *          the course hero (components/courses/CourseTopicsHeroAction).
  */
+import { SHOW_CHAT_MODE_TOGGLE } from "~/lib/ui-flags";
 import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
 import { Spinner } from "@eduai/ui";
 import {
@@ -1460,47 +1461,57 @@ export default function InstructorLessonBuilder({ loaderData }: Route.ComponentP
                                           enabled: activity.enableCustomMode,
                                         },
                                       ] as const
-                                    ).map((mode) => {
-                                      const ModeIcon = mode.icon;
-                                      return (
-                                        <button
-                                          key={mode.key}
-                                          type="button"
-                                          disabled={isUpdatingModes}
-                                          aria-pressed={mode.enabled}
-                                          title={mode.description}
-                                          onClick={() =>
-                                            handleActivityModeChange(
-                                              activity.id,
-                                              mode.key,
-                                              !mode.enabled,
-                                            )
-                                          }
-                                          className={cn(
-                                            "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
-                                            mode.enabled
-                                              ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-2xs)]"
-                                              : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
-                                            isUpdatingModes && "opacity-60",
-                                          )}
-                                        >
-                                          <ModeIcon className="size-3.5" aria-hidden="true" />
-                                          {mode.label}
-                                        </button>
-                                      );
-                                    })}
+                                    )
+                                      .filter(
+                                        (mode) => SHOW_CHAT_MODE_TOGGLE || mode.key === "custom",
+                                      )
+                                      .map((mode) => {
+                                        const ModeIcon = mode.icon;
+                                        return (
+                                          <button
+                                            key={mode.key}
+                                            type="button"
+                                            disabled={isUpdatingModes}
+                                            aria-pressed={mode.enabled}
+                                            title={mode.description}
+                                            onClick={() =>
+                                              handleActivityModeChange(
+                                                activity.id,
+                                                mode.key,
+                                                !mode.enabled,
+                                              )
+                                            }
+                                            className={cn(
+                                              "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
+                                              mode.enabled
+                                                ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-2xs)]"
+                                                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                                              isUpdatingModes && "opacity-60",
+                                            )}
+                                          >
+                                            <ModeIcon className="size-3.5" aria-hidden="true" />
+                                            {mode.label}
+                                          </button>
+                                        );
+                                      })}
                                   </div>
-                                  <ul className="space-y-0.5 text-xs text-muted-foreground">
-                                    <li>
-                                      <span className="font-medium text-foreground">Teach me</span>{" "}
-                                      explains the topic and answers questions directly.
-                                    </li>
-                                    <li>
-                                      <span className="font-medium text-foreground">Guide me</span>{" "}
-                                      withholds the answer and coaches with hints and questions
-                                      instead.
-                                    </li>
-                                  </ul>
+                                  {SHOW_CHAT_MODE_TOGGLE && (
+                                    <ul className="space-y-0.5 text-xs text-muted-foreground">
+                                      <li>
+                                        <span className="font-medium text-foreground">
+                                          Teach me
+                                        </span>{" "}
+                                        explains the topic and answers questions directly.
+                                      </li>
+                                      <li>
+                                        <span className="font-medium text-foreground">
+                                          Guide me
+                                        </span>{" "}
+                                        withholds the answer and coaches with hints and questions
+                                        instead.
+                                      </li>
+                                    </ul>
+                                  )}
                                   {modeError && (
                                     <p role="alert" className="text-[0.75rem] text-destructive">
                                       {modeError}

@@ -84,6 +84,7 @@ import type { Activity, AiModel, SuggestedPrompt } from "../lib/types";
 import "~/styles/chat-markdown.css";
 import { randomId } from "@eduai/ui/runtime-env";
 import { MARKDOWN_STYLES } from "~/lib/markdown-styles";
+import { SHOW_CHAT_MODE_TOGGLE } from "~/lib/ui-flags";
 import { ProviderKeyGuideLink } from "~/components/settings/provider-account-notice";
 
 type ChatTab = "teach" | "guide" | "custom";
@@ -1171,7 +1172,7 @@ const StudentAiChat = forwardRef<StudentAiChatHandle, StudentAiChatProps>(functi
 
                   {activity && modelUsable && !studyBuddyWithheld && (
                     <>
-                      {availableTabs.length > 0 && (
+                      {SHOW_CHAT_MODE_TOGGLE && availableTabs.length > 0 && (
                         <div
                           className="flex min-w-0 max-w-full items-center gap-1"
                           title={activeTabInfo?.tooltip}

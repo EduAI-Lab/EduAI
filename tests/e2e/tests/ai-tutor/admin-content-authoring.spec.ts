@@ -207,20 +207,6 @@ test.describe("AI Tutor ADMIN — activities", () => {
       // decoration, so set them here rather than accepting the defaults. Both
       // sit under the dialog's More options fold (#2170).
       await dialog.getByRole("button", { name: /^More options/ }).click();
-      await expect(dialog.getByText("AI study buddy", { exact: true })).toBeVisible();
-      await expect(dialog.getByRole("button", { name: "Teach me" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      await expect(dialog.getByRole("button", { name: "Guide me" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      await dialog.getByRole("button", { name: "Guide me" }).click();
-      await expect(dialog.getByRole("button", { name: "Guide me" })).toHaveAttribute(
-        "aria-pressed",
-        "false",
-      );
       await dialog.getByPlaceholder("Optional hint…").fill("Think about termination.");
 
       await dialog.getByRole("button", { name: /^add activity$/i }).click();
@@ -230,16 +216,6 @@ test.describe("AI Tutor ADMIN — activities", () => {
         timeout: 20_000,
       });
       await expect(page.getByText("MCQ").first()).toBeVisible();
-
-      // The authored mode selection is what the activity actually carries.
-      await expect(page.getByRole("button", { name: "Teach me", exact: true })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      await expect(page.getByRole("button", { name: "Guide me", exact: true })).toHaveAttribute(
-        "aria-pressed",
-        "false",
-      );
     } finally {
       await seeded.dispose();
     }
@@ -249,6 +225,10 @@ test.describe("AI Tutor ADMIN — activities", () => {
     page,
     playwright,
   }) => {
+    test.fixme(
+      true,
+      "Teach me / Guide me UI is hidden (SHOW_CHAT_MODE_TOGGLE in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     // Same guard as the per-activity panel, enforced at authoring time so an
     // activity can never be created without a way for a student to use it.
     const seeded = await seedAtCourse(playwright, {

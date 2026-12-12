@@ -367,16 +367,6 @@ test.describe("UNIT_ADMIN content authoring", () => {
     // The MCQ choice grid, with a correct-answer picker on each letter.
     await expect(dialog.getByRole("button", { name: "Mark option A correct" })).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: "Question prompt *" })).toBeVisible();
-    // Per-activity AI mode toggles, both on by default, under More options (#2170).
-    await dialog.getByRole("button", { name: /^More options/ }).click();
-    await expect(dialog.getByRole("button", { name: "Teach me" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(dialog.getByRole("button", { name: "Guide me" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
     // The submit button gates on the prompt alone (`disabled={busy ||
     // !question.trim()}`) — a correct answer is *not* part of that condition,
     // so it enables as soon as a prompt exists. A main topic is not part of it

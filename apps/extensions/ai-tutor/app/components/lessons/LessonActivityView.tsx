@@ -13,6 +13,7 @@
  * `StudentLessonPlayer`, which remains the single source of truth for
  * answer state, submission, and feedback.
  */
+import { SHOW_ACTIVITY_FEEDBACK_CARD } from "~/lib/ui-flags";
 import {
   IconBulb,
   IconMessageCircle,
@@ -365,7 +366,8 @@ export function LessonActivityView({
           </div>
         )}
 
-        {activity &&
+        {SHOW_ACTIVITY_FEEDBACK_CARD &&
+          activity &&
           feedback.promptShown &&
           !feedback.dismissed &&
           (feedback.promptVisible || feedback.submitted) && (
