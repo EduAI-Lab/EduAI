@@ -46,6 +46,7 @@ import { fireAndForget, logAuditAction, logSecurityEvent } from "~/lib/logging.s
 import { getActorContext, getRequestContext } from "~/lib/request-context.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { getRequestSession } from "~/lib/auth/request-session.server";
+import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 import type { Session } from "~/lib/auth/server";
 import { jsonResponse as json } from "~/lib/api/json-response.server";
 import { withErrorResponse } from "~/lib/errors.server";
@@ -355,6 +356,7 @@ async function handleCanvasRequest(request: Request): Promise<Response> {
   const actorContext = getActorContext(session.user);
 
   if (subpath === "link-roster") {
+    if (session.user.isTestStudent) return previewAccountDenied();
     return handleLinkRosterRequest(request, userId, session.user.role);
   }
 

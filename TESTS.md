@@ -33,6 +33,8 @@ The [Tutor preview write tests](apps/extensions/ai-tutor/server/tests/integratio
 
 The [preview switch integration test](apps/core/app/tests/integration/student-preview-switch.integration.test.ts) follows the cookies returned by Better Auth. Exit restores the original instructor session; sign-out invalidates both sessions. A learner cookie alone cannot restore the instructor.
 
+The [preview restriction tests](apps/core/app/tests/unit/student-preview-restrictions.test.ts) cover profile and credential forms, invitation acceptance, provider settings, Canvas linking, and immediate and deferred enrollment. The switch integration test also checks direct Better Auth account and API-key denials with a real preview cookie.
+
 The [course test student integration test](apps/core/app/tests/integration/course-test-student.integration.test.ts) checks repeated provisioning, the credential-free student enrollment, and cleanup on course deletion against PostgreSQL.
 
 This file is the canonical test inventory for the EduAI monorepo. It tracks every test suite across all apps and packages — what exists, what it covers, and what is still missing.

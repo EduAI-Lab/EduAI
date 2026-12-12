@@ -28,6 +28,7 @@ import { fireAndForget } from "~/lib/logging.server";
 import { lastSignInSessionHooks } from "./last-sign-in.server";
 import { livePreviewLease, revokePreviewLease } from "./student-preview-lease.server";
 import { studentPreviewPlugin } from "./student-preview-plugin.server";
+import { PREVIEW_ACCOUNT_DENIED } from "./student-preview-restrictions.server";
 import { recordAuthEvent } from "./auth-events.server";
 import { redeemPendingSelfEnrollments } from "~/lib/courses/pending-self-enrollment.server";
 import { isSmtpConfigured, sendEmail } from "../email/mailer.server";
@@ -354,7 +355,7 @@ export const auth = betterAuth({
             }
           } else if (ctx.path !== "/student-view/stop") {
             throw new APIError("FORBIDDEN", {
-              message: "Account changes are unavailable in student preview",
+              message: PREVIEW_ACCOUNT_DENIED,
             });
           }
         }

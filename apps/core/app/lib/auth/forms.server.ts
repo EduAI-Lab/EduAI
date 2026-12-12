@@ -1,3 +1,5 @@
+import { getRequestSession } from "./request-session.server";
+import { previewAccountDenied } from "./student-preview-restrictions.server";
 import {
   MultipartBodyInvalidError,
   MultipartBodyTooLargeError,
@@ -6,7 +8,13 @@ import {
 
 export const AUTH_FORM_BODY_MAX_BYTES = 64 * 1024;
 
-export function readAuthFormData(request: Request): Promise<FormData> {
+/** Check the original caller before public account forms construct cookie-less auth subrequests.
+ * Logout and preview exit do not use this reader. Signed-out visitors can still submit these forms.
+ */
+export async function readAuthFormData(request: Request): Promise<FormData> {
+  if (request.headers.has("cookie") && (await getRequestSession(request))?.user?.isTestStudent) {
+    throw previewAccountDenied();
+  }
   return readBoundedFormData(request, AUTH_FORM_BODY_MAX_BYTES);
 }
 

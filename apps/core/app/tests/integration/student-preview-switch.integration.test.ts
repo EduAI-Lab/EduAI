@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { auth } from "~/lib/auth/server";
 import prisma from "~/lib/prisma.server";
 import { seedUser, seedCourse, enroll } from "../helpers/rbac";
+import type { RouteRequestBody } from "../helpers/route-fixtures";
 
 /** Replay only cookie name/value pairs; attributes belong to Set-Cookie, not to the next request. */
 function responseCookies(response: Response) {
@@ -30,7 +31,11 @@ it.each(["exit", "logout"])(
         data: { userId: teacher.id, token, expiresAt: new Date(Date.now() + 3_600_000) },
       });
       const cookie = `${authCookies.sessionToken.name}=${encodeURIComponent(`${token}.${await makeSignature(token, secret)}`)}`;
-      const post = (path: string, cookies: string) =>
+      const post = (
+        path: string,
+        cookies: string,
+        body: RouteRequestBody = { courseId: course.id },
+      ) =>
         auth.handler(
           new Request(new URL(`/api/auth/${path}`, baseURL), {
             method: "POST",
@@ -39,7 +44,7 @@ it.each(["exit", "logout"])(
               cookie: cookies,
               origin: new URL(baseURL).origin,
             },
-            body: JSON.stringify({ courseId: course.id }),
+            body: JSON.stringify(body),
           }),
         );
       const started = await post("student-view/start", cookie);
@@ -50,6 +55,25 @@ it.each(["exit", "logout"])(
         headers: new Headers({ cookie: learnerCookie }),
       });
       expect(student?.user).toMatchObject({ role: "STUDENT", isTestStudent: true });
+      // Direct Better Auth calls never enter the form or resource-route guards.
+      if (end === "exit") {
+        for (const [path, body] of [
+          ["update-user", { name: "Changed" }],
+          ["change-password", { currentPassword: "old", newPassword: "Different!Pass12" }],
+          ["api-key/create", { name: "preview", expiresIn: 3600 }],
+          ["api-key/delete", { keyId: "unused" }],
+        ] as const) {
+          const denied = await post(path, learnerCookie, body);
+          expect(denied.status, path).toBe(403);
+          expect(await denied.json()).toMatchObject({
+            message: "Account changes are unavailable in student preview",
+          });
+        }
+        expect(
+          await prisma.user.findUniqueOrThrow({ where: { id: student!.user.id } }),
+        ).toMatchObject({ name: "Test Student" });
+        expect(await prisma.apikey.count({ where: { referenceId: student!.user.id } })).toBe(0);
+      }
       const withoutOrigin = learnerCookie
         .split("; ")
         .filter((part) => !part.includes("preview_origin="))

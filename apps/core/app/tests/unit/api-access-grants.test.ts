@@ -80,7 +80,12 @@ describe("getActiveApiAccessGrant", () => {
     await expect(getActiveApiAccessGrant("s1", NOW)).resolves.toEqual(grant);
     expect(prisma.apiAccessGrant.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: "s1", revokedAt: null, expiresAt: { gt: NOW } },
+        where: {
+          userId: "s1",
+          user: { isTestStudent: false },
+          revokedAt: null,
+          expiresAt: { gt: NOW },
+        },
       }),
     );
   });
@@ -223,6 +228,15 @@ describe("checkApiAccessLimits", () => {
 });
 
 describe("createApiAccessGrant", () => {
+  it("never grants keys to the course-owned learner", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      role: "STUDENT",
+      isActive: true,
+      isTestStudent: true,
+    } as never);
+    await expect(createApiAccessGrant(input, NOW)).rejects.toMatchObject({ status: 400 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
   const input = {
     userId: "s1",
     grantedById: "a1",
