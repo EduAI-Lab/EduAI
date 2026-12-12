@@ -160,9 +160,7 @@ test.describe("AI Tutor STUDENT — chat with a BYOK key connected", () => {
 
       // The connect-a-provider empty state is gone.
       await expect(chat.getByText(/Connect an AI provider to start/i)).toHaveCount(0);
-      // The seeded activity enables Teach me + Guide me, so the mode switch shows.
-      await expect(chat.getByText("Teach me")).toBeVisible();
-      await expect(chat.getByText("Guide me").first()).toBeVisible();
+      // The Teach me / Guide me mode switch is hidden (ui-flags SHOW_CHAT_MODE_TOGGLE).
       // With no level chosen yet, the knowledge-level chips are the prompt.
       await expect(chat.getByText(/How much do you already know/i)).toBeVisible();
     } finally {

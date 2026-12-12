@@ -104,6 +104,10 @@ test.describe("AI Tutor STUDENT — answering an MCQ", () => {
     page,
     playwright,
   }) => {
+    test.fixme(
+      true,
+      "Quick feedback card is hidden (SHOW_ACTIVITY_FEEDBACK_CARD in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     const { studentId } = await registerStudent(page);
     const seeded = await seedPublishedCourseAndEnroll(playwright, studentId, {
       name: "Feedback Prompt Course",
@@ -129,6 +133,10 @@ test.describe("AI Tutor STUDENT — answering an MCQ", () => {
     page,
     playwright,
   }) => {
+    test.fixme(
+      true,
+      "Quick feedback card is hidden (SHOW_ACTIVITY_FEEDBACK_CARD in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     // The feedback card renders after the first attempt
     // (`promptShown && !dismissed`); "Maybe later" calls `onDismiss`, which sets
     // `dismissed` and hides the card without a rating — no thanks confirmation,

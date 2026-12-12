@@ -81,6 +81,10 @@ async function modes(
 
 test.describe("INSTRUCTOR per-activity AI configuration", () => {
   test("the activity card exposes the three AI study-buddy modes", async ({ page }) => {
+    test.fixme(
+      true,
+      "Teach me / Guide me UI is hidden (SHOW_CHAT_MODE_TOGGLE in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
     // `page.request` shares the browser context's cookies, so the seed is
     // authored by the very instructor whose screen is then driven.
@@ -100,6 +104,10 @@ test.describe("INSTRUCTOR per-activity AI configuration", () => {
   });
 
   test("turning off one stock mode leaves the other on", async ({ page }) => {
+    test.fixme(
+      true,
+      "Teach me / Guide me UI is hidden (SHOW_CHAT_MODE_TOGGLE in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
     const seeded = await freshActivity(page.request, "Toggle");
     await gotoAiTutor(page, `/instructor/lesson/${seeded.lessonId}`);
@@ -122,6 +130,10 @@ test.describe("INSTRUCTOR per-activity AI configuration", () => {
   });
 
   test("the last remaining mode cannot be turned off", async ({ page }) => {
+    test.fixme(
+      true,
+      "Teach me / Guide me UI is hidden (SHOW_CHAT_MODE_TOGGLE in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     await signInThroughPage(page, fx, `${AI_TUTOR_URL}/dashboard`);
     const seeded = await freshActivity(page.request, "Last Mode");
     await gotoAiTutor(page, `/instructor/lesson/${seeded.lessonId}`);

@@ -26,6 +26,10 @@ function modeChip(page: Page, label: string) {
 
 test.describe("AI Tutor ADMIN — activity chat modes", () => {
   test("an activity ships with Teach me and Guide me enabled", async ({ page, playwright }) => {
+    test.fixme(
+      true,
+      "Teach me / Guide me UI is hidden (SHOW_CHAT_MODE_TOGGLE in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     const seeded = await seedCourseWithActivity(playwright, {
       name: "Modes Baseline Course",
       codePrefix: "AIMB",
@@ -50,6 +54,10 @@ test.describe("AI Tutor ADMIN — activity chat modes", () => {
     page,
     playwright,
   }) => {
+    test.fixme(
+      true,
+      "Teach me / Guide me UI is hidden (SHOW_CHAT_MODE_TOGGLE in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     const seeded = await seedCourseWithActivity(playwright, {
       name: "Modes Toggle Course",
       codePrefix: "AIMT",
@@ -82,6 +90,10 @@ test.describe("AI Tutor ADMIN — activity chat modes", () => {
   });
 
   test("the last remaining mode cannot be switched off", async ({ page, playwright }) => {
+    test.fixme(
+      true,
+      "Teach me / Guide me UI is hidden (SHOW_CHAT_MODE_TOGGLE in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     // An activity with no AI mode would render a tutoring surface a student
     // could open but never use, so the client refuses it. The refusal is an
     // inline message under that activity's AI study buddy box — it used to be a

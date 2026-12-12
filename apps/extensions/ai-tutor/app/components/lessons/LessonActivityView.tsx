@@ -13,6 +13,7 @@
  * `StudentLessonPlayer`, which remains the single source of truth for
  * answer state, submission, and feedback.
  */
+import { SHOW_ACTIVITY_FEEDBACK_CARD } from "~/lib/ui-flags";
 import {
   IconBulb,
   IconMessageCircle,
@@ -28,9 +29,6 @@ import { QuestionFigure } from "~/components/QuestionFigure";
 import { Spinner } from "@eduai/ui";
 import type { Activity } from "~/lib/types";
 import { cn } from "~/lib/utils";
-
-// Temporarily hides the student Quick feedback card; flip to true to restore.
-const SHOW_ACTIVITY_FEEDBACK_CARD = false;
 
 export type LessonActivityFeedbackState = {
   rating: number | null;
