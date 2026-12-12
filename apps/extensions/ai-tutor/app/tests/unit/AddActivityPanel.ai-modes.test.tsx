@@ -5,6 +5,9 @@ import type { CourseTopicsState } from "~/hooks/useCourseTopics";
 import { CourseTopicsProvider } from "~/hooks/useCourseTopics";
 import AddActivityPanel from "~/components/AddActivityPanel";
 
+// The mode UI is hidden by default (SHOW_CHAT_MODE_TOGGLE); keep covering the preserved code.
+vi.mock("~/lib/ui-flags", () => ({ SHOW_CHAT_MODE_TOGGLE: true }));
+
 vi.mock("~/lib/api", () => ({
   default: {
     createActivity: vi.fn(),
