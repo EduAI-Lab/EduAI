@@ -42,4 +42,31 @@ describe("splitQuestionText (#2367)", () => {
       "Then answer.",
     ]);
   });
+
+  it("keeps a prompt above an indented first code line out of the code", () => {
+    expect(
+      splitQuestionText("What does this print?\n    int x = 5;\n    System.out.println(x);"),
+    ).toEqual(["What does this print?", "    int x = 5;\n    System.out.println(x);"]);
+    expect(splitQuestionText("Which are true?\n  a) x is 5\n  b) x is 6")).toEqual([
+      "Which are true?",
+      "  a) x is 5\n  b) x is 6",
+    ]);
+  });
+
+  it("keeps Allman braces, annotations and wrapped statements in the code", () => {
+    const allman = "public static void foo()\n{\n    x();\n}";
+    expect(splitQuestionText(`What prints?\n${allman}`)).toEqual(["What prints?", allman]);
+    const annotated = "@Override\npublic String toString() {\n    return s;\n}";
+    expect(splitQuestionText(`Explain.\n${annotated}`)).toEqual(["Explain.", annotated]);
+    expect(splitQuestionText('What is s?\nString s = "a" +\n"b";')).toEqual([
+      "What is s?",
+      'String s = "a" +\n"b";',
+    ]);
+  });
+
+  it("treats CRLF like LF", () => {
+    expect(
+      splitQuestionText("What does this print?\r\n\r\nint x = 5;\r\nSystem.out.println(x);"),
+    ).toEqual(["What does this print?", "int x = 5;\nSystem.out.println(x);"]);
+  });
 });
