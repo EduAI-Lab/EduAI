@@ -246,6 +246,10 @@ test.describe("AI Tutor STUDENT — chat with a BYOK key connected", () => {
     page,
     playwright,
   }) => {
+    test.fixme(
+      true,
+      "Teach me / Guide me UI is hidden (SHOW_CHAT_MODE_TOGGLE in ai-tutor lib/ui-flags); re-enable with the flag.",
+    );
     // The chips are driven by `GET /api/suggested-prompts`, which reads the
     // global `SuggestedPrompt` table. The e2e AI-Tutor server boots with
     // `prisma migrate deploy && node src/index.js` and never seeds that table
