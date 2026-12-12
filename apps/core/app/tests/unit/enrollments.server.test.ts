@@ -522,14 +522,19 @@ describe("getCourseEnrollmentsPage (#1369 select narrowing)", () => {
     const arg = prismaMock.enrollment.findMany.mock.calls[0]![0];
     expect(arg.select).toEqual(EXPECTED_SELECT);
     expect(arg).not.toHaveProperty("include");
-    expect(arg.where).toEqual({ courseId: "c1", role: "STUDENT", isActive: true });
+    expect(arg.where).toEqual({
+      courseId: "c1",
+      role: "STUDENT",
+      isActive: true,
+      user: { isTestStudent: false },
+    });
     expect(arg.orderBy).toEqual([{ enrolledAt: "asc" }, { id: "asc" }]);
     expect(arg.take).toBe(3);
     // No cursor passed, so Prisma must not receive a `cursor`/`skip` pair.
     expect(arg).not.toHaveProperty("cursor");
     expect(arg).not.toHaveProperty("skip");
     expect(prismaMock.enrollment.count).toHaveBeenCalledWith({
-      where: { courseId: "c1", role: "STUDENT", isActive: true },
+      where: { courseId: "c1", role: "STUDENT", isActive: true, user: { isTestStudent: false } },
     });
   });
 

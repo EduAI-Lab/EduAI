@@ -5,6 +5,7 @@ import prisma from "~/lib/prisma.server";
 import { splitPage, type CursorParams } from "~/lib/cursor-list.server";
 import { z } from "zod";
 import { asPresentText } from "~/lib/json-value";
+import { REAL_PARTICIPANT_WHERE } from "./real-participant";
 
 const ENROLLMENT_ROLES = ["STUDENT", "TA", "INSTRUCTOR"] as const;
 
@@ -73,7 +74,12 @@ export async function getCourseEnrollmentForUser(courseId: string, userId: strin
  * student count without loading every page).
  */
 export async function getCourseEnrollmentsPage(courseId: string, { cursor, limit }: CursorParams) {
-  const where = { courseId, role: "STUDENT" as const, isActive: true };
+  const where = {
+    courseId,
+    role: "STUDENT" as const,
+    isActive: true,
+    user: REAL_PARTICIPANT_WHERE,
+  };
   const pageArgs = {
     where,
     select: ENROLLMENT_SELECT,
@@ -237,7 +243,8 @@ export async function addEnrollment(
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    // Synthetic enrollment is provisioned atomically with its owner, never through a public request.
+    where: { id: userId, ...REAL_PARTICIPANT_WHERE },
     select: { id: true },
   });
   if (!user) {
@@ -316,7 +323,7 @@ export async function updateEnrollmentRole(
   return prisma.$transaction(async (tx) => {
     await lockCourseEnrollmentMutations(tx, courseId);
     const existing = await tx.enrollment.findFirst({
-      where: { id: enrollmentId, courseId },
+      where: { id: enrollmentId, courseId, user: REAL_PARTICIPANT_WHERE },
     });
     if (!existing) {
       return { status: "404" } as const;
@@ -355,7 +362,7 @@ export async function deactivateEnrollment(courseId: string, enrollmentId: strin
   return prisma.$transaction(async (tx) => {
     await lockCourseEnrollmentMutations(tx, courseId);
     const existing = await tx.enrollment.findFirst({
-      where: { id: enrollmentId, courseId },
+      where: { id: enrollmentId, courseId, user: REAL_PARTICIPANT_WHERE },
     });
     if (!existing) {
       return { status: "404" } as const;

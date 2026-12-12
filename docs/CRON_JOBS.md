@@ -2,6 +2,10 @@
 
 Operational reference for EduAI's scheduled jobs: how to read them, run them, change when they fire, and add new ones.
 
+## Student Preview cleanup
+
+`student-preview-cleanup` runs every five minutes in the Core scheduler. It removes synthetic sessions and Core learning activity after expiry, instructor logout/revocation, or loss of teaching access. An ended lease still reserves the learner until extension cleanup is confirmed. Session validation checks access on request; it does not wait for cron.
+
 **Related docs**
 - Data lifecycle spec (retention schedules, shell script bodies): [`docs/implementations/EduAI_CronJob_DataLifecycle_Spec.md`](implementations/EduAI_CronJob_DataLifecycle_Spec.md)
 - Local dry-run testing: [`docs/implementations/server-backup-cron-local-testing.md`](implementations/server-backup-cron-local-testing.md)

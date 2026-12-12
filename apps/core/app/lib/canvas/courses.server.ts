@@ -198,6 +198,13 @@ export async function upsertCoreCourseFromCanvas(
     // idempotent and race-safe, so newly synced courses always converge on a
     // default question bank even when concurrent first syncs race here.
     await ensureDefaultBank(course.id, db);
+    const { courseTestStudentsEnabled, ensureCourseTestStudent } =
+      await import("~/lib/courses/test-student.server");
+    if (courseTestStudentsEnabled()) {
+      // Standalone Canvas syncs need their own transaction to hold the course lock through enrollment.
+      if (db === prisma) await prisma.$transaction((tx) => ensureCourseTestStudent(tx, course.id));
+      else await ensureCourseTestStudent(db, course.id);
+    }
     // #1624: a default bank is not enough to author against — Question Maker
     // also requires a topic. Provisioning runs later and asynchronously, so the
     // fallback is created here, up front, rather than leaving a window where a

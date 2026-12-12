@@ -27,6 +27,12 @@
 
 ## Purpose
 
+The [preview lease integration test](apps/core/app/tests/integration/student-preview-lease.integration.test.ts) uses PostgreSQL and a signed Better Auth learner cookie to verify teaching access, exclusive ownership, absolute expiry, parent-session revocation and Core activity cleanup.
+
+The [preview switch integration test](apps/core/app/tests/integration/student-preview-switch.integration.test.ts) follows the cookies returned by Better Auth. Exit restores the original instructor session; sign-out invalidates both sessions. A learner cookie alone cannot restore the instructor.
+
+The [course test student integration test](apps/core/app/tests/integration/course-test-student.integration.test.ts) checks repeated provisioning, the credential-free student enrollment, and cleanup on course deletion against PostgreSQL.
+
 This file is the canonical test inventory for the EduAI monorepo. It tracks every test suite across all apps and packages — what exists, what it covers, and what is still missing.
 
 It serves two purposes:

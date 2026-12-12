@@ -26,6 +26,8 @@ import { getApiKeyRateLimitConfig } from "../api-keys/rate-limit";
 import { asJsonObject, asText } from "~/lib/json-value";
 import { fireAndForget } from "~/lib/logging.server";
 import { lastSignInSessionHooks } from "./last-sign-in.server";
+import { livePreviewLease, revokePreviewLease } from "./student-preview-lease.server";
+import { studentPreviewPlugin } from "./student-preview-plugin.server";
 import { recordAuthEvent } from "./auth-events.server";
 import { redeemPendingSelfEnrollments } from "~/lib/courses/pending-self-enrollment.server";
 import { isSmtpConfigured, sendEmail } from "../email/mailer.server";
@@ -57,9 +59,11 @@ const API_KEY_MANAGEMENT_PATHS = new Set([
 const returnedSessionSchema = z.object({
   user: z.object({
     isActive: z.boolean().optional(),
+    isTestStudent: z.boolean().optional(),
+    id: z.string().optional(),
     emailVerified: z.boolean().optional(),
   }),
-  session: z.object({ token: z.string().min(1) }).nullish(),
+  session: z.object({ token: z.string().min(1), id: z.string().optional() }).nullish(),
 });
 
 // SMTP-less environments (E2E stack, local dev without SMTP) cannot complete
@@ -253,6 +257,7 @@ export const auth = betterAuth({
     },
   },
   plugins: [
+    studentPreviewPlugin,
     apiKey({
       apiKeyHeaders: ["x-api-key"],
       // Default: enableSessionForAPIKeys is false — x-api-key does not auto-mock
@@ -331,6 +336,29 @@ export const auth = betterAuth({
     // imports prisma + the logging facade, neither of which imports this file —
     // no cycle.
     before: createAuthMiddleware(async (ctx) => {
+      // A preview cookie grants learning access, never account management. Sign-out invalidates
+      // both logins, unlike Exit, which restores the verified parent session.
+      if (ctx.path !== "/get-session" && ctx.headers?.get("cookie")) {
+        const current = await getSessionFromCtx(ctx);
+        if (current?.user.isTestStudent === true) {
+          if (ctx.path === "/sign-out") {
+            const lease = await prisma.studentPreviewSession.findUnique({
+              where: { testSessionId: current.session.id },
+            });
+            if (lease) {
+              if (lease.instructorSessionId)
+                await prisma.session.deleteMany({
+                  where: { id: lease.instructorSessionId, userId: lease.instructorUserId },
+                });
+              await revokePreviewLease(lease.id);
+            }
+          } else if (ctx.path !== "/student-view/stop") {
+            throw new APIError("FORBIDDEN", {
+              message: "Account changes are unavailable in student preview",
+            });
+          }
+        }
+      }
       // #1728: shut the emailOTP endpoints this deployment does not use.
       if (isDisabledEmailOtpPath(ctx.path)) {
         throw new APIError("NOT_FOUND", { message: "Not found" });
@@ -568,6 +596,14 @@ export const auth = betterAuth({
       if (ctx.path !== "/get-session") return;
       const returned = returnedSessionSchema.safeParse(ctx.context.returned);
       if (!returned.success) return;
+      // No ordinary sign-in or lingering synthetic cookie is sufficient: require a live teaching session.
+      if (returned.data.user.isTestStudent) {
+        const id = returned.data.session?.id;
+        const userId = returned.data.user.id;
+        if (!id || !userId || !(await livePreviewLease(id, userId))) {
+          return ctx.json(null);
+        }
+      }
       const isBlocked =
         returned.data.user.isActive === false || returned.data.user.emailVerified === false;
       if (!isBlocked) return;
@@ -646,6 +682,8 @@ export const auth = betterAuth({
   },
   user: {
     additionalFields: {
+      // Only server-side course provisioning may mark this identity; never accept the marker from sign-up.
+      isTestStudent: { type: "boolean", required: false, input: false },
       // input: false — these are only ever set server-side (admin/invitation
       // flows), never accepted from the client on sign-up/update-user.
       role: {

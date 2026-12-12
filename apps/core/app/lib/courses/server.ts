@@ -34,6 +34,7 @@ import {
 } from "./duplicates.server";
 import { getCourseInstructors } from "./instructors.server";
 import { ensureDefaultBank } from "~/lib/question-banks/server";
+import { courseTestStudentsEnabled, ensureCourseTestStudent } from "./test-student.server";
 import { ensureCourseHasTopic, FALLBACK_TOPIC_NAME } from "~/lib/topics/fallback.server";
 import { LEARNER_TOPIC_WHERE } from "~/lib/topics/learner-view.server";
 import {
@@ -677,6 +678,7 @@ export async function createCourse(request: Request) {
       });
 
       await ensureDefaultBank(created.id, tx);
+      if (courseTestStudentsEnabled()) await ensureCourseTestStudent(tx, created.id);
 
       return created;
     });
@@ -744,6 +746,7 @@ async function restoreDeletedCourse(user: RbacUser, data: CreateCourseInput) {
         });
       }
       await ensureDefaultBank(target.id, tx);
+      if (courseTestStudentsEnabled()) await ensureCourseTestStudent(tx, target.id);
       return restored;
     });
   } catch (error: unknown) {

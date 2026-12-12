@@ -146,6 +146,9 @@ export async function createAdminCourse(actor: RbacUser, input: ToolInput) {
     });
     const { ensureDefaultBank } = await import("~/lib/question-banks/server");
     await ensureDefaultBank(created.id, tx);
+    const { courseTestStudentsEnabled, ensureCourseTestStudent } =
+      await import("~/lib/courses/test-student.server");
+    if (courseTestStudentsEnabled()) await ensureCourseTestStudent(tx, created.id);
     return created;
   });
 

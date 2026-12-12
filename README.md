@@ -2,6 +2,8 @@
 
 Monorepo for the EduAI platform — a suite of AI-powered educational tools built for UBC course delivery.
 
+Core's interactive Student Preview is still gated. Leave provisioning and switching disabled on shared deployments until AI Tutor can confirm cleanup before another instructor reuses a course's test student. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
+
 ## Repository structure
 
 Quick map of the monorepo. For the full layout, Core internals, routes, schema, and RBAC, see [`docs/ARCHITECTURE.md` §7](docs/ARCHITECTURE.md#7-codebase-walkthrough-where-to-look).
