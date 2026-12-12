@@ -84,6 +84,7 @@ import type { Activity, AiModel, SuggestedPrompt } from "../lib/types";
 import "~/styles/chat-markdown.css";
 import { randomId } from "@eduai/ui/runtime-env";
 import { MARKDOWN_STYLES } from "~/lib/markdown-styles";
+import { SHOW_CHAT_MODE_TOGGLE } from "~/lib/ui-flags";
 import { ProviderKeyGuideLink } from "~/components/settings/provider-account-notice";
 
 type ChatTab = "teach" | "guide" | "custom";
@@ -167,9 +168,6 @@ type StudentAiChatProps = {
 // catalog is available at all. The real default lives server-side (see
 // `aiModelPolicy.js` DEFAULT_TUTOR_MODEL) and is surfaced per-model via the
 // `isDefaultTutor` flag on each /ai-models entry — prefer that over this.
-// Temporarily hides the Teach me / Guide me toggle for students; flip to true to restore.
-const SHOW_CHAT_MODE_TOGGLE = false;
-
 const DEFAULT_MODEL_ID = "google:gemini-2.5-flash";
 
 /**
