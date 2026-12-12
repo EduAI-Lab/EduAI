@@ -78,6 +78,7 @@ import {
 import type { OCRJob, StoredQuestion } from "../../types/ocr";
 import { toast } from "sonner";
 import {
+  noTextDetectedMessage,
   validateQuestionUploadFile,
   validateQuestionUploadText,
 } from "../../utils/questionUploadLimits";
@@ -557,19 +558,22 @@ export const QuestionUploadDialog = ({
       setProgress(5);
 
       let text = "";
+      let kind: "pdf" | "image" | "text" = "text";
       if (isTextFile(file)) {
         text = await file.text();
         setProgress(70);
       } else if (isPdfFile(file)) {
+        kind = "pdf";
         text = await performPdfOcr(file, setProgress);
       } else if (isImageFile(file)) {
+        kind = "image";
         text = await performImageOcr(file, setProgress);
       } else {
         throw new Error("Unsupported file type. Please upload a PDF, image, or TXT file.");
       }
 
       if (!text.trim()) {
-        throw new Error("No text detected in the uploaded file.");
+        throw new Error(noTextDetectedMessage(kind));
       }
 
       const textError = validateQuestionUploadText(text);

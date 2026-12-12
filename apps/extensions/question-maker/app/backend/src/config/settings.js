@@ -125,8 +125,13 @@ export const config = {
   qmMaxExtractTextChars: positiveInt(process.env.QM_MAX_EXTRACT_TEXT_CHARS, 120_000),
   qmMaxExtractChunks: positiveInt(process.env.QM_MAX_EXTRACT_CHUNKS, 24),
   qmMaxExtractProviderCalls: qmAiProviderBudgets.qmMaxExtractProviderCalls,
-  qmExtractDeadlineMs: positiveInt(process.env.QM_EXTRACT_DEADLINE_MS, 180_000),
-  qmExtractConcurrency: positiveInt(process.env.QM_EXTRACT_CONCURRENCY, 3),
+  // A slow self-hosted model needs over two minutes to write out ~15 questions,
+  // so extraction sends about a page per call and runs several at once (#2371).
+  // The whole upload stays under prod Apache's 300s ProxyTimeout.
+  qmExtractChunkChars: positiveInt(process.env.QM_EXTRACT_CHUNK_CHARS, 2_000),
+  qmExtractDeadlineMs: positiveInt(process.env.QM_EXTRACT_DEADLINE_MS, 270_000),
+  qmExtractConcurrency: positiveInt(process.env.QM_EXTRACT_CONCURRENCY, 6),
+  qmExtractProviderTimeoutMs: positiveInt(process.env.QM_EXTRACT_PROVIDER_TIMEOUT_MS, 120_000),
   qmAiProviderTimeoutMs: positiveInt(process.env.QM_AI_PROVIDER_TIMEOUT_MS, 30_000),
   qmGenerateProviderTimeoutMs: positiveInt(process.env.QM_GENERATE_PROVIDER_TIMEOUT_MS, 120_000),
   qmGenerateDeadlineMs: positiveInt(process.env.QM_GENERATE_DEADLINE_MS, 240_000),

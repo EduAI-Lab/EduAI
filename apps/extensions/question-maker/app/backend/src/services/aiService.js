@@ -25,6 +25,12 @@ import {
   calculateQuestionTarget,
   extractedQuestionDedupeKey,
   deduplicateExtractedQuestions,
+  DEFAULT_EXTRACT_CHUNK_CHARS,
+  extractChunkLimitMessage,
+  extractDeadlineMessage,
+  extractProviderCallLimitMessage,
+  extractProviderTimeoutMessage,
+  extractTextTooLargeMessage,
 } from "./extractionUtils.js";
 
 const AI_PROVIDERS = {
@@ -39,9 +45,13 @@ const configuredPositiveInt = (value, fallback) =>
 const qmMaxExtractTextChars = () => configuredPositiveInt(config.qmMaxExtractTextChars, 120_000);
 const qmMaxExtractChunks = () => configuredPositiveInt(config.qmMaxExtractChunks, 24);
 const qmMaxExtractProviderCalls = () => configuredPositiveInt(config.qmMaxExtractProviderCalls, 36);
-const qmExtractDeadlineMs = () => configuredPositiveInt(config.qmExtractDeadlineMs, 180_000);
-const qmExtractConcurrency = () => configuredPositiveInt(config.qmExtractConcurrency, 3);
+const qmExtractChunkChars = () =>
+  configuredPositiveInt(config.qmExtractChunkChars, DEFAULT_EXTRACT_CHUNK_CHARS);
+const qmExtractDeadlineMs = () => configuredPositiveInt(config.qmExtractDeadlineMs, 270_000);
+const qmExtractConcurrency = () => configuredPositiveInt(config.qmExtractConcurrency, 6);
 const qmAiProviderTimeoutMs = () => configuredPositiveInt(config.qmAiProviderTimeoutMs, 30_000);
+const qmExtractProviderTimeoutMs = () =>
+  configuredPositiveInt(config.qmExtractProviderTimeoutMs, 120_000);
 
 const extractionBudgetError = (message, status = 413, code = "QM_EXTRACT_LIMIT") => {
   const error = new Error(message);
@@ -389,7 +399,7 @@ const extractQuestionsWithEduAI = async (
   const maxTextChars = qmMaxExtractTextChars();
   if (typeof text !== "string" || text.length > maxTextChars) {
     throw extractionBudgetError(
-      `OCR text cannot exceed ${maxTextChars.toLocaleString()} characters`,
+      extractTextTooLargeMessage(typeof text === "string" ? text.length : undefined, maxTextChars),
       413,
       "QM_EXTRACT_TEXT_TOO_LARGE",
     );
@@ -406,11 +416,11 @@ const extractQuestionsWithEduAI = async (
     typeof course?.coreCourseId === "string" && course.coreCourseId.trim()
       ? course.coreCourseId.trim()
       : undefined;
-  const { chunks, blockCountsPerChunk } = chunkByQuestionBlocks(text, 5000);
+  const { chunks, blockCountsPerChunk } = chunkByQuestionBlocks(text, qmExtractChunkChars());
   const maxChunks = qmMaxExtractChunks();
   if (chunks.length > maxChunks) {
     throw extractionBudgetError(
-      `OCR text produces ${chunks.length} chunks; the maximum is ${maxChunks}`,
+      extractChunkLimitMessage(chunks.length, maxChunks),
       413,
       "QM_EXTRACT_CHUNK_LIMIT",
     );
@@ -420,7 +430,7 @@ const extractQuestionsWithEduAI = async (
   let providerCalls = 0;
   const maxProviderCalls = qmMaxExtractProviderCalls();
   const deadlineMs = qmExtractDeadlineMs();
-  const providerTimeoutMs = qmAiProviderTimeoutMs();
+  const providerTimeoutMs = qmExtractProviderTimeoutMs();
   const extracted = [];
 
   // Fetch topics for the course to include in the prompt
@@ -516,15 +526,11 @@ ${chunk}
       const elapsedMs = Date.now() - extractionStartedAt;
       const remainingMs = deadlineMs - elapsedMs;
       if (remainingMs <= 0) {
-        throw extractionBudgetError(
-          "Question extraction exceeded its time limit; try a smaller upload",
-          504,
-          "QM_EXTRACT_DEADLINE",
-        );
+        throw extractionBudgetError(extractDeadlineMessage(deadlineMs), 504, "QM_EXTRACT_DEADLINE");
       }
       if (providerCalls >= maxProviderCalls) {
         throw extractionBudgetError(
-          "Question extraction reached its provider-call limit; try a smaller upload",
+          extractProviderCallLimitMessage(maxProviderCalls),
           429,
           "QM_EXTRACT_PROVIDER_CALL_LIMIT",
         );
@@ -551,11 +557,13 @@ ${chunk}
       const questions = await withTimeout(
         questionsPromise,
         callTimeoutMs,
-        extractionBudgetError(
-          "Question extraction provider timed out; try a smaller upload",
-          504,
-          "QM_EXTRACT_DEADLINE",
-        ),
+        callTimeoutMs < providerTimeoutMs
+          ? extractionBudgetError(extractDeadlineMessage(deadlineMs), 504, "QM_EXTRACT_DEADLINE")
+          : extractionBudgetError(
+              extractProviderTimeoutMessage(callTimeoutMs),
+              504,
+              "QM_EXTRACT_PROVIDER_TIMEOUT",
+            ),
       );
       return questions.map((question) => sanitizeEduAIQuestion(question)).filter(Boolean);
     };
@@ -567,6 +575,16 @@ ${chunk}
       }
       return sanitized;
     } catch (error) {
+      // The upload still had time left, but this one call ran past its own
+      // timeout. The simplified retry prompt asks for the same output, so it
+      // would be just as slow (#2371).
+      if (isQmAiDeadlineError(error) && error.timeoutBoundary === "provider_timeout") {
+        throw extractionBudgetError(
+          extractProviderTimeoutMessage(error.timeoutMs ?? providerTimeoutMs),
+          504,
+          "QM_EXTRACT_PROVIDER_TIMEOUT",
+        );
+      }
       if (
         isQmAiDeadlineError(error) ||
         (typeof error?.code === "string" && error.code.startsWith("QM_EXTRACT_"))
@@ -624,11 +642,7 @@ ${chunk}
     // The request deadline aborts with a generic AI error; on an upload the
     // useful advice is to send less text.
     if (isQmAiDeadlineError(error) && Number.isFinite(deadlineAt) && deadlineAt <= Date.now()) {
-      throw extractionBudgetError(
-        "Question extraction exceeded its time limit; try a smaller upload",
-        504,
-        "QM_EXTRACT_DEADLINE",
-      );
+      throw extractionBudgetError(extractDeadlineMessage(deadlineMs), 504, "QM_EXTRACT_DEADLINE");
     }
     throw error;
   }
@@ -914,7 +928,7 @@ export const extractQuestionsFromText = async (
   const maxTextChars = qmMaxExtractTextChars();
   if (typeof rawText === "string" && rawText.length > maxTextChars) {
     throw extractionBudgetError(
-      `OCR text cannot exceed ${maxTextChars.toLocaleString()} characters`,
+      extractTextTooLargeMessage(rawText.length, maxTextChars),
       413,
       "QM_EXTRACT_TEXT_TOO_LARGE",
     );
@@ -925,7 +939,7 @@ export const extractQuestionsFromText = async (
   }
   if (normalized.length > maxTextChars) {
     throw extractionBudgetError(
-      `OCR text cannot exceed ${maxTextChars.toLocaleString()} characters`,
+      extractTextTooLargeMessage(normalized.length, maxTextChars),
       413,
       "QM_EXTRACT_TEXT_TOO_LARGE",
     );

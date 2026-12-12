@@ -61,7 +61,13 @@ import {
   qmAiUserRateLimit,
   validateGenerationBudget,
 } from "../middleware/aiAdmission.js";
-import { chunkByQuestionBlocks, normalizeExtractText } from "../services/extractionUtils.js";
+import {
+  chunkByQuestionBlocks,
+  DEFAULT_EXTRACT_CHUNK_CHARS,
+  extractChunkLimitMessage,
+  extractTextTooLargeMessage,
+  normalizeExtractText,
+} from "../services/extractionUtils.js";
 import { QUESTION_TYPES, toQuestionType } from "../utils/questionType.js";
 
 const router = express.Router();
@@ -90,17 +96,20 @@ const extractAdmission = qmAiProviderCallAdmission({
       return {
         status: 413,
         code: "QM_EXTRACT_TEXT_TOO_LARGE",
-        message: `OCR text cannot exceed ${maxTextChars.toLocaleString()} characters`,
+        message: extractTextTooLargeMessage(text.length, maxTextChars),
       };
     }
 
-    const { chunks } = chunkByQuestionBlocks(normalizeExtractText(text), 5000);
+    const { chunks } = chunkByQuestionBlocks(
+      normalizeExtractText(text),
+      positiveConfigInt(config.qmExtractChunkChars, DEFAULT_EXTRACT_CHUNK_CHARS),
+    );
     const maxChunks = positiveConfigInt(config.qmMaxExtractChunks, 24);
     if (chunks.length > maxChunks) {
       return {
         status: 413,
         code: "QM_EXTRACT_CHUNK_LIMIT",
-        message: `OCR text produces ${chunks.length} chunks; the maximum is ${maxChunks}`,
+        message: extractChunkLimitMessage(chunks.length, maxChunks),
       };
     }
 
@@ -115,7 +124,7 @@ const extractAdmission = qmAiProviderCallAdmission({
   getCost: (req) => req.aiAdmission.providerCalls,
   // Uploads fan out into several provider calls, so they get their own
   // deadline instead of the shared 90 s AI default (#2344).
-  getDeadlineMs: () => config.qmExtractDeadlineMs ?? 180_000,
+  getDeadlineMs: () => config.qmExtractDeadlineMs ?? 270_000,
 });
 
 /** Reject a TA editing/deleting a question they did not create (§19, #312). */

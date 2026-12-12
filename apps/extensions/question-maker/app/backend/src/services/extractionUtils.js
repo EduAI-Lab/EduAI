@@ -48,6 +48,42 @@ export const calculateQuestionTarget = (chunk) => {
   return Math.max(3, Math.min(12, estimated));
 };
 
+// User-facing extraction limit messages, shared by the route's admission check
+// and the service so both say the same thing.
+const FEWER_PAGES = "Upload fewer pages at a time.";
+
+/** Message for an upload whose text is over the character limit. */
+export const extractTextTooLargeMessage = (length, maxChars) =>
+  Number.isInteger(length)
+    ? `This upload has ${length.toLocaleString("en-US")} characters of text, and the limit is ${maxChars.toLocaleString("en-US")}. ${FEWER_PAGES}`
+    : `This upload has more than ${maxChars.toLocaleString("en-US")} characters of text. ${FEWER_PAGES}`;
+
+/** Message for an upload that splits into more extraction calls than allowed. */
+export const extractChunkLimitMessage = (chunkCount, maxChunks) =>
+  `This upload is too long to extract at once: it splits into ${chunkCount} parts, and the limit is ${maxChunks}. ${FEWER_PAGES}`;
+
+/** Message for an upload that used up its extraction provider calls. */
+export const extractProviderCallLimitMessage = (maxCalls) =>
+  `Question extraction used all ${maxCalls} of its AI calls before finishing. ${FEWER_PAGES}`;
+
+/** Formats a timeout as "90 seconds" or "4.5 minutes". */
+export const formatExtractDuration = (ms) => {
+  if (ms < 120_000) return `${Math.round(ms / 1000)} seconds`;
+  const minutes = Math.round(ms / 6_000) / 10;
+  return `${minutes} minutes`;
+};
+
+/** Message for an upload that ran past its whole-upload deadline. */
+export const extractDeadlineMessage = (deadlineMs) =>
+  `Question extraction ran out of time after ${formatExtractDuration(deadlineMs)}. ${FEWER_PAGES}`;
+
+/** Message for one extraction call that ran past its own timeout. */
+export const extractProviderTimeoutMessage = (timeoutMs) =>
+  `The AI model took more than ${formatExtractDuration(timeoutMs)} to read one part of this upload. Try again, or upload fewer pages at a time.`;
+
+/** Characters of OCR text per extraction call, about one exam page (#2371). */
+export const DEFAULT_EXTRACT_CHUNK_CHARS = 2_000;
+
 /**
  * Chunks text by question blocks so no multipart question is split across chunks.
  * If no block boundaries are found, falls back to fixed-size chunking.
