@@ -308,7 +308,8 @@ Additional variables read by `app/backend/src/**` (all optional; defaults live i
 | `USER_ROW_CACHE_TTL_MS` / `USER_ROW_CACHE_MAX` | `900000` / `5000` | Memoizes the FK-integrity `users` upsert on side-effect-free reads. `0` disables it for reads; mutating requests always upsert |
 | `CORE_MIRROR_THROTTLE_MS` | — | Minimum interval between Core mirror refreshes |
 | `CORE_PUBLIC_ORIGIN` | — | Public Core origin used when building browser-facing links behind a proxy |
-| `QM_MAX_EXTRACT_TEXT_CHARS` / `QM_MAX_EXTRACT_CHUNKS` / `QM_MAX_EXTRACT_PROVIDER_CALLS` / `QM_EXTRACT_DEADLINE_MS` / `QM_EXTRACT_CONCURRENCY` | `120000` / `24` / `36` / `180000` / `3` | OCR-extraction budgets |
+| `QM_MAX_EXTRACT_TEXT_CHARS` / `QM_MAX_EXTRACT_CHUNKS` / `QM_MAX_EXTRACT_PROVIDER_CALLS` / `QM_EXTRACT_DEADLINE_MS` / `QM_EXTRACT_CONCURRENCY` | `120000` / `24` / `36` / `270000` / `6` | OCR-extraction budgets; keep the deadline below Apache's 300000ms proxy timeout |
+| `QM_EXTRACT_CHUNK_CHARS` / `QM_EXTRACT_PROVIDER_TIMEOUT_MS` | `2000` / `120000` | OCR text sent per extraction call (about a page) and each extraction call's deadline |
 | `QM_AI_PROVIDER_TIMEOUT_MS` / `QM_AI_OPERATION_DEADLINE_MS` / `QM_AI_PROVIDER_CALL_LIMIT` | `30000` / — / — | Per-call and per-operation AI deadlines and call ceilings |
 | `QM_GENERATE_PROVIDER_TIMEOUT_MS` / `QM_GENERATE_DEADLINE_MS` | `120000` / `240000` | Separate provider-call and overall deadlines for main question generation, including a possible JSON-repair call. These leave other AI-operation budgets unchanged. Keep the overall deadline below the web proxy's 300000ms timeout. |
 | `QM_AI_RATE_LIMIT_WINDOW_MS` / `QM_AI_RATE_LIMIT_MAX` | `900000` / `60` | Caller-keyed AI quota |
