@@ -15,12 +15,14 @@ export const parseQmAiProviderBudgets = (env = process.env) => {
   const qmMaxExtractProviderCalls = positiveInt(env.QM_MAX_EXTRACT_PROVIDER_CALLS, 36);
   return {
     qmMaxExtractProviderCalls,
-    // Every extraction call may make one JSON-repair call. A fresh caller must
-    // therefore be able to reserve the full worst case for one extraction.
-    // The default also admits three ten-question progressive generation requests.
+    // Every extraction call may make one JSON-repair call, so one upload can
+    // reserve twice its call cap. Reservations are held for the whole window,
+    // so the default admits three worst-case uploads: an upload that fails and
+    // two retries (#2371). The 90 floor admits three ten-question progressive
+    // generation requests.
     qmAiProviderCallLimit: positiveInt(
       env.QM_AI_PROVIDER_CALL_LIMIT,
-      Math.max(qmMaxExtractProviderCalls * 2, 90),
+      Math.max(qmMaxExtractProviderCalls * 2 * 3, 90),
     ),
   };
 };
@@ -125,8 +127,13 @@ export const config = {
   qmMaxExtractTextChars: positiveInt(process.env.QM_MAX_EXTRACT_TEXT_CHARS, 120_000),
   qmMaxExtractChunks: positiveInt(process.env.QM_MAX_EXTRACT_CHUNKS, 24),
   qmMaxExtractProviderCalls: qmAiProviderBudgets.qmMaxExtractProviderCalls,
-  qmExtractDeadlineMs: positiveInt(process.env.QM_EXTRACT_DEADLINE_MS, 180_000),
-  qmExtractConcurrency: positiveInt(process.env.QM_EXTRACT_CONCURRENCY, 3),
+  // A slow self-hosted model needs over two minutes to write out ~15 questions,
+  // so extraction sends about a page per call and runs several at once (#2371).
+  // The whole upload stays under prod Apache's 300s ProxyTimeout.
+  qmExtractChunkChars: positiveInt(process.env.QM_EXTRACT_CHUNK_CHARS, 2_000),
+  qmExtractDeadlineMs: positiveInt(process.env.QM_EXTRACT_DEADLINE_MS, 270_000),
+  qmExtractConcurrency: positiveInt(process.env.QM_EXTRACT_CONCURRENCY, 6),
+  qmExtractProviderTimeoutMs: positiveInt(process.env.QM_EXTRACT_PROVIDER_TIMEOUT_MS, 120_000),
   qmAiProviderTimeoutMs: positiveInt(process.env.QM_AI_PROVIDER_TIMEOUT_MS, 30_000),
   qmGenerateProviderTimeoutMs: positiveInt(process.env.QM_GENERATE_PROVIDER_TIMEOUT_MS, 120_000),
   qmGenerateDeadlineMs: positiveInt(process.env.QM_GENERATE_DEADLINE_MS, 240_000),
