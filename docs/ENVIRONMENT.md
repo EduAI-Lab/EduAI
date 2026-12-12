@@ -6,6 +6,8 @@ Reference for every `.env.example` file in the monorepo: what it's for, which me
 
 Leave `STUDENT_PREVIEW_PROVISIONING` and `STUDENT_PREVIEW_INTERACTIVE` unset on shared deployments until cleanup and analytics isolation are available in both Core and AI Tutor. Provisioning alone does not enable interactive preview. With the new schema installed, `npm run db:backfill:test-students -w edu-ai -- --dry-run` reports missing learners without modifying courses. `--apply` requires `STUDENT_PREVIEW_PROVISIONING=1` and a deliberately selected `DATABASE_URL`.
 
+For preview reuse, Core needs `AI_TUTOR_SERVER_URL` and a matching server-only `EDUAI_API_KEY` in both services. Apply the Tutor write-fence migration before testing reuse. Missing configuration, a failed request, or a receipt for another lease leaves the course locked; the cleanup job retries. Neither flag is required for cleanup.
+
 ## How env files get created
 
 `npm install` at the repo root runs `scripts/setup-env.js` as a `postinstall` hook. On a clean clone it copies each `.env.example` below to its real `.env` (and `.env.test.example` to `.env.test` where that file exists — see [Test env files](#test-env-files)). If the `.env` already exists, it instead merges in any *new* keys added to `.env.example` since your last `npm install`, appending them under a `# Added by setup-env.js` marker — it never overwrites values you've already set.

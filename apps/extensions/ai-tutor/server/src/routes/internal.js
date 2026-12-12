@@ -5,11 +5,30 @@
  * from the global `/api` auth gate in app.js.
  */
 import express from "express";
+import { z } from "zod";
+import { purgeTutorPreview } from "../services/previewWriteFence.js";
 import { prisma } from "../config/database.js";
 import { requireServiceKey } from "../middleware/serviceAuth.js";
 import { clearEnrollmentSyncThrottle } from "../services/enrollmentSync.js";
 
 const router = express.Router();
+
+const previewIdentity = z.object({
+  leaseId: z.string().min(1).max(128),
+  courseId: z.string().min(1).max(128),
+  testUserId: z.string().min(1).max(128),
+});
+
+// Only Core may request a purge. Returning the identity after commit lets Core reject stale or unrelated receipts.
+router.delete("/internal/student-preview/:leaseId", requireServiceKey, async (req, res, next) => {
+  const parsed = previewIdentity.safeParse({ ...req.body, leaseId: req.params.leaseId });
+  if (!parsed.success) return res.status(400).json({ error: "Invalid preview identity" });
+  try {
+    return res.json(await purgeTutorPreview(parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
 
 /**
  * DELETE /api/internal/courses/:coreOfferingId — cascade-delete AI Tutor's local

@@ -1,8 +1,10 @@
 /** Core owns preview authorization. A test account or enrollment by itself is never a login. */
 import { randomBytes } from "node:crypto";
+import { ForbiddenError } from "@eduai/types";
+import { z } from "zod";
 import prisma from "~/lib/prisma.server";
 import { ensureCourseTestStudent } from "~/lib/courses/test-student.server";
-import { lockCourseEnrollmentMutations } from "~/lib/courses/enrollments.server";
+import { lockCourseEnrollmentMutations, type TxClient } from "~/lib/courses/enrollments.server";
 
 const MAX_AGE_MS = 120 * 60 * 1000;
 
@@ -59,9 +61,13 @@ export async function acquirePreviewLease(instructorSessionId: string, courseId:
 }
 
 /** Validate live parent session and teaching authority on each synthetic session read, not just at entry. */
-export async function livePreviewLease(sessionId: string, testUserId: string) {
+export async function livePreviewLease(
+  sessionId: string,
+  testUserId: string,
+  db: TxClient = prisma,
+) {
   const now = new Date();
-  const lease = await prisma.studentPreviewSession.findFirst({
+  const lease = await db.studentPreviewSession.findFirst({
     where: {
       testSessionId: sessionId,
       testUserId,
@@ -77,10 +83,10 @@ export async function livePreviewLease(sessionId: string, testUserId: string) {
         user: { isTestStudent: false, emailVerified: true, isActive: true },
       },
     },
-    select: { courseId: true, instructorUserId: true, expiresAt: true },
+    select: { id: true, courseId: true, instructorUserId: true, expiresAt: true },
   });
   if (!lease) return null;
-  const course = await prisma.course.findFirst({
+  const course = await db.course.findFirst({
     where: {
       id: lease.courseId,
       deletedAt: null,
@@ -98,13 +104,86 @@ export async function livePreviewLease(sessionId: string, testUserId: string) {
     select: { name: true },
   });
   return course
-    ? { courseId: lease.courseId, courseName: course.name, expiresAt: lease.expiresAt }
+    ? {
+        leaseId: lease.id,
+        courseId: lease.courseId,
+        courseName: course.name,
+        expiresAt: lease.expiresAt,
+      }
     : null;
+}
+
+/** Capture this from the authenticated request, never from the request body or the current course owner. */
+export type PreviewWriter = { sessionId: string; testUserId: string };
+
+/** Serialize just the final DB write with exit; never hold the course lock while calling an AI provider. */
+export function writeWithPreviewSession<T>(
+  writer: PreviewWriter,
+  write: (tx: TxClient) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    const lease = await tx.studentPreviewSession.findUnique({
+      where: { testSessionId: writer.sessionId },
+      select: { courseId: true },
+    });
+    if (!lease) throw new ForbiddenError("Student preview ended");
+    await lockCourseEnrollmentMutations(tx, lease.courseId);
+    if (!(await livePreviewLease(writer.sessionId, writer.testUserId, tx)))
+      throw new ForbiddenError("Student preview ended");
+    return write(tx);
+  });
+}
+
+const cleanupReceipt = z.object({
+  leaseId: z.string(),
+  courseId: z.string(),
+  testUserId: z.string(),
+});
+
+/** Retry only an already-wiped lease. Missing Tutor configuration, transport errors and stale receipts leave it locked. */
+export async function retryPreviewCleanup(id: string): Promise<boolean> {
+  const url = process.env.AI_TUTOR_SERVER_URL?.trim();
+  const key = process.env.EDUAI_API_KEY?.trim();
+  if (!url || !key) return false;
+  const lease = await prisma.studentPreviewSession.findFirst({
+    where: { id, endedAt: { not: null } },
+    select: { courseId: true, testUserId: true },
+  });
+  if (!lease) return false;
+  try {
+    // Never forward the service key on a redirect. A 2xx or a not-found response is not proof of erasure.
+    const response = await fetch(
+      `${url.replace(/\/$/, "")}/api/internal/student-preview/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(lease),
+      },
+    );
+    if (response.status !== 200) return false;
+    const receipt = cleanupReceipt.safeParse(await response.json());
+    if (
+      !receipt.success ||
+      receipt.data.leaseId !== id ||
+      receipt.data.courseId !== lease.courseId ||
+      receipt.data.testUserId !== lease.testUserId
+    )
+      return false;
+  } catch {
+    return false;
+  }
+  // A delayed acknowledgment must never release the next instructor's lock.
+  const result = await prisma.studentPreviewSession.deleteMany({
+    where: { id, ...lease, endedAt: { not: null } },
+  });
+  return result.count === 1;
 }
 
 /** Revoke and wipe Core-owned learning records; retain the lease as a fence until Tutor has purged its data. */
 export async function revokePreviewLease(id: string) {
-  return prisma.$transaction(async (tx) => {
+  const revoked = await prisma.$transaction(async (tx) => {
     const lease = await tx.studentPreviewSession.findUnique({ where: { id } });
     if (!lease) return null;
     await lockCourseEnrollmentMutations(tx, lease.courseId);
@@ -131,6 +210,8 @@ export async function revokePreviewLease(id: string) {
     await tx.userProviderSettings.deleteMany({ where });
     return { id, courseId: lease.courseId, testUserId: lease.testUserId };
   });
+  if (revoked) await retryPreviewCleanup(id);
+  return revoked;
 }
 
 /** Reap abandoned sessions even when logout never reached Core (closed browser, expiry, or revocation). */
@@ -139,18 +220,27 @@ export async function reapInvalidPreviewLeases(signal?: AbortSignal) {
   let revoked = 0;
   for (;;) {
     signal?.throwIfAborted();
-    const rows: { id: string; testSessionId: string | null; testUserId: string }[] =
-      await prisma.studentPreviewSession.findMany({
-        // Keyset pagination remains valid when earlier leases are revoked during this sweep.
-        where: after ? { endedAt: null, id: { gt: after } } : { endedAt: null },
-        orderBy: { id: "asc" },
-        take: 100,
-        select: { id: true, testSessionId: true, testUserId: true },
-      });
+    const rows: {
+      id: string;
+      endedAt: Date | null;
+      testSessionId: string | null;
+      testUserId: string;
+    }[] = await prisma.studentPreviewSession.findMany({
+      // Keyset pagination remains valid when earlier leases are revoked during this sweep.
+      where: { id: after ? { gt: after } : undefined },
+      orderBy: { id: "asc" },
+      take: 100,
+      select: { id: true, endedAt: true, testSessionId: true, testUserId: true },
+    });
     if (!rows.length) return revoked;
     for (const row of rows) {
       signal?.throwIfAborted();
-      if (!row.testSessionId || !(await livePreviewLease(row.testSessionId, row.testUserId))) {
+      if (row.endedAt) {
+        await retryPreviewCleanup(row.id);
+      } else if (
+        !row.testSessionId ||
+        !(await livePreviewLease(row.testSessionId, row.testUserId))
+      ) {
         if (await revokePreviewLease(row.id)) revoked++;
       }
       after = row.id;

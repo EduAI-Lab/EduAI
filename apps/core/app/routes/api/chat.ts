@@ -198,6 +198,7 @@ import {
   type AdminChatToolRegistry,
 } from "~/lib/agent-tools";
 import prisma from "~/lib/prisma.server";
+import { writeWithPreviewSession } from "~/lib/auth/student-preview-lease.server";
 import { enqueueQuestionGeneration, isEnqueueRequested } from "~/lib/queue/chat-producer.server";
 import { httpStatusForEnqueueError } from "~/lib/queue/errors.server";
 import { QueueFullError } from "~/lib/queue/queue-stats.server";
@@ -852,6 +853,10 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         }
 
+        // Capture the login before any asynchronous model work. A permanent learner ID is shared across previews.
+        const previewWriter = session.user.isTestStudent
+          ? { sessionId: session.session.id, testUserId: session.user.id }
+          : null;
         if (previewCourseId) {
           if (
             isServiceKeyCaller ||
@@ -1372,7 +1377,8 @@ export async function action({ request }: ActionFunctionArgs) {
         // return a durable job id instead of streaming. Placed after the same course
         // access gate as sync chat so an enqueue can never bypass authz. Normal chat
         // skips this entirely; the dispatch worker (#168) drains it later.
-        if (!previewCourseId && isEnqueueRequested()) {
+        // Queue workers do not carry a browser lease; handle preview turns inline instead.
+        if (!previewCourseId && !previewWriter && isEnqueueRequested()) {
           try {
             const { jobId, queuePosition, queueDepth } = await enqueueQuestionGeneration({
               body,
@@ -1444,6 +1450,11 @@ export async function action({ request }: ActionFunctionArgs) {
         // run the model against the incoming messages only.
         const ephemeral = isServiceKeyCaller || Boolean(previewCourseId);
 
+        const createThread = (data: Prisma.ChatUncheckedCreateInput) =>
+          previewWriter
+            ? writeWithPreviewSession(previewWriter, (tx) => tx.chat.create({ data }))
+            : prisma.chat.create({ data });
+
         // A new chat is titled from its first user message (#2302).
         const autoTitle = titleFromFirstMessage(
           messageDisplayText(normalizedIncomingMessages.find((m) => m.role === "user")),
@@ -1461,15 +1472,13 @@ export async function action({ request }: ActionFunctionArgs) {
               });
             }
           } else if (trimmedSystemPrompt) {
-            chat = await prisma.chat.create({
-              data: {
-                userId: actingUser.id,
-                chatbotType: expectedChatbotType,
-                courseId: effectiveCourseId,
-                systemPrompt: trimmedSystemPrompt,
-                adhdAssist,
-                title: autoTitle,
-              },
+            chat = await createThread({
+              userId: actingUser.id,
+              chatbotType: expectedChatbotType,
+              courseId: effectiveCourseId,
+              systemPrompt: trimmedSystemPrompt,
+              adhdAssist,
+              title: autoTitle,
             });
           }
         }
@@ -1523,15 +1532,13 @@ export async function action({ request }: ActionFunctionArgs) {
         }
 
         if (!chat && shouldCreateChat && !ephemeral) {
-          chat = await prisma.chat.create({
-            data: {
-              userId: actingUser.id,
-              chatbotType: expectedChatbotType,
-              courseId: effectiveCourseId,
-              systemPrompt: trimmedSystemPrompt,
-              adhdAssist,
-              title: autoTitle,
-            },
+          chat = await createThread({
+            userId: actingUser.id,
+            chatbotType: expectedChatbotType,
+            courseId: effectiveCourseId,
+            systemPrompt: trimmedSystemPrompt,
+            adhdAssist,
+            title: autoTitle,
           });
           chatCreatedFresh = true;
         }
@@ -2263,11 +2270,12 @@ export async function action({ request }: ActionFunctionArgs) {
             retriedTurnUserId !== null && rows.some((row) => row.role === "assistant");
           const startsTurn = lateReplyMayLand && rows.some((row) => row.role === "user");
           // Otherwise a late partial for an older turn already sees a newer row and is skipped.
-          if (!replacesPartial && !startsTurn && !onlyAfterUserId) {
+          if (!previewWriter && !replacesPartial && !startsTurn && !onlyAfterUserId) {
             await prisma.chatMessage.createMany({ data: rows, skipDuplicates: true });
             return;
           }
           await appendChatMessagesLocked({
+            previewWriter,
             chatId: chat.id,
             rows,
             replacePartialOf: replacesPartial ? retriedTurnUserId : null,
@@ -3349,7 +3357,7 @@ export async function action({ request }: ActionFunctionArgs) {
         ) => {
           // regenerateOnly is a read-only content preview (#1246) — never logs
           // compliance telemetry for a toggled-preview turn.
-          if (regenerateOnly || previewCourseId) return;
+          if (regenerateOnly || previewCourseId || previewWriter) return;
           const trimmed = assistantText?.trim();
           if (!trimmed) return;
           const metrics = computeAdhdResponseMetrics(trimmed, {
@@ -3560,7 +3568,8 @@ export async function action({ request }: ActionFunctionArgs) {
         }) => {
           // An unpersisted regenerateOnly preview (#1246) never persists
           // routing/sustainability telemetry; a persisted variant is a real reply (#2212).
-          if (regenerateOnly && !persistRegeneratedVariant) return;
+          // Synthetic turns are not learner telemetry; do not enqueue a delayed write under a reusable ID.
+          if (previewWriter || (regenerateOnly && !persistRegeneratedVariant)) return;
           await persistAiInteractionTelemetry({
             userId: actingUser.id,
             courseId: effectiveCourseId,

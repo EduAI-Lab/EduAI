@@ -1,4 +1,5 @@
 import prisma from "~/lib/prisma.server";
+import type { Prisma } from "@prisma/client";
 import {
   DEFAULT_ACCOUNT_PREFERENCES,
   resolveSelectedCourse,
@@ -35,6 +36,7 @@ function rowToPreferences(row: {
 export async function getUserPreference(
   userId: string,
   availableCourseCodes: readonly string[],
+  readOnly = false,
 ): Promise<ChatPreferences> {
   const row = await prisma.userPreference.findUnique({ where: { userId } });
   if (!row) {
@@ -47,7 +49,10 @@ export async function getUserPreference(
     prefs.lastCourseCode &&
     resolveSelectedCourse(prefs.lastCourseCode, availableCourseCodes) === null
   ) {
-    return saveUserPreference(userId, { lastCourseCode: null });
+    // Synthetic loader reads lack a write lease. Clear the stale selection in the result only.
+    return readOnly
+      ? { ...prefs, lastCourseCode: null }
+      : saveUserPreference(userId, { lastCourseCode: null });
   }
 
   return prefs;
@@ -57,8 +62,9 @@ export async function getUserPreference(
 export async function saveUserPreference(
   userId: string,
   updates: PreferenceUpdates,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<ChatPreferences> {
-  const row = await prisma.userPreference.upsert({
+  const row = await db.userPreference.upsert({
     where: { userId },
     create: { userId, ...updates },
     update: updates,

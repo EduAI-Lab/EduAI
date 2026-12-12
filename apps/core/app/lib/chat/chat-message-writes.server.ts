@@ -1,6 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import prisma from "~/lib/prisma.server";
+import {
+  writeWithPreviewSession,
+  type PreviewWriter,
+} from "~/lib/auth/student-preview-lease.server";
 
 /** A stored cut-off reply's link to the user turn it answers (#2269). */
 const replyToSchema = z.object({ metadata: z.object({ replyTo: z.string() }) });
@@ -9,6 +13,8 @@ const replyToSchema = z.object({ metadata: z.object({ replyTo: z.string() }) });
 export const chatMessagesLockKey = (chatId: string) => `chat-messages:${chatId}`;
 
 export type LockedChatAppend = {
+  /** The originating browser session for synthetic learners, including interrupted stream callbacks. */
+  previewWriter?: PreviewWriter | null;
   chatId: string;
   rows: Prisma.ChatMessageCreateManyInput[];
   /** Deletes the saved partial reply to this user message in the same write. */
@@ -26,8 +32,9 @@ export async function appendChatMessagesLocked({
   rows,
   replacePartialOf,
   onlyAfterUserId,
+  previewWriter,
 }: LockedChatAppend): Promise<boolean> {
-  return prisma.$transaction(async (tx) => {
+  const append = async (tx: Prisma.TransactionClient) => {
     // `$executeRaw`: the lock function returns `void`, which Prisma can't deserialize.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chatMessagesLockKey(chatId)}))`;
     if (onlyAfterUserId) {
@@ -52,5 +59,8 @@ export async function appendChatMessagesLocked({
     }
     await tx.chatMessage.createMany({ data: rows, skipDuplicates: true });
     return true;
-  });
+  };
+  return previewWriter
+    ? writeWithPreviewSession(previewWriter, append)
+    : prisma.$transaction(append);
 }

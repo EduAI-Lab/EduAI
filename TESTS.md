@@ -27,7 +27,9 @@
 
 ## Purpose
 
-The [preview lease integration test](apps/core/app/tests/integration/student-preview-lease.integration.test.ts) uses PostgreSQL and a signed Better Auth learner cookie to verify teaching access, exclusive ownership, absolute expiry, parent-session revocation and Core activity cleanup.
+The [preview lease integration test](apps/core/app/tests/integration/student-preview-lease.integration.test.ts) covers teaching access, expiry, parent revocation, cleanup retries and two instructors sharing a learner. A held chat reply cannot write after the second preview starts. The [logout route tests](apps/core/app/tests/unit/auth-logout.route.test.ts) verify synthetic preference cleanup stays with the lease transaction.
+
+The [Tutor preview write tests](apps/extensions/ai-tutor/server/tests/integration/preview-write-fence.test.js) check that cleanup requires the service credential, late answers cannot be saved, and repeating an old cleanup does not erase a newer answer.
 
 The [preview switch integration test](apps/core/app/tests/integration/student-preview-switch.integration.test.ts) follows the cookies returned by Better Auth. Exit restores the original instructor session; sign-out invalidates both sessions. A learner cookie alone cannot restore the instructor.
 

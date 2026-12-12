@@ -43,6 +43,7 @@ import {
   submissionResultMessage,
 } from "../services/activityEvaluation.js";
 import { createSubmissionWithNextAttempt } from "../services/submissionAttempts.js";
+import { tutorPreviewWriter, withTutorPreviewWrite } from "../services/previewWriteFence.js";
 import {
   ActivityMutationError,
   activityWarnings,
@@ -247,19 +248,19 @@ function resolveTopicName(activity, topicId) {
 // Each chatId is unique across sessions. When Core returns the same chatId
 // (continuing an existing session) we update the row; when it mints a new one
 // (student started a fresh chat) we insert a new row so history is preserved.
-async function upsertChatSession({ userId, activityId, mode, chatId, tutorModelId }) {
+async function upsertChatSession({ userId, activityId, mode, chatId, tutorModelId }, db = prisma) {
   if (!chatId) return null;
 
   // Defense-in-depth (#1412): scope the update by userId too, not just the
   // unique chatId, so a chatId that somehow belongs to another user can't
   // have its row updated (and a trace mis-linked to it) by this request.
-  const existing = await prisma.aiChatSession.findUnique({ where: { chatId } });
+  const existing = await db.aiChatSession.findUnique({ where: { chatId } });
   if (existing && existing.userId !== userId) {
     console.error(`Refusing to upsert aiChatSession ${chatId}: owned by a different user`);
     return null;
   }
 
-  return prisma.aiChatSession.upsert({
+  return db.aiChatSession.upsert({
     where: { chatId },
     update: { modelId: tutorModelId ?? null },
     create: { userId, activityId, mode, chatId, modelId: tutorModelId ?? null },
@@ -268,23 +269,26 @@ async function upsertChatSession({ userId, activityId, mode, chatId, tutorModelI
 
 // Trace persistence is best-effort — losing a row is preferable to failing the
 // student's chat response, so errors are swallowed after logging.
-async function persistAiTrace({
-  userId,
-  activityId,
-  mode,
-  knowledgeLevel,
-  userMessage,
-  tutorModelId,
-  supervisorModelId,
-  finalResponse,
-  finalOutcome,
-  iterationCount,
-  chatId,
-  aiChatSessionId,
-  trace,
-}) {
+async function persistAiTrace(
+  {
+    userId,
+    activityId,
+    mode,
+    knowledgeLevel,
+    userMessage,
+    tutorModelId,
+    supervisorModelId,
+    finalResponse,
+    finalOutcome,
+    iterationCount,
+    chatId,
+    aiChatSessionId,
+    trace,
+  },
+  db = prisma,
+) {
   try {
-    await prisma.aiInteractionTrace.create({
+    await db.aiInteractionTrace.create({
       data: {
         userId,
         activityId,
@@ -455,32 +459,44 @@ async function handleAiInteraction({
     // response threads it back to the client for subsequent turns (#1646).
     // Tutor content stays out of Core's Chat/ChatMessage store by design.
     const nextChatId = resolveNextChatId(aiResult.chatId, chatId);
-    const session = await upsertChatSession({
-      userId: authUser.id,
-      activityId,
-      mode,
-      chatId: nextChatId,
-      tutorModelId,
-    });
+    const previewWriter = tutorPreviewWriter(authUser, course.coreOfferingId);
+    // Do not keep a transaction open for the LLM call. Only its final writes serialize with cleanup.
+    const persistReply = async (db) => {
+      const session = await upsertChatSession(
+        {
+          userId: authUser.id,
+          activityId,
+          mode,
+          chatId: nextChatId,
+          tutorModelId,
+        },
+        db,
+      );
 
-    await persistAiTrace({
-      userId: authUser.id,
-      activityId,
-      mode,
-      knowledgeLevel: payload.knowledgeLevel,
-      userMessage: payload.message,
-      tutorModelId,
-      supervisorModelId,
-      finalResponse: aiResult.message,
-      finalOutcome: aiResult.trace?.finalOutcome || "unknown",
-      iterationCount: aiResult.trace?.iterationCount || 0,
-      chatId: nextChatId,
-      aiChatSessionId: session?.id ?? null,
-      trace: aiResult.trace || {},
-    });
+      await persistAiTrace(
+        {
+          userId: authUser.id,
+          activityId,
+          mode,
+          knowledgeLevel: payload.knowledgeLevel,
+          userMessage: payload.message,
+          tutorModelId,
+          supervisorModelId,
+          finalResponse: aiResult.message,
+          finalOutcome: aiResult.trace?.finalOutcome || "unknown",
+          iterationCount: aiResult.trace?.iterationCount || 0,
+          chatId: nextChatId,
+          aiChatSessionId: session?.id ?? null,
+          trace: aiResult.trace || {},
+        },
+        db,
+      );
+    };
+    if (previewWriter) await withTutorPreviewWrite(previewWriter, persistReply);
+    else await persistReply(prisma);
 
     // Only count student help requests for analytics; instructor previews don't.
-    if (authUser.role === "STUDENT") {
+    if (authUser.role === "STUDENT" && !previewWriter) {
       await trackAiHelpRequest(authUser.id, activityId);
     }
 
@@ -1333,7 +1349,8 @@ router.post("/questions/:id/answer", async (req, res) => {
     });
 
     const message = submissionResultMessage(isCorrect);
-    const submission = await createSubmissionWithNextAttempt({
+    const writer = tutorPreviewWriter(authUser, course.coreOfferingId);
+    const attempt = {
       userId: authUser.id,
       activityId,
       response: {
@@ -1342,9 +1359,12 @@ router.post("/questions/:id/answer", async (req, res) => {
       },
       aiFeedback: { message },
       isCorrect,
-    });
+    };
+    const submission = writer
+      ? await createSubmissionWithNextAttempt(attempt, writer)
+      : await createSubmissionWithNextAttempt(attempt);
 
-    await trackSubmissionMetrics(authUser.id, activityId, isCorrect);
+    if (!writer) await trackSubmissionMetrics(authUser.id, activityId, isCorrect);
     const feedbackAlreadySubmitted = await hasActivityFeedback({
       userId: authUser.id,
       activityId,
@@ -1773,7 +1793,8 @@ router.patch("/activities/:activityId/submissions/:submissionId", async (req, re
       },
     });
 
-    if (!submission || submission.activityId !== activityId) {
+    // Practice submissions never enter the gradebook, including a regrade that would rebuild metrics after cleanup.
+    if (!submission || submission.isPreview || submission.activityId !== activityId) {
       return res.status(404).json({ error: "Submission not found" });
     }
 
@@ -1993,13 +2014,20 @@ router.post("/activities/:activityId/feedback", async (req, res) => {
       return res.status(400).json({ error: "Submit an answer before leaving feedback" });
     }
 
-    const feedback = await recordActivityFeedback({
+    const previewWriter = tutorPreviewWriter(authUser, course.coreOfferingId);
+    const feedbackData = {
       userId: authUser.id,
       activityId,
       submissionId: latestSubmission.id,
       rating: payload.rating,
       note: payload.note,
-    });
+    };
+    // Preview feedback is temporary; never fold it into the persistent aggregate here.
+    const feedback = previewWriter
+      ? await withTutorPreviewWrite(previewWriter, (tx) =>
+          tx.activityFeedback.create({ data: { ...feedbackData, isPreview: true } }),
+        )
+      : await recordActivityFeedback(feedbackData);
 
     res.status(201).json({
       ok: true,
