@@ -134,7 +134,7 @@ The content authors.
 - Import modules or lessons from another course they instruct, or import an entire course from Core.
 - Manage enrollments for their own course (add/remove students, promote a student to TA) — this is not
   `ADMIN`-only.
-- Preview a course as a student would see it, without switching accounts.
+- When enabled, start Student Preview in Core for a published course they actively teach. The confirmed switch uses the course’s test student across EduAI tabs.
 - Submit bug reports.
 
 **Cannot:** access `/admin`; change the platform-wide AI model policy; manage enrollments outside the
@@ -235,9 +235,9 @@ derived from real loaded data — nothing is a placeholder.
   - The AI panel: mode tabs (Teach/Guide/Custom, whichever the activity enables), a model picker, chat
     history (saved sessions, restorable), and the composer.
 
-An `ADMIN`/`UNIT_ADMIN`/`INSTRUCTOR` can open the same `/student/*` routes to preview the learner
-experience without switching accounts — a banner marks this clearly, and the preview is read-only
-(submission and AI tutoring stay `STUDENT`-only server-side).
+Staff sessions do not unlock `/student/*`. A Core-issued preview learner uses these routes, including
+the ordinary answer and AI endpoints. The **Student view** notice links back to Core for exit confirmation.
+Practice submissions and AI activity are excluded from staff reports; the next preview waits for cleanup.
 
 ### Instructor / TA / Unit Admin surfaces
 

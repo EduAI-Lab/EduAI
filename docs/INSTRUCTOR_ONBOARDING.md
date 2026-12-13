@@ -141,6 +141,8 @@ On the **Enrollments** tab, review who is enrolled and add students or TAs as yo
 
 ### Publish the course
 
+Once the course is published, you can check what learners see if Student Preview is enabled. Select **Preview as student**, then **Start student view**. All EduAI tabs in this browser now use the course’s test student. Try a published lesson, then select **Exit preview** and confirm on Core to resume teaching. [Student Preview in the user guide](USER_GUIDE.md#preview-a-course-as-a-student) explains time limits and cleanup.
+
 Use **Publish course** on the course page, or, on the **Courses** page, open the **⋮** menu on the course card and choose **Publish course** — the same menu reads **Unpublish course** when the course is already live, alongside **Edit course** and **Delete course**. The card badge tracks the current state.
 
 **If you're stuck:** No publish option — your admin may have turned off the instructor publish policy. Students cannot see the course — confirm it is Published **and** that they hold an active enrollment.

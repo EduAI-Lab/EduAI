@@ -6,6 +6,8 @@ Core keeps a course's test student locked until AI Tutor confirms cleanup for th
 
 When interactive Student Preview is enabled, the instructor confirms the browser-wide switch on Core before entering the ordinary course page. Core labels the tab and provides an **Exit preview** link while the test student is active. AI Tutor uses that same learner session for published lessons, answers and platform AI. Practice work stays out of staff submissions, analytics and AI oversight, even before cleanup.
 
+See the [instructor walkthrough](docs/USER_GUIDE.md#preview-a-course-as-a-student) for entry, exit and logout, and the [browser test inventory](TESTS.md#student-preview) for the isolated Core/Tutor/Question Maker checks.
+
 ## Repository structure
 
 Quick map of the monorepo. For the full layout, Core internals, routes, schema, and RBAC, see [`docs/ARCHITECTURE.md` §7](docs/ARCHITECTURE.md#7-codebase-walkthrough-where-to-look).
