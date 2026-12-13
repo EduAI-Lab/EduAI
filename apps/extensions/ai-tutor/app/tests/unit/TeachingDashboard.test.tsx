@@ -52,7 +52,7 @@ describe("TeachingDashboard", () => {
       .map((l) => l.getAttribute("href"));
     expect(hrefs).toContain("/instructor/courses/1");
     expect(hrefs).toContain("/instructor/courses/1?tab=analytics");
-    expect(hrefs).toContain("/student/courses/1");
+    expect(hrefs).not.toContain("/student/courses/1");
   });
 
   it("lists only unpublished courses under Needs attention, each one click from publishing", () => {

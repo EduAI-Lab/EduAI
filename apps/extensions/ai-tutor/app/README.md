@@ -79,7 +79,8 @@ app/
       LessonActivityView.tsx         #   Question + answer card, extracted so student.lesson.tsx stays a coordinator
       LessonCard.tsx, ModuleHero.tsx
     rbac/
-      AtRoleBanner.tsx, StudentPreviewBanner.tsx
+      AtRoleBanner.tsx
+    PreviewNotice.tsx                #   Course test learner notice and exit link to Core
     settings/
       assistive-mode.tsx, providers-settings.tsx, settings-view.tsx, ui-preferences.tsx
 

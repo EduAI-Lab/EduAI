@@ -29,7 +29,7 @@ import {
   type ShouldRevalidateFunctionArgs,
 } from "react-router";
 import { toast } from "sonner";
-import { IconDownload, IconEye, IconLayoutGrid, IconPlus } from "@tabler/icons-react";
+import { IconDownload, IconLayoutGrid, IconPlus } from "@tabler/icons-react";
 import {
   Alert,
   AlertDescription,
@@ -820,20 +820,6 @@ export default function InstructorCourseModules({ loaderData }: Route.ComponentP
           }
           actions={
             <>
-              {/* #1660: TA excluded — a TA already has a real (non-preview)
-                  view of this course via /student. */}
-              {perms.canPreviewAsStudent && numericCourseId != null ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className={BANNER_SECONDARY_ACTION_CLASS}
-                  onClick={() => navigate(`/student/courses/${numericCourseId}`)}
-                >
-                  <IconEye className="size-4" aria-hidden="true" />
-                  Preview as student
-                </Button>
-              ) : null}
               <PermissionGate allow={perms.canManageContent}>
                 <Button
                   type="button"

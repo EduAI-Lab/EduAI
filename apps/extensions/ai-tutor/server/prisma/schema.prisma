@@ -354,6 +354,8 @@ model SuggestedPrompt {
 ///
 /// `userId` stores the Core CUID; no local FK — User table is owned by Core.
 model AiChatSession {
+  /// Set by the lease-fenced learner write; never include these sessions in staff counts.
+  isPreview           Boolean              @default(false)
   id                  Int                  @id @default(autoincrement())
   userId              String
   activity            Activity             @relation(fields: [activityId], references: [id], onDelete: Cascade)
@@ -376,6 +378,8 @@ model AiChatSession {
 
 /// `userId` stores the Core CUID; no local FK — User table is owned by Core.
 model AiInteractionTrace {
+  /// Staff oversight must not expose a temporary preview conversation, even before purge.
+  isPreview         Boolean        @default(false)
   id                Int            @id @default(autoincrement())
   mode              String
   knowledgeLevel    String?

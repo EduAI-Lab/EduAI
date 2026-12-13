@@ -248,7 +248,10 @@ function resolveTopicName(activity, topicId) {
 // Each chatId is unique across sessions. When Core returns the same chatId
 // (continuing an existing session) we update the row; when it mints a new one
 // (student started a fresh chat) we insert a new row so history is preserved.
-async function upsertChatSession({ userId, activityId, mode, chatId, tutorModelId }, db = prisma) {
+async function upsertChatSession(
+  { userId, activityId, mode, chatId, tutorModelId, isPreview },
+  db = prisma,
+) {
   if (!chatId) return null;
 
   // Defense-in-depth (#1412): scope the update by userId too, not just the
@@ -263,7 +266,7 @@ async function upsertChatSession({ userId, activityId, mode, chatId, tutorModelI
   return db.aiChatSession.upsert({
     where: { chatId },
     update: { modelId: tutorModelId ?? null },
-    create: { userId, activityId, mode, chatId, modelId: tutorModelId ?? null },
+    create: { userId, activityId, mode, chatId, modelId: tutorModelId ?? null, isPreview },
   });
 }
 
@@ -284,6 +287,7 @@ async function persistAiTrace(
     chatId,
     aiChatSessionId,
     trace,
+    isPreview,
   },
   db = prisma,
 ) {
@@ -303,6 +307,7 @@ async function persistAiTrace(
         iterationCount,
         aiChatSessionId,
         trace,
+        isPreview,
       },
     });
   } catch (error) {
@@ -405,6 +410,17 @@ async function handleAiInteraction({
   try {
     // Stage 2: verify the client's chatId belongs to this user. Skip when no
     // chatId provided (new session — Core will mint one after the response).
+    const previewWriter = tutorPreviewWriter(authUser, course.coreOfferingId);
+    // A still-open instructor tab can send browser-held personal keys after Core switches
+    // its cookie. The permanent test learner may use platform inference, never those keys.
+    if (
+      previewWriter &&
+      (payload.apiKey || payload.supervisorApiKey || Object.keys(payload.apiKeys ?? {}).length)
+    ) {
+      return res
+        .status(403)
+        .json({ error: "Personal provider keys are unavailable in student preview" });
+    }
     const chatId = payload.chatId?.trim() || null;
     const existingSession = chatId
       ? await prisma.aiChatSession.findFirst({
@@ -459,7 +475,6 @@ async function handleAiInteraction({
     // response threads it back to the client for subsequent turns (#1646).
     // Tutor content stays out of Core's Chat/ChatMessage store by design.
     const nextChatId = resolveNextChatId(aiResult.chatId, chatId);
-    const previewWriter = tutorPreviewWriter(authUser, course.coreOfferingId);
     // Do not keep a transaction open for the LLM call. Only its final writes serialize with cleanup.
     const persistReply = async (db) => {
       const session = await upsertChatSession(
@@ -469,6 +484,7 @@ async function handleAiInteraction({
           mode,
           chatId: nextChatId,
           tutorModelId,
+          isPreview: Boolean(previewWriter),
         },
         db,
       );
@@ -488,6 +504,7 @@ async function handleAiInteraction({
           chatId: nextChatId,
           aiChatSessionId: session?.id ?? null,
           trace: aiResult.trace || {},
+          isPreview: Boolean(previewWriter),
         },
         db,
       );
@@ -495,7 +512,7 @@ async function handleAiInteraction({
     if (previewWriter) await withTutorPreviewWrite(previewWriter, persistReply);
     else await persistReply(prisma);
 
-    // Only count student help requests for analytics; instructor previews don't.
+    // Only real learner help requests feed the activity aggregates.
     if (authUser.role === "STUDENT" && !previewWriter) {
       await trackAiHelpRequest(authUser.id, activityId);
     }
@@ -1386,7 +1403,7 @@ router.post("/questions/:id/answer", async (req, res) => {
 /**
  * POST /activities/:activityId/teach — AI explanation/teaching mode.
  *
- * Auth: enrolled STUDENT or course instructor.
+ * Auth: enrolled STUDENT, including a Core-issued test learner.
  * Side effects: see `handleAiInteraction` (chat session, trace, AI-help metric).
  *
  * Why: maps to the `teach` prompt slug in EduAI; expects a `topicName` so the
@@ -1468,7 +1485,7 @@ router.post("/activities/:activityId/teach", async (req, res) => {
 /**
  * POST /activities/:activityId/guide — Socratic guide mode.
  *
- * Auth: enrolled STUDENT or course instructor.
+ * Auth: enrolled STUDENT, including a Core-issued test learner.
  * Side effects: see `handleAiInteraction`.
  *
  * Why: takes the student's current `studentAnswer` so the AI can probe with
@@ -1549,7 +1566,7 @@ router.post("/activities/:activityId/guide", async (req, res) => {
 /**
  * POST /activities/:activityId/custom — instructor-authored prompt mode.
  *
- * Auth: enrolled STUDENT or course instructor.
+ * Auth: enrolled STUDENT, including a Core-issued test learner.
  * Side effects: see `handleAiInteraction`.
  *
  * Why: requires both `enableCustomMode` and a non-empty `customPrompt`; the
@@ -1716,7 +1733,7 @@ router.get("/activities/:activityId/submissions", async (req, res) => {
     }
 
     const submissions = await prisma.submission.findMany({
-      where: { activityId },
+      where: { activityId, isPreview: false },
       orderBy: [{ userId: "asc" }, { attemptNumber: "asc" }],
     });
 
@@ -1920,7 +1937,7 @@ router.get("/activities/:activityId/feedback", async (req, res) => {
     }
 
     const feedback = await prisma.activityFeedback.findMany({
-      where: { activityId },
+      where: { activityId, isPreview: false },
       orderBy: { createdAt: "asc" },
     });
 

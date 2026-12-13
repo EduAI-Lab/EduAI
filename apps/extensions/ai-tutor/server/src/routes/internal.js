@@ -9,6 +9,8 @@ import { z } from "zod";
 import { purgeTutorPreview } from "../services/previewWriteFence.js";
 import { prisma } from "../config/database.js";
 import { requireServiceKey } from "../middleware/serviceAuth.js";
+import { ConflictError } from "@eduai/types";
+import { sendSafeError } from "../utils/safeErrors.js";
 import { clearEnrollmentSyncThrottle } from "../services/enrollmentSync.js";
 
 const router = express.Router();
@@ -20,13 +22,16 @@ const previewIdentity = z.object({
 });
 
 // Only Core may request a purge. Returning the identity after commit lets Core reject stale or unrelated receipts.
-router.delete("/internal/student-preview/:leaseId", requireServiceKey, async (req, res, next) => {
+router.delete("/internal/student-preview/:leaseId", requireServiceKey, async (req, res) => {
   const parsed = previewIdentity.safeParse({ ...req.body, leaseId: req.params.leaseId });
   if (!parsed.success) return res.status(400).json({ error: "Invalid preview identity" });
   try {
     return res.json(await purgeTutorPreview(parsed.data));
   } catch (error) {
-    next(error);
+    // Never acknowledge partial cleanup. Core retains the slot and retries on its sweep.
+    return sendSafeError(res, error, "Preview cleanup not confirmed", {
+      status: error instanceof ConflictError ? 409 : 503,
+    });
   }
 });
 
