@@ -208,6 +208,14 @@ export const KNOWN_CRON_JOBS: KnownCronJob[] = [
     ],
   },
   {
+    name: "student-preview-cleanup",
+    description: "Revoke invalid preview sessions and erase Core learner activity",
+    schedule: "*/5 * * * *",
+    scheduleLabel: "Every five minutes",
+    script: "Core handler",
+    execution: "CORE",
+  },
+  {
     name: "help-docs-reindex",
     description:
       "Re-embed the help assistant's user-guide corpus when a guide or the embedding model changed",
@@ -702,6 +710,12 @@ const CORE_JOB_HANDLERS = {
       await import("~/lib/cron-purge-deleted-materials.server");
     return async (signal) => ({
       message: formatPurgeMessage(await purgeDeletedMaterials(new Date(), signal)),
+    });
+  },
+  "student-preview-cleanup": async () => {
+    const { reapInvalidPreviewLeases } = await import("~/lib/auth/student-preview-lease.server");
+    return async (signal) => ({
+      message: `Revoked ${await reapInvalidPreviewLeases(signal)} preview session(s)`,
     });
   },
   "help-docs-reindex": async () => {

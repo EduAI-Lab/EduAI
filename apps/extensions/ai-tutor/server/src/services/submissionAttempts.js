@@ -1,4 +1,5 @@
 import { prisma } from "../config/database.js";
+import { withTutorPreviewWrite } from "./previewWriteFence.js";
 
 export const ATTEMPT_NUMBER_MAX_RETRIES = 3;
 
@@ -25,32 +26,30 @@ export async function withAttemptNumberRetry(operation, maxRetries = ATTEMPT_NUM
   }
 }
 
-export function createSubmissionWithNextAttempt({
-  userId,
-  activityId,
-  response,
-  aiFeedback,
-  isCorrect,
-}) {
-  return withAttemptNumberRetry(() =>
-    prisma.$transaction(async (tx) => {
-      const aggregate = await tx.submission.aggregate({
-        where: { userId, activityId },
-        _max: { attemptNumber: true },
-      });
-      const { _max: maximums } = aggregate;
-      const attemptNumber = (maximums.attemptNumber ?? 0) + 1;
+export function createSubmissionWithNextAttempt(
+  { userId, activityId, response, aiFeedback, isCorrect },
+  previewWriter = null,
+) {
+  const insert = async (tx) => {
+    const aggregate = await tx.submission.aggregate({
+      where: { userId, activityId },
+      _max: { attemptNumber: true },
+    });
+    const { _max: maximums } = aggregate;
+    const attemptNumber = (maximums.attemptNumber ?? 0) + 1;
 
-      return tx.submission.create({
-        data: {
-          userId,
-          activityId,
-          attemptNumber,
-          response,
-          aiFeedback,
-          isCorrect,
-        },
-      });
-    }),
+    const data = {
+      userId,
+      activityId,
+      attemptNumber,
+      response,
+      aiFeedback,
+      isCorrect,
+    };
+    return tx.submission.create({ data: previewWriter ? { ...data, isPreview: true } : data });
+  };
+  // Each retry rechecks the same lease, never the current owner of the course.
+  return withAttemptNumberRetry(() =>
+    previewWriter ? withTutorPreviewWrite(previewWriter, insert) : prisma.$transaction(insert),
   );
 }

@@ -14,6 +14,8 @@ export type Role = UserRole | "TA";
 export type EnrollmentRole = "STUDENT" | "TA" | "INSTRUCTOR";
 
 export type User = {
+  /** Issued by Core only while the current browser session belongs to the test learner. */
+  preview?: { courseId: string; courseName: string; expiresAt: string };
   id: string;
   name: string;
   email: string;

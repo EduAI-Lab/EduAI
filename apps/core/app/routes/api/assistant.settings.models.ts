@@ -16,6 +16,7 @@ import { jsonResponse, requireSessionUser, throttle } from "~/lib/assistant/rout
 import { loadUserAiRows } from "~/lib/assistant/user-ai-keys.server";
 import { readBoundedJson } from "~/lib/chat-input.server";
 import { withErrorResponse } from "~/lib/errors.server";
+import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 
 const schema = z.object({ provider: z.string().min(1).max(64) }).strict();
 
@@ -25,6 +26,7 @@ export async function action({ request }: ActionFunctionArgs) {
       if (request.method !== "POST") return jsonResponse(405, { error: "Method not allowed" });
       const user = await requireSessionUser(request);
       if (!user) return jsonResponse(401, { error: "Unauthorized" });
+      if (user.isTestStudent) return previewAccountDenied();
       const limited = await throttle("assistant-settings-models", user.id, 10);
       if (limited) return limited;
 

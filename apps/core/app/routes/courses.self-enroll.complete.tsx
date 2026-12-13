@@ -20,6 +20,7 @@ import { IconStack2 } from "@tabler/icons-react";
 import { Button } from "@eduai/ui";
 import { redirectToStudentIdOnboardingIfNeeded } from "~/lib/canvas/onboarding.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
+import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 import {
   recentPendingSelfEnrollmentOutcome,
   redeemPendingSelfEnrollments,
@@ -35,6 +36,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     return redirect(`/auth/login?redirect=${encodeURIComponent(SELF_ENROLL_COMPLETE_PATH)}`);
   }
 
+  if (session.user.isTestStudent) throw previewAccountDenied();
   await redeemPendingSelfEnrollments(session.user, request);
   const outcome = await recentPendingSelfEnrollmentOutcome(session.user.id);
   // No join to report (a resent verification email for an ordinary sign-up):

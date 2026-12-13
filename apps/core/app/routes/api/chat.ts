@@ -158,11 +158,7 @@ import {
   pickCourseIdByCandidatePriority,
 } from "~/lib/courses/course-code-candidates";
 import { getCourseTopicNamesCached, type CourseTopicNames } from "~/lib/courses/server";
-import {
-  accessLevelFor,
-  resolveCourseAccessWithCourse,
-  type AccessLevel,
-} from "~/lib/auth/course-access.server";
+import { resolveCourseAccessWithCourse, type AccessLevel } from "~/lib/auth/course-access.server";
 import { enforceAdminIfApiKey, requireServiceKey } from "~/lib/auth/guards.server";
 import { isUbcEmail } from "~/lib/auth/ubc-email";
 import { parseMessageAttachments, toModelMessage } from "~/lib/chat/chat-attachments";
@@ -198,6 +194,7 @@ import {
   type AdminChatToolRegistry,
 } from "~/lib/agent-tools";
 import prisma from "~/lib/prisma.server";
+import { writeWithPreviewSession } from "~/lib/auth/student-preview-lease.server";
 import { enqueueQuestionGeneration, isEnqueueRequested } from "~/lib/queue/chat-producer.server";
 import { httpStatusForEnqueueError } from "~/lib/queue/errors.server";
 import { QueueFullError } from "~/lib/queue/queue-stats.server";
@@ -253,11 +250,6 @@ import {
 import { buildCourseStaffPrompt, buildCourseTutorPolicyPrompt } from "~/lib/ai/course-tutor-policy";
 import { topSearchSimilarity, withNamedMaterialHits } from "~/lib/ai/named-material-hits.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
-import { getExpiredPasswordRedirect } from "~/lib/auth/password-expiry.server";
-import { buildPreviewChatHistory } from "~/lib/chat/student-preview-history";
-import { resolvePreviewChatLimits } from "~/lib/chat/student-preview-limits.server";
-import { studentPreviewChatCourse } from "~/lib/chat/student-preview-request.server";
-import { canStartStudentPreview, hasStudentPreview } from "~/lib/courses/student-preview.server";
 import {
   readBoundedChatJson,
   resolveChatInputLimits,
@@ -792,24 +784,7 @@ function clientAbortResponse(): Response {
  * - Chat IDs are strictly server-generated (CUID).
  * - Message IDs should be client-generated (UUID v4) for best results.
  */
-const previewMessagesSchema = z
-  .array(
-    z.object({
-      role: z.enum(["user", "assistant"]),
-      content: z.string().trim().min(1),
-    }),
-  )
-  .min(1)
-  .max(25)
-  .refine(
-    (messages) =>
-      messages.every(
-        (message, index) => message.role === (index % 2 === 0 ? "user" : "assistant"),
-      ) && messages.at(-1)?.role === "user",
-  );
-
 export async function action({ request }: ActionFunctionArgs) {
-  const previewCourseId = studentPreviewChatCourse(request);
   // Declared outside the error boundary (assigned deep inside it, below) so the
   // boundary's `headers` thunk can still echo X-Chat-Id when an exception outside
   // the explicit provider-failure gates fires after the user's message has
@@ -852,17 +827,10 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         }
 
-        if (previewCourseId) {
-          if (
-            isServiceKeyCaller ||
-            apiKeySession ||
-            !(await hasStudentPreview(request, session.session.id)) ||
-            (await getExpiredPasswordRedirect(session.user.id)) ||
-            !(await canStartStudentPreview(session.user.id, previewCourseId))
-          ) {
-            return Response.json({ error: "Student preview is unavailable" }, { status: 403 });
-          }
-        }
+        // Capture the login before any asynchronous model work. A permanent learner ID is shared across previews.
+        const previewWriter = session.user.isTestStudent
+          ? { sessionId: session.session.id, testUserId: session.user.id }
+          : null;
         const chatInputLimits = resolveChatInputLimits();
         const bodyResult = await readBoundedChatJson(request, chatInputLimits.maxBodyBytes);
         if (!bodyResult.ok) {
@@ -871,36 +839,7 @@ export async function action({ request }: ActionFunctionArgs) {
             headers: { "Content-Type": "application/json" },
           });
         }
-        let input = bodyResult.body;
-        if (previewCourseId) {
-          const previewInput = z.object({ messages: previewMessagesSchema }).safeParse(input);
-          if (!previewInput.success) {
-            return Response.json({ error: "Invalid preview conversation" }, { status: 400 });
-          }
-          const limits = resolvePreviewChatLimits(chatInputLimits);
-          const messages = previewInput.data.messages;
-          const question = messages[messages.length - 1].content;
-          if (question.length > limits.messageChars) {
-            return Response.json(
-              {
-                error: `Use ${limits.messageChars} characters or fewer for this question.`,
-                code: "PREVIEW_QUESTION_TOO_LONG",
-              },
-              { status: 422 },
-            );
-          }
-          input = {
-            courseId: previewCourseId,
-            streaming: false,
-            messages: buildPreviewChatHistory(messages.slice(0, -1), question, limits).map(
-              (message) => ({
-                ...message,
-                id: crypto.randomUUID(),
-              }),
-            ),
-          };
-        }
-        const validationResult = validateChatBody(input, chatInputLimits);
+        const validationResult = validateChatBody(bodyResult.body, chatInputLimits);
         if (!validationResult.ok) {
           return new Response(JSON.stringify({ error: validationResult.error }), {
             status: validationResult.status,
@@ -1299,7 +1238,7 @@ export async function action({ request }: ActionFunctionArgs) {
               headers: { "Content-Type": "application/json" },
             });
           }
-          if (!access || ((previewCourseId || access.level === "student") && !course.isPublished)) {
+          if (!access || (access.level === "student" && !course.isPublished)) {
             return new Response(JSON.stringify({ error: "Forbidden" }), {
               status: 403,
               headers: { "Content-Type": "application/json" },
@@ -1318,7 +1257,7 @@ export async function action({ request }: ActionFunctionArgs) {
               headers: { "Content-Type": "application/json" },
             });
           }
-          courseAccess = previewCourseId ? accessLevelFor("student") : access;
+          courseAccess = access;
           // Layer A's policy prompt is injected for every course turn (including
           // admin preview), so topics are loaded unconditionally here — gating
           // this fetch the same way the classifier is gated below previously left
@@ -1372,7 +1311,8 @@ export async function action({ request }: ActionFunctionArgs) {
         // return a durable job id instead of streaming. Placed after the same course
         // access gate as sync chat so an enqueue can never bypass authz. Normal chat
         // skips this entirely; the dispatch worker (#168) drains it later.
-        if (!previewCourseId && isEnqueueRequested()) {
+        // Queue workers do not carry a browser lease; handle preview turns inline instead.
+        if (!previewWriter && isEnqueueRequested()) {
           try {
             const { jobId, queuePosition, queueDepth } = await enqueueQuestionGeneration({
               body,
@@ -1442,7 +1382,12 @@ export async function action({ request }: ActionFunctionArgs) {
         // are stateless and have no real User row, so persisting a Chat would violate
         // chats_userId_fkey (P2003). Skip all chat/message persistence for them and
         // run the model against the incoming messages only.
-        const ephemeral = isServiceKeyCaller || Boolean(previewCourseId);
+        const ephemeral = isServiceKeyCaller;
+
+        const createThread = (data: Prisma.ChatUncheckedCreateInput) =>
+          previewWriter
+            ? writeWithPreviewSession(previewWriter, (tx) => tx.chat.create({ data }))
+            : prisma.chat.create({ data });
 
         // A new chat is titled from its first user message (#2302).
         const autoTitle = titleFromFirstMessage(
@@ -1461,15 +1406,13 @@ export async function action({ request }: ActionFunctionArgs) {
               });
             }
           } else if (trimmedSystemPrompt) {
-            chat = await prisma.chat.create({
-              data: {
-                userId: actingUser.id,
-                chatbotType: expectedChatbotType,
-                courseId: effectiveCourseId,
-                systemPrompt: trimmedSystemPrompt,
-                adhdAssist,
-                title: autoTitle,
-              },
+            chat = await createThread({
+              userId: actingUser.id,
+              chatbotType: expectedChatbotType,
+              courseId: effectiveCourseId,
+              systemPrompt: trimmedSystemPrompt,
+              adhdAssist,
+              title: autoTitle,
             });
           }
         }
@@ -1523,15 +1466,13 @@ export async function action({ request }: ActionFunctionArgs) {
         }
 
         if (!chat && shouldCreateChat && !ephemeral) {
-          chat = await prisma.chat.create({
-            data: {
-              userId: actingUser.id,
-              chatbotType: expectedChatbotType,
-              courseId: effectiveCourseId,
-              systemPrompt: trimmedSystemPrompt,
-              adhdAssist,
-              title: autoTitle,
-            },
+          chat = await createThread({
+            userId: actingUser.id,
+            chatbotType: expectedChatbotType,
+            courseId: effectiveCourseId,
+            systemPrompt: trimmedSystemPrompt,
+            adhdAssist,
+            title: autoTitle,
           });
           chatCreatedFresh = true;
         }
@@ -2263,11 +2204,12 @@ export async function action({ request }: ActionFunctionArgs) {
             retriedTurnUserId !== null && rows.some((row) => row.role === "assistant");
           const startsTurn = lateReplyMayLand && rows.some((row) => row.role === "user");
           // Otherwise a late partial for an older turn already sees a newer row and is skipped.
-          if (!replacesPartial && !startsTurn && !onlyAfterUserId) {
+          if (!previewWriter && !replacesPartial && !startsTurn && !onlyAfterUserId) {
             await prisma.chatMessage.createMany({ data: rows, skipDuplicates: true });
             return;
           }
           await appendChatMessagesLocked({
+            previewWriter,
             chatId: chat.id,
             rows,
             replacePartialOf: replacesPartial ? retriedTurnUserId : null,
@@ -3349,7 +3291,7 @@ export async function action({ request }: ActionFunctionArgs) {
         ) => {
           // regenerateOnly is a read-only content preview (#1246) — never logs
           // compliance telemetry for a toggled-preview turn.
-          if (regenerateOnly || previewCourseId) return;
+          if (regenerateOnly || previewWriter) return;
           const trimmed = assistantText?.trim();
           if (!trimmed) return;
           const metrics = computeAdhdResponseMetrics(trimmed, {
@@ -3560,7 +3502,8 @@ export async function action({ request }: ActionFunctionArgs) {
         }) => {
           // An unpersisted regenerateOnly preview (#1246) never persists
           // routing/sustainability telemetry; a persisted variant is a real reply (#2212).
-          if (regenerateOnly && !persistRegeneratedVariant) return;
+          // Synthetic turns are not learner telemetry; do not enqueue a delayed write under a reusable ID.
+          if (previewWriter || (regenerateOnly && !persistRegeneratedVariant)) return;
           await persistAiInteractionTelemetry({
             userId: actingUser.id,
             courseId: effectiveCourseId,

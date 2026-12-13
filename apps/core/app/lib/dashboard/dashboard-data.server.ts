@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { buildCourseListFilter } from "~/lib/auth/course-access.server";
 import { listCoursesForUser } from "~/lib/courses/server";
 import { LEARNER_TOPIC_WHERE } from "~/lib/topics/learner-view.server";
@@ -65,7 +66,11 @@ async function materialsByStatus(
 
 /** Platform-wide user distribution by role for the ADMIN analytics donut. */
 async function usersByRole(): Promise<UserRoleBreakdown> {
-  const rows = await prisma.user.groupBy({ by: ["role"], _count: { _all: true } });
+  const rows = await prisma.user.groupBy({
+    by: ["role"],
+    where: REAL_PARTICIPANT_WHERE,
+    _count: { _all: true },
+  });
   const out: UserRoleBreakdown = { students: 0, instructors: 0, admins: 0, other: 0 };
   for (const r of rows) {
     const n = r._count._all;
@@ -125,12 +130,14 @@ export async function computeDashboardStats(
       totalUsers,
       activeCourseCount,
     ] = await Promise.all([
-      prisma.chat.count(),
-      prisma.chat.count({ where: { createdAt: { gte: week } } }),
+      prisma.chat.count({ where: { user: REAL_PARTICIPANT_WHERE } }),
+      prisma.chat.count({ where: { user: REAL_PARTICIPANT_WHERE, createdAt: { gte: week } } }),
       prisma.courseMaterial.count({ where: { deletedAt: null } }),
-      prisma.enrollment.count({ where: { role: "STUDENT", isActive: true } }),
+      prisma.enrollment.count({
+        where: { user: REAL_PARTICIPANT_WHERE, role: "STUDENT", isActive: true },
+      }),
       prisma.user.count({ where: { role: "INSTRUCTOR" } }),
-      prisma.user.count(),
+      prisma.user.count({ where: REAL_PARTICIPANT_WHERE }),
       prisma.course.count({ where: { isActive: true, deletedAt: null } }),
     ]);
     const [materialStatus, roleBreakdown] = await Promise.all([
@@ -163,17 +170,30 @@ export async function computeDashboardStats(
     const [chatCount, chatCountWeek, materialCount, studentCount, activeCourseCount] =
       await Promise.all([
         courseIds.length
-          ? prisma.chat.count({ where: { courseId: { in: courseIds } } })
+          ? prisma.chat.count({
+              where: { user: REAL_PARTICIPANT_WHERE, courseId: { in: courseIds } },
+            })
           : Promise.resolve(0),
         courseIds.length
-          ? prisma.chat.count({ where: { courseId: { in: courseIds }, createdAt: { gte: week } } })
+          ? prisma.chat.count({
+              where: {
+                user: REAL_PARTICIPANT_WHERE,
+                courseId: { in: courseIds },
+                createdAt: { gte: week },
+              },
+            })
           : Promise.resolve(0),
         courseIds.length
           ? prisma.courseMaterial.count({ where: { courseId: { in: courseIds }, deletedAt: null } })
           : Promise.resolve(0),
         courseIds.length
           ? prisma.enrollment.count({
-              where: { courseId: { in: courseIds }, role: "STUDENT", isActive: true },
+              where: {
+                user: REAL_PARTICIPANT_WHERE,
+                courseId: { in: courseIds },
+                role: "STUDENT",
+                isActive: true,
+              },
             })
           : Promise.resolve(0),
         courses.filter((c) => c.isActive).length,
@@ -204,17 +224,30 @@ export async function computeDashboardStats(
 
     const [chatCount, chatCountWeek, materialCount, studentCount] = await Promise.all([
       courseIds.length
-        ? prisma.chat.count({ where: { courseId: { in: courseIds } } })
+        ? prisma.chat.count({
+            where: { user: REAL_PARTICIPANT_WHERE, courseId: { in: courseIds } },
+          })
         : Promise.resolve(0),
       courseIds.length
-        ? prisma.chat.count({ where: { courseId: { in: courseIds }, createdAt: { gte: week } } })
+        ? prisma.chat.count({
+            where: {
+              user: REAL_PARTICIPANT_WHERE,
+              courseId: { in: courseIds },
+              createdAt: { gte: week },
+            },
+          })
         : Promise.resolve(0),
       courseIds.length
         ? prisma.courseMaterial.count({ where: { courseId: { in: courseIds }, deletedAt: null } })
         : Promise.resolve(0),
       courseIds.length
         ? prisma.enrollment.count({
-            where: { courseId: { in: courseIds }, role: "STUDENT", isActive: true },
+            where: {
+              user: REAL_PARTICIPANT_WHERE,
+              courseId: { in: courseIds },
+              role: "STUDENT",
+              isActive: true,
+            },
           })
         : Promise.resolve(0),
     ]);

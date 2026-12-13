@@ -86,6 +86,9 @@ export const userSchema = z
     email: z.string(),
     role: roleSchema,
     authorizedUnits: z.array(z.string()).optional(),
+    preview: z
+      .object({ courseId: z.string(), courseName: z.string(), expiresAt: z.string() })
+      .optional(),
   })
   .passthrough() satisfies z.ZodType<User>;
 

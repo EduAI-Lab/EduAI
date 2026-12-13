@@ -134,7 +134,7 @@ describe("loadAdminDashboard", () => {
     await loadAdminDashboard(now);
     const weekAgo = new Date("2026-10-28T12:00:00Z");
     expect(prisma.aiChatSession.count).toHaveBeenCalledWith({
-      where: { createdAt: { gte: weekAgo } },
+      where: { isPreview: false, createdAt: { gte: weekAgo } },
     });
     const learners = prisma.$queryRaw.mock.calls.find(([strings]) =>
       strings.join("?").includes("COUNT(DISTINCT"),
@@ -153,6 +153,7 @@ describe("loadAdminDashboard", () => {
 
     expect(prisma.aiInteractionTrace.count).toHaveBeenCalledWith({
       where: {
+        isPreview: false,
         finalOutcome: { in: FAILED_REPLY_OUTCOMES },
         createdAt: { gte: new Date("2026-10-28T12:00:00Z") },
       },

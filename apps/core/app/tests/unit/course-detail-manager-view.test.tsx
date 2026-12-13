@@ -1083,7 +1083,12 @@ describe("CourseDetailManagerView — instructor candidate fetch gating (#1840 r
 describe("CourseDetailManagerView — access-gated visibility", () => {
   it.each([true, false])("uses teaching eligibility (%s) for an administrator", (eligible) => {
     renderView({ access: "admin", canPreviewAsStudent: eligible });
-    expect(Boolean(screen.queryByRole("button", { name: "View as student" }))).toBe(eligible);
+    const entry = screen.queryByRole("link", { name: "Preview as student" });
+    expect(Boolean(entry)).toBe(eligible);
+    if (eligible) {
+      expect(entry).toHaveAttribute("href", "/student-preview/c1");
+      expect(entry).not.toHaveAttribute("target");
+    }
   });
 
   it("shows the settings tab for unit-admin course access", () => {

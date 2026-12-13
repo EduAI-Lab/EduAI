@@ -1,3 +1,4 @@
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import type { JsonValue } from "~/lib/json-value";
 import { Prisma, UserRole } from "@prisma/client";
 import { compareByTerm } from "@eduai/ui/term";
@@ -34,6 +35,7 @@ import {
 } from "./duplicates.server";
 import { getCourseInstructors } from "./instructors.server";
 import { ensureDefaultBank } from "~/lib/question-banks/server";
+import { courseTestStudentsEnabled, ensureCourseTestStudent } from "./test-student.server";
 import { ensureCourseHasTopic, FALLBACK_TOPIC_NAME } from "~/lib/topics/fallback.server";
 import { LEARNER_TOPIC_WHERE } from "~/lib/topics/learner-view.server";
 import {
@@ -677,6 +679,7 @@ export async function createCourse(request: Request) {
       });
 
       await ensureDefaultBank(created.id, tx);
+      if (courseTestStudentsEnabled()) await ensureCourseTestStudent(tx, created.id);
 
       return created;
     });
@@ -744,6 +747,7 @@ async function restoreDeletedCourse(user: RbacUser, data: CreateCourseInput) {
         });
       }
       await ensureDefaultBank(target.id, tx);
+      if (courseTestStudentsEnabled()) await ensureCourseTestStudent(tx, target.id);
       return restored;
     });
   } catch (error: unknown) {
@@ -889,6 +893,16 @@ export async function updateCourse(request: Request, courseId: string) {
   const newInstructorId = (updateData as any).instructorId as string | undefined;
   const instructorChanging =
     newInstructorId !== undefined && newInstructorId !== course.instructorId;
+
+  // Primary assignment upserts the enrollment directly, outside the normal roster writer.
+  if (
+    instructorChanging &&
+    !(await prisma.user.findUnique({
+      where: { id: newInstructorId, ...REAL_PARTICIPANT_WHERE },
+      select: { id: true },
+    }))
+  )
+    return apiError(422, "INVALID_INSTRUCTOR");
 
   let updated;
   try {

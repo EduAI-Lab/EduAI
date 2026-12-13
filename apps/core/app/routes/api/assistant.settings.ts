@@ -23,6 +23,7 @@ import {
 import { jsonResponse, requireSessionUser, throttle } from "~/lib/assistant/route-helpers.server";
 import { readBoundedJson } from "~/lib/chat-input.server";
 import { withErrorResponse } from "~/lib/errors.server";
+import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 
 const SETTINGS_MAX_BODY_BYTES = 32 * 1024;
 
@@ -59,6 +60,7 @@ export async function action({ request }: ActionFunctionArgs) {
       }
       const user = await requireSessionUser(request);
       if (!user) return jsonResponse(401, { error: "Unauthorized" });
+      if (user.isTestStudent) return previewAccountDenied();
       const limited = await throttle("assistant-settings-write", user.id, 20);
       if (limited) return limited;
 

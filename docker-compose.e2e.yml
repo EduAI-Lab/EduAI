@@ -101,6 +101,10 @@ services:
       BETTER_AUTH_SECRET: e2e-test-secret-change-for-production
       BETTER_AUTH_URL: http://localhost:3000
       BETTER_AUTH_DISABLE_RATE_LIMIT: "1"
+      # Disposable E2E courses need a provisioned learner and the real session switch.
+      # These are test settings, not defaults for development or production releases.
+      STUDENT_PREVIEW_PROVISIONING: "1"
+      STUDENT_PREVIEW_INTERACTIVE: "1"
       # No SMTP in the E2E stack: fresh sign-ups cannot receive verification
       # links, so requireEmailVerification is skipped and new users are minted
       # pre-verified. See EMAIL_VERIFICATION_DISABLED in auth/server.ts.

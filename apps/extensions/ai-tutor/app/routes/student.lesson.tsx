@@ -2,13 +2,8 @@
  * @file Student lesson player — drives the per-activity flow students see.
  *
  * Route: /student/lesson/:lessonId
- * Auth: STUDENT or TA (real learners), plus ADMIN/UNIT_ADMIN/INSTRUCTOR
- *       previewing the learner experience (#1660) — enforced by clientLoader
- *       via requireClientUser. The backend already authorized staff reads
- *       here (course/module/lesson membership checks); student-only writes
- *       (answer submission, AI tutoring chat) are unchanged and still reject
- *       non-STUDENT callers server-side, so a previewer sees everything but
- *       cannot submit as if they were the enrolled student.
+ * Auth: STUDENT or TA session; the live course enrollment gates learner writes.
+ *       Core's preview learner uses these same answer and AI endpoints.
  * Loads: lesson + activities in one parallel wave alongside the role gate;
  *        breadcrumb ancestry loads after paint via GET /lessons/:id/breadcrumb
  *        (#1334) so the lesson body is not blocked on Core/ordinal work.
@@ -56,7 +51,7 @@ import { LessonReading } from "../components/lessons/LessonReading";
 import { ModuleHero } from "../components/lessons/ModuleHero";
 import { LessonActivityView, LessonQuestionNav } from "../components/lessons/LessonActivityView";
 import StudentAiChat, { type StudentAiChatHandle } from "../components/StudentAiChat";
-import api, { ApiHttpError } from "../lib/api";
+import api from "../lib/api";
 import type {
   Activity,
   ActivityLastSubmission,
@@ -68,8 +63,7 @@ import type {
 import type { Route } from "./+types/student.lesson";
 import { requireClientUser } from "~/lib/client-auth";
 import { useLocalUser } from "~/hooks/useLocalUser";
-import { StudentPreviewBanner } from "~/components/rbac/StudentPreviewBanner";
-import { previewRole as resolvePreviewRole, STUDENT_ROUTE_ROLES } from "~/lib/rbac/permissions";
+import { STUDENT_ROUTE_ROLES } from "~/lib/rbac/permissions";
 import { useBugReport } from "~/components/bug-report/useBugReport";
 import { useShellBreadcrumbs } from "~/components/layout/ShellBreadcrumbContext";
 import { CourseSwitcher } from "~/components/layout/CourseSwitcher";
@@ -173,7 +167,6 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
  */
 export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps) {
   const { user } = useLocalUser();
-  const previewRole = resolvePreviewRole(user);
   const { setContext: setBugReportContext, clearContext: clearBugReportContext } = useBugReport();
   const isMobile = useIsMobile();
   const { lesson, activities, activitiesTotal } = loaderData;
@@ -460,19 +453,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
           },
         };
       });
-    } catch (e) {
-      // #1660 review (ariqmuldi): the server 403s this endpoint for three
-      // distinct reasons (server/src/routes/activities.js) — non-STUDENT
-      // caller (a previewer, what this message is about), a real student
-      // whose enrollment-sync is lagging, or content that got unpublished
-      // mid-session. Gating on `previewRole` (the client's own, already-
-      // resolved role) instead of the bare status code keeps a genuine
-      // STUDENT/TA from seeing "this is a read-only preview" for one of the
-      // other two, unrelated 403s.
-      const error =
-        e instanceof ApiHttpError && e.status === 403 && previewRole
-          ? "Only enrolled students can submit answers — this is a read-only preview."
-          : "There was a problem submitting.";
+    } catch {
+      const error = "There was a problem submitting.";
       setAttempts((prev) => ({ ...prev, [activity.id]: { answer, error } }));
     }
   };
@@ -800,20 +782,11 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       studentAnswer={studentAnswer}
       studyBuddyState={studyBuddyState}
       className="h-full"
-      isPreview={Boolean(previewRole)}
     />
   );
 
   return (
     <div className="flex h-[calc(100dvh-var(--header-height))] min-h-[32rem] flex-col gap-4 px-4 py-4 max-md:h-[calc(100dvh-var(--header-height)-3.5rem)] lg:px-6">
-      {/* #1660: shrink-0 like the hero below it — grows this fixed-height
-          layout's header area rather than eating into the flex-1 activity/
-          chat split, which assumes it gets whatever space the header leaves. */}
-      {previewRole && (
-        <div className="shrink-0">
-          <StudentPreviewBanner role={previewRole} exitHref={`/instructor/lesson/${lesson.id}`} />
-        </div>
-      )}
       <div className="flex shrink-0 flex-col gap-4" data-tour="student-lesson-progress">
         <ModuleHero
           compact

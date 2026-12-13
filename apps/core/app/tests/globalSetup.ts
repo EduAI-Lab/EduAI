@@ -1,6 +1,6 @@
 import { execSync, execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { resolve, dirname, parse } from "node:path";
+import { createRequire } from "node:module";
+import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveIntegrationTestDatabaseUrl } from "./test-database-url";
 import type { ExecBinOptions } from "./helpers/route-fixtures";
@@ -8,26 +8,9 @@ import type { ExecBinOptions } from "./helpers/route-fixtures";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(__dirname, "..", ".."); // apps/core
 
-const isWindows = process.platform === "win32";
-
-function findBin(name: string): string {
-  const binName = isWindows ? `${name}.cmd` : name;
-  let dir = appRoot;
-  const { root } = parse(dir);
-  while (dir !== root) {
-    const bin = resolve(dir, "node_modules", ".bin", binName);
-    if (existsSync(bin)) return bin;
-    dir = resolve(dir, "..");
-  }
-  throw new Error(`Could not find ${name} binary. Make sure it is installed.`);
-}
-
+/** Invoke Prisma directly with Node: cmd.exe reparses paths containing spaces in a Windows checkout. */
 function execBin(bin: string, args: string[], opts: ExecBinOptions): void {
-  if (isWindows) {
-    execFileSync("cmd.exe", ["/c", bin, ...args], opts);
-  } else {
-    execFileSync(bin, args, opts);
-  }
+  execFileSync(process.execPath, [bin, ...args], opts);
 }
 
 export async function setup() {
@@ -89,7 +72,8 @@ export async function setup() {
     }
   }
 
-  const prismaBin = findBin("prisma");
+  const prismaDir = dirname(createRequire(import.meta.url).resolve("prisma/package.json"));
+  const prismaBin = resolve(prismaDir, "build/index.js");
 
   const dropContentTsv = () => {
     try {

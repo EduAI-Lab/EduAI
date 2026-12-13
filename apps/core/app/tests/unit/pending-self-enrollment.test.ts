@@ -40,7 +40,9 @@ const USER = { id: "u1", role: "STUDENT" };
 const REQUEST = new Request("http://localhost/api/auth/verify-email");
 const pending = vi.mocked(prisma.pendingSelfEnrollment);
 
-function activeAccount(overrides: { emailVerified?: boolean; isActive?: boolean } = {}) {
+function activeAccount(
+  overrides: { emailVerified?: boolean; isActive?: boolean; isTestStudent?: boolean } = {},
+) {
   vi.mocked(prisma.user.findUnique).mockResolvedValue({
     emailVerified: true,
     isActive: true,
@@ -182,6 +184,14 @@ describe("redeemPendingSelfEnrollments (#1961)", () => {
     activeAccount({ isActive: false });
     expect(await redeemPendingSelfEnrollments(USER, REQUEST)).toEqual([]);
     expect(redeemSelfEnrollmentLink).not.toHaveBeenCalled();
+  });
+
+  it("does not redeem or settle a synthetic user's pending join from a cookie-less callback", async () => {
+    onePending();
+    activeAccount({ isTestStudent: true });
+    expect(await redeemPendingSelfEnrollments(USER, REQUEST)).toEqual([]);
+    expect(redeemSelfEnrollmentLink).not.toHaveBeenCalled();
+    expect(pending.updateMany).not.toHaveBeenCalled();
   });
 
   it("joins through the link, records JOINED and audits the new enrollment as deferred", async () => {

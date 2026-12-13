@@ -1,5 +1,6 @@
 import type { JsonObject } from "~/lib/json-value";
 import prisma from "~/lib/prisma.server";
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import type { Prisma, UserRole } from "@prisma/client";
 import { enforceAdminIfApiKey } from "~/lib/auth/guards.server";
 import { createUserSchema, updateUserSchema } from "~/lib/auth/schemas";
@@ -142,7 +143,7 @@ export async function handleUsersApiRequest(request: Request) {
       const sortDir = url.searchParams.get("sortDir") === "asc" ? "asc" : "desc";
       const orderBy = { [sortBy]: sortDir } as Prisma.UserOrderByWithRelationInput;
 
-      const where: Prisma.UserWhereInput = {};
+      const where: Prisma.UserWhereInput = { ...REAL_PARTICIPANT_WHERE };
       if (idsResult.ids) {
         where.id = { in: idsResult.ids };
       }
@@ -269,11 +270,13 @@ export async function handleUsersApiRequest(request: Request) {
             }),
             // Unfiltered platform-wide counts for the admin header, which must
             // not shift as the admin searches or pages.
-            prisma.user.count(),
-            prisma.user.count({ where: { isActive: true } }),
+            prisma.user.count({ where: REAL_PARTICIPANT_WHERE }),
+            prisma.user.count({ where: { ...REAL_PARTICIPANT_WHERE, isActive: true } }),
             // Role breakdown for dashboard charts. Callers used to derive this
             // by counting a full user list, which paging makes impossible.
-            ...USER_ROLES.map((role) => prisma.user.count({ where: { role } })),
+            ...USER_ROLES.map((role) =>
+              prisma.user.count({ where: { ...REAL_PARTICIPANT_WHERE, role } }),
+            ),
           ])
         : await (async () => {
             const rows = await prisma.user.findMany({
@@ -382,7 +385,7 @@ export async function handleUsersApiRequest(request: Request) {
         result.data.isActive !== undefined
       ) {
         const target = await prisma.user.findUnique({
-          where: { id: userId },
+          where: { id: userId, ...REAL_PARTICIPANT_WHERE },
           select: { role: true, isActive: true },
         });
         if (!target) {
@@ -440,7 +443,7 @@ export async function handleUsersApiRequest(request: Request) {
 
         const updateUser = (client: Pick<Prisma.TransactionClient, "user">) =>
           client.user.update({
-            where: { id: userId },
+            where: { id: userId, ...REAL_PARTICIPANT_WHERE },
             data: updateData,
             select: {
               id: true,

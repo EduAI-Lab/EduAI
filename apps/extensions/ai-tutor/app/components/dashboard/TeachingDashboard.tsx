@@ -11,7 +11,6 @@ import {
   IconChevronRight,
   IconDotsVertical,
   IconExternalLink,
-  IconEye,
   IconInbox,
   IconLayoutGrid,
   IconLayoutList,
@@ -101,7 +100,6 @@ const SECTION_ICONS = {
 /** The section shortcuts a staff course card offers, gated per course like the course menu. */
 export function useStaffCourseLinks() {
   const { user } = useLocalUser();
-  const perms = useAtPermissions();
   return (course: Course, kind: TeachingCourseKind): CourseLink[] => {
     if (kind === "taking") {
       return [studentContinueLink(course)];
@@ -118,14 +116,6 @@ export function useStaffCourseLinks() {
       icon: SECTION_ICONS[tab.id],
       href: tab.id === "content" ? base : `${base}?tab=${tab.id}`,
     }));
-    if (perms.canPreviewAsStudent) {
-      links.push({
-        key: "preview",
-        label: "Preview as student",
-        icon: IconEye,
-        href: `/student/courses/${course.id}`,
-      });
-    }
     return links;
   };
 }
