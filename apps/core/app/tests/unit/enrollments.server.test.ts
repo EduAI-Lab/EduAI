@@ -476,7 +476,7 @@ describe("isEnrollmentRole", () => {
 });
 
 describe("getCourseEnrollments (#1369 select narrowing)", () => {
-  it("selects only the columns the mapper reads, unfiltered and ordered by enrolledAt", async () => {
+  it("selects real participants including inactive enrollments, ordered by enrolledAt", async () => {
     const rows = [{ id: "e1" }, { id: "e2" }];
     prismaMock.enrollment.findMany.mockResolvedValue(rows);
 
@@ -485,7 +485,7 @@ describe("getCourseEnrollments (#1369 select narrowing)", () => {
     expect(result).toBe(rows);
     const arg = prismaMock.enrollment.findMany.mock.calls[0]![0];
     expect(arg).toEqual({
-      where: { courseId: "c1" },
+      where: { courseId: "c1", user: { isTestStudent: false } },
       select: EXPECTED_SELECT,
       orderBy: { enrolledAt: "asc" },
     });

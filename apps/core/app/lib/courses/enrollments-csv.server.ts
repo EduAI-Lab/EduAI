@@ -20,6 +20,7 @@
 import type { EnrollmentRole } from "@prisma/client";
 
 import prisma from "~/lib/prisma.server";
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import {
   addEnrollment,
   canAddEnrollmentRole,
@@ -323,7 +324,7 @@ export async function importEnrollmentRows(
   // normalized to lowercase (see auth/server.ts), and the parser lowercases too.
   const users = importable.length
     ? await prisma.user.findMany({
-        where: { email: { in: importable.map((row) => row.email) } },
+        where: { ...REAL_PARTICIPANT_WHERE, email: { in: importable.map((row) => row.email) } },
         select: { id: true, email: true },
       })
     : [];

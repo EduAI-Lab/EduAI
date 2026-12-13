@@ -14,6 +14,7 @@ import { Prisma } from "@prisma/client";
 import { getServerHealth } from "~/lib/ai/routing/fleet/health";
 import { getAllFleetServers } from "~/lib/ai/routing/fleet/registry";
 import prisma from "~/lib/prisma.server";
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 
 export type InteractionStatsParams = {
   dateFrom?: Date;
@@ -62,12 +63,9 @@ export type ModelInteractionStat = {
 };
 
 function buildDateWhere(params: InteractionStatsParams) {
-  if (!params.dateFrom && !params.dateTo) {
-    return {};
-  }
-  // An `undefined` bound is Prisma's "no constraint", so an open-ended range
-  // states both ends rather than omitting one.
+  // Deleted users' anonymized metrics and background turns still count; preview turns do not.
   return {
+    OR: [{ userId: null }, { user: REAL_PARTICIPANT_WHERE }],
     createdAt: {
       gte: params.dateFrom ?? undefined,
       lte: params.dateTo ?? undefined,
@@ -238,8 +236,8 @@ export async function getInteractionCountsByModel(
  * benefit). Always returns all 24 hours (0 count where there's no traffic)
  * so the UI can render a stable-width chart without special-casing gaps.
  *
- * Raw SQL: EXTRACT(HOUR FROM ...) has no Prisma groupBy equivalent — every
- * other aggregate in this file only ever groups by an existing column.
+ * Prisma stores createdAt as a UTC timestamp without time zone. Extract its hour directly
+ * and compare UTC bounds so a non-UTC database session does not shift the buckets.
  */
 export async function getPeakUsageHours(
   params: InteractionStatsParams = {},
@@ -247,12 +245,12 @@ export async function getPeakUsageHours(
   const rows = await prisma.$queryRaw<Array<{ hour: number; count: bigint }>>(
     Prisma.sql`
       SELECT
-        EXTRACT(HOUR FROM "createdAt" AT TIME ZONE 'UTC')::int AS hour,
+        EXTRACT(HOUR FROM i."createdAt")::int AS hour,
         COUNT(*)::bigint AS count
-      FROM "ai_interactions"
-      WHERE 1=1
-        ${params.dateFrom ? Prisma.sql`AND "createdAt" >= ${params.dateFrom}` : Prisma.empty}
-        ${params.dateTo ? Prisma.sql`AND "createdAt" <= ${params.dateTo}` : Prisma.empty}
+      FROM "ai_interactions" i LEFT JOIN "user" u ON u.id = i."userId"
+      WHERE u."isTestStudent" IS NOT TRUE
+        ${params.dateFrom ? Prisma.sql`AND i."createdAt" >= (${params.dateFrom}::timestamptz AT TIME ZONE 'UTC')` : Prisma.empty}
+        ${params.dateTo ? Prisma.sql`AND i."createdAt" <= (${params.dateTo}::timestamptz AT TIME ZONE 'UTC')` : Prisma.empty}
       GROUP BY hour
     `,
   );

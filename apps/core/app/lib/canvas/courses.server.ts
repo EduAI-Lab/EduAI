@@ -10,6 +10,7 @@ import {
   inferUbcTermStartFromEndDate,
 } from "~/lib/canvas/term.server";
 import prisma from "~/lib/prisma.server";
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { ensureDefaultBank } from "~/lib/question-banks/server";
 import { ensureCourseHasTopic } from "~/lib/topics/fallback.server";
 
@@ -240,12 +241,17 @@ export async function upsertCoreCourseFromCanvas(
   }
 }
 
-/** Ensures the syncing instructor has an active INSTRUCTOR enrollment on the course. */
+/** Enroll the syncing instructor. A missing or synthetic owner aborts the sync transaction. */
 export async function ensureInstructorEnrollment(
   courseId: string,
   userId: string,
   db: DbClient = prisma,
 ) {
+  // Unlike matched roster members, this id comes from the syncing connection itself.
+  await db.user.findUniqueOrThrow({
+    where: { id: userId, ...REAL_PARTICIPANT_WHERE },
+    select: { id: true },
+  });
   return db.enrollment.upsert({
     where: {
       courseId_userId: { courseId, userId },

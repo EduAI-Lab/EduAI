@@ -37,6 +37,8 @@ The [preview restriction tests](apps/core/app/tests/unit/student-preview-restric
 
 The [course test student integration test](apps/core/app/tests/integration/course-test-student.integration.test.ts) checks repeated provisioning, the credential-free student enrollment, and cleanup on course deletion against PostgreSQL.
 
+The [participant isolation integration test](apps/core/app/tests/integration/student-preview-participants.integration.test.ts) verifies that full roster sync omits the preview learner while exact-user authorization works; CSV, TA, primary-instructor and Canvas operations cannot change its enrollment. It also checks support-report attribution, chat oversight and usage reports against real, preview and unattributed fixture data.
+
 This file is the canonical test inventory for the EduAI monorepo. It tracks every test suite across all apps and packages — what exists, what it covers, and what is still missing.
 
 It serves two purposes:

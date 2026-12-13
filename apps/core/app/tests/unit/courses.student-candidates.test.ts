@@ -90,6 +90,7 @@ describe("GET /api/courses/:courseId/student-candidates", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           role: "STUDENT",
+          isTestStudent: false,
           isActive: true,
           enrollments: { none: { courseId: "c1", isActive: true } },
         }),
@@ -104,6 +105,7 @@ describe("GET /api/courses/:courseId/student-candidates", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           enrollments: { none: { courseId: "c1", role: "TA", isActive: true } },
+          isTestStudent: false,
         }),
       }),
     );

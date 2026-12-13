@@ -1,3 +1,4 @@
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import type { JsonValue } from "~/lib/json-value";
 import { Prisma, UserRole } from "@prisma/client";
 import { compareByTerm } from "@eduai/ui/term";
@@ -892,6 +893,16 @@ export async function updateCourse(request: Request, courseId: string) {
   const newInstructorId = (updateData as any).instructorId as string | undefined;
   const instructorChanging =
     newInstructorId !== undefined && newInstructorId !== course.instructorId;
+
+  // Primary assignment upserts the enrollment directly, outside the normal roster writer.
+  if (
+    instructorChanging &&
+    !(await prisma.user.findUnique({
+      where: { id: newInstructorId, ...REAL_PARTICIPANT_WHERE },
+      select: { id: true },
+    }))
+  )
+    return apiError(422, "INVALID_INSTRUCTOR");
 
   let updated;
   try {

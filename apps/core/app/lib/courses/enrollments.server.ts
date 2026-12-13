@@ -38,7 +38,7 @@ const ENROLLMENT_SELECT = {
 } satisfies Prisma.EnrollmentSelect;
 
 /**
- * Returns all enrollments (active and inactive) for a course,
+ * Returns real participants' enrollments (active and inactive) for a course,
  * joined with user data to provide studentEmail and studentName.
  *
  * Does NOT filter by isActive — AI Tutor's enrollmentSync.js
@@ -51,13 +51,13 @@ const ENROLLMENT_SELECT = {
  */
 export async function getCourseEnrollments(courseId: string) {
   return prisma.enrollment.findMany({
-    where: { courseId },
+    where: { courseId, user: REAL_PARTICIPANT_WHERE },
     select: ENROLLMENT_SELECT,
     orderBy: { enrolledAt: "asc" },
   });
 }
 
-/** Service-key authorization lookup that avoids loading or reconciling a full roster. */
+/** Single-user service authorization includes the preview learner; bulk synchronization never does. */
 export async function getCourseEnrollmentForUser(courseId: string, userId: string) {
   return prisma.enrollment.findUnique({
     where: { courseId_userId: { courseId, userId } },
@@ -393,5 +393,7 @@ export async function deactivateEnrollment(courseId: string, enrollmentId: strin
 
 /** Fetch a single enrollment row scoped to the course (for route-level gating). */
 export async function getEnrollment(courseId: string, enrollmentId: string) {
-  return prisma.enrollment.findFirst({ where: { id: enrollmentId, courseId } });
+  return prisma.enrollment.findFirst({
+    where: { id: enrollmentId, courseId, user: REAL_PARTICIPANT_WHERE },
+  });
 }

@@ -73,7 +73,9 @@ describe("importEnrollmentRows — privilege must not widen over the single-add 
     expect(addEnrollmentMock.mock.calls.map((call) => call[1].role)).toEqual(["STUDENT", "TA"]);
     // …and it must not have been looked up either.
     expect(prismaMock.user.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { email: { in: ["stu@test.edu", "ta@test.edu"] } } }),
+      expect.objectContaining({
+        where: { isTestStudent: false, email: { in: ["stu@test.edu", "ta@test.edu"] } },
+      }),
     );
   });
 

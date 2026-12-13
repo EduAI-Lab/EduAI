@@ -2,7 +2,7 @@
 
 Monorepo for the EduAI platform — a suite of AI-powered educational tools built for UBC course delivery.
 
-Core keeps a course's test student locked until AI Tutor confirms cleanup for the same preview session. Interactive Student Preview remains gated while account restrictions and reporting isolation are being completed. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
+Core keeps a course's test student locked until AI Tutor confirms cleanup for the same preview session. Core excludes this learner from roster sync, staff chat lists and participant counts without removing its course access. Interactive Student Preview remains gated pending cross-app verification. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
 
 ## Repository structure
 

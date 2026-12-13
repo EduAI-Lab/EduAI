@@ -49,6 +49,7 @@ import {
 } from "~/lib/db.cron-jobs.server";
 import { rescheduleJob } from "~/lib/cron-scheduler.server";
 import prisma from "~/lib/prisma.server";
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { removeOrphanedSuggestions } from "~/lib/topics/orphaned-suggestions.server";
 import { resolveAdminCourseId } from "./admin-context.server";
 import type { ToolInput } from "./tool-input";
@@ -581,7 +582,7 @@ export async function listAdminCourseChats(
 
   const limit = Math.min(opts.limit ?? 50, 200);
   const chats = await prisma.chat.findMany({
-    where: { courseId },
+    where: { courseId, user: REAL_PARTICIPANT_WHERE },
     orderBy: { updatedAt: "desc" },
     take: limit,
     select: {
@@ -606,7 +607,7 @@ export async function listAdminUnitChats(actor: RbacUser, department: string, li
   const courseIds = courses.map((c) => c.id);
   const chats = courseIds.length
     ? await prisma.chat.findMany({
-        where: { courseId: { in: courseIds } },
+        where: { courseId: { in: courseIds }, user: REAL_PARTICIPANT_WHERE },
         orderBy: { updatedAt: "desc" },
         take: Math.min(limit, 200),
         select: { id: true, title: true, courseId: true, userId: true, updatedAt: true },
@@ -829,12 +830,14 @@ export async function getAdminDashboardStats(actor: RbacUser) {
     totalUsers,
     activeCourseCount,
   ] = await Promise.all([
-    prisma.chat.count(),
-    prisma.chat.count({ where: { createdAt: { gte: week } } }),
+    prisma.chat.count({ where: { user: REAL_PARTICIPANT_WHERE } }),
+    prisma.chat.count({ where: { user: REAL_PARTICIPANT_WHERE, createdAt: { gte: week } } }),
     prisma.courseMaterial.count({ where: { deletedAt: null } }),
-    prisma.enrollment.count({ where: { role: "STUDENT", isActive: true } }),
+    prisma.enrollment.count({
+      where: { user: REAL_PARTICIPANT_WHERE, role: "STUDENT", isActive: true },
+    }),
     prisma.user.count({ where: { role: "INSTRUCTOR" } }),
-    prisma.user.count(),
+    prisma.user.count({ where: REAL_PARTICIPANT_WHERE }),
     prisma.course.count({ where: { isActive: true, deletedAt: null } }),
   ]);
 

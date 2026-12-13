@@ -15,6 +15,7 @@ import { getAuthorizedUnits } from "~/lib/auth/course-access.server";
 import { jsonResponse as json } from "~/lib/api/json-response.server";
 import { getPolicy, denyByPolicy } from "~/lib/policy.server";
 import prisma from "~/lib/prisma.server";
+import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { parseCursorParams } from "~/lib/cursor-list.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withErrorResponse } from "~/lib/errors.server";
@@ -87,7 +88,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         // marks the stream exhausted instead of handing back a nextCursor that
         // yields an empty page on the next click.
         const batchArgs = {
-          where: { course: { department, deletedAt: null } },
+          where: { user: REAL_PARTICIPANT_WHERE, course: { department, deletedAt: null } },
           select: {
             id: true,
             title: true,
