@@ -68,8 +68,9 @@ Work through each item in order. For each item:
 - Ask: "Is there anything non-obvious about this implementation that should be added to MEMORY.md to help AI agents in future sessions?" If so, help add it as part of this PR
 
 ### Item 6 — Code quality
+- Review every file in the full PR diff against the intended base branch. In each added or modified hand-written code file, add or update comments alongside the changed code following the [code comment standard](../../docs/CONVENTIONS.md#code-comments). Explain the contract, decision, or constraint a maintainer needs to preserve. In tests, describe the behavior under test. Include schemas and hand-written migrations in this pass.
+- Before creating or updating the PR, verify the comments in the final diff and include any comment edits in the PR commits. If the base or file list changes, repeat the check for the new diff.
 - Ask the user to confirm:
-  - Code comments are added only where the WHY is non-obvious (not every line)
   - New files are grouped with related files, not dumped in the root
   - The implementation follows modularity and separation of concerns
 
