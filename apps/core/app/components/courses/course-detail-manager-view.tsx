@@ -1021,16 +1021,11 @@ export function CourseDetailManagerView({
           menu={
             <>
               {canPreviewAsStudent && (
-                <form
-                  method="post"
-                  action={`/student-preview/${encodeURIComponent(course.id)}`}
-                  target="_blank"
-                  rel="noopener"
-                >
-                  <Button type="submit" name="intent" value="start" size="sm" variant="outline">
-                    View as student
-                  </Button>
-                </form>
+                <Button asChild size="sm" variant="outline">
+                  <a href={`/student-preview/${encodeURIComponent(course.id)}`}>
+                    Preview as student
+                  </a>
+                </Button>
               )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

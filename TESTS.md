@@ -31,7 +31,7 @@ The [preview lease integration test](apps/core/app/tests/integration/student-pre
 
 The [Tutor preview write tests](apps/extensions/ai-tutor/server/tests/integration/preview-write-fence.test.js) check that cleanup requires the service credential, late answers cannot be saved, and repeating an old cleanup does not erase a newer answer.
 
-The [preview switch integration test](apps/core/app/tests/integration/student-preview-switch.integration.test.ts) follows the cookies returned by Better Auth. Exit restores the original instructor session; sign-out invalidates both sessions. A learner cookie alone cannot restore the instructor.
+The [preview switch integration test](apps/core/app/tests/integration/student-preview-switch.integration.test.ts) follows the cookies returned by Better Auth, including those forwarded by the Core confirmation form's redirects. Exit restores the original instructor session; sign-out invalidates both sessions. A learner cookie alone cannot restore the instructor.
 
 The [preview restriction tests](apps/core/app/tests/unit/student-preview-restrictions.test.ts) cover profile and credential forms, invitation acceptance, provider settings, Canvas linking, and immediate and deferred enrollment. The switch integration test also checks direct Better Auth account and API-key denials with a real preview cookie.
 
@@ -2542,7 +2542,7 @@ For everyone else (the rail already carries direct links to the sibling apps via
 
 - [Core browser flow](tests/e2e/tests/core/student-preview.spec.ts) checks instructor entry, course switching, stopping a pending chat reply, expiry, restart, and exit.
 - [Cross-app browser flow](tests/e2e/tests/cross-service/student-preview.spec.ts) follows the Core-to-AI Tutor link with a course instructor whose platform role is Student and checks published module visibility and rejection after exiting Core.
-- [Course Chat route tests](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) verify the configured preview question limit is enforced before model dispatch, and [preview history tests](apps/core/app/tests/unit/student-preview-history.test.ts) cover the 1 KiB request budget.
+- [Course entry](apps/core/app/tests/unit/course-detail-manager-view.test.tsx) and [confirmation](apps/core/app/tests/unit/student-preview-navigation.test.tsx) cover same-tab entry, the all-tabs warning, unpublished and busy courses, and POST-only session changes. The [root loader](apps/core/app/tests/unit/root-loader-parallel.test.ts) and [shell tests](apps/core/app/tests/unit/student-preview-shell.test.tsx) check the course notice, exit link, and browser title for a live learner session, including a child-route failure. Learners now use the [ordinary Course Chat route](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts), not a preview-only chat handler.
 - [AI Tutor client contract](apps/extensions/ai-tutor/server/tests/unit/student-preview-core-client.test.js) checks browser cookie forwarding, the authorized course projection, and denial or malformed responses. [AI Tutor preview routes](apps/extensions/ai-tutor/server/tests/unit/student-preview.routes.test.js) cover scoped figure responses and rejection on expiry.
 
 Run these specs from `tests/e2e` against an isolated E2E stack:

@@ -46,6 +46,8 @@ import { auth } from "~/lib/auth/server";
 import { getExpiredPasswordRedirect } from "~/lib/auth/password-expiry.server";
 import { getPolicies } from "~/lib/policy.server";
 import { loadAssistantGateSnapshot } from "~/lib/assistant/assistant-gate.server";
+import { livePreviewLease } from "~/lib/auth/student-preview-lease.server";
+vi.mock("~/lib/auth/student-preview-lease.server", () => ({ livePreviewLease: vi.fn() }));
 
 type RootData = {
   assistive: boolean;
@@ -122,6 +124,29 @@ describe("root loader — help assistant gate (#1822)", () => {
     const data = (await run()) as RootData;
     expect(data.assistant).toEqual({ mounted: true, docs: false });
     expect(loadAssistantGateSnapshot).toHaveBeenCalledWith("INSTRUCTOR");
+  });
+});
+
+describe("root loader — student view", () => {
+  it("projects only the live course for the authenticated test session", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue({
+      user: { id: "learner", role: "STUDENT", isTestStudent: true },
+      session: { id: "child" },
+    } as never);
+    vi.mocked(livePreviewLease).mockResolvedValue({
+      courseId: "c1",
+      courseName: "Algebra",
+      leaseId: "private",
+      expiresAt: new Date(),
+    });
+    const result = await run("/settings");
+    expect(result).toHaveProperty("studentPreview", { courseId: "c1", courseName: "Algebra" });
+    expect(livePreviewLease).toHaveBeenCalledWith("child", "learner");
+  });
+  it("does not look up a lease for an ordinary student", async () => {
+    signedInAs("STUDENT");
+    expect(await run()).toHaveProperty("studentPreview", null);
+    expect(livePreviewLease).not.toHaveBeenCalled();
   });
 });
 

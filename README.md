@@ -4,6 +4,8 @@ Monorepo for the EduAI platform — a suite of AI-powered educational tools buil
 
 Core keeps a course's test student locked until AI Tutor confirms cleanup for the same preview session. Core excludes this learner from roster sync, staff chat lists and participant counts without removing its course access. Interactive Student Preview remains gated pending cross-app verification. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
 
+When interactive Student Preview is enabled, the instructor confirms the browser-wide switch on Core before entering the ordinary course page. Core labels the tab and provides an **Exit preview** link while the test student is active.
+
 ## Repository structure
 
 Quick map of the monorepo. For the full layout, Core internals, routes, schema, and RBAC, see [`docs/ARCHITECTURE.md` §7](docs/ARCHITECTURE.md#7-codebase-walkthrough-where-to-look).

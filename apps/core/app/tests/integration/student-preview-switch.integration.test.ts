@@ -1,8 +1,9 @@
-/** Test the cookies returned by the public auth handler, not just direct lease creation. */
+/** Replay cookies across Core's document form and the public auth handler, not just direct lease creation. */
 import { randomUUID } from "node:crypto";
 import { makeSignature } from "better-auth/crypto";
 import { expect, it, vi } from "vitest";
 import { auth } from "~/lib/auth/server";
+import { action as confirm } from "~/routes/student-preview.$courseId";
 import prisma from "~/lib/prisma.server";
 import { seedUser, seedCourse, enroll } from "../helpers/rbac";
 import type { RouteRequestBody } from "../helpers/route-fixtures";
@@ -47,9 +48,36 @@ it.each(["exit", "logout"])(
             body: JSON.stringify(body),
           }),
         );
-      const started = await post("student-view/start", cookie);
-      expect(started.status).toBe(200);
-      expect(await started.json()).toEqual({ courseId: course.id });
+      // The browser follows a document redirect. Losing either Set-Cookie means
+      // the next page has the wrong identity or the instructor cannot be restored.
+      const submitForm = async (intent: string, cookies: string) => {
+        const url = new URL(`/student-preview/${course.id}`, baseURL);
+        const response = await confirm({
+          url,
+          pattern: "/student-preview/:courseId",
+          params: { courseId: course.id },
+          context: {} as never,
+          request: new Request(url, {
+            method: "POST",
+            headers: { cookie: cookies, origin: url.origin },
+            body: new URLSearchParams({ intent }),
+          }),
+        });
+        if (!(response instanceof Response))
+          throw new Error(`Confirmation failed: ${response.init?.status}`);
+        expect(response.status).toBe(303);
+        expect(response.headers.get("Location")).toBe(`/courses/${course.id}`);
+        expect(response.headers.get("Cache-Control")).toContain("no-store");
+        return response;
+      };
+      const started =
+        end === "exit"
+          ? await submitForm("start", cookie)
+          : await post("student-view/start", cookie);
+      if (end === "logout") {
+        expect(started.status).toBe(200);
+        expect(await started.json()).toEqual({ courseId: course.id });
+      }
       const learnerCookie = responseCookies(started);
       const student = await auth.api.getSession({
         headers: new Headers({ cookie: learnerCookie }),
@@ -79,8 +107,11 @@ it.each(["exit", "logout"])(
         .filter((part) => !part.includes("preview_origin="))
         .join("; ");
       expect((await post("student-view/stop", withoutOrigin)).status).toBe(401);
-      const ended = await post(end === "exit" ? "student-view/stop" : "sign-out", learnerCookie);
-      expect(ended.status).toBe(200);
+      const ended =
+        end === "exit"
+          ? await submitForm("exit", learnerCookie)
+          : await post("sign-out", learnerCookie);
+      if (end === "logout") expect(ended.status).toBe(200);
       expect(
         await auth.api.getSession({ headers: new Headers({ cookie: learnerCookie }) }),
       ).toBeNull();
