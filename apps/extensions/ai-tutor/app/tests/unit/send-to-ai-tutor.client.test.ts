@@ -65,7 +65,7 @@ describe("api.getBankQuestion", () => {
 
   it("throws the server's error sentence, keeping the status", async () => {
     const reason =
-      "Long-answer questions can't become AI Tutor activities yet. Pick a multiple-choice or short-answer question.";
+      "Select-all-that-apply questions can't become AI Tutor activities yet. Pick a question with one correct answer.";
     mockFetch.mockResolvedValue({
       ok: false,
       status: 422,

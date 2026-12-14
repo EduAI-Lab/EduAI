@@ -27,7 +27,7 @@ interface QuestionOutputPanelProps {
   /** Optional: clear question text, choices, answer to defaults */
   onClear?: () => void;
   idPrefix?: string;
-  /** Whether the SA/LA answer is required (composer create) vs optional (variant). */
+  /** Whether the written-response answer is required (composer create) vs optional (variant). */
   answerRequired?: boolean;
   /** MCQ choices editor layout (see MCQChoicesField). */
   mcqLayout?: "letters" | "radios";

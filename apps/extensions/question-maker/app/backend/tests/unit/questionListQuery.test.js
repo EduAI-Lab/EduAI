@@ -34,6 +34,11 @@ describe("parseCsvParam / parseQuestionListFilters", () => {
     expect(parsed.search).toBe("recursion");
   });
 
+  it("reads a legacy long-answer (LA) type filter as written response (SA)", () => {
+    expect(parseQuestionListFilters({ types: "LA" }).types).toEqual(["SA"]);
+    expect(parseQuestionListFilters({ types: "SA,LA" }).types).toEqual(["SA"]);
+  });
+
   it("falls unknown sortBy (including difficulty) back to newest", () => {
     expect(parseQuestionListFilters({ sortBy: "difficulty" }).sortBy).toBe("newest");
     expect(parseQuestionListFilters({ sortBy: "banana" }).sortBy).toBe("newest");

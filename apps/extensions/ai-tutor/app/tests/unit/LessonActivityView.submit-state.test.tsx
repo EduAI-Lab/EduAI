@@ -14,7 +14,7 @@
  */
 import { MemoryRouter } from "react-router";
 import { render, screen } from "@testing-library/react";
-import { LessonActivityView } from "~/components/lessons/LessonActivityView";
+import { LessonActivityView, LessonQuestionNav } from "~/components/lessons/LessonActivityView";
 import type { Activity } from "~/lib/types";
 
 const MCQ_ACTIVITY: Activity = {
@@ -38,6 +38,14 @@ const MCQ_ACTIVITY: Activity = {
 function renderView(submitState: "allowed" | "pending" | "unverified" | "withheld") {
   return render(
     <MemoryRouter>
+      <LessonQuestionNav
+        questionNumber={1}
+        questionCount={2}
+        canPrev={false}
+        canNext
+        onPrev={vi.fn()}
+        onNext={vi.fn()}
+      />
       <LessonActivityView
         activity={MCQ_ACTIVITY}
         questionChunks={[MCQ_ACTIVITY.question]}
@@ -59,10 +67,6 @@ function renderView(submitState: "allowed" | "pending" | "unverified" | "withhel
         onGuideMe={vi.fn()}
         hintsRevealed={false}
         onToggleHints={vi.fn()}
-        canPrev={false}
-        canNext
-        onPrev={vi.fn()}
-        onNext={vi.fn()}
         feedback={{
           rating: null,
           note: "",

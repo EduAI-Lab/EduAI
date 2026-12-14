@@ -92,7 +92,7 @@ Staff task: Review an activity's question and hints
 
 1. **Read the activity** — Read the question and the instructions before answering. Staff can review the configured activity; instructors also choose its tutoring modes.
 2. **Use guided help** — The tutor supports learning; it is not an answer key. Available modes depend on the activity and platform settings.
-3. **Check your submission** — Submit your answer and check its status. Short answers without an answer key need staff review; an ungraded answer is not evidence that your response was wrong.
+3. **Check your submission** — Submit your answer and check its status. Written responses need staff review; an ungraded answer is not evidence that your response was wrong.
 
 ## ai-tutor.help: Find learning support
 

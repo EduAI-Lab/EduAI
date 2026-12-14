@@ -4,8 +4,10 @@ import { MemoryRouter } from "react-router";
 
 import {
   LessonActivityView,
+  LessonQuestionNav,
   type LessonActivityFeedbackState,
 } from "~/components/lessons/LessonActivityView";
+import { looksLikeCode } from "~/lib/question-text";
 import type { Activity } from "~/lib/types";
 
 /**
@@ -67,10 +69,6 @@ function renderView(overrides: Partial<React.ComponentProps<typeof LessonActivit
         onGuideMe={vi.fn()}
         hintsRevealed={false}
         onToggleHints={vi.fn()}
-        canPrev={false}
-        canNext={false}
-        onPrev={vi.fn()}
-        onNext={vi.fn()}
         feedback={feedback}
         onFeedbackRating={vi.fn()}
         onFeedbackNote={vi.fn()}
@@ -169,10 +167,6 @@ describe("LessonActivityView", () => {
           onGuideMe={vi.fn()}
           hintsRevealed={false}
           onToggleHints={vi.fn()}
-          canPrev={false}
-          canNext={false}
-          onPrev={vi.fn()}
-          onNext={vi.fn()}
           feedback={feedback}
           onFeedbackRating={vi.fn()}
           onFeedbackNote={vi.fn()}
@@ -225,14 +219,45 @@ describe("LessonActivityView hints (#2029)", () => {
 
   it("shows the lessonEnd link instead of Next on the last question only (#2213)", () => {
     const lessonEnd = { href: "/student/lesson/7", label: "Next lesson" };
-    const { unmount } = renderView({ questionNumber: 2, questionCount: 2, lessonEnd });
+    const navigation = (questionNumber: number) => (
+      <MemoryRouter>
+        <LessonQuestionNav
+          questionNumber={questionNumber}
+          questionCount={2}
+          lessonEnd={lessonEnd}
+          canPrev={questionNumber > 1}
+          canNext={questionNumber < 2}
+          onPrev={vi.fn()}
+          onNext={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(navigation(2));
     expect(screen.getByRole("link", { name: /next lesson/i })).toHaveAttribute(
       "href",
       "/student/lesson/7",
     );
-    unmount();
-    renderView({ questionNumber: 1, questionCount: 2, lessonEnd });
+    rerender(navigation(1));
     expect(screen.queryByRole("link", { name: /next lesson/i })).toBeNull();
     expect(screen.getByRole("button", { name: /^next/i })).toBeInTheDocument();
+  });
+});
+
+describe("question text with code", () => {
+  it("keeps code indentation in a monospace block and leaves prose as text", () => {
+    const code = 'if (age > 16) {\n    System.out.print("Eligible. ");\n}';
+    const { container } = renderView({ questionChunks: ["What does this code print?", code] });
+    const pre = container.querySelector("pre");
+    expect(pre?.textContent).toBe(code);
+    expect(screen.getByText("What does this code print?").tagName).toBe("P");
+  });
+
+  it("only treats indented lines or lines ending in ; { } as code", () => {
+    expect(looksLikeCode("int x = 5;")).toBe(true);
+    expect(looksLikeCode("for (int v : ar)\n    v = v * 10;")).toBe(true);
+    expect(looksLikeCode("Which method header is valid?")).toBe(false);
+    expect(looksLikeCode("A program reads numbers until -1. What kind of loop is this?")).toBe(
+      false,
+    );
   });
 });

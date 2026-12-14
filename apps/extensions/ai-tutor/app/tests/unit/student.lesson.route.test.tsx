@@ -28,6 +28,9 @@ const { MockApiHttpError } = vi.hoisted(() => ({
   },
 }));
 
+// The hidden UI is gated by ui-flags; keep covering the preserved code.
+vi.mock("~/lib/ui-flags", () => ({ SHOW_ACTIVITY_FEEDBACK_CARD: true }));
+
 vi.mock("~/lib/api", () => ({
   default: {
     lessonById: vi.fn(),

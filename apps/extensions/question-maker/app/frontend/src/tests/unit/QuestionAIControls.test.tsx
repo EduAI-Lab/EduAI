@@ -89,8 +89,28 @@ describe("QuestionAIControls", () => {
 
   it("shows the UBC-unavailable notice when status is error and a UBC model is selected", () => {
     render(<QuestionAIControls {...baseProps({ status: "error" })} />);
-    expect(screen.getByText(/UBC-hosted model unavailable/)).toBeInTheDocument();
+    expect(screen.getByText(/UBC-hosted AI connection check was unsuccessful/)).toBeInTheDocument();
     expect(screen.queryByText(/cloud model/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { state: "operational" as const, stale: false, dot: "bg-emerald-500", warning: false },
+    { state: "outage" as const, stale: false, dot: "bg-red-500", warning: true },
+    { state: "outage" as const, stale: true, dot: "bg-muted-foreground/40", warning: false },
+    { state: "unknown" as const, stale: false, dot: "bg-muted-foreground/40", warning: false },
+  ])("uses fleet status instead of a failed probe: %j", ({ state, stale, dot, warning }) => {
+    render(
+      <QuestionAIControls
+        {...baseProps({
+          status: "error",
+          fleetStatus: { ubc: { state }, cloud: { state: "unknown" }, stale },
+        })}
+      />,
+    );
+    const chip = screen.getByLabelText("UBC-hosted AI status");
+    expect(chip.querySelector("span[aria-hidden]")).toHaveClass(dot);
+    expect(screen.queryByText(/connection check was unsuccessful/)).not.toBeInTheDocument();
+    expect(Boolean(screen.queryByText(/temporarily unavailable/))).toBe(warning);
   });
 
   it("shows only the UBC-hosted status chip, with no cloud chip (#2275)", () => {
@@ -108,7 +128,9 @@ describe("QuestionAIControls", () => {
         })}
       />,
     );
-    expect(screen.queryByText(/UBC-hosted model unavailable/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/UBC-hosted AI connection check was unsuccessful/),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a course warning message when provided", () => {

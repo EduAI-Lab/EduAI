@@ -165,7 +165,7 @@ export const ONBOARDING_PAGES = {
       {
         "id": "ai-tutor.lesson.Check your submission",
         "title": "Check your submission",
-        "body": "Submit your answer and check its status. Short answers without an answer key need staff review; an ungraded answer is not evidence that your response was wrong."
+        "body": "Submit your answer and check its status. Written responses need staff review; an ungraded answer is not evidence that your response was wrong."
       }
     ]
   },

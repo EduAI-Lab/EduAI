@@ -7,6 +7,9 @@ import { CourseTopicsProvider } from "~/hooks/useCourseTopics";
 import AddActivityPanel from "~/components/AddActivityPanel";
 
 const { mockCreateActivity } = vi.hoisted(() => ({ mockCreateActivity: vi.fn() }));
+// The mode UI is hidden by default (SHOW_CHAT_MODE_TOGGLE); keep covering the preserved code.
+vi.mock("~/lib/ui-flags", () => ({ SHOW_CHAT_MODE_TOGGLE: true }));
+
 vi.mock("~/lib/api", () => ({
   default: {
     createActivity: (...args: unknown[]) => mockCreateActivity(...args),
@@ -138,7 +141,7 @@ describe("AddActivityPanel — submit flows", () => {
 
   it("labels the short-answer field a grader reference, not an auto-grading key (#2027)", () => {
     renderPanel();
-    fireEvent.click(screen.getByRole("radio", { name: "Short answer" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Written response" }));
 
     const field = screen.getByLabelText("Reference answer (for graders)");
     expect(field).toHaveAccessibleDescription(/Not used for auto-grading/);
@@ -149,7 +152,7 @@ describe("AddActivityPanel — submit flows", () => {
     renderPanel();
 
     selectMainTopic("Recursion");
-    fireEvent.click(screen.getByRole("radio", { name: "Short answer" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Written response" }));
     fireEvent.change(screen.getByLabelText(/Question prompt/i), {
       target: { value: "Capital of France?" },
     });
@@ -247,7 +250,7 @@ describe("AddActivityPanel — submit flows", () => {
     renderPanel(topicsState(), { onActivityCreated });
 
     selectMainTopic("Recursion");
-    fireEvent.click(screen.getByRole("radio", { name: "Short answer" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Written response" }));
     fireEvent.change(screen.getByLabelText(/Question prompt/i), {
       target: { value: "Will fail" },
     });

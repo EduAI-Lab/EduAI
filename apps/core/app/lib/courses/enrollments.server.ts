@@ -5,6 +5,7 @@ import prisma from "~/lib/prisma.server";
 import { splitPage, type CursorParams } from "~/lib/cursor-list.server";
 import { z } from "zod";
 import { asPresentText } from "~/lib/json-value";
+import { REAL_PARTICIPANT_WHERE } from "./real-participant";
 
 const ENROLLMENT_ROLES = ["STUDENT", "TA", "INSTRUCTOR"] as const;
 
@@ -37,7 +38,7 @@ const ENROLLMENT_SELECT = {
 } satisfies Prisma.EnrollmentSelect;
 
 /**
- * Returns all enrollments (active and inactive) for a course,
+ * Returns real participants' enrollments (active and inactive) for a course,
  * joined with user data to provide studentEmail and studentName.
  *
  * Does NOT filter by isActive — AI Tutor's enrollmentSync.js
@@ -50,13 +51,13 @@ const ENROLLMENT_SELECT = {
  */
 export async function getCourseEnrollments(courseId: string) {
   return prisma.enrollment.findMany({
-    where: { courseId },
+    where: { courseId, user: REAL_PARTICIPANT_WHERE },
     select: ENROLLMENT_SELECT,
     orderBy: { enrolledAt: "asc" },
   });
 }
 
-/** Service-key authorization lookup that avoids loading or reconciling a full roster. */
+/** Single-user service authorization includes the preview learner; bulk synchronization never does. */
 export async function getCourseEnrollmentForUser(courseId: string, userId: string) {
   return prisma.enrollment.findUnique({
     where: { courseId_userId: { courseId, userId } },
@@ -73,7 +74,12 @@ export async function getCourseEnrollmentForUser(courseId: string, userId: strin
  * student count without loading every page).
  */
 export async function getCourseEnrollmentsPage(courseId: string, { cursor, limit }: CursorParams) {
-  const where = { courseId, role: "STUDENT" as const, isActive: true };
+  const where = {
+    courseId,
+    role: "STUDENT" as const,
+    isActive: true,
+    user: REAL_PARTICIPANT_WHERE,
+  };
   const pageArgs = {
     where,
     select: ENROLLMENT_SELECT,
@@ -237,7 +243,8 @@ export async function addEnrollment(
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    // Synthetic enrollment is provisioned atomically with its owner, never through a public request.
+    where: { id: userId, ...REAL_PARTICIPANT_WHERE },
     select: { id: true },
   });
   if (!user) {
@@ -316,7 +323,7 @@ export async function updateEnrollmentRole(
   return prisma.$transaction(async (tx) => {
     await lockCourseEnrollmentMutations(tx, courseId);
     const existing = await tx.enrollment.findFirst({
-      where: { id: enrollmentId, courseId },
+      where: { id: enrollmentId, courseId, user: REAL_PARTICIPANT_WHERE },
     });
     if (!existing) {
       return { status: "404" } as const;
@@ -355,7 +362,7 @@ export async function deactivateEnrollment(courseId: string, enrollmentId: strin
   return prisma.$transaction(async (tx) => {
     await lockCourseEnrollmentMutations(tx, courseId);
     const existing = await tx.enrollment.findFirst({
-      where: { id: enrollmentId, courseId },
+      where: { id: enrollmentId, courseId, user: REAL_PARTICIPANT_WHERE },
     });
     if (!existing) {
       return { status: "404" } as const;
@@ -386,5 +393,7 @@ export async function deactivateEnrollment(courseId: string, enrollmentId: strin
 
 /** Fetch a single enrollment row scoped to the course (for route-level gating). */
 export async function getEnrollment(courseId: string, enrollmentId: string) {
-  return prisma.enrollment.findFirst({ where: { id: enrollmentId, courseId } });
+  return prisma.enrollment.findFirst({
+    where: { id: enrollmentId, courseId, user: REAL_PARTICIPANT_WHERE },
+  });
 }

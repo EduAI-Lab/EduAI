@@ -10,13 +10,13 @@ export type { Topic } from "./topic";
 import type { JsonObject } from "@eduai/types";
 
 export type QuestionDifficulty = "easy" | "medium" | "hard";
-export type QuestionType = "MCQ" | "SA" | "LA";
+/** SA is the written-response type; long answer (LA) was folded into it. */
+export type QuestionType = "MCQ" | "SA";
 export type ReasoningLevel = "factual" | "analytical" | "application";
 
 export const questionTypeLabels = {
   MCQ: "Multiple Choice",
-  SA: "Short Answer",
-  LA: "Long Answer",
+  SA: "Written Response",
 } satisfies Record<QuestionType, string>;
 export const assessmentTypes = ["Assignment", "Lab", "Quiz", "Midterm", "Final"] as const;
 export type AssessmentType = (typeof assessmentTypes)[number];

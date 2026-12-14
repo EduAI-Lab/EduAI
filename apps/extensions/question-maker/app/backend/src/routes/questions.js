@@ -61,7 +61,14 @@ import {
   qmAiUserRateLimit,
   validateGenerationBudget,
 } from "../middleware/aiAdmission.js";
-import { chunkByQuestionBlocks, normalizeExtractText } from "../services/extractionUtils.js";
+import {
+  chunkByQuestionBlocks,
+  DEFAULT_EXTRACT_CHUNK_CHARS,
+  extractChunkLimitMessage,
+  extractTextTooLargeMessage,
+  normalizeExtractText,
+} from "../services/extractionUtils.js";
+import { QUESTION_TYPES, toQuestionType } from "../utils/questionType.js";
 
 const router = express.Router();
 
@@ -89,17 +96,20 @@ const extractAdmission = qmAiProviderCallAdmission({
       return {
         status: 413,
         code: "QM_EXTRACT_TEXT_TOO_LARGE",
-        message: `OCR text cannot exceed ${maxTextChars.toLocaleString()} characters`,
+        message: extractTextTooLargeMessage(text.length, maxTextChars),
       };
     }
 
-    const { chunks } = chunkByQuestionBlocks(normalizeExtractText(text), 5000);
+    const { chunks } = chunkByQuestionBlocks(
+      normalizeExtractText(text),
+      positiveConfigInt(config.qmExtractChunkChars, DEFAULT_EXTRACT_CHUNK_CHARS),
+    );
     const maxChunks = positiveConfigInt(config.qmMaxExtractChunks, 24);
     if (chunks.length > maxChunks) {
       return {
         status: 413,
         code: "QM_EXTRACT_CHUNK_LIMIT",
-        message: `OCR text produces ${chunks.length} chunks; the maximum is ${maxChunks}`,
+        message: extractChunkLimitMessage(chunks.length, maxChunks),
       };
     }
 
@@ -114,7 +124,7 @@ const extractAdmission = qmAiProviderCallAdmission({
   getCost: (req) => req.aiAdmission.providerCalls,
   // Uploads fan out into several provider calls, so they get their own
   // deadline instead of the shared 90 s AI default (#2344).
-  getDeadlineMs: () => config.qmExtractDeadlineMs ?? 180_000,
+  getDeadlineMs: () => config.qmExtractDeadlineMs ?? 270_000,
 });
 
 /** Reject a TA editing/deleting a question they did not create (§19, #312). */
@@ -171,16 +181,16 @@ router.post(
     try {
       const rawDescription = req.body.description ?? req.body.content;
       const rawPrimaryTopicId = req.body.primaryTopicId;
-      const type = req.body.type || "MCQ";
+      const requestedType = req.body.type || "MCQ";
       const questionOrder = req.body.questionOrder;
       const isAiGenerated = req.body.isAiGenerated;
       const isDraft = req.body.isDraft;
 
-      const allowedTypes = ["MCQ", "SA", "LA"];
-      if (type && !allowedTypes.includes(type)) {
+      const type = toQuestionType(requestedType);
+      if (!type) {
         return res.status(400).json({
           success: false,
-          error: `Invalid question type. Allowed values: ${allowedTypes.join(", ")}`,
+          error: `Invalid question type. Allowed values: ${QUESTION_TYPES.join(", ")}`,
         });
       }
 
@@ -535,14 +545,14 @@ router.put(
       }
 
       if (type !== undefined) {
-        const allowedTypes = ["MCQ", "SA", "LA"];
-        if (!allowedTypes.includes(type)) {
+        const storedType = toQuestionType(type);
+        if (!storedType) {
           return res.status(400).json({
             success: false,
-            error: `Invalid question type. Allowed values: ${allowedTypes.join(", ")}`,
+            error: `Invalid question type. Allowed values: ${QUESTION_TYPES.join(", ")}`,
           });
         }
-        updates.type = type;
+        updates.type = storedType;
       }
 
       if (questionOrder !== undefined) {

@@ -205,6 +205,7 @@ export type CourseDetailManagerCourse = CourseDetail & {
 interface Props {
   course: CourseDetailManagerCourse;
   access: CourseAccess;
+  canPreviewAsStudent: boolean;
   topics: CourseTopic[];
   enrollments: CourseEnrollment[];
   enrollmentsLoading?: boolean;
@@ -365,6 +366,7 @@ function instructorErrorMessage(code: string, fallback: string): string {
 export function CourseDetailManagerView({
   course,
   access,
+  canPreviewAsStudent,
   topics,
   enrollments,
   enrollmentsLoading = false,
@@ -1018,6 +1020,13 @@ export function CourseDetailManagerView({
           topics={activeTab === "overview" ? topics.map((t) => t.name) : []}
           menu={
             <>
+              {canPreviewAsStudent && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={`/student-preview/${encodeURIComponent(course.id)}`}>
+                    Preview as student
+                  </a>
+                </Button>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button

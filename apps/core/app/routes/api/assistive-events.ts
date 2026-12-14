@@ -82,6 +82,9 @@ export async function action({ request }: ActionFunctionArgs) {
           });
         }
 
+        // Synthetic accessibility events must not enter real learner metrics or outlive exit.
+        if (session.user.isTestStudent) return new Response(null, { status: 204 });
+
         await recordAssistiveEvent({
           userId: session.user.id,
           chatId: chat.id,
@@ -90,6 +93,7 @@ export async function action({ request }: ActionFunctionArgs) {
           metricsJson: sanitizeClientMetrics(metrics),
         });
       } else {
+        if (session.user.isTestStudent) return new Response(null, { status: 204 });
         await recordAssistiveEvent({
           userId: session.user.id,
           chatId: null,

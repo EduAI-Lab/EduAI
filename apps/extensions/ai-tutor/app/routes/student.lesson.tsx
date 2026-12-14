@@ -2,13 +2,8 @@
  * @file Student lesson player — drives the per-activity flow students see.
  *
  * Route: /student/lesson/:lessonId
- * Auth: STUDENT or TA (real learners), plus ADMIN/UNIT_ADMIN/INSTRUCTOR
- *       previewing the learner experience (#1660) — enforced by clientLoader
- *       via requireClientUser. The backend already authorized staff reads
- *       here (course/module/lesson membership checks); student-only writes
- *       (answer submission, AI tutoring chat) are unchanged and still reject
- *       non-STUDENT callers server-side, so a previewer sees everything but
- *       cannot submit as if they were the enrolled student.
+ * Auth: STUDENT or TA session; the live course enrollment gates learner writes.
+ *       Core's preview learner uses these same answer and AI endpoints.
  * Loads: lesson + activities in one parallel wave alongside the role gate;
  *        breadcrumb ancestry loads after paint via GET /lessons/:id/breadcrumb
  *        (#1334) so the lesson body is not blocked on Core/ordinal work.
@@ -54,9 +49,9 @@ import {
 } from "@eduai/ui";
 import { LessonReading } from "../components/lessons/LessonReading";
 import { ModuleHero } from "../components/lessons/ModuleHero";
-import { LessonActivityView } from "../components/lessons/LessonActivityView";
+import { LessonActivityView, LessonQuestionNav } from "../components/lessons/LessonActivityView";
 import StudentAiChat, { type StudentAiChatHandle } from "../components/StudentAiChat";
-import api, { ApiHttpError } from "../lib/api";
+import api from "../lib/api";
 import type {
   Activity,
   ActivityLastSubmission,
@@ -68,8 +63,7 @@ import type {
 import type { Route } from "./+types/student.lesson";
 import { requireClientUser } from "~/lib/client-auth";
 import { useLocalUser } from "~/hooks/useLocalUser";
-import { StudentPreviewBanner } from "~/components/rbac/StudentPreviewBanner";
-import { previewRole as resolvePreviewRole, STUDENT_ROUTE_ROLES } from "~/lib/rbac/permissions";
+import { STUDENT_ROUTE_ROLES } from "~/lib/rbac/permissions";
 import { useBugReport } from "~/components/bug-report/useBugReport";
 import { useShellBreadcrumbs } from "~/components/layout/ShellBreadcrumbContext";
 import { CourseSwitcher } from "~/components/layout/CourseSwitcher";
@@ -78,6 +72,7 @@ import { accentForCourse } from "~/lib/course-display";
 import { KNOWLEDGE_LEVELS } from "~/lib/knowledge-levels";
 import { AI_TUTOR_HELP } from "~/lib/help/help-hints";
 import { cn } from "~/lib/utils";
+import { splitQuestionText } from "~/lib/question-text";
 import { RouteErrorState } from "~/components/common/RouteErrorState";
 
 /**
@@ -90,7 +85,7 @@ const PLAYER_ACTIVITY_PAGE_SIZE = 50;
 /** Fetch the next page once the student is this close to the loaded end. */
 const PLAYER_PREFETCH_MARGIN = 5;
 
-/** Shown when a submit returns isCorrect=null (short answers wait for staff grading). */
+/** Shown when a submit returns isCorrect=null (written responses wait for staff grading). */
 const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
 
 type StudentFeedbackState = {
@@ -172,7 +167,6 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
  */
 export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps) {
   const { user } = useLocalUser();
-  const previewRole = resolvePreviewRole(user);
   const { setContext: setBugReportContext, clearContext: clearBugReportContext } = useBugReport();
   const isMobile = useIsMobile();
   const { lesson, activities, activitiesTotal } = loaderData;
@@ -219,6 +213,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const [feedbackByActivity, setFeedbackByActivity] = useState<
     Record<number, StudentFeedbackState>
   >({});
+  const activityScrollRef = useRef<HTMLDivElement>(null);
+  const mobileTutorRef = useRef<HTMLDivElement>(null);
   const chatRef = useRef<StudentAiChatHandle>(null);
 
   /**
@@ -320,7 +316,7 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const canPrev = idx > 0;
 
   const questionChunks = useMemo(
-    () => (activity?.question || "").split(/\n/),
+    () => splitQuestionText(activity?.question || ""),
     [activity?.question],
   );
 
@@ -457,19 +453,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
           },
         };
       });
-    } catch (e) {
-      // #1660 review (ariqmuldi): the server 403s this endpoint for three
-      // distinct reasons (server/src/routes/activities.js) — non-STUDENT
-      // caller (a previewer, what this message is about), a real student
-      // whose enrollment-sync is lagging, or content that got unpublished
-      // mid-session. Gating on `previewRole` (the client's own, already-
-      // resolved role) instead of the bare status code keeps a genuine
-      // STUDENT/TA from seeing "this is a read-only preview" for one of the
-      // other two, unrelated 403s.
-      const error =
-        e instanceof ApiHttpError && e.status === 403 && previewRole
-          ? "Only enrolled students can submit answers — this is a read-only preview."
-          : "There was a problem submitting.";
+    } catch {
+      const error = "There was a problem submitting.";
       setAttempts((prev) => ({ ...prev, [activity.id]: { answer, error } }));
     }
   };
@@ -505,6 +490,8 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   const handleGuideMe = useCallback(() => {
     if (!activity || wasCorrect) return;
     chatRef.current?.sendGuidePrompt();
+    mobileTutorRef.current?.focus({ preventScroll: true });
+    mobileTutorRef.current?.scrollIntoView({ block: "start" });
   }, [activity, wasCorrect]);
 
   const updateFeedbackState = useCallback(
@@ -713,21 +700,25 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
   useShellBreadcrumbs(crumbsReady ? breadcrumbItems : skeletonBreadcrumbItems);
 
   const goPrev = useCallback(() => {
+    if (activityScrollRef.current) activityScrollRef.current.scrollTop = 0;
     setIdx((i) => Math.max(0, i - 1));
   }, []);
 
   // Clamped to the lesson's true length, not the loaded slice — the next page
   // is fetched as the index approaches the boundary (#1207).
   const goNext = useCallback(() => {
+    if (activityScrollRef.current) activityScrollRef.current.scrollTop = 0;
     setIdx((i) => Math.min(activitiesTotal - 1, i + 1));
   }, [activitiesTotal]);
 
-  const activityView = (
-    <LessonActivityView
-      activity={activity}
-      questionChunks={questionChunks}
+  const questionNavigation = activitiesTotal > 0 && (
+    <LessonQuestionNav
       questionNumber={idx + 1}
       questionCount={activitiesTotal}
+      canPrev={canPrev}
+      canNext={canNext}
+      onPrev={goPrev}
+      onNext={goNext}
       lessonEnd={
         !crumbsReady || breadcrumbFailed
           ? undefined
@@ -735,7 +726,17 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
             ? { href: `/student/lesson/${nextLessonId}`, label: "Next lesson" }
             : { href: `/student/module/${lesson.moduleId}`, label: "Back to module" }
       }
-      accentColor={accentColor}
+    />
+  );
+
+  const activityView = (
+    <LessonActivityView
+      activity={activity}
+      questionChunks={questionChunks}
+      questionNumber={idx + 1}
+      questionCount={activitiesTotal}
+      lessonTitle={titleName(lesson.title)}
+      className={isMobile ? undefined : "rounded-none border-0 bg-transparent shadow-none"}
       mcq={mcq}
       onSelectMcq={(i) => {
         setMcq(i);
@@ -758,10 +759,6 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       onGuideMe={handleGuideMe}
       hintsRevealed={hintsRevealed}
       onToggleHints={() => setHintsRevealed((open) => !open)}
-      canPrev={canPrev}
-      canNext={canNext}
-      onPrev={goPrev}
-      onNext={goNext}
       feedback={currentFeedback}
       onFeedbackRating={handleFeedbackRating}
       onFeedbackNote={handleFeedbackNote}
@@ -785,22 +782,14 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       studentAnswer={studentAnswer}
       studyBuddyState={studyBuddyState}
       className="h-full"
-      isPreview={Boolean(previewRole)}
     />
   );
 
   return (
-    <div className="flex h-[calc(100vh-var(--header-height)-2.5rem)] min-h-[640px] flex-col gap-4 px-4 pt-6 pb-6 lg:px-6">
-      {/* #1660: shrink-0 like the hero below it — grows this fixed-height
-          layout's header area rather than eating into the flex-1 activity/
-          chat split, which assumes it gets whatever space the header leaves. */}
-      {previewRole && (
-        <div className="shrink-0">
-          <StudentPreviewBanner role={previewRole} exitHref={`/instructor/lesson/${lesson.id}`} />
-        </div>
-      )}
+    <div className="flex h-[calc(100dvh-var(--header-height))] min-h-[32rem] flex-col gap-4 px-4 py-4 max-md:h-[calc(100dvh-var(--header-height)-3.5rem)] lg:px-6">
       <div className="flex shrink-0 flex-col gap-4" data-tour="student-lesson-progress">
         <ModuleHero
+          compact
           orderText={orderText}
           eyebrow="Lesson"
           title={lesson?.title || "Lesson"}
@@ -841,24 +830,45 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
       </div>
 
       {/* The AI study buddy gets equal billing with the question, not a
-          cramped sidebar — a resizable 55/45 split on desktop, both panels
+          cramped sidebar — a resizable split on desktop, both panels
           filling the available height. Below the mobile breakpoint the split
           collapses to a single stacked column instead of squeezing two panes
           side by side. */}
       {isMobile ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-2">
-          {activityView}
-          <div className="flex h-[600px] shrink-0 flex-col">{aiTutorPanel}</div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2">
+          {questionNavigation}
+          <div
+            ref={activityScrollRef}
+            className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-2"
+          >
+            {activityView}
+            <div
+              ref={mobileTutorRef}
+              tabIndex={-1}
+              className="flex h-[600px] shrink-0 flex-col rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {aiTutorPanel}
+            </div>
+          </div>
         </div>
       ) : (
         <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1 gap-3">
-          <ResizablePanel defaultSize={55} minSize={35} className="min-w-0">
-            <div className="h-full overflow-y-auto pr-1 pb-2">
+          <ResizablePanel
+            defaultSize={48}
+            minSize={35}
+            className="flex min-w-0 flex-col rounded-[0.875rem] border border-border bg-linear-to-b from-muted/35 to-card"
+          >
+            {questionNavigation && (
+              <div className="mx-4 flex min-h-[54px] shrink-0 items-center border-b border-border/70">
+                {questionNavigation}
+              </div>
+            )}
+            <div ref={activityScrollRef} className="min-h-0 flex-1 overflow-y-auto pb-2">
               <div className="mx-auto max-w-2xl">{activityView}</div>
             </div>
           </ResizablePanel>
           <ResizableHandle withHandle />
-          <ResizablePanel defaultSize={45} minSize={30} className="min-w-0">
+          <ResizablePanel defaultSize={52} minSize={30} className="min-w-0">
             {aiTutorPanel}
           </ResizablePanel>
         </ResizablePanelGroup>

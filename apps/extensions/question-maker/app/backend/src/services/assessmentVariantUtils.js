@@ -60,7 +60,7 @@ export function aggregateStructure(
 ) {
   const topicCounts = {};
   const difficultyCounts = { easy: 0, medium: 0, hard: 0 };
-  const typeCounts = { MCQ: 0, SA: 0, LA: 0 };
+  const typeCounts = { MCQ: 0, SA: 0 };
   const baseQuestionIds = [];
 
   for (const v of variants) {

@@ -109,6 +109,7 @@ describe("GET /api/courses/:courseId/chats", () => {
         where: {
           courseId: "c1",
           user: {
+            isTestStudent: false,
             enrollments: { some: { courseId: "c1", role: "STUDENT", isActive: true } },
           },
         },
@@ -197,9 +198,11 @@ describe("GET /api/units/:department/chats", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.chats[0]).toMatchObject({ courseCode: "COSC 101" });
-    // Aggregate is scoped to courses in this department only.
+    // Department oversight excludes practice chats even when the course itself is in scope.
     expect(prismaMock.chat.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { course: { department: "COSC", deletedAt: null } } }),
+      expect.objectContaining({
+        where: { user: { isTestStudent: false }, course: { department: "COSC", deletedAt: null } },
+      }),
     );
   });
 

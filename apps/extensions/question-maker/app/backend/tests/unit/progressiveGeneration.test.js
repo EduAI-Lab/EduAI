@@ -28,10 +28,20 @@ const params = (count = 10, type = "MCQ") => ({
 });
 afterEach(() => vi.useRealTimers());
 describe("composer question limits", () => {
+  it("treats a legacy long-answer (LA) request as a written response (SA)", () => {
+    expect(validateComposerGeneration({ prompt: "loops", questionType: "LA" })).toMatchObject({
+      questionType: "SA",
+      maxQuestions: 5,
+    });
+  });
+  it("reads an older composer's Long answer metadata as a written response (SA)", () => {
+    const prompt =
+      "loops\nQuestion parameters (use these in your response):\n- Type: Long answer\n";
+    expect(validateComposerGeneration({ prompt })).toMatchObject({ questionType: "SA" });
+  });
   it.each([
     ["MCQ", 10],
     ["SA", 5],
-    ["LA", 5],
     [undefined, 5],
   ])("limits %s to %i", (questionType, limit) => {
     expect(
@@ -137,16 +147,16 @@ describe("progressive generation", () => {
     );
     expect(request.systemPromptOverride).toContain("use standard subject knowledge");
   });
-  it("uses a written-answer schema and passage grounding for long answers", async () => {
-    const generate = vi.fn(async () => [question(1, "LA")]);
+  it("uses a written-answer schema and passage grounding for written responses", async () => {
+    const generate = vi.fn(async () => [question(1, "SA")]);
     await generateProgressiveQuestions(generate, {
-      ...params(1, "LA"),
+      ...params(1, "SA"),
       materialSources: [{ text: "source" }],
     });
     const request = generate.mock.calls[0][0];
-    expect(request.systemPromptOverride).toContain('"type": "LA"');
+    expect(request.systemPromptOverride).toContain('"type": "SA"');
     expect(request.systemPromptOverride).toContain("Do not include choices");
-    expect(request.systemPromptOverride).toContain("comprehensive written model answer");
+    expect(request.systemPromptOverride).toContain("written model answer that answers every part");
     expect(request.systemPromptOverride).toContain(
       "Ground the question and answer in the supplied course passages",
     );
@@ -306,9 +316,9 @@ describe("progressive generation", () => {
     expect(generate.mock.calls.length).toBeLessThanOrEqual(progressiveAttemptLimit(10));
   });
 
-  it("gives long answers larger per-question budgets without exceeding the overall deadline", async () => {
-    const generate = vi.fn(async () => [question(generate.mock.calls.length, "LA")]);
-    const result = await generateProgressiveQuestions(generate, params(5, "LA"));
+  it("gives written responses larger per-question budgets without exceeding the overall deadline", async () => {
+    const generate = vi.fn(async () => [question(generate.mock.calls.length, "SA")]);
+    const result = await generateProgressiveQuestions(generate, params(5, "SA"));
     expect(result.questions).toHaveLength(5);
     expect(result.questionTimeoutMs).toBeGreaterThan(60_000);
     expect(generate.mock.calls.every(([request]) => request.timeoutMs <= 120_000)).toBe(true);
@@ -372,7 +382,7 @@ describe("progressive generation", () => {
   it("does not emit questions of the wrong type or overproduce", async () => {
     const generate = vi
       .fn()
-      .mockResolvedValueOnce([question("wrong", "LA")])
+      .mockResolvedValueOnce([question("wrong", "SA")])
       .mockResolvedValueOnce([question(1), question("extra")])
       .mockResolvedValue([question(2)]);
     const result = await generateProgressiveQuestions(generate, params(2));

@@ -189,8 +189,8 @@ test("@qm-readable-drafts formats questions and answers and excludes discarded d
   try {
     await details(page, state);
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByText("Short answer", { exact: true }).click();
-    await expect(page.getByRole("radio", { name: /Short answer/ })).toBeChecked();
+    await page.getByText("Written response", { exact: true }).click();
+    await expect(page.getByRole("radio", { name: /Written response/ })).toBeChecked();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page
       .getByLabel("What should the questions cover?")

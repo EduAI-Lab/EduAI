@@ -1,7 +1,7 @@
 /**
  * The activity picker only ever shows questions an author marked usable by
- * other extensions (#1555), and an activity has no faithful representation of a
- * long-answer question — so LA is dropped before it can reach the panel.
+ * other extensions (#1555). A written response (SA, which absorbed long answer)
+ * becomes a short-text activity; only select-all-that-apply is dropped.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -53,17 +53,18 @@ beforeEach(() => {
 });
 
 describe("listBankQuestions", () => {
-  it("drops long-answer questions, which an activity cannot represent", async () => {
+  it("keeps written responses, reading a legacy long answer (LA) as one (SA)", async () => {
     const result = await listBankQuestions("core-course-1", {});
 
-    expect(result.questions.map((q) => q.id)).toEqual(["q1", "q3"]);
+    expect(result.questions.map((q) => q.id)).toEqual(["q1", "q2", "q3"]);
+    expect(result.questions.find((q) => q.id === "q2").type).toBe("SA");
   });
 
   it("drops select-all-that-apply MCQs, which an activity's single correctIndex cannot represent", async () => {
     // Core normalizes SATA as answer = first correct letter, correctAnswers =
     // every correct letter. Reading `answer` alone (as the mapper does) would
     // silently mark the activity correct on only one of the real answers, so
-    // these are excluded here exactly like LA.
+    // these are excluded here.
     listCourseTestableQuestions.mockResolvedValue([
       {
         id: "q1",
@@ -99,8 +100,9 @@ describe("listBankQuestions", () => {
   it("names each question's topic, so the panel can match it without a per-question fetch", async () => {
     const result = await listBankQuestions("core-course-1", {});
 
-    expect(result.questions[0].topicName).toBe("Complexity");
-    expect(result.questions[1].topicName).toBe("Sorting");
+    const topicOf = (id) => result.questions.find((q) => q.id === id).topicName;
+    expect(topicOf("q1")).toBe("Complexity");
+    expect(topicOf("q3")).toBe("Sorting");
     expect(listEduAiCourseTopics).toHaveBeenCalledTimes(1);
   });
 
@@ -142,12 +144,20 @@ describe("listBankQuestions", () => {
  * (#1652 review). These pin that the window is filled across Core pages.
  */
 describe("listBankQuestions page filling", () => {
-  const la = (id) => ({ id, type: "LA", content: id, topicId: null, choices: null, answer: null });
+  const sata = (id) => ({
+    id,
+    type: "MCQ",
+    selectAllThatApply: true,
+    content: id,
+    topicId: null,
+    choices: [{ letter: "A", text: "x" }],
+    answer: "A",
+  });
   const sa = (id) => ({ id, type: "SA", content: id, topicId: null, choices: null, answer: "x" });
 
   it("reads past a full page of unusable questions instead of returning empty", async () => {
     listCourseTestableQuestions
-      .mockResolvedValueOnce([la("l1"), la("l2")])
+      .mockResolvedValueOnce([sata("l1"), sata("l2")])
       .mockResolvedValueOnce([sa("s1"), sa("s2")]);
 
     const result = await listBankQuestions("core-course-1", { limit: 2 });
@@ -160,7 +170,7 @@ describe("listBankQuestions page filling", () => {
 
   it("stops at the first short page rather than paging forever", async () => {
     listCourseTestableQuestions
-      .mockResolvedValueOnce([la("l1"), la("l2")])
+      .mockResolvedValueOnce([sata("l1"), sata("l2")])
       .mockResolvedValueOnce([sa("s1")]);
 
     const result = await listBankQuestions("core-course-1", { limit: 2 });
@@ -171,7 +181,7 @@ describe("listBankQuestions page filling", () => {
   });
 
   it("bounds the scan when every page is unusable", async () => {
-    listCourseTestableQuestions.mockResolvedValue([la("l1"), la("l2")]);
+    listCourseTestableQuestions.mockResolvedValue([sata("l1"), sata("l2")]);
 
     const result = await listBankQuestions("core-course-1", { limit: 2 });
 
@@ -185,7 +195,7 @@ describe("listBankQuestions page filling", () => {
   it("resumes from the rows it consumed, not from offset + limit", async () => {
     // One usable row sits between two discarded ones, so a naive
     // `offset + limit` resume would skip the row after it.
-    listCourseTestableQuestions.mockResolvedValueOnce([la("l1"), sa("s1"), la("l2")]);
+    listCourseTestableQuestions.mockResolvedValueOnce([sata("l1"), sa("s1"), sata("l2")]);
 
     const result = await listBankQuestions("core-course-1", { limit: 1, offset: 4 });
 
@@ -257,7 +267,7 @@ describe("listBankQuestions when the topic fetch fails", () => {
 
     const result = await listBankQuestions("core-course-1", {});
 
-    expect(result.questions.map((q) => q.id)).toEqual(["q1", "q3"]);
+    expect(result.questions.map((q) => q.id)).toEqual(["q1", "q2", "q3"]);
     expect(result.questions.every((q) => q.topicName === null)).toBe(true);
   });
 

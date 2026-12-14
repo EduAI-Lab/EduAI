@@ -155,16 +155,13 @@ describe("GET /api/courses/:courseId/bank-questions/:questionId", () => {
     expect(res.body).toEqual({ error: "Question not found" });
   });
 
-  it("explains that a long-answer question cannot become an activity", async () => {
-    stubCore({ ...coreQuestion, type: "LA", choices: null, answer: null });
+  it("serves a legacy long-answer (LA) question as a written response (SA)", async () => {
+    stubCore({ ...coreQuestion, type: "LA", choices: null, answer: "A model answer" });
 
     const res = await request(buildApp()).get(path);
 
-    expect(res.status).toBe(422);
-    expect(res.body).toEqual({
-      error:
-        "Long-answer questions can't become AI Tutor activities yet. Pick a multiple-choice or short-answer question.",
-    });
+    expect(res.status).toBe(200);
+    expect(res.body.question).toMatchObject({ type: "SA", answer: "A model answer" });
   });
 
   it("explains that a select-all-that-apply question cannot become an activity", async () => {

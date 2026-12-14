@@ -65,7 +65,9 @@ Set course topics when creating a bank or use **Edit bank topics** later. The sa
 
 When creating a question, select any of the banks that share a primary or secondary topic. In the AI review step, batch bank selections apply only to drafts with matching topics. Each draft can override its own bank selections.
 
-Choose **Edit banks** from a question card or its details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected.
+In **Questions** and in a bank, cards start collapsed with up to three lines of the prompt. Answer choices and written answers appear when you expand a card with its chevron. **Expand all** and **Collapse all** in the header apply to the visible cards on the current page. Filtering preserves the expansion state of cards hidden by the filter. The header control appears once at least one card is visible. If some cards are open and others are closed, select **Expand all**, then **Collapse all** to minimize the whole page. Select the card itself to open question details.
+
+Choose **Edit banks** from a question card’s actions menu in the Questions list, a bank-filtered view, or the question details to manage the memberships of the question and all its variants. Current banks start checked. You can select banks individually or use **Select all banks**. At least one bank must stay selected. Saving applies only the checkboxes you changed and preserves other membership edits made while the dialog was open. If the bank list fails to load, the dialog shows an error and blocks saving.
 
 Deploy the Core database migration before enabling bank topics in QM. Existing banks start with empty topic lists. Topics are stored on banks and questions. The follow-up migration removes the unused membership topic column only if it contains no topic IDs.
 
@@ -84,7 +86,7 @@ Core's `POST /api/courses/:courseId/topic-material-context` accepts `topicIds` a
 
 In the AI composer, **Save** persists the selected drafts and keeps the composer open. Saved drafts are removed from the pending list; unselected drafts remain. You can generate another batch and continue saving. **Save and Exit** persists the selected drafts and returns to the course. Both actions use the Draft/Reviewed and sharing choices and disable saving during writes; after a partial failure, already-saved drafts are removed so retrying does not save them again.
 
-Each composer request can generate up to **10 multiple-choice questions** or **5 short-answer or long-answer questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
+Each composer request can generate up to **10 multiple-choice questions** or **5 written-response questions**. Drafts appear as each validated batch finishes. **Stop generation** keeps the drafts already received. If generation ends early, the composer reports how many drafts it received so you can review and save them.
 
 The original `POST /api/eduai/generate-questions` endpoint also accepts `streaming: true` for a newline-delimited JSON response. Existing clients can continue requesting a JSON response at the same URL. The composer accepts both response formats. Generation uses at most two concurrent batches, usually one question per batch and up to two for Qwen 2B multiple-choice generation. Repeated or incomplete drafts are excluded and can be replaced within the request budget.
 
@@ -112,8 +114,9 @@ Copy `.env.example` → `.env` in **this directory**. Full commented list lives 
 | `DEEPSEEK_API_KEY` | No | Same |
 | `DEFAULT_NUM_QUESTIONS`, `MAX_QUESTIONS` | No | AI batch limits |
 | `QM_MAX_EXTRACT_TEXT_CHARS`, `QM_MAX_EXTRACT_CHUNKS`, `QM_MAX_EXTRACT_PROVIDER_CALLS` | No | OCR extraction caps (defaults: 120000 chars, 24 chunks, 36 EduAI calls) |
-| `QM_EXTRACT_DEADLINE_MS`, `QM_AI_PROVIDER_TIMEOUT_MS` | No | OCR total/provider deadlines (defaults: 180s / 30s) |
-| `QM_EXTRACT_CONCURRENCY` | No | OCR chunks extracted at once (default: 3) |
+| `QM_EXTRACT_DEADLINE_MS`, `QM_EXTRACT_PROVIDER_TIMEOUT_MS` | No | OCR extraction total/per-call deadlines (defaults: 270s / 120s) |
+| `QM_EXTRACT_CHUNK_CHARS`, `QM_EXTRACT_CONCURRENCY` | No | OCR text per extraction call and calls run at once (defaults: 2000 chars / 6) |
+| `QM_AI_PROVIDER_TIMEOUT_MS` | No | Per-call deadline for other AI operations (default: 30s) |
 | `QM_GENERATE_PROVIDER_TIMEOUT_MS`, `QM_GENERATE_DEADLINE_MS` | No | Main EduAI question-generation model call / total operation deadlines (defaults: 120s / 240s, including JSON repair). Other AI operations retain their existing budgets. |
 | `QM_GENERATE_PROMPT_MAX_CHARS` | No | Legacy generation prompt cap (default: 12000 chars) |
 | `QM_AI_RATE_LIMIT_WINDOW_MS`, `QM_AI_RATE_LIMIT_MAX` | No | Caller-keyed AI request quota (defaults: 15 minutes / 60 requests) |

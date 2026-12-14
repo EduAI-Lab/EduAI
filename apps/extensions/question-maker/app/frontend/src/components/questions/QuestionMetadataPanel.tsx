@@ -51,7 +51,7 @@ const reasoningLevelLabels = {
   analytical: "Analytical",
   application: "Application",
 } satisfies Record<ReasoningLevel, string>;
-const questionTypes: QuestionType[] = ["MCQ", "SA", "LA"];
+const questionTypes: QuestionType[] = ["MCQ", "SA"];
 
 export function QuestionMetadataPanel({
   value,

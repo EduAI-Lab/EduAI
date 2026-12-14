@@ -476,7 +476,7 @@ describe("isEnrollmentRole", () => {
 });
 
 describe("getCourseEnrollments (#1369 select narrowing)", () => {
-  it("selects only the columns the mapper reads, unfiltered and ordered by enrolledAt", async () => {
+  it("selects real participants including inactive enrollments, ordered by enrolledAt", async () => {
     const rows = [{ id: "e1" }, { id: "e2" }];
     prismaMock.enrollment.findMany.mockResolvedValue(rows);
 
@@ -485,7 +485,7 @@ describe("getCourseEnrollments (#1369 select narrowing)", () => {
     expect(result).toBe(rows);
     const arg = prismaMock.enrollment.findMany.mock.calls[0]![0];
     expect(arg).toEqual({
-      where: { courseId: "c1" },
+      where: { courseId: "c1", user: { isTestStudent: false } },
       select: EXPECTED_SELECT,
       orderBy: { enrolledAt: "asc" },
     });
@@ -522,14 +522,19 @@ describe("getCourseEnrollmentsPage (#1369 select narrowing)", () => {
     const arg = prismaMock.enrollment.findMany.mock.calls[0]![0];
     expect(arg.select).toEqual(EXPECTED_SELECT);
     expect(arg).not.toHaveProperty("include");
-    expect(arg.where).toEqual({ courseId: "c1", role: "STUDENT", isActive: true });
+    expect(arg.where).toEqual({
+      courseId: "c1",
+      role: "STUDENT",
+      isActive: true,
+      user: { isTestStudent: false },
+    });
     expect(arg.orderBy).toEqual([{ enrolledAt: "asc" }, { id: "asc" }]);
     expect(arg.take).toBe(3);
     // No cursor passed, so Prisma must not receive a `cursor`/`skip` pair.
     expect(arg).not.toHaveProperty("cursor");
     expect(arg).not.toHaveProperty("skip");
     expect(prismaMock.enrollment.count).toHaveBeenCalledWith({
-      where: { courseId: "c1", role: "STUDENT", isActive: true },
+      where: { courseId: "c1", role: "STUDENT", isActive: true, user: { isTestStudent: false } },
     });
   });
 

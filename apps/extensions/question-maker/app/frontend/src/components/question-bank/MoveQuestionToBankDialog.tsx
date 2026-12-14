@@ -1,5 +1,5 @@
 /**
- * Add or edit bank memberships for a question and all its variants.
+ * Edit bank memberships for a question and all its variants.
  */
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
@@ -13,38 +13,30 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from "@eduai/ui";
 import { questionBankService, type QuestionBank } from "../../services/questionBankService";
-
-export type BankMembershipAction = "add" | "edit";
 
 interface MoveQuestionToBankDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  mode: BankMembershipAction;
   courseId: number;
   questionId: number;
   banks: QuestionBank[];
-  onSuccess?: (targetBank: QuestionBank) => void;
+  banksLoading?: boolean;
+  banksError?: string | null;
   onEdited?: (bankIds: string[]) => void;
 }
 
 export function MoveQuestionToBankDialog({
   open,
   onOpenChange,
-  mode,
   courseId,
   questionId,
   banks,
-  onSuccess,
+  banksLoading = false,
+  banksError,
   onEdited,
 }: MoveQuestionToBankDialogProps) {
-  const [targetBankId, setTargetBankId] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
@@ -53,7 +45,6 @@ export function MoveQuestionToBankDialog({
 
   useEffect(() => {
     if (!open) return;
-    setTargetBankId("");
     setError(null);
     setMemberBankIds([]);
     setSelectedBankIds([]);
@@ -70,43 +61,56 @@ export function MoveQuestionToBankDialog({
       })
       .catch(() => {
         if (cancelled) return;
-        if (mode === "edit")
-          setError("Could not load the current banks. Close this dialog and try again.");
+        setError("Could not load the current banks. Close this dialog and try again.");
       });
     return () => {
       cancelled = true;
     };
-  }, [open, questionId, mode, courseId]);
+  }, [open, questionId, courseId]);
 
-  const isEdit = mode === "edit";
-  const holdsQuestion = (bankId: string) => memberBankIds.includes(bankId);
-  const selectable = banks.filter((bank) => !holdsQuestion(bank.id));
-  const target = selectable.find((bank) => bank.id === targetBankId) ?? null;
-
+  const cannotSave =
+    isSaving ||
+    banksLoading ||
+    Boolean(banksError) ||
+    !membershipReady ||
+    selectedBankIds.length === 0;
   const handleConfirm = async () => {
-    const canEdit = membershipReady && selectedBankIds.length > 0;
-    if (isSaving || (isEdit ? !canEdit : !target)) return;
+    if (cannotSave) return;
     setIsSaving(true);
     setError(null);
     try {
-      if (isEdit) {
-        // Re-read on each save so retries only apply memberships still missing or extra.
-        const current = await questionBankService.listBankIdsForQuestion(courseId, questionId);
-        for (const bankId of selectedBankIds.filter((id) => !current.includes(id))) {
-          try {
-            await questionBankService.addQuestionToBank(courseId, bankId, questionId);
-          } catch (err) {
-            if (!isAxiosError(err) || err.response?.status !== 409) throw err;
-          }
-        }
-        for (const bankId of current.filter((id) => !selectedBankIds.includes(id))) {
-          await questionBankService.removeQuestionFromBank(courseId, bankId, questionId);
-        }
-        onEdited?.(selectedBankIds);
-      } else if (target) {
-        await questionBankService.addQuestionToBank(courseId, target.id, questionId);
+      const current = await questionBankService.listBankIdsForQuestion(courseId, questionId);
+      const currentIds = new Set(current);
+      const membershipChanged =
+        current.length !== memberBankIds.length || memberBankIds.some((id) => !currentIds.has(id));
+      if (membershipChanged) {
+        setMemberBankIds(current);
+        setSelectedBankIds(current);
+        setError(
+          "Bank memberships changed while you were editing. Review the updated selections and save again.",
+        );
+        return;
       }
-      if (!isEdit && target) onSuccess?.(target);
+
+      // Apply only the changes made in this dialog after confirming its baseline is current.
+      const additions = selectedBankIds.filter((id) => !memberBankIds.includes(id));
+      const removals = memberBankIds.filter((id) => !selectedBankIds.includes(id));
+      const next = [
+        ...new Set([...memberBankIds.filter((id) => !removals.includes(id)), ...additions]),
+      ];
+      for (const bankId of additions) {
+        try {
+          await questionBankService.addQuestionToBank(courseId, bankId, questionId);
+        } catch (err) {
+          if (!isAxiosError(err) || err.response?.status !== 409) throw err;
+        }
+        setMemberBankIds((ids) => [...ids, bankId]);
+      }
+      for (const bankId of removals) {
+        await questionBankService.removeQuestionFromBank(courseId, bankId, questionId);
+        setMemberBankIds((ids) => ids.filter((id) => id !== bankId));
+      }
+      onEdited?.(next);
       onOpenChange(false);
     } catch (err) {
       if (isAxiosError<{ error?: string }>(err)) {
@@ -123,91 +127,67 @@ export function MoveQuestionToBankDialog({
     <Dialog open={open} onOpenChange={(next) => !isSaving && onOpenChange(next)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit banks" : "Add to bank"}</DialogTitle>
+          <DialogTitle>Edit banks</DialogTitle>
           <DialogDescription>
-            {isEdit
-              ? `Select every bank that should contain question #${questionId} and all its variants.`
-              : `Adds question #${questionId} and all its variants. It stays in its current banks.`}
+            {`Select every bank that should contain question #${questionId} and all its variants.`}
           </DialogDescription>
         </DialogHeader>
 
-        {isEdit ? (
-          membershipReady ? (
-            <fieldset disabled={isSaving} className="max-h-64 space-y-2 overflow-y-auto">
-              <legend className="mb-2 text-sm font-medium">Question banks</legend>
-              {banks.length > 1 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={banks.every((bank) => selectedBankIds.includes(bank.id))}
-                  onClick={() =>
-                    setSelectedBankIds((ids) => [
-                      ...new Set([...ids, ...banks.map((bank) => bank.id)]),
-                    ])
-                  }
-                >
-                  Select all banks
-                </Button>
-              )}
-              {banks.map((bank) => (
-                <label key={bank.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={selectedBankIds.includes(bank.id)}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setSelectedBankIds((ids) =>
-                        checked ? [...ids, bank.id] : ids.filter((id) => id !== bank.id),
-                      );
-                    }}
-                  />
-                  {bank.name}
-                  {bank.isDefault ? " (default)" : ""}
-                </label>
-              ))}
-              {banks.length === 0 && (
-                <p className="text-sm text-muted-foreground">
-                  Create a bank on the Banks tab first.
-                </p>
-              )}
-              {banks.length > 0 && selectedBankIds.length === 0 && (
-                <p className="text-sm text-muted-foreground">Select at least one bank.</p>
-              )}
-            </fieldset>
-          ) : (
-            !error && (
-              <p role="status" className="text-sm text-muted-foreground">
-                Loading current banks…
-              </p>
-            )
-          )
-        ) : banks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Create a bank on the Banks tab first.</p>
-        ) : (
-          <>
-            <Select value={targetBankId} onValueChange={setTargetBankId} disabled={isSaving}>
-              <SelectTrigger aria-label="Target bank">
-                <SelectValue placeholder="Choose a bank" />
-              </SelectTrigger>
-              <SelectContent>
-                {banks.map((bank) => {
-                  const label = bank.isDefault ? `${bank.name} (default)` : bank.name;
-                  const taken = holdsQuestion(bank.id);
-                  return (
-                    <SelectItem key={bank.id} value={bank.id} disabled={taken}>
-                      {taken ? `${label} — already in this bank` : label}
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-            {selectable.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                This question is already in every bank.
-              </p>
+        {banksError ? (
+          <Alert variant="destructive">
+            <AlertDescription>Could not load course banks. {banksError}</AlertDescription>
+          </Alert>
+        ) : banksLoading ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading course banks…
+          </p>
+        ) : membershipReady ? (
+          <fieldset disabled={isSaving} className="max-h-64 space-y-2 overflow-y-auto">
+            <legend className="mb-2 text-sm font-medium">Question banks</legend>
+            {banks.length > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={banks.every((bank) => selectedBankIds.includes(bank.id))}
+                onClick={() =>
+                  setSelectedBankIds((ids) => [
+                    ...new Set([...ids, ...banks.map((bank) => bank.id)]),
+                  ])
+                }
+              >
+                Select all banks
+              </Button>
             )}
-          </>
+            {banks.map((bank) => (
+              <label key={bank.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selectedBankIds.includes(bank.id)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setSelectedBankIds((ids) =>
+                      checked ? [...ids, bank.id] : ids.filter((id) => id !== bank.id),
+                    );
+                  }}
+                />
+                {bank.name}
+                {bank.isDefault ? " (default)" : ""}
+              </label>
+            ))}
+            {banks.length === 0 && (
+              <p className="text-sm text-muted-foreground">Create a bank on the Banks tab first.</p>
+            )}
+            {banks.length > 0 && selectedBankIds.length === 0 && (
+              <p className="text-sm text-muted-foreground">Select at least one bank.</p>
+            )}
+          </fieldset>
+        ) : (
+          !error && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Loading current banks…
+            </p>
+          )
         )}
 
         {error && (
@@ -220,13 +200,8 @@ export function MoveQuestionToBankDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
             Cancel
           </Button>
-          <Button
-            onClick={() => void handleConfirm()}
-            disabled={
-              isSaving || (isEdit ? !membershipReady || selectedBankIds.length === 0 : !target)
-            }
-          >
-            {isSaving ? "Saving…" : isEdit ? "Save banks" : "Add"}
+          <Button onClick={() => void handleConfirm()} disabled={cannotSave}>
+            {isSaving ? "Saving…" : "Save banks"}
           </Button>
         </DialogFooter>
       </DialogContent>

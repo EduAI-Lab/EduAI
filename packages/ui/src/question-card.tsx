@@ -45,6 +45,8 @@ export interface QuestionCardProps {
   choices?: QuestionCardChoice[];
   /** For SA/LA questions: rendered in place of the choice grid */
   answer?: ReactNode;
+  /** Limit the prompt to three lines and hide the answer section. */
+  preview?: boolean;
   /** Topic tags shown in the footer */
   topics?: string[];
   /** Footer right-aligned timestamp e.g. "Updated 2 days ago" */
@@ -100,6 +102,7 @@ export function QuestionCard({
   question,
   choices,
   answer,
+  preview = false,
   topics = [],
   updatedLabel,
   onHistory,
@@ -119,7 +122,10 @@ export function QuestionCard({
       onKeyDown={
         onClick
           ? (event) => {
-              if (event.key === "Enter" || event.key === " ") {
+              if (
+                event.target === event.currentTarget &&
+                (event.key === "Enter" || event.key === " ")
+              ) {
                 event.preventDefault();
                 onClick();
               }
@@ -206,14 +212,15 @@ export function QuestionCard({
       >
         <div
           className={cn(
-            "font-semibold leading-snug text-foreground",
+            "break-words font-semibold leading-snug text-foreground",
+            preview && "line-clamp-3",
             compact ? "text-sm" : "text-base md:text-lg",
           )}
         >
           {question}
         </div>
 
-        {choices && choices.length > 0 && (
+        {!preview && choices && choices.length > 0 && (
           <div
             className={cn(
               "mt-4 grid gap-3",
@@ -234,7 +241,7 @@ export function QuestionCard({
           </div>
         )}
 
-        {!choices?.length && (
+        {!preview && !choices?.length && (
           <div
             className={cn(
               "mt-4 flex w-full flex-1 break-words rounded-[var(--radius-lg)] border px-4 py-3",

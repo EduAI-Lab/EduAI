@@ -10,6 +10,7 @@ import { enforceAdminIfApiKey } from "~/lib/auth/guards.server";
 import prisma from "~/lib/prisma.server";
 import { updateMeSchema } from "~/lib/auth/schemas";
 import { getRequestSession } from "~/lib/auth/request-session.server";
+import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 import { withNoStore } from "~/lib/api/cache-control.server";
 import type { JsonResponseBody } from "~/lib/api/json-response.server";
 import { withErrorResponse } from "~/lib/errors.server";
@@ -82,6 +83,7 @@ export async function action({ request }: ActionFunctionArgs) {
         return json(401, { error: "Unauthorized" });
       }
 
+      if (session.user.isTestStudent) return previewAccountDenied();
       const body = await request.json();
       const result = updateMeSchema.safeParse(body);
 

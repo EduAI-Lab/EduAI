@@ -23,6 +23,7 @@
  * UI create. When it can't be resolved, omit it and the watermark hides.
  */
 import { HERO_GLASS_STYLE, HeroShell, type CourseAccentColor } from "@eduai/ui";
+import { cn } from "~/lib/utils";
 import { titleName } from "~/lib/course-title";
 
 export interface ModuleHeroStat {
@@ -42,6 +43,8 @@ export interface ModuleHeroProps {
    * file header). Omit to hide the watermark.
    */
   order?: number;
+  /** The lesson player uses a shorter banner to leave room for the activity and tutor. */
+  compact?: boolean;
   /**
    * Authored order label (e.g. "1.1") shown in the eyebrow + watermark instead
    * of the padded numeric `order`. Use for lesson heroes so the number matches
@@ -63,6 +66,7 @@ export interface ModuleHeroProps {
 
 export function ModuleHero({
   order,
+  compact = false,
   orderText,
   title,
   description,
@@ -80,14 +84,25 @@ export function ModuleHero({
   const orderLabel =
     orderText ?? (order != null && order > 0 ? String(order).padStart(2, "0") : null);
   const hasOrder = orderLabel != null;
+  const progressSummary =
+    hasProgress && progress
+      ? progress.completed +
+        " of " +
+        progress.total +
+        " activities completed" +
+        (progress.pending ? " · " + progress.pending + " awaiting review" : "")
+      : null;
 
   return (
-    <HeroShell accentColor={accent}>
+    <HeroShell accentColor={accent} className={compact ? "py-3.5" : undefined}>
       {/* Ghost order watermark — the module-tier signature. */}
       {hasOrder && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-12 -right-4 select-none text-[11rem] font-black leading-none tabular-nums text-white/10"
+          className={cn(
+            "pointer-events-none absolute select-none font-black leading-none tabular-nums text-white/10",
+            compact ? "-right-3 -bottom-10 text-9xl" : "-right-4 -bottom-12 text-[11rem]",
+          )}
         >
           {orderLabel}
         </span>
@@ -95,16 +110,45 @@ export function ModuleHero({
 
       {/* Two columns: identity on the left; badges pinned top-right and the
           progress bar pinned bottom-right (via justify-between). */}
-      <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-col">
+      <div
+        className={cn(
+          "relative flex",
+          compact
+            ? "flex-wrap items-center justify-between gap-x-8 gap-y-3"
+            : "flex-col gap-6 sm:flex-row sm:items-center sm:justify-between",
+        )}
+      >
+        <div className={cn("flex min-w-0 flex-col", compact && "flex-1 basis-56")}>
           {/* Kicker carries the tier label + order number; the headline is the
               name alone — no "Module 1 — Name" prefix/em dash to repeat it. */}
-          <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest opacity-80">
+          <div
+            className={cn(
+              "mb-1 flex items-baseline gap-x-1.5 text-[11px] font-semibold uppercase tracking-widest opacity-80",
+              compact && "flex-wrap gap-y-0.5",
+            )}
+          >
             <span>{eyebrow}</span>
             {orderLabel && <span className="tabular-nums opacity-90">{orderLabel}</span>}
+            {compact && description && (
+              <>
+                <span aria-hidden="true" className="mx-1 opacity-60">
+                  /
+                </span>
+                <span className="min-w-0 text-xs font-normal tracking-normal normal-case wrap-anywhere">
+                  {description}
+                </span>
+              </>
+            )}
           </div>
-          <h1 className="mb-2 text-xl font-bold leading-snug tracking-tight">{titleName(title)}</h1>
-          {description && (
+          <h1
+            className={cn(
+              "text-xl font-bold leading-snug tracking-tight wrap-anywhere",
+              !compact && "mb-2",
+            )}
+          >
+            {titleName(title)}
+          </h1>
+          {!compact && description && (
             <p className="line-clamp-3 max-w-[560px] whitespace-pre-line text-[13px] leading-relaxed opacity-90">
               {description}
             </p>
@@ -112,31 +156,52 @@ export function ModuleHero({
         </div>
 
         {(hasBadges || hasProgress) && (
-          <div className="flex shrink-0 flex-col gap-4 sm:items-end">
+          <div
+            className={cn(
+              "flex flex-col",
+              compact ? "w-full min-w-0 max-w-sm gap-1.5" : "shrink-0 gap-4 sm:items-end",
+            )}
+          >
             {/* Top-right: the stat badges. */}
-            {hasBadges && (
-              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            {(hasBadges || (compact && hasProgress)) && (
+              <div
+                className={cn(
+                  "flex flex-wrap items-center gap-x-3 gap-y-1",
+                  compact ? "justify-between" : "sm:justify-end",
+                )}
+              >
                 {stats?.map((stat) => (
                   <span
                     key={stat.label}
-                    className="rounded-full px-3 py-1.5 text-xs font-medium backdrop-blur-sm"
+                    className={cn(
+                      "rounded-full px-3 text-xs font-medium backdrop-blur-sm",
+                      compact ? "py-1" : "py-1.5",
+                    )}
                     style={HERO_GLASS_STYLE}
                   >
                     <span className="font-bold tabular-nums">{stat.value}</span> {stat.label}
                   </span>
                 ))}
+                {compact && progressSummary && (
+                  <p className="text-xs text-white/90">{progressSummary}</p>
+                )}
               </div>
             )}
 
             {/* Bottom-right: progress bar. */}
             {hasProgress && progress && (
-              <div className="w-full sm:w-72">
-                <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-widest opacity-80">
-                  <span>Your progress</span>
-                  <span className="tabular-nums">{pct}%</span>
-                </div>
+              <div className={cn("w-full", compact ? "flex items-center gap-2.5" : "sm:w-72")}>
+                {!compact && (
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-widest opacity-80">
+                    <span>Your progress</span>
+                    <span className="tabular-nums">{pct}%</span>
+                  </div>
+                )}
                 <div
-                  className="h-2 w-full overflow-hidden rounded-full"
+                  className={cn("w-full overflow-hidden rounded-full", compact ? "h-1.5" : "h-2")}
+                  role={compact ? "progressbar" : undefined}
+                  aria-label={compact ? "Lesson progress" : undefined}
+                  aria-valuenow={compact ? pct : undefined}
                   style={{ background: "rgba(255,255,255,0.22)" }}
                 >
                   <div
@@ -144,10 +209,16 @@ export function ModuleHero({
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <p className="mt-1.5 text-[12px] opacity-80">
-                  {progress.completed} of {progress.total} activities completed
-                  {progress.pending ? ` · ${progress.pending} awaiting review` : ""}
-                </p>
+                {compact ? (
+                  <span
+                    aria-hidden="true"
+                    className="min-w-[3ch] text-right text-xs font-semibold tabular-nums"
+                  >
+                    {pct}%
+                  </span>
+                ) : (
+                  <p className="mt-1.5 text-[12px] opacity-80">{progressSummary}</p>
+                )}
               </div>
             )}
           </div>

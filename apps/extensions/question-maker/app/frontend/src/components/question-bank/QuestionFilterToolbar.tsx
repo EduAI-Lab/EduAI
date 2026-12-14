@@ -49,8 +49,7 @@ export const EMPTY_QUESTION_FILTERS: QuestionFilters = {
 
 const TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
   { value: "MCQ", label: "Multiple choice" },
-  { value: "SA", label: "Short answer" },
-  { value: "LA", label: "Long answer" },
+  { value: "SA", label: "Written response" },
 ];
 const DIFFICULTY_OPTIONS: QuestionDifficulty[] = ["easy", "medium", "hard"];
 const REASONING_OPTIONS: ReasoningLevel[] = ["factual", "analytical", "application"];

@@ -24,6 +24,7 @@ const {
   toastFn,
   useQmPermissionsForCourseMock,
   eduaiStatusMock,
+  fleetStatusMock,
   questionService,
   questionBankService,
   courseService,
@@ -39,6 +40,7 @@ const {
     navigateMock: vi.fn(),
     toastFn: toast,
     useQmPermissionsForCourseMock: vi.fn(),
+    fleetStatusMock: { ubc: { state: "operational" }, stale: false },
     eduaiStatusMock: {
       status: "ok" as "ok" | "error",
       message: undefined,
@@ -79,6 +81,7 @@ const {
 vi.mock("react-router", () => ({
   Link: ({ children, to }: any) => <a href={to}>{children}</a>,
   useNavigate: () => navigateMock,
+  useOutletContext: () => fleetStatusMock,
   useParams: () => routeParams.current,
   useSearchParams: () => [searchParamsBox.current, vi.fn()],
 }));
@@ -290,6 +293,8 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   eduaiStatusMock.status = "ok";
+  fleetStatusMock.ubc.state = "operational";
+  fleetStatusMock.stale = false;
   eduaiStatusMock.questionGenerationPhase = null;
   setDefaultMocks();
   saveQuestionTopicPreferences("author-1", 5, { primaryTopicId: "t1", secondaryTopicIds: [] });
@@ -454,20 +459,32 @@ describe("QuestionComposerPage wizard navigation", () => {
     expect(screen.getByTestId("details-step")).toBeInTheDocument();
   });
 
-  it("shows the UBC-offline note only when the UBC model is selected and offline", async () => {
-    eduaiStatusMock.status = "error";
+  it("shows an outage only when Core reports a current UBC outage", async () => {
+    fleetStatusMock.ubc.state = "outage";
     eduaiService.listModels.mockResolvedValue([]);
     render(<QuestionComposerPage />);
     await screen.findByText("New question");
-    expect(screen.getByTestId("ai-status-note")).toHaveTextContent(/UBC model offline/);
+    expect(screen.getByTestId("ai-status-note")).toHaveTextContent(
+      "UBC-hosted AI is temporarily unavailable.",
+    );
   });
 
-  it("omits the UBC-offline note while the service is up", async () => {
-    eduaiService.listModels.mockResolvedValue([]);
-    render(<QuestionComposerPage />);
-    await screen.findByText("New question");
-    expect(screen.getByTestId("ai-status-note")).toHaveTextContent("");
-  });
+  it.each([
+    { state: "operational", stale: false },
+    { state: "outage", stale: true },
+    { state: "unknown", stale: false },
+  ])(
+    "does not call AI offline on a failed probe with fleet status %j",
+    async ({ state, stale }) => {
+      eduaiStatusMock.status = "error";
+      fleetStatusMock.ubc.state = state;
+      fleetStatusMock.stale = stale;
+      eduaiService.listModels.mockResolvedValue([]);
+      render(<QuestionComposerPage />);
+      await screen.findByText("New question");
+      expect(screen.getByTestId("ai-status-note")).toBeEmptyDOMElement();
+    },
+  );
 });
 
 describe("QuestionComposerPage create mode (manual path)", () => {

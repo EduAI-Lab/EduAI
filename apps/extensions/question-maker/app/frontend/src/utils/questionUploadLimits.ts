@@ -23,3 +23,17 @@ export function validateQuestionUploadText(text: string): string | null {
   }
   return null;
 }
+
+/**
+ * Explains an upload with no readable text. PDFs are read from their text layer
+ * only, so a scan or a "Print to PDF" copy that turned text into drawings has none.
+ */
+export function noTextDetectedMessage(kind: "pdf" | "image" | "text"): string {
+  if (kind === "pdf") {
+    return 'No text detected in the uploaded file. This PDF may be a scan, or saved with "Print to PDF", which can turn text into pictures. Upload the original PDF, or upload the pages as images.';
+  }
+  if (kind === "image") {
+    return "No text detected in the uploaded file. Try a clearer or higher-resolution image.";
+  }
+  return "No text detected in the uploaded file.";
+}

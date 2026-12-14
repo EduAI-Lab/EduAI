@@ -7,6 +7,7 @@ export type CreateQuestionBody = {
   courseId: string;
   topicId: string;
   content: string;
+  /** "LA" is accepted from older callers and stored as "SA" (written response). */
   type: "MCQ" | "SA" | "LA";
   difficulty?: "EASY" | "MEDIUM" | "HARD";
   reasoningLevel?: "FACTUAL" | "ANALYTICAL" | "APPLICATION";

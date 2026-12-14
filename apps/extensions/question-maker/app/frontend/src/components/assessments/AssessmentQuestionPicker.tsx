@@ -53,8 +53,7 @@ type PickerFilter = {
 
 const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
   { value: "MCQ", label: "Multiple choice" },
-  { value: "SA", label: "Short answer" },
-  { value: "LA", label: "Long answer" },
+  { value: "SA", label: "Written response" },
 ];
 const DIFFICULTIES: QuestionDifficulty[] = ["easy", "medium", "hard"];
 

@@ -65,6 +65,7 @@ const TOPIC: CourseTopic = {
 const NOOP = async () => {};
 const onFilesSelect = vi.fn();
 const STAFF_PROPS = {
+  canPreviewAsStudent: false,
   tas: [],
   courseInstructors: [],
   onAddInstructor: NOOP,

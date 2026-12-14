@@ -46,7 +46,7 @@ export const SEED_QUESTIONS_BY_TEMPLATE = [
     },
     {
       description: "Pipeline hazards and forwarding",
-      type: "LA",
+      type: "SA",
       topicIndex: 1,
       questionText:
         "Explain pipeline hazards (data and control). How does data forwarding reduce stalls in a pipeline?",

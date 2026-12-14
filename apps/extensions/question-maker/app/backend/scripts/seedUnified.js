@@ -278,7 +278,7 @@ const COURSES = [
       },
       {
         description: "Encapsulation example",
-        type: "LA",
+        type: "SA",
         primaryTopicSlug: "oop",
         coreQuestionN: 5,
         variants: [

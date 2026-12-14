@@ -9,13 +9,8 @@
  * the same in-shell 404 (`NotFoundState`), and that sameness is the point — the
  * app must not confirm that a record exists to someone who cannot see it:
  *   - Wrong *role* for a route (`/admin`): `requireClientUser` throws
- *     `new Response(404)`. #1660 widened `/student/*`'s allow-list to include
- *     UNIT_ADMIN as a preview of the learner experience — see
- *     student-preview-banner.route.test.tsx and the two #1660 tests below —
- *     so it is no longer a role refusal on this branch, only a unit one.
- *   - Wrong *unit* for a record on a route the role may otherwise use
- *     (including a `/student/*` preview of out-of-unit content): the loader's
- *     API call 403s and `http()` throws an `ApiHttpError` carrying the status,
+ *     `new Response(404)`, including on learner routes without a learner session.
+ *   - Wrong unit: a scoped loader receives an `ApiHttpError` carrying the status,
  *     which `RouteErrorState` maps to the same 404 page.
  *   - A URL matching no route at all: the `*` catch-all.
  * The boundary sits on the child route rather than on `_app.tsx`, so the
@@ -245,11 +240,7 @@ test.describe("UNIT_ADMIN access boundaries", () => {
   test("SECURITY: the student routes still refuse out-of-unit content", async ({ page }) => {
     await signInThroughPage(page, ua, `${AI_TUTOR_URL}/dashboard`);
 
-    // #1660 lets a UNIT_ADMIN open /student/* to preview the learner
-    // experience, but only for content the unit gate already lets them reach
-    // through the instructor shell — the preview is a different lens on the
-    // same authorization, not a bypass of it. Out-of-unit content must still
-    // be refused there exactly as it is on the instructor side.
+    // Direct learner routes must not disclose out-of-unit content.
     for (const path of [
       `/student/module/${foreign.moduleId}`,
       `/student/lesson/${foreign.lessonId}`,
@@ -264,38 +255,14 @@ test.describe("UNIT_ADMIN access boundaries", () => {
     }
   });
 
-  test("the student shell previews in-unit content instead of refusing it (#1660)", async ({
+  test("unit authority does not grant the student shell for an in-unit course", async ({
     page,
   }) => {
     await signInThroughPage(page, ua, `${AI_TUTOR_URL}/dashboard`);
-
-    // A module the admin can manage through the instructor shell. #1660 makes
-    // the student route open the same record as a read-only preview — the
-    // unit gate already let them in, so there is nothing left to refuse.
-    const moduleRes = await page.request.post(
-      `${AI_TUTOR_API_URL}/api/courses/${ua.course.atCourseId}/modules`,
-      { data: { title: "In-unit module for student-shell check" } },
-    );
-    expect(moduleRes.status()).toBe(201);
-    const ownModuleId = (await moduleRes.json()).id;
-
-    await page.goto(`${AI_TUTOR_URL}/student`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("student-preview-banner")).toBeVisible({ timeout: 15_000 });
-
-    await page.goto(`${AI_TUTOR_URL}/student/courses/${ua.course.atCourseId}`, {
-      waitUntil: "domcontentloaded",
-    });
-    await expect(page.getByTestId("student-preview-banner")).toBeVisible({ timeout: 15_000 });
-
-    await page.goto(`${AI_TUTOR_URL}/student/module/${ownModuleId}`, {
-      waitUntil: "domcontentloaded",
-    });
-    await expect(page.getByTestId("student-preview-banner")).toBeVisible({ timeout: 15_000 });
-    // The title also appears in the breadcrumb, so scope to the hero heading —
-    // getByText would otherwise match both and violate Playwright's strict mode.
-    await expect(
-      page.getByRole("heading", { name: "In-unit module for student-shell check" }),
-    ).toBeVisible();
+    for (const path of ["/student", `/student/courses/${ua.course.atCourseId}`]) {
+      await page.goto(`${AI_TUTOR_URL}${path}`);
+      await expect(errorBoundary(page)).toBeVisible();
+    }
   });
 
   test("an unsupported-role landing sends a supported role back to their dashboard", async ({

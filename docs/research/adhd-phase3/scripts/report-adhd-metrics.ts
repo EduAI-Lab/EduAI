@@ -15,6 +15,7 @@
  */
 
 import { Prisma, PrismaClient } from "@prisma/client";
+import { REAL_PARTICIPANT_WHERE } from "../../../../apps/core/app/lib/courses/real-participant";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -105,7 +106,7 @@ function parseBehavioral(metricsJson: Prisma.JsonValue): BehavioralRow {
 }
 
 async function fetchEvents(eventType: string, since?: Date): Promise<EventRow[]> {
-  const where: Prisma.AssistiveEventWhereInput = { eventType };
+  const where: Prisma.AssistiveEventWhereInput = { eventType, user: REAL_PARTICIPANT_WHERE };
   if (since) {
     where.createdAt = { gte: since };
   }

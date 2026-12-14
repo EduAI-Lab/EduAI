@@ -187,9 +187,6 @@ vi.mock("@/components/question-bank/QuestionBank", () => ({
           {props.onMoveToBank && (
             <button onClick={() => props.onMoveToBank(props.variants[0])}>move-to-bank</button>
           )}
-          {props.onAddToBank && (
-            <button onClick={() => props.onAddToBank(props.variants[0])}>add-to-bank</button>
-          )}
         </>
       )}
     </div>
@@ -347,13 +344,10 @@ vi.mock("@/components/question-bank/MoveQuestionToBankDialog", () => ({
   MoveQuestionToBankDialog: (props: any) =>
     props.open ? (
       <div data-testid="bank-action-dialog">
-        <span>
-          {props.mode}:{props.questionId}
-        </span>
+        <span>edit:{props.questionId}</span>
         <button
           onClick={() => {
-            if (props.mode === "edit") props.onEdited(["bank-3"]);
-            else props.onSuccess({ id: "bank-3", courseId: 5, name: "Final", isDefault: false });
+            props.onEdited(["bank-3"]);
             props.onOpenChange(false);
           }}
         >
@@ -761,22 +755,20 @@ describe("CourseDetailPage question filters", () => {
     });
   }
 
-  it("offers Add to bank for all questions and Edit banks once a bank is selected", async () => {
+  it("opens the same membership editor from unfiltered and bank-filtered questions", async () => {
     setDefaultMocks({ tab: "questions" });
     withBankWrites();
     vi.mocked(questionBankService.listBanks).mockResolvedValue([BANK_2]);
     render(<CourseDetailPage />);
-    await screen.findByText("add-to-bank");
-    expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("add-to-bank"));
-    expect(await screen.findByText("add:1")).toBeInTheDocument();
+    fireEvent.click(await screen.findByText("move-to-bank"));
+    expect(await screen.findByText("edit:1")).toBeInTheDocument();
     fireEvent.click(screen.getByText("confirm-bank-action"));
-    expect(toastFn).toHaveBeenCalledWith("Added to bank", expect.anything());
+    expect(toastFn).toHaveBeenCalledWith("Banks updated", expect.anything());
 
+    await waitFor(() => expect(screen.getByTestId("qb-bank-options")).toHaveTextContent("Midterm"));
     fireEvent.click(screen.getByText("filter-bank"));
-    await screen.findByText("move-to-bank");
-    expect(screen.queryByText("add-to-bank")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByText("move-to-bank"));
+    expect(await screen.findByText("edit:1")).toBeInTheDocument();
   });
 
   it("refetches the page after a move", async () => {
@@ -819,7 +811,6 @@ describe("CourseDetailPage question filters", () => {
     setDefaultMocks({ tab: "questions" });
     render(<CourseDetailPage />);
     await screen.findByText("view-variant");
-    expect(screen.queryByText("add-to-bank")).not.toBeInTheDocument();
     expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
   });
 
@@ -834,7 +825,6 @@ describe("CourseDetailPage question filters", () => {
     });
     render(<CourseDetailPage />);
     await screen.findByText("view-variant");
-    expect(screen.queryByText("add-to-bank")).not.toBeInTheDocument();
     expect(screen.queryByText("move-to-bank")).not.toBeInTheDocument();
   });
 });

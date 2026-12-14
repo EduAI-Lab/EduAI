@@ -4,6 +4,7 @@
  * is generating it also shows the Generating/Review phase label. No cloud chip: QM
  * runs on UBC-hosted models (#2275); the header's chip covers cloud when an admin enables it.
  */
+import type { AiServiceStatusPair } from "@eduai/ui";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { QuestionGenerationPhase } from "../../hooks/useEduAIStatus";
 import {
@@ -17,6 +18,7 @@ type DotState = "online" | "idle" | "error" | "loading";
 
 interface AIServiceIndicatorsProps {
   status: EduAIStatus;
+  fleetStatus?: (AiServiceStatusPair & { refresh?: () => void }) | null;
   message?: string;
   provider?: AIProvider | CampusProvider;
   questionGenerationPhase?: QuestionGenerationPhase;
@@ -68,6 +70,7 @@ function Chip({
 
 export const AIServiceIndicators = ({
   status,
+  fleetStatus,
   message,
   provider,
   questionGenerationPhase,
@@ -77,8 +80,24 @@ export const AIServiceIndicators = ({
   const isOk = status === "ok";
   const ubcOnline = isOk && isCampusProvider(provider);
 
+  const currentFleet = fleetStatus?.stale === false ? fleetStatus.ubc : null;
   const ubcDot: DotState =
     status === "loading" ? "loading" : ubcOnline ? "online" : status === "error" ? "error" : "idle";
+
+  const fleetDot: DotState =
+    currentFleet?.state === "operational"
+      ? "online"
+      : currentFleet?.state === "outage"
+        ? "error"
+        : currentFleet?.state === "loading"
+          ? "loading"
+          : "idle";
+  const fleetTip =
+    currentFleet?.state === "operational"
+      ? "UBC-hosted AI · Online"
+      : currentFleet?.state === "outage"
+        ? "UBC-hosted AI is temporarily unavailable. Try again shortly."
+        : "UBC-hosted AI status is not currently confirmed.";
 
   const ubcTip =
     status === "loading"
@@ -86,7 +105,7 @@ export const AIServiceIndicators = ({
       : ubcOnline
         ? "UBC-hosted AI · Online"
         : status === "error"
-          ? message || "UBC-hosted AI unavailable (needs UBC wifi/VPN)"
+          ? message || "AI connection check was unsuccessful. Try again shortly."
           : "UBC-hosted AI · Not in use";
 
   const phaseLabel =
@@ -100,10 +119,13 @@ export const AIServiceIndicators = ({
     <div className={`inline-flex items-center gap-1 ${className ?? ""}`}>
       <Chip
         label="UBC-hosted AI status"
-        tooltip={ubcTip}
-        dot={ubcDot}
-        active={ubcOnline}
-        onClick={onRefresh}
+        tooltip={fleetStatus ? fleetTip : ubcTip}
+        dot={fleetStatus ? fleetDot : ubcDot}
+        active={fleetStatus ? fleetDot === "online" : ubcOnline}
+        onClick={() => {
+          fleetStatus?.refresh?.();
+          onRefresh?.();
+        }}
       >
         {/* Reads "AI" like the shared chip (#2356); the accessible name keeps "UBC-hosted". */}
         <span className="text-[11px] font-bold leading-none tracking-tight">AI</span>

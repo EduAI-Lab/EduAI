@@ -27,6 +27,12 @@
  * smooth jump from `scrollToSection` (app/lib/scroll-to-section.ts) instead,
  * which reads both reduced-motion signals itself. */
 
+/* Chat and the navigation rail normally occupy the whole viewport. In preview,
+ * measure them against the space below the (potentially wrapped) notice instead. */
+.student-preview-viewport .h-svh { height: 100cqh; }
+.student-preview-viewport .min-h-svh { min-height: 100cqh; }
+.student-preview-viewport .max-h-svh { max-height: 100cqh; }
+
 /* Accessibility tab hooks — attributes/classes only when non-default (see root Layout). */
 [data-reduce-motion="true"] *,
 [data-reduce-motion="true"] *::before,

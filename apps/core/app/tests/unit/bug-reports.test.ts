@@ -115,7 +115,7 @@ describe("createBugReport — USER_NOT_FOUND", () => {
     prismaMock.user.findUnique.mockResolvedValue(null);
     await createBugReport({ ...BASE_PAYLOAD, userId: "  padded-id  " });
     expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
-      where: { id: "padded-id" },
+      where: { id: "padded-id", isTestStudent: false },
       select: { id: true },
     });
   });

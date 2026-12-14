@@ -48,6 +48,9 @@ const { mockGetKey, mockSetKey, mockValidateKey, mockKeysRef } = vi.hoisted(() =
   };
 });
 
+// The mode UI is hidden by default (SHOW_CHAT_MODE_TOGGLE); keep covering the preserved code.
+vi.mock("~/lib/ui-flags", () => ({ SHOW_CHAT_MODE_TOGGLE: true }));
+
 vi.mock("~/hooks/use-api-keys", () => ({
   useApiKeys: () => ({
     keys: mockKeysRef.current,
@@ -179,11 +182,7 @@ function deferredGuideCall() {
   return { resolve, reject };
 }
 
-function chatTree(
-  ref?: React.Ref<StudentAiChatHandle>,
-  activity: Activity = ACTIVITY,
-  isPreview?: boolean,
-) {
+function chatTree(ref?: React.Ref<StudentAiChatHandle>, activity: Activity = ACTIVITY) {
   return (
     <MemoryRouter>
       <StudentAiChat
@@ -197,18 +196,13 @@ function chatTree(
         currentTopicId={null}
         onSelectTopic={vi.fn()}
         studentAnswer={null}
-        isPreview={isPreview}
       />
     </MemoryRouter>
   );
 }
 
-function renderChat(
-  ref?: React.Ref<StudentAiChatHandle>,
-  activity: Activity = ACTIVITY,
-  isPreview?: boolean,
-) {
-  return render(chatTree(ref, activity, isPreview));
+function renderChat(ref?: React.Ref<StudentAiChatHandle>, activity: Activity = ACTIVITY) {
+  return render(chatTree(ref, activity));
 }
 
 async function typeAndSend(text: string, placeholder = "Describe where you need guidance…") {
@@ -512,11 +506,14 @@ describe("StudentAiChat — BYOK as fallback (#1645)", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Model")).not.toBeDisabled());
     expect(screen.queryByText("No AI models configured.")).not.toBeInTheDocument();
-    // The policy-limited notice appears because a policy is active; the only
-    // picker entry is the allowed UBC model, and no BYOK entry was merged in.
-    expect(
-      screen.getByText("Tutor model choices are limited by your course configuration."),
-    ).toBeInTheDocument();
+    const notice = "Tutor model choices are limited by your course configuration.";
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "About tutor model choices" }));
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Tutor model choices" }), {
+      key: "Escape",
+    });
+    await waitFor(() => expect(screen.queryByText(notice)).not.toBeInTheDocument());
     await typeAndSend("I need a hint");
     await waitFor(() => expect(sendGuideMessage).toHaveBeenCalledTimes(1));
     expect(sendGuideMessage.mock.calls[0][1]).toMatchObject({ modelId: "vllm:llama-3" });
@@ -769,54 +766,6 @@ describe("StudentAiChat — send/receive round trip (#1003)", () => {
         screen.getByText("AI study buddy not available right now. Please try again later."),
       ).toBeInTheDocument(),
     );
-  });
-});
-
-// ── #1660 review (ariqmuldi, PR #1667): honest 403 message gated on isPreview ──
-
-describe("StudentAiChat — 403 message only for an actual previewer (#1660 review)", () => {
-  it('shows the "read-only preview" message for a 403 when isPreview is true', async () => {
-    sendGuideMessage.mockRejectedValue(new ApiHttpError(403, "Only students can submit answers"));
-    renderChat(undefined, ACTIVITY, true);
-
-    await typeAndSend("My question");
-
-    await waitFor(() =>
-      expect(
-        screen.getByText(
-          "AI tutoring is only available to enrolled students — this is a read-only preview.",
-        ),
-      ).toBeInTheDocument(),
-    );
-  });
-
-  it('falls back to the generic message for a 403 when isPreview is false — a real STUDENT/TA can also hit this endpoint\'s 403 for unrelated reasons (lagging enrollment sync, content unpublished mid-session), and should never be told they are "previewing"', async () => {
-    sendGuideMessage.mockRejectedValue(new ApiHttpError(403, "Not enrolled in this course"));
-    renderChat(undefined, ACTIVITY, false);
-
-    await typeAndSend("My question");
-
-    await waitFor(() =>
-      expect(
-        screen.getByText("AI study buddy not available right now. Please try again later."),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByText(/read-only preview/i)).not.toBeInTheDocument();
-  });
-
-  it("rebuilds sendChat when isPreview flips on a still-mounted chat (AuthProvider role transition)", async () => {
-    sendGuideMessage.mockRejectedValue(new ApiHttpError(403, "Only students can submit answers"));
-    const { rerender } = renderChat(undefined, ACTIVITY, true);
-
-    rerender(chatTree(undefined, ACTIVITY, false));
-    await typeAndSend("My question");
-
-    await waitFor(() =>
-      expect(
-        screen.getByText("AI study buddy not available right now. Please try again later."),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByText(/read-only preview/i)).not.toBeInTheDocument();
   });
 });
 

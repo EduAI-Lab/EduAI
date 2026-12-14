@@ -318,8 +318,7 @@ export const ApiTestPage = () => {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="MCQ">MCQ</SelectItem>
-                      <SelectItem value="SA">Short Answer</SelectItem>
-                      <SelectItem value="LA">Long Answer</SelectItem>
+                      <SelectItem value="SA">Written Response</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

@@ -7,6 +7,7 @@ import prisma from "~/lib/prisma.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import { getActorContext, getRequestContext } from "~/lib/request-context.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
+import { livePreviewLease } from "~/lib/auth/student-preview-lease.server";
 import { withErrorResponse } from "~/lib/errors.server";
 
 const PREAUTH_RATE_LIMIT = parseEnvInt(process.env.SESSION_VALIDATE_PREAUTH_RATE_LIMIT, 1_200);
@@ -111,6 +112,11 @@ export async function action({ request }: ActionFunctionArgs) {
       }
 
       const { id, email, name, image, role } = session.user;
+      const preview = session.user.isTestStudent
+        ? await livePreviewLease(session.session.id, id)
+        : null;
+      if (session.user.isTestStudent && !preview)
+        return Response.json({ error: "Preview ended" }, { status: 401 });
 
       // Better Auth sessions don't reliably hydrate custom array fields, so read
       // authorizedUnits from the DB for UNIT_ADMINs. Extensions (AI Tutor) depend on
@@ -124,15 +130,9 @@ export async function action({ request }: ActionFunctionArgs) {
         authorizedUnits = dbUser?.authorizedUnits ?? [];
       }
 
-      return new Response(
-        JSON.stringify({
-          user: { id, email, name, image, role: role ?? "STUDENT", authorizedUnits },
-        }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
-      );
+      const user = { id, email, name, image, role: role ?? "STUDENT", authorizedUnits };
+      // Keep the existing extension response unchanged for ordinary sessions.
+      return Response.json({ user: preview ? { ...user, isTestStudent: true, preview } : user });
     },
     { request },
   );

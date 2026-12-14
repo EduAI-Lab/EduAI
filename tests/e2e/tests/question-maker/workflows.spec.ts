@@ -7,13 +7,14 @@
  * providers are environment-dependent.
  */
 import { test, expect, type APIRequestContext } from "@playwright/test";
-import { CORE_URL, QM_BACKEND_URL } from "../../playwright.config";
+import { CORE_URL, QM_BACKEND_URL, QM_FRONTEND_URL } from "../../playwright.config";
 import {
   createAdmin,
   createInstructor,
   promoteUser,
   registerUser,
   signIn,
+  signInThroughPage,
   signOut,
 } from "../helpers/auth";
 import { createQmCourseForInstructor } from "../helpers/qm-courses";
@@ -25,6 +26,7 @@ type QmFixture = {
   qmCourseId: number;
   coreCourseId: string;
   topicId: string;
+  instructor: Awaited<ReturnType<typeof createInstructor>>;
 };
 
 async function bodyData(response: { json(): Promise<any> }): Promise<any> {
@@ -37,7 +39,7 @@ async function createInstructorFixture(
   prefix: string,
 ): Promise<QmFixture> {
   const ctx = await playwright.request.newContext();
-  await createInstructor(ctx, { prefix });
+  const instructor = await createInstructor(ctx, { prefix });
   const course = await createQmCourseForInstructor(playwright, ctx, {
     name: `QM workflow ${prefix}`,
     code: `QMW-${prefix}`,
@@ -55,7 +57,7 @@ async function createInstructorFixture(
     topic = await bodyData(createTopic);
   }
 
-  return { ctx, ...course, topicId: topic.id };
+  return { ctx, ...course, topicId: topic.id, instructor };
 }
 
 async function createQuestion(
@@ -112,6 +114,116 @@ test.describe("Question Maker course and onboarding workflows", () => {
       const sync = await fixture.ctx.get(`${QM}/api/topics/sync-status/${fixture.qmCourseId}`);
       expect(sync.status()).toBe(200);
       expect((await bodyData(sync)).localCount).toBeGreaterThan(0);
+    } finally {
+      await fixture.ctx.dispose();
+    }
+  });
+
+  test("INSTRUCTOR edits banks from the Questions list and sees saved memberships after reload", async ({
+    page,
+    playwright,
+  }) => {
+    const fixture = await createInstructorFixture(playwright, "bank-editor");
+    try {
+      const { ctx, qmCourseId, topicId, instructor } = fixture;
+      const banksUrl = `${QM}/api/course/${qmCourseId}/banks`;
+      const source = await ctx.post(banksUrl, { data: { name: "Source bank" } });
+      const target = await ctx.post(banksUrl, { data: { name: "Destination bank" } });
+      expect(source.status()).toBe(201);
+      expect(target.status()).toBe(201);
+      const question = await createQuestion(ctx, qmCourseId, topicId);
+      const variant = await ctx.post(`${QM}/api/questions/${question.id}/variants`, {
+        data: {
+          questionText: "What is two plus two?",
+          choices: [
+            { letter: "A", text: "4" },
+            { letter: "B", text: "5" },
+          ],
+          answer: "A",
+          difficulty: "easy",
+          isDraft: true,
+        },
+      });
+      expect(variant.status()).toBe(201);
+      const added = await ctx.post(`${banksUrl}/${(await bodyData(source)).id}/questions`, {
+        data: { questionMetadataId: question.id },
+      });
+      expect(added.status()).toBe(201);
+
+      const questionsUrl = `${QM_FRONTEND_URL}/courses/${qmCourseId}?tab=questions`;
+      await signInThroughPage(page, instructor, questionsUrl);
+      const openEditor = async () => {
+        await page.getByRole("button", { name: "Question actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: /Edit banks/ }).click();
+        return page.getByRole("dialog", { name: "Edit banks" });
+      };
+
+      const editor = await openEditor();
+      await expect(editor.getByRole("checkbox", { name: "Source bank" })).toBeChecked();
+      await expect(editor.getByRole("checkbox", { name: "Destination bank" })).not.toBeChecked();
+      await editor.getByRole("checkbox", { name: "Destination bank" }).check();
+      await editor.getByRole("checkbox", { name: "Source bank" }).uncheck();
+      await editor.getByRole("button", { name: "Save banks" }).click();
+      await expect(editor).toBeHidden();
+
+      await page.reload();
+      const reopened = await openEditor();
+      await expect(reopened.getByRole("checkbox", { name: "Destination bank" })).toBeChecked();
+      await expect(reopened.getByRole("checkbox", { name: "Source bank" })).not.toBeChecked();
+    } finally {
+      await fixture.ctx.dispose();
+    }
+  });
+
+  test("INSTRUCTOR expands compact question cards with the keyboard and header controls", async ({
+    page,
+    playwright,
+  }) => {
+    const fixture = await createInstructorFixture(playwright, "card-preview");
+    try {
+      const { ctx, qmCourseId, topicId, instructor } = fixture;
+      const question = await createQuestion(ctx, qmCourseId, topicId);
+      const prompt = "Which answer correctly evaluates the sum of two and two?";
+      const choice = "The sum is four";
+      const variant = await ctx.post(`${QM}/api/questions/${question.id}/variants`, {
+        data: {
+          questionText: prompt,
+          choices: [
+            { letter: "A", text: choice },
+            { letter: "B", text: "The sum is five" },
+          ],
+          answer: "A",
+          difficulty: "easy",
+          isDraft: true,
+        },
+      });
+      expect(variant.status()).toBe(201);
+      await signInThroughPage(
+        page,
+        instructor,
+        `${QM_FRONTEND_URL}/courses/${qmCourseId}?tab=questions`,
+      );
+
+      const stem = page.getByText(prompt, { exact: true });
+      const answer = page.getByText(choice, { exact: true });
+      await expect(stem).toHaveCSS("-webkit-line-clamp", "3");
+      await expect(answer).toHaveCount(0);
+
+      const expand = page.getByRole("button", {
+        name: `Expand Question #${question.id}`,
+        exact: true,
+      });
+      await expand.press("Enter");
+      await expect(answer).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.getByRole("button", { name: "Collapse all", exact: true }).click();
+      await expect(answer).toHaveCount(0);
+
+      await page.getByRole("button", { name: "Expand all", exact: true }).click();
+      await expect(answer).toBeVisible();
+      await page.reload();
+      await expect(stem).toHaveCSS("-webkit-line-clamp", "3");
+      await expect(answer).toHaveCount(0);
     } finally {
       await fixture.ctx.dispose();
     }

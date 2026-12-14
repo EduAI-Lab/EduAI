@@ -430,6 +430,12 @@ Each app may run on one host or separate hosts. Every public host needs TLS and 
 
 Core's production `BETTER_AUTH_URL`, `COOKIE_DOMAIN`, and trusted origins must match the public domain layout. Extension `CORE_URL` values point to Core, while their browser-facing `VITE_*` values point to the public hosts. Register only redirect URLs that the implemented login flow actually uses; do not infer callback routes from the subdomain name.
 
+Student Preview switches the ordinary Better Auth session. Tutor validates that session with Core; the return link goes to a confirmation on Core, not a Tutor logout. For separate subdomains, verify the ordinary session cookie scope and use distinct `COOKIE_PREFIX` values for deployments sharing a parent domain. Same-host deployments can leave `COOKIE_DOMAIN` unset.
+
+Keep both [rollout flags](ENVIRONMENT.md#student-preview-provisioning) off on shared services until the candidate is verified. Rehearse Core and Tutor migrations on disposable databases; check the provisioning backfill in dry-run mode. Build Core with the public `VITE_AI_TUTOR_URL` and Tutor with `VITE_CORE_URL`. Verify Tutor-to-Core session validation and Core-to-Tutor cleanup (`AI_TUTOR_SERVER_URL` and matching service credentials). Keep a prechange backup and rollback record for the actual target release.
+
+On an isolated candidate with both flags enabled, use a published course you teach. Confirm entry switches a second Core tab; open Tutor, submit an answer, and check that Question Maker refuses authoring. Confirm exit, then re-enter and verify the prior answer is gone. Separately check that signing out ends both sessions. Repeat on the intended browser origins before enabling a shared rollout; localhost across ports does not exercise subdomain cookies. To stop new entries, disable interactive preview first. Keep cleanup and compatible services running until outstanding leases drain; do not manually release a course lock or roll back the schema underneath an active lease.
+
 The production runbook and checklist are intentionally release-oriented. They
 cover dependency installation, Prisma generation, migrations, asset builds,
 activation, service management, Apache configuration, health verification, and

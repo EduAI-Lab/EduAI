@@ -720,6 +720,7 @@ router.get("/admin/ai-traces", requireRole(["UNIT_ADMIN", "ADMIN"]), async (req,
 
     const traces = await prisma.aiInteractionTrace.findMany({
       where: {
+        isPreview: false,
         activity: {
           lesson: { module: { courseOffering: courseOfferingWhere } },
         },

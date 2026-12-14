@@ -101,6 +101,47 @@ describe("Question Maker AI admission audit controls", () => {
     expect(isolated.status).toBe(200);
   });
 
+  const budgetApp = (cost) => {
+    const app = express();
+    app.use((req, _res, next) => {
+      req.user = { id: "carol" };
+      next();
+    });
+    app.post("/ai", qmAiProviderCallAdmission({ getCost: () => cost }), (_req, res) => {
+      res.json({ ok: true });
+    });
+    return app;
+  };
+
+  it("tells a refused caller how many AI calls are left and when to try again", async () => {
+    const app = budgetApp(40);
+
+    await request(app).post("/ai");
+    const blocked = await request(app).post("/ai");
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.body).toMatchObject({
+      code: "QM_AI_PROVIDER_BUDGET_EXCEEDED",
+      error:
+        "AI usage limit reached: this request needs up to 40 AI calls, and you have 20 of your 60 left. Try again in 1 minute.",
+      requested: 40,
+      used: 40,
+      limit: 60,
+      retryAfterSeconds: expect.any(Number),
+      resetAt: expect.any(String),
+    });
+    expect(blocked.headers["retry-after"]).toBe(String(blocked.body.retryAfterSeconds));
+  });
+
+  it("says a smaller request is needed when one request needs more calls than the limit", async () => {
+    const blocked = await request(budgetApp(61)).post("/ai");
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toBe(
+      "This request needs up to 61 AI calls, more than the 60 allowed per 1 minute. Try a smaller request.",
+    );
+  });
+
   it("aborts the shared operation and deferred upstream when a complete request socket closes", async () => {
     const app = express();
     app.use(express.json());

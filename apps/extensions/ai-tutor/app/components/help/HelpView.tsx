@@ -81,7 +81,7 @@ function buildTopics(role: Role | undefined): HelpTopic[] {
       icon: IconChecklist,
       points: [
         "A multiple-choice answer is checked against the correct option as soon as you submit it.",
-        "A short answer isn't checked automatically. It waits for your instructor or TA to grade it.",
+        "A written response isn't checked automatically. It waits for your instructor or TA to grade it.",
         "You can keep trying until you get it right. Every attempt is recorded.",
         <>
           Staff see every attempt on a course&rsquo;s <strong>Submissions</strong> tab, where they
@@ -148,7 +148,7 @@ function buildTopics(role: Role | undefined): HelpTopic[] {
         "Publish from the top down. The course is published in EduAI Core; a module can't be published until its course is, and a lesson can't be published until its module is.",
         "Unpublishing cascades down: unpublishing a course or module also unpublishes everything beneath it, so students lose access straight away.",
         "Publishing never cascades. After re-publishing a module, publish each lesson you want students to see again.",
-        "Use Preview as student on a course to check exactly what students can see.",
+        "Start Student Preview in EduAI Core to use Tutor as the course test student when preview is available.",
       ],
     },
     {

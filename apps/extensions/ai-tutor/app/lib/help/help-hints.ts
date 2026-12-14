@@ -43,9 +43,9 @@ export const AI_TUTOR_HELP = {
   },
   grading: {
     title: "Grading",
-    summary: "Multiple-choice and keyed short answers grade themselves; open answers wait for you.",
+    summary: "Multiple-choice answers grade themselves; written responses wait for you.",
     details:
-      "A multiple-choice answer is checked against the correct option. A short answer is never auto-graded: it waits here for staff, with any reference answer shown alongside it. You can override any grade and add a score.",
+      "A multiple-choice answer is checked against the correct option. A written response is never auto-graded: it waits here for staff, with any reference answer shown alongside it. You can override any grade and add a score.",
     href: "/help#grading",
   },
 } satisfies Record<string, HelpHintContent>;

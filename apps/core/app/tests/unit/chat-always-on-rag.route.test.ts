@@ -51,6 +51,15 @@ vi.mock("~/lib/auth/course-access.server", () => ({
   }),
 }));
 
+vi.mock("~/lib/ai/routing/router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/lib/ai/routing/router")>()),
+  resolveRoutedModel: vi.fn().mockResolvedValue({
+    modelId: "vllm:test-model",
+    tier: "small",
+    features: { routerVersion: "test" },
+  }),
+}));
+
 vi.mock("~/lib/ai/providers.server", async () => {
   const actual = await vi.importActual<typeof import("~/lib/ai/providers.server")>(
     "~/lib/ai/providers.server",
@@ -92,7 +101,7 @@ vi.mock("~/lib/prisma.server", () => ({
     chatMessage: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn(), createMany: vi.fn() },
     course: { findFirst: vi.fn() },
     courseTopicSource: { findMany: vi.fn().mockResolvedValue([]) },
-    systemConfig: { findUnique: vi.fn() },
+    systemConfig: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
   },
 }));
 

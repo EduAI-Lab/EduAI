@@ -53,9 +53,9 @@ export interface GeneratedDraftFields {
 }
 
 export function inferGeneratedType(generated: GeneratedQuestion): QuestionType {
-  return generated.type === "SA" || generated.type === "MCQ" || generated.type === "LA"
-    ? generated.type
-    : "MCQ";
+  // A legacy long answer (LA) is a written response (SA).
+  if (generated.type === "SA" || generated.type === "LA") return "SA";
+  return "MCQ";
 }
 
 /**

@@ -2,6 +2,12 @@
 
 Reference for every `.env.example` file in the monorepo: what it's for, which mechanism loads it, and what each variable does. See [#817](https://github.com/EduAI-Lab/EduAI/issues/817) for the cleanup this doc is part of.
 
+## Student Preview provisioning
+
+Leave `STUDENT_PREVIEW_PROVISIONING` and `STUDENT_PREVIEW_INTERACTIVE` unset on shared deployments until the [cross-service release checks](DEPLOYMENT.md) pass. Core requires both flags set to `1` for interactive entry; provisioning alone does not switch sessions. The disposable E2E stack sets both so tests exercise the real switch. With the new schema installed, `npm run db:backfill:test-students -w edu-ai -- --dry-run` reports missing learners without modifying courses. `--apply` requires `STUDENT_PREVIEW_PROVISIONING=1` and a deliberately selected `DATABASE_URL`.
+
+For preview reuse, Core needs `AI_TUTOR_SERVER_URL` and a matching server-only `EDUAI_API_KEY` in both services. Apply the Tutor write-fence migration before testing reuse. Missing configuration, a failed request, or a receipt for another lease leaves the course locked; the cleanup job retries. Neither flag is required for cleanup.
+
 ## How env files get created
 
 `npm install` at the repo root runs `scripts/setup-env.js` as a `postinstall` hook. On a clean clone it copies each `.env.example` below to its real `.env` (and `.env.test.example` to `.env.test` where that file exists — see [Test env files](#test-env-files)). If the `.env` already exists, it instead merges in any *new* keys added to `.env.example` since your last `npm install`, appending them under a `# Added by setup-env.js` marker — it never overwrites values you've already set.
@@ -211,7 +217,7 @@ The table above covers what `apps/core/.env.example` ships. The groups below are
 | Variable | Default | Purpose |
 |---|---|---|
 | `QM_BACKEND_URL` / `AI_TUTOR_SERVER_URL` | — | Extension base URLs Core calls outward to for best-effort cascade-delete on course deletion. Unset ⇒ the call is skipped and the extension's nightly reconcile self-heals |
-| `COOKIE_DOMAIN` | — | Cross-subdomain auth cookie domain (e.g. `.eduai.ok.ubc.ca`). Loopback values are ignored so `crossSubDomainCookies` stays off locally |
+| `COOKIE_DOMAIN` | — | Domain for the ordinary auth session, including during Student Preview (e.g. `.eduai.ok.ubc.ca`). Leave unset for host-only cookies. Loopback values are treated as unset. |
 | `COOKIE_PREFIX` | `better-auth` | Prefix for the auth cookie names. Dev sets `eduai-dev` so its session cookie doesn't overwrite prod's on the shared `.eduai.ok.ubc.ca` domain (#2129). Letters, digits, `-` and `_` only; anything else stops Core at startup |
 | `LOG_LEVEL` | `info` | Server log verbosity |
 | `TOPIC_ANALYSIS_MODEL` | `vllm:qwen3.8-27b-instruct` | See the main table — resolves `TOPIC_ANALYSIS_MODEL` → `AI_JOB_DEFAULT_MODEL` → the default |
@@ -308,8 +314,9 @@ Additional variables read by `app/backend/src/**` (all optional; defaults live i
 | `USER_ROW_CACHE_TTL_MS` / `USER_ROW_CACHE_MAX` | `900000` / `5000` | Memoizes the FK-integrity `users` upsert on side-effect-free reads. `0` disables it for reads; mutating requests always upsert |
 | `CORE_MIRROR_THROTTLE_MS` | — | Minimum interval between Core mirror refreshes |
 | `CORE_PUBLIC_ORIGIN` | — | Public Core origin used when building browser-facing links behind a proxy |
-| `QM_MAX_EXTRACT_TEXT_CHARS` / `QM_MAX_EXTRACT_CHUNKS` / `QM_MAX_EXTRACT_PROVIDER_CALLS` / `QM_EXTRACT_DEADLINE_MS` / `QM_EXTRACT_CONCURRENCY` | `120000` / `24` / `36` / `180000` / `3` | OCR-extraction budgets |
-| `QM_AI_PROVIDER_TIMEOUT_MS` / `QM_AI_OPERATION_DEADLINE_MS` / `QM_AI_PROVIDER_CALL_LIMIT` | `30000` / — / — | Per-call and per-operation AI deadlines and call ceilings |
+| `QM_MAX_EXTRACT_TEXT_CHARS` / `QM_MAX_EXTRACT_CHUNKS` / `QM_MAX_EXTRACT_PROVIDER_CALLS` / `QM_EXTRACT_DEADLINE_MS` / `QM_EXTRACT_CONCURRENCY` | `120000` / `24` / `36` / `270000` / `6` | OCR-extraction budgets; keep the deadline below Apache's 300000ms proxy timeout |
+| `QM_EXTRACT_CHUNK_CHARS` / `QM_EXTRACT_PROVIDER_TIMEOUT_MS` | `2000` / `120000` | OCR text sent per extraction call (about a page) and each extraction call's deadline |
+| `QM_AI_PROVIDER_TIMEOUT_MS` / `QM_AI_OPERATION_DEADLINE_MS` / `QM_AI_PROVIDER_CALL_LIMIT` | `30000` / — / `216` | Per-call and per-operation AI deadlines and call ceilings; the call limit is per caller per rate-limit window and defaults to three worst-case uploads (`QM_MAX_EXTRACT_PROVIDER_CALLS` × 2 × 3, at least 90) |
 | `QM_GENERATE_PROVIDER_TIMEOUT_MS` / `QM_GENERATE_DEADLINE_MS` | `120000` / `240000` | Separate provider-call and overall deadlines for main question generation, including a possible JSON-repair call. These leave other AI-operation budgets unchanged. Keep the overall deadline below the web proxy's 300000ms timeout. |
 | `QM_AI_RATE_LIMIT_WINDOW_MS` / `QM_AI_RATE_LIMIT_MAX` | `900000` / `60` | Caller-keyed AI quota |
 | `QM_GENERATE_PROMPT_MAX_CHARS` | `12000` | Cap on the legacy `/generate` prompt |

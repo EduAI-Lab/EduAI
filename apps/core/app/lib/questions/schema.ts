@@ -9,7 +9,9 @@ const CreateQuestionSchema = z
     courseId: z.string().min(1).max(191),
     topicId: z.string().min(1).max(191),
     content: z.string().min(1).max(20_000),
-    type: z.enum(["MCQ", "SA", "LA"]),
+    // SA is the written-response type. "LA" (long answer) was folded into it;
+    // an older caller may still send it, so it is stored as SA.
+    type: z.enum(["MCQ", "SA", "LA"]).transform((type) => (type === "LA" ? "SA" : type)),
     difficulty: z.enum(["EASY", "MEDIUM", "HARD"]).optional(),
     reasoningLevel: z.enum(["FACTUAL", "ANALYTICAL", "APPLICATION"]).optional(),
     choices: z

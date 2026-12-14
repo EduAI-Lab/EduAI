@@ -10,6 +10,7 @@ import { readAssistantUserSettings } from "~/lib/assistant/assistant-user-settin
 import { jsonResponse, requireSessionUser, throttle } from "~/lib/assistant/route-helpers.server";
 import { clearChoice } from "~/lib/assistant/user-ai-keys.server";
 import { withErrorResponse } from "~/lib/errors.server";
+import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 
 export async function action({ request }: ActionFunctionArgs) {
   return withErrorResponse(
@@ -17,6 +18,7 @@ export async function action({ request }: ActionFunctionArgs) {
       if (request.method !== "POST") return jsonResponse(405, { error: "Method not allowed" });
       const user = await requireSessionUser(request);
       if (!user) return jsonResponse(401, { error: "Unauthorized" });
+      if (user.isTestStudent) return previewAccountDenied();
       const limited = await throttle("assistant-settings-write", user.id, 20);
       if (limited) return limited;
       await clearChoice(user.id);

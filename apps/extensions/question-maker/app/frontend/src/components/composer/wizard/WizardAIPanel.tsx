@@ -2,6 +2,7 @@
  * Step 3 (AI path) panel: the prompt with quick-add chips, then one row with the "How many"
  * stepper, the model dropdown with its status inline, and the Generate / Regenerate button.
  */
+import type { AiServiceStatusPair } from "@eduai/ui";
 import { Link } from "react-router";
 import { maxWizardQuestions } from "@/utils/questionGenerationLimits";
 import { Button, HelpHint, Label, Textarea } from "@eduai/ui";
@@ -48,6 +49,7 @@ interface WizardAIPanelProps {
   onModelChange: (value: string) => void;
   availableModels: EduAIModelOption[];
   status: "loading" | "ok" | "error";
+  fleetStatus?: AiServiceStatusPair | null;
   statusMessage?: string;
   statusProvider?: AIProvider | CampusProvider;
   onRefreshStatus: () => void;
@@ -75,6 +77,7 @@ export function WizardAIPanel({
   onModelChange,
   availableModels,
   status,
+  fleetStatus,
   statusMessage,
   statusProvider,
   onRefreshStatus,
@@ -205,6 +208,7 @@ export function WizardAIPanel({
             </div>
             <AIServiceIndicators
               status={status}
+              fleetStatus={fleetStatus}
               message={statusMessage}
               provider={statusProvider}
               onRefresh={onRefreshStatus}

@@ -265,7 +265,7 @@ describe("PATCH /api/users/:id — self guards (#297)", () => {
     expect(res.status).toBe(200);
     expect(prisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "other-user" },
+        where: { id: "other-user", isTestStudent: false },
         data: { role: "INSTRUCTOR", authorizedUnits: [] },
       }),
     );
@@ -343,7 +343,7 @@ describe("PATCH /api/users/:id — admin-floor invariant (AUTH-04)", () => {
     expect(res.status).toBe(200);
     expect(prisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "admin-2" },
+        where: { id: "admin-2", isTestStudent: false },
         data: expect.objectContaining({ isActive: false }),
       }),
     );
@@ -581,7 +581,7 @@ describe("PATCH /api/users/:id — TA course reconciliation (#967)", () => {
     });
     expect(prisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "student-1" },
+        where: { id: "student-1", isTestStudent: false },
         select: expect.objectContaining({
           _count: {
             select: expect.objectContaining({

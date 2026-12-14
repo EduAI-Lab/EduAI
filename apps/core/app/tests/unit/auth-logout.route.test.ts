@@ -44,6 +44,14 @@ describe("auth/logout loader", () => {
 });
 
 describe("auth/logout action", () => {
+  it("leaves synthetic preferences to the lease-scoped sign-out transaction", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue({
+      user: { id: "preview", isTestStudent: true },
+    } as never);
+    const res = await action(makeArgs());
+    expect(res.status).toBe(302);
+    expect(clearUserPreference).not.toHaveBeenCalled();
+  });
   it("clears user preferences and logs LOGOUT for a signed-in user", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValue({
       user: { id: "u1", role: "STUDENT", email: "u1@ubc.ca" },

@@ -10,7 +10,7 @@ describe("aggregateStructure", () => {
     const result = aggregateStructure([]);
     expect(result.topicCounts).toEqual({});
     expect(result.difficultyCounts).toEqual({ easy: 0, medium: 0, hard: 0 });
-    expect(result.typeCounts).toEqual({ MCQ: 0, SA: 0, LA: 0 });
+    expect(result.typeCounts).toEqual({ MCQ: 0, SA: 0 });
     expect(result.baseQuestionIds).toEqual([]);
     expect(result.n).toBe(0);
   });
@@ -31,19 +31,19 @@ describe("aggregateStructure", () => {
     expect(result.difficultyCounts).toEqual({ easy: 0, medium: 0, hard: 0 });
   });
 
-  it("does not count a variant whose type is not MCQ/SA/LA", () => {
+  it("does not count a variant whose type is not MCQ or SA", () => {
     const variants = [
       { difficulty: "easy", questionMetadata: { id: 1, type: "TF", primaryTopicId: "t1" } },
     ];
     const result = aggregateStructure(variants);
-    expect(result.typeCounts).toEqual({ MCQ: 0, SA: 0, LA: 0 });
+    expect(result.typeCounts).toEqual({ MCQ: 0, SA: 0 });
   });
 
   it("counts topic occurrences correctly when multiple variants share a topic", () => {
     const variants = [
       { difficulty: "easy", questionMetadata: { id: 1, type: "MCQ", primaryTopicId: 42 } },
       { difficulty: "medium", questionMetadata: { id: 2, type: "SA", primaryTopicId: 42 } },
-      { difficulty: "hard", questionMetadata: { id: 3, type: "LA", primaryTopicId: 99 } },
+      { difficulty: "hard", questionMetadata: { id: 3, type: "SA", primaryTopicId: 99 } },
     ];
     const result = aggregateStructure(variants);
     expect(result.topicCounts["42"]).toBe(2);
@@ -62,15 +62,14 @@ describe("aggregateStructure", () => {
     expect(result.difficultyCounts).toEqual({ easy: 2, medium: 1, hard: 1 });
   });
 
-  it("accumulates type counts for MCQ, SA, and LA", () => {
+  it("accumulates type counts for MCQ and written response (SA)", () => {
     const variants = [
       { difficulty: "easy", questionMetadata: { id: 1, type: "MCQ", primaryTopicId: "t1" } },
       { difficulty: "easy", questionMetadata: { id: 2, type: "MCQ", primaryTopicId: "t1" } },
       { difficulty: "easy", questionMetadata: { id: 3, type: "SA", primaryTopicId: "t1" } },
-      { difficulty: "easy", questionMetadata: { id: 4, type: "LA", primaryTopicId: "t1" } },
     ];
     const result = aggregateStructure(variants);
-    expect(result.typeCounts).toEqual({ MCQ: 2, SA: 1, LA: 1 });
+    expect(result.typeCounts).toEqual({ MCQ: 2, SA: 1 });
   });
 
   it("collects baseQuestionIds from metadata of every counted variant", () => {

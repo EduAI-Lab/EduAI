@@ -126,14 +126,13 @@ describe("AddActivityPanel bank mode (#1555 follow-up)", () => {
     expect(await screen.findByText(/No shared questions/i)).toBeTruthy();
   });
 
-  it("mentions multiple-answer questions alongside long-answer ones in the picker note", async () => {
+  it("says only multiple-answer questions are left out of the picker", async () => {
     renderPanel();
     fireEvent.click(screen.getByTestId("activity-source-bank"));
     await screen.findByText("What does Big-O measure?");
 
-    expect(
-      screen.getByText(/long-answer and multiple-answer questions are not shown/i),
-    ).toBeTruthy();
+    expect(screen.getByText(/multiple-answer questions are not shown/i)).toBeTruthy();
+    expect(screen.queryByText(/long-answer/i)).toBeNull();
   });
 
   it("states the list is truncated when the server reports a full page (hasMore)", async () => {

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
       findUnique: courseFindUnique,
     },
     enrollment: { upsert: vi.fn() },
+    user: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: "instructor-1" }) },
   };
 
   return {
