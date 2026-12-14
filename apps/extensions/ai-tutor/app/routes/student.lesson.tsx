@@ -85,8 +85,8 @@ const PLAYER_ACTIVITY_PAGE_SIZE = 50;
 /** Fetch the next page once the student is this close to the loaded end. */
 const PLAYER_PREFETCH_MARGIN = 5;
 
-// Written answers are graded by the model. This note is not shown.
-// const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
+/** Shown when a written answer has no model key and stays ungraded. */
+const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
 
 type StudentFeedbackState = {
   rating: number | null;
@@ -106,10 +106,9 @@ type FeedbackApi = typeof api & {
   ) => Promise<{ ok?: boolean }>;
 };
 
-/** `null` is a legacy ungraded row. New written answers come back true or false. */
+/** `null` means there was no model answer, so the submission waits for staff. */
 function resultMessage(isCorrect: boolean | null) {
-  // if (isCorrect === null) return PENDING_REVIEW_MESSAGE;
-  if (isCorrect === null) return null;
+  if (isCorrect === null) return PENDING_REVIEW_MESSAGE;
   return isCorrect ? "Correct!" : "Not quite. Keep going!";
 }
 

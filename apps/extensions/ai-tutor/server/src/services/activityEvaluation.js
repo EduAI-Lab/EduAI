@@ -123,6 +123,7 @@ async function requestWrittenGrade(userMessage, { cookie, fetchImpl }) {
 
 /**
  * Grade a written answer. A blank submission is incorrect and never calls Core.
+ * A missing model key stays ungraded (`isCorrect: null`) and never calls Core.
  * The returned object is only `{ isCorrect }`.
  */
 export async function evaluateWrittenAnswer(activity, payload, options = {}) {
@@ -130,7 +131,9 @@ export async function evaluateWrittenAnswer(activity, payload, options = {}) {
   if (answerText.trim() === "") return { isCorrect: false };
 
   const key = instructorKeyText(activity?.config?.answer);
-  if (!key) throw gradeFailure("NO_MODEL_ANSWER", 422);
+  // No key means an open-ended question. Store it ungraded for the staff queue
+  // and do not call Core. A keyed answer is graded below.
+  if (!key) return { isCorrect: null };
 
   const userMessage = buildWrittenGradeUserMessage({
     question: questionPromptText(activity),
@@ -163,21 +166,19 @@ export function evaluateQuestion(activity, payload) {
   };
 }
 
-// Instructor review is not part of this flow. Students get an AI grade instead.
-// export const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
+/** Shown only when a written answer has no model key and stays in the staff queue. */
+export const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
 
-/** Student-facing message stored with a submit. A null grade is not an instructor review. */
+/** Student-facing message stored with a submit. */
 export function submissionResultMessage(isCorrect) {
   if (isCorrect === true) return "Nice! That looks right.";
   if (isCorrect === false) return "Not quite. Try another angle.";
-  // return PENDING_REVIEW_MESSAGE;
-  return "This question could not be checked.";
+  return PENDING_REVIEW_MESSAGE;
 }
 
 /** Feedback stored after a staff override, so it can't contradict the new result. */
 export function overrideFeedbackMessage(isCorrect) {
   if (isCorrect === true) return "Marked correct by your instructor.";
   if (isCorrect === false) return "Marked incorrect by your instructor.";
-  // return PENDING_REVIEW_MESSAGE;
-  return null;
+  return PENDING_REVIEW_MESSAGE;
 }

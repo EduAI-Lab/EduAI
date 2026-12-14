@@ -161,8 +161,10 @@ describe("student.lesson — restores answered activities (#2030)", () => {
     const input = screen.getByPlaceholderText("Type your answer…");
     expect(input).toHaveValue("Plants make food");
     expect(input).toBeDisabled();
-    expect(screen.queryByText(/instructor will review/i)).not.toBeInTheDocument();
-    expect(screen.queryByText("Awaiting review")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Submitted. Your instructor will review this answer."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Awaiting review")).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /edit answer/i }));

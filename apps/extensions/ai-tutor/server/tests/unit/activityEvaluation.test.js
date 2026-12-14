@@ -93,9 +93,10 @@ describe("submissionResultMessage", () => {
     expect(submissionResultMessage(false)).toBe("Not quite. Try another angle.");
   });
 
-  it("does not tell a null grade that an instructor will review it", () => {
-    expect(submissionResultMessage(null)).toBe("This question could not be checked.");
-    expect(submissionResultMessage(null)).not.toMatch(/instructor will review/i);
+  it("tells an ungraded answer that staff will review it", () => {
+    expect(submissionResultMessage(null)).toBe(
+      "Submitted. Your instructor will review this answer.",
+    );
   });
 });
 
@@ -103,7 +104,9 @@ describe("overrideFeedbackMessage", () => {
   it("matches the staff verdict (#2033)", () => {
     expect(overrideFeedbackMessage(true)).toBe("Marked correct by your instructor.");
     expect(overrideFeedbackMessage(false)).toBe("Marked incorrect by your instructor.");
-    expect(overrideFeedbackMessage(null)).toBeNull();
+    expect(overrideFeedbackMessage(null)).toBe(
+      "Submitted. Your instructor will review this answer.",
+    );
   });
 });
 
@@ -132,12 +135,12 @@ describe("evaluateWrittenAnswer", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("refuses to call Core when the instructor key is missing", async () => {
+  it("leaves a written answer with no model key ungraded and does not call Core", async () => {
     const fetchImpl = vi.fn();
     const open = { config: { questionType: "SHORT_TEXT", question: "Explain it." } };
     await expect(
       evaluateWrittenAnswer(open, { answerText: "because" }, { cookie: "sid=1", fetchImpl }),
-    ).rejects.toMatchObject({ code: "NO_MODEL_ANSWER", status: 422 });
+    ).resolves.toEqual({ isCorrect: null });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

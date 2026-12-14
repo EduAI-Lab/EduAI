@@ -162,9 +162,18 @@ describe("POST /questions/:id/answer", () => {
       .set("Cookie", "sid=student")
       .send({ answerText: "because" });
 
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      isCorrect: null,
+      message: "Submitted. Your instructor will review this answer.",
+    });
     expect(fetchImpl).not.toHaveBeenCalled();
-    expect(createSubmissionWithNextAttempt).not.toHaveBeenCalled();
+    expect(createSubmissionWithNextAttempt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isCorrect: null,
+        aiFeedback: { message: "Submitted. Your instructor will review this answer." },
+      }),
+    );
     vi.unstubAllGlobals();
   });
 

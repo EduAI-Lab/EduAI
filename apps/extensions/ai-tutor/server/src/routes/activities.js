@@ -1374,11 +1374,6 @@ router.post("/questions/:id/answer", async (req, res) => {
         ({ isCorrect } = evaluateQuestion(activity, { answerText, answerOption }));
       }
     } catch (error) {
-      if (error?.code === "NO_MODEL_ANSWER") {
-        return res.status(422).json({
-          error: "This question has no model answer to check against.",
-        });
-      }
       if (error?.code === "GRADE_UNAVAILABLE") {
         return res.status(503).json({
           error: "The answer could not be checked right now. Try again.",
