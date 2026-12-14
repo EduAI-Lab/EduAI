@@ -11,14 +11,14 @@ Then run these commands to understand the current state:
 - `git branch --show-current` — current branch name
 - `git status --short` — any uncommitted changes
 - `git log --oneline -10` — recent commits
-- `git fetch origin development && git diff origin/development...HEAD --name-only` — files changed on this branch
-- `gh pr list --head $(git branch --show-current) --repo EduAI-Lab/EduAI` — check if a PR already exists for this branch
+- `gh pr list --state open --head <branch> --repo EduAI-Lab/EduAI --json url,baseRefName` — use the current branch name. For an existing PR, confirm the PR to update and use its `baseRefName`. For a new PR, confirm the target branch now, defaulting to `development`.
+- Run `git fetch origin refs/heads/<base>` for the selected branch. After the fetch succeeds, record the commit from `git rev-parse FETCH_HEAD` as `<base-sha>`.
+- Run `git rev-list --left-right --count <base-sha>...HEAD` for the counts behind (left) and ahead (right). Use `git diff --name-only <base-sha>...HEAD` for the changed files.
 
 **Before starting the checklist, flag any of these blocking issues and ask the user to resolve them first:**
 - **Uncommitted changes exist** — `git status` shows modified or untracked files that should be part of this PR. Ask the user to commit them first. Remind them to commit in **logical groups with meaningful messages** — do not `git add .` and dump everything into one commit. Each commit should represent one coherent change (e.g. "feat: add user auth endpoint" and "test: add auth endpoint tests" as separate commits, not combined). Confirm they are done before continuing.
 - **No commits on branch** — if the branch is 0 commits ahead of the base, there is nothing to PR yet. Stop and tell the user.
-- **PR already exists** — if `gh pr list` returns a result, show the existing PR URL and ask the user if they want to update it instead of creating a new one.
-- **Branch behind base** — run `git log HEAD..origin/development --oneline | wc -l` to check. If the branch is behind, warn the user they should rebase or merge from development before creating the PR to avoid conflicts.
+- **Branch behind base** — if the behind count is positive, advise the user to rebase or merge from the selected base before opening the PR.
 
 Report a brief summary (branch name, commits ahead, files changed, any blocking issues found) before starting the checklist.
 
@@ -37,8 +37,10 @@ Work through each item in order. For each item:
 - If they don't have one, draft the issue for them using the **EduAI Task** issue form (`.github/ISSUE_TEMPLATE/task.yml`):
   - **Title** — a plain description of the work. Do **not** put a size or week in the title (no `M: Week 4 - …` prefix); see `docs/ISSUE-CONVENTIONS.md`
   - **Size** (S/M/L), **Week** and **Description**
+  - **Hours to complete** — one `Hours to complete (Week N): X hours [github-handle]` line per contributor per week
+  - **Epic link** — `EPIC: <parent epic URL>`
   - Print the fields clearly so the user can paste them into https://github.com/EduAI-Lab/EduAI/issues/new/choose
-  - Remind them to assign everyone working on it (do not leave unassigned), add it to the **Edu AI Core** board (https://github.com/orgs/EduAI-Lab/projects/8), and set its Size and Priority fields there
+  - Review the **Required setup** checkboxes in the form with the user. Assign all contributors and set Size and Priority on the **Edu AI Core** board (https://github.com/orgs/EduAI-Lab/projects/8). Use the Week field in the form until the board provides Iteration.
   - Wait for them to create the issue and give you the issue number(s) before continuing
 - If they have one, confirm each issue exists using `gh issue view <number> --repo EduAI-Lab/EduAI` and check:
   - The issue is **open** (not closed — if it's closed, flag it and ask the user to confirm this is the right issue)
@@ -69,7 +71,9 @@ Work through each item in order. For each item:
 
 ### Item 6 — Code quality
 - Review every file in the full PR diff against the intended base branch. In each added or modified hand-written code file, add or update comments alongside the changed code following the [code comment standard](../../docs/CONVENTIONS.md#code-comments). Explain the contract, decision, or constraint a maintainer needs to preserve. In tests, describe the behavior under test. Include schemas and hand-written migrations in this pass.
-- Before creating or updating the PR, verify the comments in the final diff and include any comment edits in the PR commits. If the base or file list changes, repeat the check for the new diff.
+- Before creating or updating the PR, fetch the selected base again as in Setup and check the final `git diff <base-sha>...HEAD`. Commit any comment edits and repeat the review if the base or file list changes.
+- Before pushing code, run `npm run check:prepush` from the repository root. It runs the same Oxlint, Oxfmt, onboarding, and TypeScript commands as GitHub. Use Node 24 and prepare dependencies and Prisma clients as described in [Prepare to push](../../docs/CONVENTIONS.md#prepare-to-push).
+- Report failing or unrun checks before treating the branch as ready.
 - Ask the user to confirm:
   - New files are grouped with related files, not dumped in the root
   - The implementation follows modularity and separation of concerns
@@ -86,7 +90,7 @@ Once all 6 items are confirmed, do the following:
 
 3. **Draft the PR description** by filling in `.github/pull_request_template.md` — Summary, Changes, Testing, Issue Linkage (`Closes #<number>`, one line per issue), Checklist (tick only what was actually confirmed above), Reviewer Notes, and Screenshots for UI changes (remove that section if not applicable). Show the draft to the user and ask for approval before creating.
 
-4. **Confirm base branch** — ask the user if the PR should target `development` (default) or another branch.
+4. **Use the reviewed base branch** — pass the branch selected in Setup as `--base <base>` when creating the PR. If the target changes, repeat Setup and review the diff against the new base before proceeding.
 
 5. **Verify issue linking before creating** — confirm the PR description contains a `Closes #<number>` line for every issue identified in Item 1. If any issue number is missing, ask the user for it before proceeding. Do not create the PR without at least one linked issue. As a last resort, if the user cannot provide one, remind them they must manually link the issue on GitHub after creation — a PR cannot be merged without a linked issue.
 
