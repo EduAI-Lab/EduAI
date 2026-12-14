@@ -39,6 +39,7 @@ import {
 } from "../utils/pagination.js";
 import {
   evaluateQuestion,
+  evaluateWrittenAnswer,
   overrideFeedbackMessage,
   submissionResultMessage,
 } from "../services/activityEvaluation.js";
@@ -1360,10 +1361,31 @@ router.post("/questions/:id/answer", async (req, res) => {
 
     const { answerText, answerOption } = parsedAnswer;
 
-    const { isCorrect } = evaluateQuestion(activity, {
-      answerText,
-      answerOption,
-    });
+    const questionType = activity.config?.questionType ?? "MCQ";
+    let isCorrect;
+    try {
+      if (questionType === "SHORT_TEXT") {
+        ({ isCorrect } = await evaluateWrittenAnswer(
+          activity,
+          { answerText },
+          { cookie: req.headers.cookie ?? "" },
+        ));
+      } else {
+        ({ isCorrect } = evaluateQuestion(activity, { answerText, answerOption }));
+      }
+    } catch (error) {
+      if (error?.code === "NO_MODEL_ANSWER") {
+        return res.status(422).json({
+          error: "This question has no model answer to check against.",
+        });
+      }
+      if (error?.code === "GRADE_UNAVAILABLE") {
+        return res.status(503).json({
+          error: "The answer could not be checked right now. Try again.",
+        });
+      }
+      throw error;
+    }
 
     const message = submissionResultMessage(isCorrect);
     const writer = tutorPreviewWriter(authUser, course.coreOfferingId);

@@ -46,7 +46,7 @@ vi.mock("@eduai/ui", async (importOriginal) => ({
 
 import StudentLessonPlayer from "~/routes/student.lesson";
 
-const PENDING = "Submitted. Your instructor will review this answer.";
+const INCORRECT = "Not quite. Keep going!";
 
 function last(overrides: Partial<ActivityLastSubmission>): ActivityLastSubmission {
   return {
@@ -161,8 +161,8 @@ describe("student.lesson — restores answered activities (#2030)", () => {
     const input = screen.getByPlaceholderText("Type your answer…");
     expect(input).toHaveValue("Plants make food");
     expect(input).toBeDisabled();
-    expect(screen.getByText(PENDING)).toBeInTheDocument();
-    expect(screen.getByText("Awaiting review")).toBeInTheDocument();
+    expect(screen.queryByText(/instructor will review/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Awaiting review")).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /edit answer/i }));
@@ -187,8 +187,8 @@ describe("student.lesson — restores answered activities (#2030)", () => {
   it("restores an answer submitted this session after navigating away and back", async () => {
     submitAnswer.mockResolvedValue({
       ok: true,
-      isCorrect: null,
-      message: PENDING,
+      isCorrect: false,
+      message: INCORRECT,
       feedbackRequired: false,
     });
     renderPlayer([shortText(null), mcq(null)]);
@@ -203,7 +203,7 @@ describe("student.lesson — restores answered activities (#2030)", () => {
       fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
     });
     await waitFor(() => {
-      expect(screen.getByText(PENDING)).toBeInTheDocument();
+      expect(screen.getByText(INCORRECT)).toBeInTheDocument();
     });
 
     await act(async () => {
@@ -215,7 +215,8 @@ describe("student.lesson — restores answered activities (#2030)", () => {
     });
 
     expect(screen.getByPlaceholderText("Type your answer…")).toHaveValue("Light to sugar");
-    expect(screen.getByText("Awaiting review")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /edit answer/i })).toBeInTheDocument();
+    expect(screen.getByText(INCORRECT)).toBeInTheDocument();
+    expect(screen.queryByText(/instructor will review/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
   });
 });

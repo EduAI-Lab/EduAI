@@ -85,8 +85,8 @@ const PLAYER_ACTIVITY_PAGE_SIZE = 50;
 /** Fetch the next page once the student is this close to the loaded end. */
 const PLAYER_PREFETCH_MARGIN = 5;
 
-/** Shown when a submit returns isCorrect=null (written responses wait for staff grading). */
-const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
+// Written answers are graded by the model. This note is not shown.
+// const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
 
 type StudentFeedbackState = {
   rating: number | null;
@@ -106,9 +106,10 @@ type FeedbackApi = typeof api & {
   ) => Promise<{ ok?: boolean }>;
 };
 
-/** `null` = no answer key, so the submission waits for staff grading (#1982). */
+/** `null` is a legacy ungraded row. New written answers come back true or false. */
 function resultMessage(isCorrect: boolean | null) {
-  if (isCorrect === null) return PENDING_REVIEW_MESSAGE;
+  // if (isCorrect === null) return PENDING_REVIEW_MESSAGE;
+  if (isCorrect === null) return null;
   return isCorrect ? "Correct!" : "Not quite. Keep going!";
 }
 

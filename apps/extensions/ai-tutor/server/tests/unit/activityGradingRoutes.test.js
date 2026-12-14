@@ -94,34 +94,78 @@ beforeEach(() => {
 });
 
 describe("POST /questions/:id/answer", () => {
-  it("sends a keyed short answer to staff grading, not 'Not quite' (#1982, #2027)", async () => {
+  it("grades a written answer with the model and does not return its reasoning", async () => {
     activityFindUnique.mockResolvedValue({
       id: 5,
-      config: { questionType: "SHORT_TEXT", answer: { text: "base case" } },
+      config: {
+        questionType: "SHORT_TEXT",
+        question: "What stops recursion?",
+        answer: { text: "base case" },
+      },
       lesson: LESSON,
     });
+    let sent;
+    const fetchImpl = vi.fn(async (_url, requestInit) => {
+      sent = JSON.parse(requestInit.body);
+      return {
+        ok: true,
+        json: async () => ({
+          content: JSON.stringify({
+            reasoning: "Names the same stopping condition.",
+            isCorrect: true,
+          }),
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchImpl);
 
     const res = await request(student)
       .post("/api/questions/5/answer")
+      .set("Cookie", "sid=student")
       .send({ answerText: "the base case" });
 
     expect(res.status).toBe(200);
+    expect(sent.temperature).toBe(0);
+    expect(sent.messages[0].content).toContain("What stops recursion?");
+    expect(sent.messages[0].content).toContain("<student_answer>");
     expect(res.body).toMatchObject({
-      isCorrect: null,
-      message: "Submitted. Your instructor will review this answer.",
+      isCorrect: true,
+      message: "Nice! That looks right.",
     });
+    expect(res.body).not.toHaveProperty("reasoning");
+    expect(JSON.stringify(res.body)).not.toMatch(/Names the same stopping condition/);
     expect(createSubmissionWithNextAttempt).toHaveBeenCalledWith(
       expect.objectContaining({
-        isCorrect: null,
-        aiFeedback: { message: "Submitted. Your instructor will review this answer." },
+        isCorrect: true,
+        aiFeedback: { message: "Nice! That looks right." },
       }),
     );
-    // Pending is neither correct nor incorrect in analytics.
     expect(recordSubmissionMetrics).toHaveBeenCalledWith({
       userId: "student-1",
       activityId: 5,
-      isCorrect: null,
+      isCorrect: true,
     });
+    vi.unstubAllGlobals();
+  });
+
+  it("does not call Core for a written question with no model answer", async () => {
+    activityFindUnique.mockResolvedValue({
+      id: 5,
+      config: { questionType: "SHORT_TEXT", question: "Explain." },
+      lesson: LESSON,
+    });
+    const fetchImpl = vi.fn();
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const res = await request(student)
+      .post("/api/questions/5/answer")
+      .set("Cookie", "sid=student")
+      .send({ answerText: "because" });
+
+    expect(res.status).toBe(422);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(createSubmissionWithNextAttempt).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it.each([

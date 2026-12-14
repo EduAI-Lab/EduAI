@@ -231,14 +231,16 @@ test.describe("AI Tutor STUDENT — short-text activity", () => {
       });
       const input = page.getByPlaceholder(/type your answer/i);
       await expect(page.getByRole("button", { name: /submit answer/i })).toBeDisabled();
-      // Short answers are never auto-graded (#2027), even one matching the
-      // reference answer exactly: it goes to staff, not "Correct!"/"Not quite".
+      // The model grades the written answer. Without a reachable model the
+      // page shows a retry error instead of sending it to an instructor.
       await input.fill("base case");
       await page.getByRole("button", { name: /submit answer/i }).click();
       await expect(
         page.getByText("Submitted. Your instructor will review this answer."),
-      ).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText(/Correct!|Not quite/)).toHaveCount(0);
+      ).toHaveCount(0);
+      await expect(
+        page.getByText(/Correct!|Not quite\. Keep going!|There was a problem submitting\./),
+      ).toBeVisible({ timeout: 45_000 });
     } finally {
       await seeded.dispose();
     }
