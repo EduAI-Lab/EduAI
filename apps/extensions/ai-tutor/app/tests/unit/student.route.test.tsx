@@ -65,6 +65,15 @@ describe("StudentHome (#746 review: TA preview must stay student-shaped)", () =>
   });
 });
 
+describe("StudentHome — StudentPreviewBanner exit link (#1660 follow-up)", () => {
+  const courses = [{ id: 1, title: "Course 1", isPublished: true }];
+
+  it("links an ADMIN previewer back to the instructor dashboard", () => {
+    renderStudentHome("ADMIN", courses as Course[]);
+    expect(screen.getByTestId("student-preview-exit")).toHaveAttribute("href", "/instructor");
+  });
+});
+
 describe("StudentHome — empty course list tour anchor (#1746)", () => {
   it("tags the zero-courses empty state with the student-journey tour's emptyTarget", () => {
     renderStudentHome("STUDENT", []);

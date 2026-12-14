@@ -18,7 +18,6 @@ import { IconStack2 } from "@tabler/icons-react";
 
 import { Button } from "@eduai/ui";
 import { getRequestSession } from "~/lib/auth/request-session.server";
-import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 import {
   previewSelfEnrollmentLink,
   redeemSelfEnrollmentLink,
@@ -85,7 +84,6 @@ export async function action({ request }: ActionFunctionArgs) {
   const session = await getRequestSession(request);
   if (!session?.user) return loginRedirect(request);
 
-  if (session.user.isTestStudent) throw previewAccountDenied();
   const formData = await request.formData();
   const token = String(formData.get("token") ?? "").trim();
 

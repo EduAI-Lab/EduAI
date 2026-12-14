@@ -13,7 +13,6 @@ import {
 } from "~/lib/canvas/student-id.server";
 import { canLinkCanvasRoster, isCanvasLinkRosterRateLimited } from "~/lib/canvas/guards.server";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 
 export class LinkRosterError extends Error {
   readonly statusCode: number;
@@ -69,7 +68,7 @@ export async function linkCanvasRoster(
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: userId, ...REAL_PARTICIPANT_WHERE },
+    where: { id: userId },
     select: { studentId: true, email: true, emailVerified: true, studentIdVerifiedAt: true },
   });
 
@@ -190,7 +189,7 @@ export async function applyStudentIdAndResolveEnrollments(
   // way it did before uncorroborated claims existed. Without this, an admin
   // fixing up a student's number would silently stop linking their courses.
   const user = await prisma.user.findUnique({
-    where: { id: userId, ...REAL_PARTICIPANT_WHERE },
+    where: { id: userId },
     select: { studentIdVerifiedAt: true },
   });
   if (user && user.studentIdVerifiedAt == null) {

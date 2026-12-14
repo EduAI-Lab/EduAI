@@ -167,13 +167,6 @@ describe("enforceAdminIfApiKey", () => {
     expect(auth.api.verifyApiKey).not.toHaveBeenCalled();
   });
 
-  it("does not switch a preview session to the owner of an accompanying key", async () => {
-    vi.mocked(auth.api.getSession).mockResolvedValue({ user: { isTestStudent: true } } as never);
-    const gate = await enforceAdminIfApiKey(makeRequest(undefined, "eduai-admin-key"));
-    expect(gate.response?.status).toBe(403);
-    expect(auth.api.verifyApiKey).not.toHaveBeenCalled();
-  });
-
   it("admits an active ADMIN cookie session when x-api-key is present", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValue({
       user: { id: "a1", role: "ADMIN", email: "admin@test.com" },

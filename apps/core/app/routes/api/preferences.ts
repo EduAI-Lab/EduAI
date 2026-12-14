@@ -11,7 +11,6 @@ import { saveUserPreference } from "~/lib/user-preferences.server";
 import { DEFAULT_ACCOUNT_PREFERENCES, parsePreferenceUpdates } from "~/lib/user-preferences";
 import { isUiDensity, isUiTheme } from "~/lib/ui-preferences";
 import { getRequestSession } from "~/lib/auth/request-session.server";
-import { writeWithPreviewSession } from "~/lib/auth/student-preview-lease.server";
 import { withNoStore } from "~/lib/api/cache-control.server";
 import type { JsonResponseBody } from "~/lib/api/json-response.server";
 import { withErrorResponse } from "~/lib/errors.server";
@@ -92,12 +91,7 @@ export async function action({ request }: ActionFunctionArgs) {
         return json(400, { error: "No valid preference fields provided" });
       }
 
-      const saved = session.user.isTestStudent
-        ? await writeWithPreviewSession(
-            { sessionId: session.session.id, testUserId: session.user.id },
-            (tx) => saveUserPreference(session.user.id, updates, tx),
-          )
-        : await saveUserPreference(session.user.id, updates);
+      const saved = await saveUserPreference(session.user.id, updates);
       return json(200, saved);
     },
     { request },

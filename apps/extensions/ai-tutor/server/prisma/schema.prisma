@@ -8,16 +8,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Non-content receipt for a Core-authorized preview. Retain closed IDs so an old request cannot reopen its lease.
-model PreviewWriteFence {
-  leaseId    String   @id
-  testUserId String
-  courseId   String
-  closed     Boolean  @default(false)
-
-  @@index([testUserId, closed])
-}
-
 /// Reusable system-prompt definitions for AI tutor modes.
 ///
 /// The slugs `learning-prompt`, `exercise-prompt`, and `supervisor-prompt`
@@ -224,8 +214,6 @@ model Activity {
 /// `userId` stores the Core CUID of the authenticated user; no local FK
 /// constraint since the User table is owned by Core.
 model Submission {
-  /// Set only on lease-bound practice answers; staff grade overrides must never rebuild learner metrics for these.
-  isPreview        Boolean            @default(false)
   id               Int                @id @default(autoincrement())
   attemptNumber    Int                @default(1)
   response         Json?
@@ -281,8 +269,6 @@ model SystemSetting {
 
 /// `userId` stores the Core CUID; no local FK — User table is owned by Core.
 model ActivityFeedback {
-  /// Temporary instructor practice feedback is visible to its learner, never to aggregate calculations.
-  isPreview    Boolean @default(false)
   id           Int         @id @default(autoincrement())
   rating       Int
   note         String?
@@ -354,8 +340,6 @@ model SuggestedPrompt {
 ///
 /// `userId` stores the Core CUID; no local FK — User table is owned by Core.
 model AiChatSession {
-  /// Set by the lease-fenced learner write; never include these sessions in staff counts.
-  isPreview           Boolean              @default(false)
   id                  Int                  @id @default(autoincrement())
   userId              String
   activity            Activity             @relation(fields: [activityId], references: [id], onDelete: Cascade)
@@ -378,8 +362,6 @@ model AiChatSession {
 
 /// `userId` stores the Core CUID; no local FK — User table is owned by Core.
 model AiInteractionTrace {
-  /// Staff oversight must not expose a temporary preview conversation, even before purge.
-  isPreview         Boolean        @default(false)
   id                Int            @id @default(autoincrement())
   mode              String
   knowledgeLevel    String?

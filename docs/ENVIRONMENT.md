@@ -2,12 +2,6 @@
 
 Reference for every `.env.example` file in the monorepo: what it's for, which mechanism loads it, and what each variable does. See [#817](https://github.com/EduAI-Lab/EduAI/issues/817) for the cleanup this doc is part of.
 
-## Student Preview provisioning
-
-Leave `STUDENT_PREVIEW_PROVISIONING` and `STUDENT_PREVIEW_INTERACTIVE` unset on shared deployments until the [cross-service release checks](DEPLOYMENT.md) pass. Core requires both flags set to `1` for interactive entry; provisioning alone does not switch sessions. The disposable E2E stack sets both so tests exercise the real switch. With the new schema installed, `npm run db:backfill:test-students -w edu-ai -- --dry-run` reports missing learners without modifying courses. `--apply` requires `STUDENT_PREVIEW_PROVISIONING=1` and a deliberately selected `DATABASE_URL`.
-
-For preview reuse, Core needs `AI_TUTOR_SERVER_URL` and a matching server-only `EDUAI_API_KEY` in both services. Apply the Tutor write-fence migration before testing reuse. Missing configuration, a failed request, or a receipt for another lease leaves the course locked; the cleanup job retries. Neither flag is required for cleanup.
-
 ## How env files get created
 
 `npm install` at the repo root runs `scripts/setup-env.js` as a `postinstall` hook. On a clean clone it copies each `.env.example` below to its real `.env` (and `.env.test.example` to `.env.test` where that file exists — see [Test env files](#test-env-files)). If the `.env` already exists, it instead merges in any *new* keys added to `.env.example` since your last `npm install`, appending them under a `# Added by setup-env.js` marker — it never overwrites values you've already set.
@@ -217,7 +211,7 @@ The table above covers what `apps/core/.env.example` ships. The groups below are
 | Variable | Default | Purpose |
 |---|---|---|
 | `QM_BACKEND_URL` / `AI_TUTOR_SERVER_URL` | — | Extension base URLs Core calls outward to for best-effort cascade-delete on course deletion. Unset ⇒ the call is skipped and the extension's nightly reconcile self-heals |
-| `COOKIE_DOMAIN` | — | Domain for the ordinary auth session, including during Student Preview (e.g. `.eduai.ok.ubc.ca`). Leave unset for host-only cookies. Loopback values are treated as unset. |
+| `COOKIE_DOMAIN` | — | Cross-subdomain auth and Student Preview cookie domain (e.g. `.eduai.ok.ubc.ca`). Leave unset for host-only cookies. Loopback values are treated as unset. |
 | `COOKIE_PREFIX` | `better-auth` | Prefix for the auth cookie names. Dev sets `eduai-dev` so its session cookie doesn't overwrite prod's on the shared `.eduai.ok.ubc.ca` domain (#2129). Letters, digits, `-` and `_` only; anything else stops Core at startup |
 | `LOG_LEVEL` | `info` | Server log verbosity |
 | `TOPIC_ANALYSIS_MODEL` | `vllm:qwen3.8-27b-instruct` | See the main table — resolves `TOPIC_ANALYSIS_MODEL` → `AI_JOB_DEFAULT_MODEL` → the default |

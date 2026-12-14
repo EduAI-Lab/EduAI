@@ -13,12 +13,12 @@ vi.mock("../../src/services/aiModelPolicy.js", () => ({
 const { default: aiModelsRoutes, __resetKeyValidationStateForTests } =
   await import("../../src/routes/ai-models.js");
 
-function buildApp({ role, id = "u1", isTestStudent = false } = {}) {
+function buildApp({ role, id = "u1" } = {}) {
   const app = express();
   app.use(express.json());
   if (role) {
     app.use((req, _res, next) => {
-      req.user = { role, id, isTestStudent };
+      req.user = { role, id };
       next();
     });
   }
@@ -43,15 +43,6 @@ afterEach(() => {
   } else {
     process.env.AI_KEY_VALIDATION_MAX_TRACKED_USERS = originalMaxTrackedUsers;
   }
-});
-
-it("rejects preview key validation without contacting the provider", async () => {
-  const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected probe"));
-  await request(buildApp({ role: "STUDENT", isTestStudent: true }))
-    .post("/api/ai-models/validate-key")
-    .send({ provider: "openai", apiKey: "test-only" })
-    .expect(403);
-  expect(fetch).not.toHaveBeenCalled();
 });
 
 describe("GET /api/ai-models", () => {

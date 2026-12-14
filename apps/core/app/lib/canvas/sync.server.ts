@@ -1,4 +1,3 @@
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { EnrollmentRole, Prisma } from "@prisma/client";
 import type { CanvasCourseApi } from "~/lib/canvas/client.server";
 import {
@@ -157,7 +156,6 @@ async function unsyncSingleCanvasCourse(
         where: {
           courseId: course.id,
           externalSource: CANVAS_EXTERNAL_SOURCE,
-          user: REAL_PARTICIPANT_WHERE,
           role: { in: [EnrollmentRole.STUDENT, EnrollmentRole.TA] },
           isActive: true,
         },

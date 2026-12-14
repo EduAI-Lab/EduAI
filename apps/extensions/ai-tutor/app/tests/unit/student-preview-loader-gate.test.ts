@@ -1,4 +1,10 @@
-/** Learner loaders must not admit a staff session as a substitute for a Core-issued learner. */
+/**
+ * #1660: pins the actual clientLoader role gate (not just the rendered
+ * banner) so a regression that narrows the allow-list back to
+ * ["STUDENT", "TA"] fails here even if StudentPreviewBanner's own logic is
+ * untouched. Mirrors student.route.loader.test.tsx's requireClientUser-mock
+ * pattern.
+ */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireClientUser = vi.fn().mockResolvedValue({ id: "u1", name: "Viewer", role: "STUDENT" });
@@ -20,35 +26,35 @@ vi.mock("~/lib/api", () => ({
   FULL_TREE_READ_PAGE_SIZE: 200,
 }));
 
-const LEARNER_ROLES = ["STUDENT", "TA"];
+const EXPECTED_PREVIEW_ROLES = ["STUDENT", "TA", "ADMIN", "UNIT_ADMIN", "INSTRUCTOR"];
 
 beforeEach(() => {
   requireClientUser.mockClear();
 });
 
 describe("student.course clientLoader role gate (#1660)", () => {
-  it("admits only STUDENT and TA", async () => {
+  it("allows STUDENT, TA, ADMIN, UNIT_ADMIN, and INSTRUCTOR", async () => {
     const { clientLoader } = await import("~/routes/student.course");
     await clientLoader({
       params: { courseId: "1" },
       request: new Request("http://x/student/courses/1"),
     } as never);
-    expect(requireClientUser).toHaveBeenCalledWith(LEARNER_ROLES);
+    expect(requireClientUser).toHaveBeenCalledWith(EXPECTED_PREVIEW_ROLES);
   });
 });
 
 describe("student.module clientLoader role gate (#1660)", () => {
-  it("admits only STUDENT and TA", async () => {
+  it("allows STUDENT, TA, ADMIN, UNIT_ADMIN, and INSTRUCTOR", async () => {
     const { clientLoader } = await import("~/routes/student.module");
     await clientLoader({ params: { moduleId: "10" } } as never);
-    expect(requireClientUser).toHaveBeenCalledWith(LEARNER_ROLES);
+    expect(requireClientUser).toHaveBeenCalledWith(EXPECTED_PREVIEW_ROLES);
   });
 });
 
 describe("student.lesson clientLoader role gate (#1660)", () => {
-  it("admits only STUDENT and TA", async () => {
+  it("allows STUDENT, TA, ADMIN, UNIT_ADMIN, and INSTRUCTOR", async () => {
     const { clientLoader } = await import("~/routes/student.lesson");
     await clientLoader({ params: { lessonId: "3" } } as never);
-    expect(requireClientUser).toHaveBeenCalledWith(LEARNER_ROLES);
+    expect(requireClientUser).toHaveBeenCalledWith(EXPECTED_PREVIEW_ROLES);
   });
 });

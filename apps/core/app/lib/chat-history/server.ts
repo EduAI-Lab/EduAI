@@ -1,6 +1,5 @@
 import type { ChatbotType, Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
 import { courseChatViewPolicyKey } from "~/lib/rbac/permissions";
 import { getPolicy } from "~/lib/policy.server";
@@ -11,7 +10,7 @@ import { asJsonArray, asJsonObject, asPresentText, asText } from "~/lib/json-val
  * Chat-history access control (#chat-history).
  *
  * This legacy listing path (GET /api/chats, GET /api/chats/:id/messages) is
- * scoped to OWN chats only, plus ADMIN who sees real participants' chats. Staff oversight of
+ * scoped to OWN chats only, plus ADMIN who sees everything. Staff oversight of
  * student course chats is a policy-gated, student-owner-scoped capability served
  * exclusively by the §5c endpoints (/api/courses/:id/chats, /api/units/:dept/chats,
  * /api/chats/:id) via courseChatViewPolicyKey — it is intentionally NOT granted
@@ -89,7 +88,7 @@ function truncate(text: string | null, max = 120): string | null {
 
 /**
  * Prisma WHERE filter scoping chat listing to what `viewer` may read on this
- * legacy path. ADMIN sees real participants; every other viewer is
+ * legacy path. ADMIN gets an empty filter (everything); every other viewer is
  * scoped to their OWN chats. Policy-gated staff oversight of student course
  * chats is served only by the §5c endpoints and is never widened here.
  */
@@ -98,7 +97,7 @@ export async function buildChatVisibilityFilter(
 ): Promise<Prisma.ChatWhereInput> {
   // ADMIN oversight is unconditional (courseChatViewPolicyKey('admin') ===
   // 'always'); everyone else sees only the chats they own.
-  if (viewer.role === "ADMIN") return { user: REAL_PARTICIPANT_WHERE };
+  if (viewer.role === "ADMIN") return {};
   return { userId: viewer.id };
 }
 
@@ -124,14 +123,15 @@ export type ChatReadAccess = {
  * Resolve read access to ONE chat under the §5c oversight contract. This is the
  * single source of truth shared by GET /api/chats/:id (metadata) and
  * /api/chats/:id/messages (transcript) so the two routes can never drift:
- *   - the owner may always read; ADMIN may read any real participant's chat;
+ *   - the owner and ADMIN may always read;
  *   - a course-authorized viewer (instructor/TA/unit-admin) may read a course
  *     chat ONLY when their course-chat-view policy flag is on AND the chat
  *     owner is an active STUDENT — oversight is student-scoped, so staff must
  *     not read each other's private course chats.
  *
  * NOTE: do NOT gate single-chat reads through `buildChatVisibilityFilter` — that
- * filter is for listing and does not evaluate course oversight policy.
+ * filter is for listing and grants staff blanket access to every course chat
+ * with no policy-flag check and no student-owner restriction.
  *
  * Returns null when the chat is missing OR the viewer may not read it; callers
  * answer 404 either way so there is no existence leak. EDIT is owner-only —
@@ -150,8 +150,7 @@ export async function resolveChatReadAccess(
   chatId: string,
 ): Promise<ChatReadAccess | null> {
   const chat = await prisma.chat.findFirst({
-    // Keep the owner's preview functional, but never expose it through staff oversight.
-    where: { id: chatId, OR: [{ userId: viewer.id }, { user: REAL_PARTICIPANT_WHERE }] },
+    where: { id: chatId },
     select: {
       id: true,
       userId: true,

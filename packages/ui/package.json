@@ -11,7 +11,6 @@
     "./sonner": "./src/ui/sonner.tsx",
     "./accent": "./src/settings/accent.ts",
     "./page-loader": "./src/page-loader.tsx",
-    "./student-view-notice": "./src/student-view-notice.tsx",
     "./not-found-state": "./src/not-found-state.tsx",
     "./theme-provider": "./src/theme-provider.tsx",
     "./theme-sync": "./src/lib/theme-sync.ts",

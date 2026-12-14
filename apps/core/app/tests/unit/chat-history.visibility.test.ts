@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Listing builds its owner/real-participant filter without a database round trip.
+// buildChatVisibilityFilter takes no DB calls on the non-admin path and an empty
+// filter on the admin path, so a bare prisma mock is enough to import the module.
 const prismaMock = vi.hoisted(() => ({
   chat: { findFirst: vi.fn(), findMany: vi.fn() },
   chatMessage: { findMany: vi.fn() },
@@ -32,10 +33,8 @@ beforeEach(() => {
 });
 
 describe("buildChatVisibilityFilter — legacy listing path (#5c)", () => {
-  it("ADMIN lists real participants' chats only", async () => {
-    expect(await buildChatVisibilityFilter({ id: "a1", role: "ADMIN" })).toEqual({
-      user: { isTestStudent: false },
-    });
+  it("ADMIN sees every chat (empty filter)", async () => {
+    expect(await buildChatVisibilityFilter({ id: "a1", role: "ADMIN" })).toEqual({});
   });
 
   // Regression for the legacy-oversight bypass: staff roles must NOT gain
@@ -258,12 +257,7 @@ describe("listChats", () => {
     expect(prismaMock.chat.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          AND: [
-            { user: { isTestStudent: false } },
-            { chatbotType: "LEARNING" },
-            { courseId: "c1" },
-            { userId: "owner-1" },
-          ],
+          AND: [{}, { chatbotType: "LEARNING" }, { courseId: "c1" }, { userId: "owner-1" }],
         },
       }),
     );

@@ -1,6 +1,5 @@
 import { EnrollmentRole } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { CANVAS_EXTERNAL_SOURCE } from "~/lib/canvas/client.server";
 import {
   normalizeStudentId,
@@ -312,7 +311,7 @@ export async function linkEnrollmentsFromStagingForCourse(
   ];
 
   const users = await db.user.findMany({
-    where: { ...REAL_PARTICIPANT_WHERE, ...studentIdsMatchFilter(sisIds) },
+    where: studentIdsMatchFilter(sisIds),
     select: {
       id: true,
       studentId: true,
@@ -389,7 +388,7 @@ export async function linkEnrollmentsFromStagingForCourse(
  */
 async function ensureUserStudentIdLookup(userId: string) {
   const user = await prisma.user.findUnique({
-    where: { id: userId, ...REAL_PARTICIPANT_WHERE },
+    where: { id: userId },
     select: {
       studentId: true,
       studentIdLookup: true,
@@ -481,7 +480,6 @@ export async function deactivateDroppedCanvasEnrollments(
 
   const canvasEnrollments = await db.enrollment.findMany({
     where: {
-      user: REAL_PARTICIPANT_WHERE,
       courseId,
       externalSource: CANVAS_EXTERNAL_SOURCE,
       isActive: true,

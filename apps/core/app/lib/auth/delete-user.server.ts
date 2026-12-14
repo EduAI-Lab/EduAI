@@ -1,6 +1,5 @@
 import { Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { adminFloorViolation } from "~/lib/auth/admin-floor.server";
 import { fireAndForget, logAuditAction } from "~/lib/logging.server";
 import { getActorContext, type RequestContext } from "~/lib/request-context.server";
@@ -41,8 +40,7 @@ export async function deleteUserAccount(
   try {
     result = await prisma.$transaction(async (tx): Promise<DeleteUserResult> => {
       const target = await tx.user.findUnique({
-        // Only the owning course's deletion may remove a permanent preview identity.
-        where: { id: userId, ...REAL_PARTICIPANT_WHERE },
+        where: { id: userId },
         select: { role: true, isActive: true },
       });
       if (!target) {

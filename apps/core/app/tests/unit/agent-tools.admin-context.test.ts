@@ -75,7 +75,6 @@ describe("listAdminUsers", () => {
     expect(prismaMock.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          isTestStudent: false,
           email: { equals: "perf.pool-enroll-009@perf.local", mode: "insensitive" },
         },
       }),
@@ -92,7 +91,6 @@ describe("listAdminUsers", () => {
     expect(prismaMock.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          isTestStudent: false,
           OR: [
             { email: { contains: "enroll-009", mode: "insensitive" } },
             { name: { contains: "enroll-009", mode: "insensitive" } },
@@ -154,7 +152,6 @@ describe("listAdminCourseEnrollments", () => {
       expect.objectContaining({
         where: {
           courseId: "c1",
-          user: { isTestStudent: false },
           enrolledAt: {
             gte: new Date("2026-06-01T00:00:00.000Z"),
             lte: new Date("2026-06-15T00:00:00.000Z"),
@@ -212,7 +209,7 @@ describe("listAdminCourseEnrollments", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           courseId: "c1",
-          user: { isTestStudent: false, email: { equals: "OLD@test.com", mode: "insensitive" } },
+          user: { email: { equals: "OLD@test.com", mode: "insensitive" } },
         }),
         take: 1,
       }),
@@ -353,7 +350,7 @@ describe("listAdminCourseEnrollments additional branches", () => {
     prismaMock.enrollment.count.mockResolvedValue(0);
     await listAdminCourseEnrollments(ADMIN, "c1", { enrolledSince: "   " });
     expect(prismaMock.enrollment.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { courseId: "c1", user: { isTestStudent: false } } }),
+      expect.objectContaining({ where: { courseId: "c1" } }),
     );
   });
 });
@@ -431,9 +428,7 @@ describe("resolveAdminUserId", () => {
     const result = await resolveAdminUserId(ADMIN, { userEmail: "B@Test.com" });
     expect(result).toEqual({ userId: "u2", email: "b@test.com", name: "B" });
     expect(prismaMock.user.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { isTestStudent: false, email: { equals: "b@test.com", mode: "insensitive" } },
-      }),
+      expect.objectContaining({ where: { email: { equals: "b@test.com", mode: "insensitive" } } }),
     );
   });
 

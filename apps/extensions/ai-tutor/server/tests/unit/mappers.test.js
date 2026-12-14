@@ -16,12 +16,6 @@ import {
 // toPublicUser
 // ---------------------------------------------------------------------------
 describe("toPublicUser", () => {
-  it("exposes only the Core-issued learner notice, never the lease or parent identity", () => {
-    const notice = { courseId: "course", courseName: "Algebra", expiresAt: "2030-01-01T00:00:00Z" };
-    const preview = { ...notice, leaseId: "lease", instructorUserId: "staff" };
-    expect(toPublicUser({ isTestStudent: true, preview }).preview).toEqual(notice);
-    expect(toPublicUser({ preview })).not.toHaveProperty("preview");
-  });
   it("strips the password field from a user object", () => {
     const user = { id: 1, name: "Alice", email: "a@b.com", password: "secret", role: "STUDENT" };
     const result = toPublicUser(user);

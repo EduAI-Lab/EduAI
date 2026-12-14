@@ -120,28 +120,20 @@ export async function loadAdminDashboard(now = new Date()) {
     modelPolicyState,
   ] = await Promise.all([
     prisma.activity.count(),
-    prisma.aiChatSession.count({ where: { isPreview: false } }),
-    prisma.aiChatSession.count({ where: { isPreview: false, createdAt: { gte: weekAgo } } }),
+    prisma.aiChatSession.count(),
+    prisma.aiChatSession.count({ where: { createdAt: { gte: weekAgo } } }),
     // Counted in the database, and on the same column as sessionsThisWeek so
     // the card can't read "0 sessions this week · 3 learners".
     prisma.$queryRaw`
       SELECT COUNT(DISTINCT "userId")::int AS "count"
       FROM "AiChatSession"
-      WHERE NOT "isPreview" AND "createdAt" >= ${weekAgo}
+      WHERE "createdAt" >= ${weekAgo}
     `,
-    prisma.submission.count({ where: { isPreview: false } }),
-    prisma.submission.count({ where: { isPreview: false, isCorrect: null } }),
-    prisma.activityFeedback.aggregate({
-      where: { isPreview: false },
-      _avg: { rating: true },
-      _count: { _all: true },
-    }),
+    prisma.submission.count(),
+    prisma.submission.count({ where: { isCorrect: null } }),
+    prisma.activityFeedback.aggregate({ _avg: { rating: true }, _count: { _all: true } }),
     prisma.aiInteractionTrace.count({
-      where: {
-        isPreview: false,
-        finalOutcome: { in: FAILED_REPLY_OUTCOMES },
-        createdAt: { gte: weekAgo },
-      },
+      where: { finalOutcome: { in: FAILED_REPLY_OUTCOMES }, createdAt: { gte: weekAgo } },
     }),
     prisma.activityAnalytics.count({ where: { difficultyLabel: "HIGH" } }),
     prisma.activityAnalytics.count({
@@ -153,7 +145,7 @@ export async function loadAdminDashboard(now = new Date()) {
     prisma.$queryRaw`
       SELECT date_trunc('week', "createdAt") AS "week", COUNT(*)::int AS "count"
       FROM "AiChatSession"
-      WHERE NOT "isPreview" AND "createdAt" >= ${windowStart}
+      WHERE "createdAt" >= ${windowStart}
       GROUP BY 1
     `,
     getEduAiApiKeyStatus(),

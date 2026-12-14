@@ -1,7 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { EnrollmentRole } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import type { RbacUser } from "~/lib/auth/course-access.server";
 import { deleteUserAccount } from "~/lib/auth/delete-user.server";
 import { createUserSchema, updateUserSchema } from "~/lib/auth/schemas";
@@ -405,7 +404,7 @@ export async function updateAdminUser(
 
   if (parsed.data.authorizedUnits !== undefined || parsed.data.role !== undefined) {
     const target = await prisma.user.findUnique({
-      where: { id: userId, ...REAL_PARTICIPANT_WHERE },
+      where: { id: userId },
       select: { role: true },
     });
     if (!target) {
@@ -423,7 +422,7 @@ export async function updateAdminUser(
 
   try {
     const user = await prisma.user.update({
-      where: { id: userId, ...REAL_PARTICIPANT_WHERE },
+      where: { id: userId },
       data: parsed.data,
       select: {
         id: true,

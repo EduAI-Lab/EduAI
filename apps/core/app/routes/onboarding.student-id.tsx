@@ -9,7 +9,6 @@ import {
 } from "~/lib/canvas/onboarding.server";
 import { LinkRosterSchema } from "~/lib/canvas/schemas";
 import { getRequestSession } from "~/lib/auth/request-session.server";
-import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 
 /** Only a local course detail path can continue this onboarding flow. */
 function continuation(request: Request): string {
@@ -42,7 +41,6 @@ export async function action({ request }: ActionFunctionArgs) {
     return redirect("/auth/login");
   }
 
-  if (session.user.isTestStudent) throw previewAccountDenied();
   const formData = await request.formData();
   const intent = String(formData.get("intent") ?? "link");
 

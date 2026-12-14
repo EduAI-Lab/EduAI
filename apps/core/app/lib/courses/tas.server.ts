@@ -1,6 +1,5 @@
 import type { Prisma, UserRole } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "./real-participant";
 import {
   instructorFloorViolation,
   lockCourseEnrollmentMutations,
@@ -132,7 +131,7 @@ export async function addCourseTA(courseId: string, payload: AddTAInput) {
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: parsed.data.userId, ...REAL_PARTICIPANT_WHERE },
+    where: { id: parsed.data.userId },
     select: { id: true, role: true },
   });
 

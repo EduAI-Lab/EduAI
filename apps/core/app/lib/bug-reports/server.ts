@@ -4,7 +4,6 @@ import { BUG_REPORT_SCREENSHOT_MAX_CHARS } from "@eduai/ui/bug-report-limits";
 import { jsonObjectSchema } from "~/lib/json-value";
 import { Prisma, BugReportType } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { sendEmail } from "~/lib/email/mailer.server";
 import { buildBugReportUpdateEmail } from "~/lib/email/templates/bug-report-update";
 import { redactDiagnosticLogString, sanitizeSensitiveData } from "~/lib/redact.server";
@@ -197,8 +196,7 @@ export async function createBugReport(raw: JsonValue | undefined): Promise<Creat
   const context = prepareContext(p.context);
 
   const user = await prisma.user.findUnique({
-    // Reporter notes and mail persist after preview; never attribute them to a shared identity.
-    where: { id: userId.data, ...REAL_PARTICIPANT_WHERE },
+    where: { id: userId.data },
     select: { id: true },
   });
   if (!user) {

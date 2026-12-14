@@ -11,10 +11,6 @@ export default defineConfig({
       // would rewrite subpaths to `.../src/index.ts/<subpath>`. Insertion order
       // is what keeps that from happening.
       "@eduai/ui/core-url": path.resolve(__dirname, "../../../packages/ui/src/lib/core-url.ts"),
-      "@eduai/ui/student-view-notice": path.resolve(
-        __dirname,
-        "../../../packages/ui/src/student-view-notice.tsx",
-      ),
       "@eduai/ui/not-found-state": path.resolve(
         __dirname,
         "../../../packages/ui/src/not-found-state.tsx",

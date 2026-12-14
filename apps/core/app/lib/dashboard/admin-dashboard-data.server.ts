@@ -6,7 +6,6 @@
  * byte, like the other roles' dashboards (#1220).
  */
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { countUnhandledBugReports, pendingInvitationWhere } from "~/lib/admin/nav-counts.server";
 import { listCoursesForUser } from "~/lib/courses/server";
 import { listCronJobStatuses, type CronJobEntry } from "~/lib/db.cron-jobs.server";
@@ -90,11 +89,7 @@ export function fillWeeklyChats(
 }
 
 async function usersByRole(): Promise<{ total: number; byRole: UserRoleBreakdown }> {
-  const rows = await prisma.user.groupBy({
-    by: ["role"],
-    where: REAL_PARTICIPANT_WHERE,
-    _count: { _all: true },
-  });
+  const rows = await prisma.user.groupBy({ by: ["role"], _count: { _all: true } });
   const byRole: UserRoleBreakdown = { students: 0, instructors: 0, admins: 0, other: 0 };
   let total = 0;
   for (const r of rows) {
@@ -167,9 +162,9 @@ async function weeklyChats(now: Date): Promise<AdminWeeklyChats[]> {
   const since = startOfUtcWeek(now);
   since.setUTCDate(since.getUTCDate() - (USAGE_WEEKS - 1) * 7);
   const rows = await prisma.$queryRaw<{ week: Date; count: number }[]>`
-    SELECT date_trunc('week', c."createdAt") AS week, COUNT(*)::int AS count
-    FROM chats c JOIN "user" u ON u.id = c."userId"
-    WHERE NOT u."isTestStudent" AND c."createdAt" >= (${since}::timestamptz AT TIME ZONE 'UTC')
+    SELECT date_trunc('week', "createdAt") AS week, COUNT(*)::int AS count
+    FROM chats
+    WHERE "createdAt" >= ${since}
     GROUP BY 1
   `;
   return fillWeeklyChats(rows, now);
@@ -232,8 +227,8 @@ export async function loadAdminDashboardData(user: User): Promise<AdminDashboard
     prisma.courseMaterial.count({ where: { deletedAt: null } }),
     prisma.courseMaterial.count({ where: { deletedAt: null, status: "READY" } }),
     prisma.courseMaterial.count({ where: { deletedAt: null, status: "FAILED" } }),
-    prisma.chat.count({ where: { user: REAL_PARTICIPANT_WHERE } }),
-    prisma.chat.count({ where: { user: REAL_PARTICIPANT_WHERE, createdAt: { gte: weekAgo } } }),
+    prisma.chat.count(),
+    prisma.chat.count({ where: { createdAt: { gte: weekAgo } } }),
     prisma.user.count({
       where: { role: "UNIT_ADMIN", isActive: true, authorizedUnits: { isEmpty: true } },
     }),
@@ -244,7 +239,7 @@ export async function loadAdminDashboardData(user: User): Promise<AdminDashboard
       orderBy: { createdAt: "asc" },
       select: { createdAt: true },
     }),
-    prisma.user.count({ where: { ...REAL_PARTICIPANT_WHERE, isActive: true, lastSignInAt: null } }),
+    prisma.user.count({ where: { isActive: true, lastSignInAt: null } }),
     prisma.course.count({
       where: {
         ...liveCourse,

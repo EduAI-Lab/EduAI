@@ -2,7 +2,6 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { render, screen } from "@testing-library/react";
 import { AuthProvider, useLocalUser } from "~/hooks/useLocalUser";
 import type { AuthUser } from "~/hooks/useLocalUser";
-import { PreviewNotice } from "~/components/PreviewNotice";
 
 // Mock the api module. `ApiNetworkError` is re-exported from the real module
 // (not stubbed) so `err instanceof ApiNetworkError` checks in useLocalUser
@@ -61,42 +60,6 @@ describe("useLocalUser", () => {
 });
 
 describe("AuthProvider", () => {
-  it("loads the learner notice from /me and checks the session again when the tab regains focus", async () => {
-    const preview = {
-      courseId: "course",
-      courseName: "Algebra",
-      expiresAt: "2030-01-01T00:00:00Z",
-    };
-    const user = { ...testUser, email: "learner@example.test", preview };
-    vi.mocked(api.me).mockResolvedValueOnce({ user }).mockResolvedValueOnce({ user });
-    const { result } = renderHook(() => useLocalUser(), { wrapper: makeWrapper(null) });
-    await waitFor(() => expect(result.current.user?.preview).toEqual(preview));
-    act(() => {
-      window.dispatchEvent(new Event("focus"));
-    });
-    await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
-  });
-
-  it("marks the Tutor tab and links back to Core confirmation only for a preview session", () => {
-    const preview = { courseId: "c/2", courseName: "Algebra", expiresAt: "2030-01-01T00:00:00Z" };
-    const { unmount } = render(
-      <AuthProvider initialUser={{ ...testUser, preview }}>
-        <PreviewNotice />
-      </AuthProvider>,
-    );
-    expect(document.title).toBe("Student view · Algebra | AI Tutor");
-    expect(screen.getByRole("link", { name: "Exit preview" })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/\/student-preview\/c%2F2$/),
-    );
-    unmount();
-    render(
-      <AuthProvider initialUser={testUser}>
-        <PreviewNotice />
-      </AuthProvider>,
-    );
-    expect(screen.queryByRole("link", { name: "Exit preview" })).toBeNull();
-  });
   it("renders children", () => {
     render(
       <AuthProvider initialUser={null}>

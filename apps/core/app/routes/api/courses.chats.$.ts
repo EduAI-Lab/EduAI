@@ -19,7 +19,6 @@ import { jsonResponse as json } from "~/lib/api/json-response.server";
 import { courseChatViewPolicyKey } from "~/lib/rbac/permissions";
 import { getPolicy, denyByPolicy } from "~/lib/policy.server";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { parseCursorParams, splitPage } from "~/lib/cursor-list.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withErrorResponse } from "~/lib/errors.server";
@@ -68,7 +67,6 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         where: {
           courseId,
           user: {
-            ...REAL_PARTICIPANT_WHERE,
             enrollments: { some: { courseId, role: "STUDENT" as const, isActive: true } },
           },
         },

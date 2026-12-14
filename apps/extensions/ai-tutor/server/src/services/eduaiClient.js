@@ -641,6 +641,25 @@ export async function listEduAiCourseEnrollmentsServiceKey(externalCourseId, opt
   }
 }
 
+import { studentPreviewCourseSchema } from "./studentPreviewCourseSchema.js";
+
+export async function validateCoreStudentPreview(coreOfferingId, cookie) {
+  try {
+    const payload = await requestEduAi(
+      `/student-preview/${encodeURIComponent(coreOfferingId)}/session`,
+      {
+        cookie,
+      },
+    );
+    const course = studentPreviewCourseSchema.parse(payload);
+    if (course.id !== coreOfferingId) throw new Error("Core returned the wrong preview course");
+    return course;
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) return null;
+    throw error;
+  }
+}
+
 export async function getEduAiCourseEnrollmentServiceKey(externalCourseId, userId, options = {}) {
   if (!externalCourseId || !userId) return null;
   const serviceKey = process.env.EDUAI_API_KEY;

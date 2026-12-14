@@ -148,7 +148,7 @@ function buildTopics(role: Role | undefined): HelpTopic[] {
         "Publish from the top down. The course is published in EduAI Core; a module can't be published until its course is, and a lesson can't be published until its module is.",
         "Unpublishing cascades down: unpublishing a course or module also unpublishes everything beneath it, so students lose access straight away.",
         "Publishing never cascades. After re-publishing a module, publish each lesson you want students to see again.",
-        "Start Student Preview in EduAI Core to use Tutor as the course test student when preview is available.",
+        "Use Preview as student on a course to check exactly what students can see.",
       ],
     },
     {

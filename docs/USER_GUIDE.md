@@ -204,12 +204,13 @@ The full link is shown **once**, when you create it. Copy it then; EduAI stores 
 
 ### Preview a course as a student
 
-If Student Preview is enabled, open a published course you actively teach and select **Preview as student**. Read the confirmation before selecting **Start student view**: **every EduAI tab in this browser** will use the course’s test student, including tabs that were already open. Your platform role alone does not grant preview access.
+From the banner of a course you actively teach, select **View as student**. A separate tab opens with a **Previewing as a student** banner. The button uses your instructor enrollment for that course, so it also works if your platform role is Admin or Student.
 
-- Look for **Student view** and the course name. Use **Chat about this course** or **Open AI Tutor** just as a learner would. You can explore student-visible files and published lessons, submit answers and use platform AI. You cannot use personal keys or author questions in Question Maker.
-- Practice work is temporary. It does not count towards class reporting. Each course has one test student: if it is in use or awaiting cleanup, try again later.
+- Use **Courses** in the left rail or the course name in the breadcrumb to switch courses. **Course files** appears when students can see shared files. Unpublished courses appear in the list with their content hidden.
+- Select **Preview AI Tutor** to inspect published modules, lessons, and activities, including student-visible hints and figures. Answer submissions and live AI tutoring are unavailable. Select **Exit preview** in AI Tutor to return to Core preview.
+- Select **Preview Course Chat** to ask questions using student-visible course sources. The conversation stays in your tab and clears when you reload or leave the page. Select **Stop** to cancel a pending reply. The question box follows the chat limits configured for the deployment.
 
-To return to teaching, select **Exit preview** in Core or Tutor, then confirm on Core. Exiting restores your valid instructor session. **Signing out instead signs out both sessions.** Closing a tab is not an exit. Preview lasts at most two hours and cannot outlast your instructor session.
+Preview leaves your original instructor tab signed in. Select **Exit preview** in Core to end the preview session in both apps. Preview also expires after 30 minutes. If it ends while AI Tutor is open, select **Return to Core preview** to restart or return to the instructor view.
 
 ### Instructor: the Course Assistant
 

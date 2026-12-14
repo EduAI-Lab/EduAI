@@ -15,7 +15,6 @@ import type { LoaderFunctionArgs } from "react-router";
 import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
 import { jsonResponse as json } from "~/lib/api/json-response.server";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withErrorResponse } from "~/lib/errors.server";
 
@@ -63,7 +62,6 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 
       const candidates = await prisma.user.findMany({
         where: {
-          ...REAL_PARTICIPANT_WHERE,
           role: "STUDENT",
           isActive: true,
           enrollments: { none: enrollmentNone },

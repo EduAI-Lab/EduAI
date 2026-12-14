@@ -78,8 +78,10 @@ test.describe("UNIT_ADMIN dashboard", () => {
       "href",
       `/instructor/courses/${id}?tab=analytics`,
     );
-    // Only Core can switch a teaching session to the course's test student.
-    await expect(sections.getByRole("link", { name: "Preview as student" })).toHaveCount(0);
+    await expect(sections.getByRole("link", { name: "Preview as student" })).toHaveAttribute(
+      "href",
+      `/student/courses/${id}`,
+    );
 
     // The fixture course is a draft, so its ⋯ menu offers to publish it.
     await page.getByRole("button", { name: `${ua.course.code} actions` }).click();

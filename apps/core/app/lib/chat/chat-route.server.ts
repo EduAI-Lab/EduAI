@@ -21,7 +21,6 @@ import type { ChatModelOption } from "~/components/chat/chat-view-types";
 import type { ChatTranscript } from "~/hooks/api/use-chat-history";
 import type { User } from "~/lib/auth/types";
 import { getRequestSession } from "~/lib/auth/request-session.server";
-import { writeWithPreviewSession } from "~/lib/auth/student-preview-lease.server";
 
 /**
  * Shared loader data for both chat routes (`/chat` and `/chat/:chatId`). The
@@ -112,9 +111,7 @@ export async function loadChatBaseDataForUser(user: User): Promise<ChatBaseData>
 
   const chatModels = withAutoChatModel(registryModels, routingModelSettings);
 
-  const preferences = user.isTestStudent
-    ? await getUserPreference(user.id, availableCourseCodes, true)
-    : await getUserPreference(user.id, availableCourseCodes);
+  const preferences = await getUserPreference(user.id, availableCourseCodes);
 
   return {
     chatModels,
@@ -197,10 +194,5 @@ export async function chatPreferencesAction({ request }: ActionFunctionArgs) {
     });
   }
 
-  if (session.user.isTestStudent)
-    return writeWithPreviewSession(
-      { sessionId: session.session.id, testUserId: session.user.id },
-      (tx) => saveUserPreference(session.user.id, updates, tx),
-    );
   return saveUserPreference(session.user.id, updates);
 }

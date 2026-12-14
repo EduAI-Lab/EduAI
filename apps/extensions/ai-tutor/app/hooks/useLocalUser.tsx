@@ -9,7 +9,7 @@ import type { User } from "~/lib/types";
 const ME_MAX_ATTEMPTS = 5;
 const ME_RETRY_DELAY_MS = 800;
 
-export type AuthUser = Pick<User, "id" | "name" | "role" | "authorizedUnits" | "preview"> & {
+export type AuthUser = Pick<User, "id" | "name" | "role" | "authorizedUnits"> & {
   email?: string;
 };
 
@@ -58,7 +58,6 @@ export function AuthProvider({ initialUser, children }: AuthProviderProps) {
               name: nextUser.name,
               email: nextUser.email,
               role: nextUser.role,
-              preview: nextUser.preview,
               authorizedUnits: nextUser.authorizedUnits,
             });
           } else {
@@ -94,37 +93,6 @@ export function AuthProvider({ initialUser, children }: AuthProviderProps) {
       cancelled = true;
     };
   }, [initialUser]);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    // Core can replace the cookie on a different origin. Recheck on return to this tab;
-    // replacing the document also discards lesson drafts and loader data from the old identity.
-    const refreshIdentity = async () => {
-      if (document.visibilityState === "hidden") return;
-      try {
-        const { user: current } = await api.me();
-        if (
-          !cancelled &&
-          (current?.id !== user.id || current.preview?.expiresAt !== user.preview?.expiresAt)
-        ) {
-          clearApiKeysForUser(user.id);
-          window.location.reload();
-        }
-      } catch {
-        // The HTTP client handles expired sessions; a network failure is not evidence of a switch.
-      }
-    };
-    window.addEventListener("focus", refreshIdentity);
-    window.addEventListener("pageshow", refreshIdentity);
-    document.addEventListener("visibilitychange", refreshIdentity);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("focus", refreshIdentity);
-      window.removeEventListener("pageshow", refreshIdentity);
-      document.removeEventListener("visibilitychange", refreshIdentity);
-    };
-  }, [user]);
 
   const setAuthUser = (nextUser: AuthUser | null) => {
     if (user && user.id !== nextUser?.id) {

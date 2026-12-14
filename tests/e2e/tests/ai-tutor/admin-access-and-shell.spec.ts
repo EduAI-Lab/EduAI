@@ -3,7 +3,8 @@
  *
  * Covers the paths an admin reaches before touching any course: landing on the
  * shared dashboard, the RBAC-filtered sidebar, the command palette, the app
- * launcher, Help, sign-out, and the boundary between staff and learner sessions.
+ * launcher, Help, sign-out, and (#1660) previewing the student shell as a
+ * read-only learner view rather than being kept out of it.
  *
  * Companion specs: admin-dashboard, admin-console, admin-course-oversight,
  * admin-content-authoring. Path inventory and findings live in
@@ -183,23 +184,66 @@ test.describe("AI Tutor ADMIN — Help", () => {
   });
 });
 
-test.describe("AI Tutor ADMIN — learner routes require a learner session", () => {
-  test("staff cannot enter the student shell by following a learner URL", async ({
+test.describe("AI Tutor ADMIN — previewing the student shell (#1660)", () => {
+  // #1660: an admin can now open /student/* to preview the learner experience
+  // "without switching accounts" instead of being bounced with a 404 — see
+  // StudentPreviewBanner. Each route lands on real content and shows the
+  // preview banner with a way back to the matching instructor page.
+  test("/student shows the course list with the preview banner and an exit link home", async ({
     page,
     playwright,
   }) => {
-    const seeded = await seedCourseWithActivity(playwright, { publish: true });
+    const seeded = await seedCourseWithActivity(playwright, {
+      name: `Admin Preview Course ${Date.now()}`,
+      codePrefix: "APV",
+      publish: true,
+    });
     try {
-      await createAdmin(page.request, { prefix: "at-admin-preview" });
-      for (const path of [
-        "/student",
-        `/student/courses/${seeded.atCourseId}`,
-        `/student/module/${seeded.moduleId}`,
-        `/student/lesson/${seeded.lessonId}`,
-      ]) {
-        await page.goto(`${AI_TUTOR_URL}${path}`);
-        await expect(page.getByText("404 — Page not found")).toBeVisible();
-      }
+      await createAdmin(page.request, { prefix: "at-admin-preview-list" });
+      await page.goto(`${AI_TUTOR_URL}/student`);
+
+      await expect(page.getByTestId("student-preview-banner")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText(/previewing as a student/i)).toBeVisible();
+      const exitLink = page.getByTestId("student-preview-exit");
+      await expect(exitLink).toHaveAttribute("href", "/instructor");
+    } finally {
+      await seeded.dispose();
+    }
+  });
+
+  test("/student/courses/:id, /student/module/:id and /student/lesson/:id each preview real content", async ({
+    page,
+    playwright,
+  }) => {
+    const seeded = await seedCourseWithActivity(playwright, {
+      name: `Admin Preview Content ${Date.now()}`,
+      codePrefix: "APC",
+      publish: true,
+    });
+    try {
+      await createAdmin(page.request, { prefix: "at-admin-preview-content" });
+
+      await page.goto(`${AI_TUTOR_URL}/student/courses/${seeded.atCourseId}`);
+      await expect(page.getByTestId("student-preview-banner")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { name: seeded.name })).toBeVisible();
+      await expect(page.getByTestId("student-preview-exit")).toHaveAttribute(
+        "href",
+        `/instructor/courses/${seeded.atCourseId}`,
+      );
+
+      await page.goto(`${AI_TUTOR_URL}/student/module/${seeded.moduleId}`);
+      await expect(page.getByTestId("student-preview-banner")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId("student-preview-exit")).toHaveAttribute(
+        "href",
+        `/instructor/module/${seeded.moduleId}`,
+      );
+
+      await page.goto(`${AI_TUTOR_URL}/student/lesson/${seeded.lessonId}`);
+      await expect(page.getByTestId("student-preview-banner")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId("student-preview-exit")).toHaveAttribute(
+        "href",
+        `/instructor/lesson/${seeded.lessonId}`,
+      );
     } finally {
       await seeded.dispose();
     }

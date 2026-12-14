@@ -10,7 +10,6 @@ import {
   inferUbcTermStartFromEndDate,
 } from "~/lib/canvas/term.server";
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import { ensureDefaultBank } from "~/lib/question-banks/server";
 import { ensureCourseHasTopic } from "~/lib/topics/fallback.server";
 
@@ -199,13 +198,6 @@ export async function upsertCoreCourseFromCanvas(
     // idempotent and race-safe, so newly synced courses always converge on a
     // default question bank even when concurrent first syncs race here.
     await ensureDefaultBank(course.id, db);
-    const { courseTestStudentsEnabled, ensureCourseTestStudent } =
-      await import("~/lib/courses/test-student.server");
-    if (courseTestStudentsEnabled()) {
-      // Standalone Canvas syncs need their own transaction to hold the course lock through enrollment.
-      if (db === prisma) await prisma.$transaction((tx) => ensureCourseTestStudent(tx, course.id));
-      else await ensureCourseTestStudent(db, course.id);
-    }
     // #1624: a default bank is not enough to author against — Question Maker
     // also requires a topic. Provisioning runs later and asynchronously, so the
     // fallback is created here, up front, rather than leaving a window where a
@@ -241,17 +233,12 @@ export async function upsertCoreCourseFromCanvas(
   }
 }
 
-/** Enroll the syncing instructor. A missing or synthetic owner aborts the sync transaction. */
+/** Ensures the syncing instructor has an active INSTRUCTOR enrollment on the course. */
 export async function ensureInstructorEnrollment(
   courseId: string,
   userId: string,
   db: DbClient = prisma,
 ) {
-  // Unlike matched roster members, this id comes from the syncing connection itself.
-  await db.user.findUniqueOrThrow({
-    where: { id: userId, ...REAL_PARTICIPANT_WHERE },
-    select: { id: true },
-  });
   return db.enrollment.upsert({
     where: {
       courseId_userId: { courseId, userId },

@@ -19,8 +19,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const requestContext = getRequestContext(request);
   // Clear per-user chat prefs before the session is invalidated (#420).
   const session = await getRequestSession(request);
-  // Preview sign-out clears preferences under the lease lock; an old request must not clear its successor's rows.
-  if (session?.user && !session.user.isTestStudent) {
+  if (session?.user) {
     try {
       await clearUserPreference(session.user.id);
     } catch (error) {

@@ -173,10 +173,6 @@ router.get("/ai-models", async (req, res) => {
  * provider-specific error messages. Only returns 4xx/5xx for actual request errors.
  */
 router.post("/ai-models/validate-key", async (req, res) => {
-  // Unlike provider-setting writes (forwarded to Core), this probe contacts the vendor directly.
-  if (req.user?.isTestStudent) {
-    return res.status(403).json({ error: "Key validation is unavailable in student preview" });
-  }
   const parsedBody = AiProviderKeySchema.safeParse(req.body);
   if (!parsedBody.success) {
     const missingRequiredField = parsedBody.error.issues.some(

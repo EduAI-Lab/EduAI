@@ -173,8 +173,7 @@ async function redeemOne(
 /**
  * Redeem every join this account is still waiting on: when the email is verified,
  * on each sign-in (usually one indexed query that finds nothing), and on the
- * landing page. Verification callbacks may lack a session, so check the stored
- * identity too: a course-owned learner must never spend a join-link slot.
+ * landing page. Only a verified, active account is enrolled.
  */
 export async function redeemPendingSelfEnrollments(
   user: PendingJoinUser,
@@ -190,9 +189,9 @@ export async function redeemPendingSelfEnrollments(
 
     const account = await prisma.user.findUnique({
       where: { id: user.id },
-      select: { emailVerified: true, isActive: true, isTestStudent: true },
+      select: { emailVerified: true, isActive: true },
     });
-    if (!account?.emailVerified || !account.isActive || account.isTestStudent) return [];
+    if (!account?.emailVerified || !account.isActive) return [];
 
     const resolved: ResolvedPendingJoin[] = [];
     for (const row of pending) {

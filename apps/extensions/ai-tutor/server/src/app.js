@@ -131,7 +131,11 @@ export async function createApp(options = {}) {
     if (req.path === "/ai-status" || req.path.startsWith("/ai-status/")) return next();
     if (!req.user) return next();
     if (req.user.role === "ADMIN") {
-      if (isAllowedAdminPath(req.path)) return next();
+      if (
+        isAllowedAdminPath(req.path) ||
+        (req.method === "GET" && /^\/student-preview\/[^/]+\/?$/.test(req.path))
+      )
+        return next();
       return res.status(403).json({ error: "Admins can only access admin endpoints" });
     }
     if (req.user.role === "UNIT_ADMIN") {

@@ -11,7 +11,6 @@ import prisma from "~/lib/prisma.server";
 import { hasValidServiceKey } from "./service-key.server";
 import type { Session } from "./server";
 import { getRequestSession } from "./request-session.server";
-import { previewAccountDenied } from "./student-preview-restrictions.server";
 
 const ALLOWED_PROD_SUFFIX = ".eduai.ok.ubc.ca";
 const ALLOWED_PROD_APEX = "eduai.ok.ubc.ca";
@@ -134,9 +133,6 @@ export async function enforceAdminIfApiKey(
   }
 
   const cookieSession = await getRequestSession(request);
-  // A second credential must not replace the preview principal on a cookie-bearing request.
-  if (cookieSession?.user?.isTestStudent)
-    return { response: previewAccountDenied(), session: null };
   if (cookieSession?.user?.role === "ADMIN" && (await isActiveAdminUser(cookieSession.user.id))) {
     return { response: null, session: cookieSession };
   }

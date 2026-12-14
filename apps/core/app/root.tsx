@@ -25,9 +25,6 @@ import { ThemeProvider } from "~/components/theme-provider";
 import { Toaster } from "@eduai/ui/sonner";
 import { UI_ACCENT_VALUES } from "@eduai/ui/accent";
 import { PageLoader } from "@eduai/ui/page-loader";
-import { StudentViewNotice } from "@eduai/ui/student-view-notice";
-import { usePreviewTabSync } from "~/hooks/use-preview-tab-sync";
-import { livePreviewLease } from "~/lib/auth/student-preview-lease.server";
 import { NotFoundState } from "@eduai/ui/not-found-state";
 import { UiPreferencesProvider } from "~/components/assistive/ui-preferences-provider";
 import { PolicyProvider } from "~/components/policy/policy-gate";
@@ -208,7 +205,6 @@ export const middleware: Route.MiddlewareFunction[] = [
 // imported from @eduai/ui's base.css and bundled with the app stylesheet (#1221).
 
 const GUEST_ROOT_PREFERENCES = {
-  studentPreview: null,
   assistive: false,
   motionReduced: false,
   density: DEFAULT_ACCOUNT_PREFERENCES.density,
@@ -294,12 +290,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const expiredRedirect = await getExpiredPasswordRedirect(session.user.id);
     if (expiredRedirect) return expiredRedirect;
   }
-  const [row, courseAssistantCourses, taEnrollment, assistant, lease] = await Promise.all([
+  const [row, courseAssistantCourses, taEnrollment, assistant] = await Promise.all([
     preferencePromise,
     courseAssistantCoursesPromise,
     taEnrollmentPromise,
     assistantPromise,
-    session.user.isTestStudent ? livePreviewLease(session.session.id, session.user.id) : null,
   ]);
   const canUseCourseAssistant = courseAssistantCourses.length > 0;
   const hasTeachingAssistantEnrollment = taEnrollment !== null;
@@ -311,8 +306,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
   return {
     assistive: row?.assistDefault ?? false,
-    // Only the display fields belong in document hydration, not the lease reference.
-    studentPreview: lease ? { courseId: lease.courseId, courseName: lease.courseName } : null,
     motionReduced: row?.motionReduced ?? false,
     density: isUiDensity(row?.density) ? row.density : DEFAULT_ACCOUNT_PREFERENCES.density,
     theme: isUiTheme(row?.theme) ? row.theme : DEFAULT_ACCOUNT_PREFERENCES.theme,
@@ -362,31 +355,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Mark the ordinary route tree, including child failures, without making Layout depend on loader data. */
-function PreviewFrame({
-  preview,
-  children,
-}: {
-  preview: Route.ComponentProps["loaderData"]["studentPreview"] | undefined;
-  children: React.ReactNode;
-}) {
-  usePreviewTabSync(preview === undefined ? undefined : preview !== null);
-  if (!preview) return children;
-  return (
-    <div className="grid h-svh grid-rows-[auto_minmax(0,1fr)]">
-      <title>{`Student view · ${preview.courseName} | EduAI`}</title>
-      <StudentViewNotice
-        courseName={preview.courseName}
-        exitHref={`/student-preview/${encodeURIComponent(preview.courseId)}`}
-      />
-      {/* Keep even fixed mobile navigation inside the remaining viewport, below the exit link. */}
-      <div className="student-preview-viewport relative isolate [contain:strict] [container-type:size]">
-        <div className="h-full overflow-auto">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 export default function App({ loaderData }: Route.ComponentProps) {
   return (
     <UiPreferencesProvider
@@ -398,9 +366,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
           <ThemeSyncInitializer />
           <BugReportCaptureProvider>
             <CoreTourProvider>
-              <PreviewFrame preview={loaderData?.studentPreview}>
-                <Outlet />
-              </PreviewFrame>
+              <Outlet />
             </CoreTourProvider>
           </BugReportCaptureProvider>
         </PolicyProvider>
@@ -409,15 +375,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
   );
 }
 
-export function ErrorBoundary({ error, loaderData }: Route.ErrorBoundaryProps) {
-  return (
-    <PreviewFrame preview={loaderData?.studentPreview}>
-      <RootError error={error} />
-    </PreviewFrame>
-  );
-}
-
-function RootError({ error }: { error: unknown }) {
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   // An unmatched URL lands here; it gets the same 404 page as a missing or
   // forbidden record (see RouteErrorState), just without the app shell. A 403
   // gets it too, as in AI Tutor's root, so a forbidden page never reads as

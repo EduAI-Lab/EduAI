@@ -34,7 +34,7 @@ import type {
   UploadItem,
 } from "~/components/course-materials-upload";
 import type { CourseDetail } from "~/hooks/api/use-course-detail";
-import { interactivePreviewEnabled } from "~/lib/auth/student-preview-plugin.server";
+import { canStartStudentPreview } from "~/lib/courses/student-preview.server";
 import { resolveCourseAccess } from "~/lib/rbac/resolve-course-access.server";
 import type { CourseAccess, RbacUser } from "~/lib/rbac";
 import { canViewMaterial } from "~/lib/rbac/permissions";
@@ -174,10 +174,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     user,
     access,
     canPreviewAsStudent:
-      interactivePreviewEnabled() &&
-      // Elevated platform access alone isn't a teaching relationship. Reuse the
-      // active enrollments already loaded for the instructor list.
-      instructorSummaries.some((instructor) => instructor.id === user.id),
+      (access === "admin" || access === "unit" || access === "instructor") &&
+      (await canStartStudentPreview(user.id, course.id)),
     courseInstructors,
     assistantMaterialScope,
   };

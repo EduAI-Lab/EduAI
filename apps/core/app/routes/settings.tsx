@@ -7,7 +7,6 @@ import prisma from "~/lib/prisma.server";
 import { CoreAppShell } from "~/components/layout/core-app-shell";
 import { SettingsView, type SettingsApiAccess } from "~/components/settings/settings-view";
 import { getRequestSession } from "~/lib/auth/request-session.server";
-import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 import {
   API_ACCESS_USAGE_WINDOW_MS,
   getActiveApiAccessGrant,
@@ -71,7 +70,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export async function action({ request }: ActionFunctionArgs) {
   const session = await getRequestSession(request);
   if (!session?.user) return redirect("/auth/login");
-  if (session.user.isTestStudent) throw previewAccountDenied();
 
   const formData = await request.formData();
   const _action = formData.get("_action");

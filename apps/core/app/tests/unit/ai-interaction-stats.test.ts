@@ -265,10 +265,7 @@ describe("getInteractionCountsByServer", () => {
 
     expect(prisma.aIInteraction.groupBy).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: {
-          OR: [{ userId: null }, { user: { isTestStudent: false } }],
-          createdAt: { gte: dateFrom, lte: dateTo },
-        },
+        where: { createdAt: { gte: dateFrom, lte: dateTo } },
       }),
     );
   });

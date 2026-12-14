@@ -48,8 +48,6 @@ function patchArgs(body: RouteRequestBody) {
 
 async function expectRootLoader(overrides: JsonObject) {
   return {
-    // Neither an ordinary account nor a guest has an active preview lease.
-    studentPreview: null,
     canInvite: false,
     // #1666 review: resolved once per navigation (root loader) so the
     // sidebar/command-palette Course Assistant link survives every route.

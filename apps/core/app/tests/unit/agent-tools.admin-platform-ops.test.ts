@@ -214,10 +214,7 @@ describe("listAdminCourseChats", () => {
     const result = await listAdminCourseChats(ADMIN, COURSE_OPTS);
     expect(result).toMatchObject({ dataSource: "database", count: 1 });
     expect(prismaMock.chat.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { courseId: "c1", user: { isTestStudent: false } },
-        take: 50,
-      }),
+      expect.objectContaining({ where: { courseId: "c1" }, take: 50 }),
     );
   });
 
@@ -246,7 +243,7 @@ describe("listAdminUnitChats", () => {
     expect(result).toMatchObject({ department: "COSC", count: 1 });
     expect(prismaMock.chat.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { courseId: { in: ["c1", "c2"] }, user: { isTestStudent: false } },
+        where: { courseId: { in: ["c1", "c2"] } },
         take: 10,
       }),
     );
@@ -622,10 +619,6 @@ describe("getAdminDashboardStats", () => {
     prismaMock.course.count.mockResolvedValue(8);
 
     const result = await getAdminDashboardStats(ADMIN);
-    expect(prismaMock.enrollment.count).toHaveBeenCalledWith({
-      where: { user: { isTestStudent: false }, role: "STUDENT", isActive: true },
-    });
-    expect(prismaMock.user.count).toHaveBeenCalledWith({ where: { isTestStudent: false } });
     expect(result).toMatchObject({
       dataSource: "database",
       stats: {

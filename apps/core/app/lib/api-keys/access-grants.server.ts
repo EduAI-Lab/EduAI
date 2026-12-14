@@ -39,14 +39,14 @@ const activeGrantSelect = {
   dailyTokenLimit: true,
 } as const;
 
-/** The real user's unrevoked, unexpired grant, or null. A legacy grant must not enable preview keys. */
+/** The user's unrevoked, unexpired grant, or null. */
 export async function getActiveApiAccessGrant(
   userId: string | null | undefined,
   now: Date = new Date(),
 ): Promise<ActiveApiAccessGrant | null> {
   if (!userId) return null;
   return prisma.apiAccessGrant.findFirst({
-    where: { userId, user: { isTestStudent: false }, revokedAt: null, expiresAt: { gt: now } },
+    where: { userId, revokedAt: null, expiresAt: { gt: now } },
     orderBy: { expiresAt: "desc" },
     select: activeGrantSelect,
   });
@@ -177,11 +177,9 @@ export async function createApiAccessGrant(
 
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
-    select: { role: true, isActive: true, isTestStudent: true },
+    select: { role: true, isActive: true },
   });
   if (!user) throw new ApiAccessGrantError("User not found", 404);
-  if (user.isTestStudent)
-    throw new ApiAccessGrantError("Preview accounts cannot hold API access", 400);
   if (user.role === "ADMIN") {
     throw new ApiAccessGrantError("Admins already have API access", 400);
   }

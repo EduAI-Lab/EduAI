@@ -1,162 +1,143 @@
-/** Core's confirmation link is read-only. Only an explicit form POST can change the browser session. */
-import { render, screen } from "@testing-library/react";
-import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import StudentPreviewPage, { action, headers, loader } from "~/routes/student-preview.$courseId";
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  session: vi.fn(),
-  lease: vi.fn(),
-  course: vi.fn(),
-  enabled: vi.fn(),
-  handle: vi.fn(),
-  loaderData: vi.fn(),
-  actionData: vi.fn(),
+const { useLoaderData } = vi.hoisted(() => ({ useLoaderData: vi.fn() }));
+vi.mock("react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-router")>()),
+  useLoaderData,
 }));
-vi.mock("~/lib/auth/request-session.server", () => ({ getRequestSession: mocks.session }));
-vi.mock("~/lib/auth/student-preview-lease.server", () => ({ livePreviewLease: mocks.lease }));
-vi.mock("~/lib/auth/student-preview-plugin.server", () => ({
-  interactivePreviewEnabled: mocks.enabled,
+vi.mock("~/components/courses/course-detail-student-view", () => ({
+  CourseDetailStudentView: ({
+    preview,
+  }: {
+    preview: { files: React.ReactNode; chatHref: string };
+  }) => (
+    <>
+      <a href={preview.chatHref}>Preview Course Chat</a>
+      {preview.files}
+    </>
+  ),
 }));
-vi.mock("~/lib/auth/server", () => ({ auth: { handler: mocks.handle } }));
-vi.mock("~/lib/prisma.server", () => ({ default: { course: { findFirst: mocks.course } } }));
-vi.mock("react-router", async (original) => ({
-  ...(await original<typeof import("react-router")>()),
-  useLoaderData: mocks.loaderData,
-  useActionData: mocks.actionData,
-}));
+vi.mock("~/lib/auth/request-session.server", () => ({}));
+vi.mock("~/lib/courses/student-preview.server", () => ({}));
+vi.mock("~/lib/not-found.server", () => ({}));
+vi.mock("~/routes/api/chat", () => ({}));
 
-const teacher = { user: { id: "teacher" }, session: { id: "parent" } };
-const learner = { user: { id: "student", isTestStudent: true }, session: { id: "child" } };
-const lease = { courseId: "c1", courseName: "Algebra" };
-function args(intent?: string) {
-  const url = new URL("https://core.example.test/student-preview/c1");
-  return {
-    url,
-    pattern: "/student-preview/:courseId",
-    params: { courseId: "c1" },
-    context: {} as never,
-    request: intent
-      ? new Request(url, {
-          method: "POST",
-          headers: { origin: url.origin },
-          body: new URLSearchParams({ intent }),
-        })
-      : new Request(url),
-  } satisfies LoaderFunctionArgs & ActionFunctionArgs;
-}
-beforeEach(() => {
-  vi.resetAllMocks();
-  mocks.enabled.mockReturnValue(true);
-  mocks.session.mockResolvedValue(teacher);
-  mocks.lease.mockResolvedValue(lease);
+import StudentPreviewPage from "~/routes/student-preview.$courseId";
+
+it.each([true, false])(
+  "keeps navigation in preview when student files visibility is %s",
+  (visible) => {
+    const current = { id: "one", name: "Introduction", code: "DATA 301", isPublished: true };
+    useLoaderData.mockReturnValue({
+      current,
+      courses: [current, { id: "two", name: "Practice", code: "DATA 302", isPublished: false }],
+      view: {
+        course: { studentFilesVisible: visible },
+        topics: [],
+        tas: [],
+        files: [],
+        page: 2,
+        hasMore: true,
+      },
+    });
+    const { unmount } = render(
+      <MemoryRouter>
+        <StudentPreviewPage />
+      </MemoryRouter>,
+    );
+    for (const name of ["Switch app", "Account", "Dashboard", "Help"]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect(screen.getByRole("navigation", { name: "Student preview navigation" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Previewing as a student" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Preview Course Chat" }).getAttribute("href")).toBe(
+      "/student-preview/one?tool=chat",
+    );
+    fireEvent.click(screen.getByRole("link", { name: /^Courses$/ }));
+    expect(screen.getByText("Introduction", { exact: true }).closest("details")?.open).toBe(true);
+    expect(screen.getByRole("link", { name: /DATA 302.*Unpublished/ }).getAttribute("href")).toBe(
+      "/student-preview/two",
+    );
+    expect(screen.queryByRole("link", { name: "Course files" })?.getAttribute("href")).toBe(
+      visible ? "#course-files" : undefined,
+    );
+    if (visible) {
+      expect(screen.getByRole("link", { name: "Previous page" }).getAttribute("href")).toBe(
+        "/student-preview/one?page=1#course-files",
+      );
+      expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe(
+        "/student-preview/one?page=3#course-files",
+      );
+    }
+    unmount();
+  },
+);
+
+it("offers an explicit restart or return after preview ends", () => {
+  useLoaderData.mockReturnValue({ expired: true, courseId: "one" });
+  const { unmount } = render(
+    <MemoryRouter>
+      <StudentPreviewPage />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("heading", { name: "Student preview has ended" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Restart preview" }).closest("form")?.getAttribute("action"),
+  ).toBe("/student-preview/one");
+  expect(screen.getByRole("link", { name: "Return to instructor view" }).getAttribute("href")).toBe(
+    "/courses/one",
+  );
+  unmount();
 });
 
-describe("preview confirmation", () => {
-  it.each([true, false])(
-    "explains the switch without entering on GET (published: %s)",
-    async (published) => {
-      mocks.course.mockResolvedValue({ id: "c1", name: "Algebra", isPublished: published });
-      mocks.loaderData.mockReturnValue(await loader(args()));
-      expect(mocks.course).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            id: "c1",
-            deletedAt: null,
-            enrollments: { some: { userId: "teacher", role: "INSTRUCTOR", isActive: true } },
-          },
-        }),
-      );
-      render(<StudentPreviewPage />);
-      expect(screen.getByRole("heading")).toHaveTextContent("Preview as student · Algebra");
-      expect(screen.getByRole("link", { name: "Back to course" })).toHaveAttribute(
-        "href",
-        "/courses/c1",
-      );
-      if (published) {
-        expect(screen.getByText(/All EduAI tabs.*two hours/)).toBeVisible();
-        const button = screen.getByRole("button", { name: "Start student view" });
-        expect(button).toHaveAttribute("value", "start");
-        expect(button.closest("form")).toHaveAttribute("method", "post");
-      } else {
-        expect(screen.getByText(/until it is published/)).toBeVisible();
-        expect(screen.queryByRole("button")).toBeNull();
-      }
-      expect(mocks.handle).not.toHaveBeenCalled();
-      expect(headers()["Cache-Control"]).toContain("no-store");
-    },
+it("opens Course Chat above the fold and provides a route back", () => {
+  const current = { id: "one", name: "Introduction", code: "DATA 301", isPublished: true };
+  useLoaderData.mockReturnValue({
+    current,
+    courses: [current],
+    view: { course: {} },
+    chatOpen: true,
+    chatLimits: { messageChars: 8000, totalChars: 64_000, messageCount: 25 },
+  });
+  const { unmount } = render(
+    <MemoryRouter>
+      <StudentPreviewPage />
+    </MemoryRouter>,
   );
-
-  it("denies guests, disabled entry and non-teachers without issuing a session", async () => {
-    mocks.session.mockResolvedValueOnce(null);
-    expect(await loader(args())).toMatchObject({ status: 302 });
-    mocks.enabled.mockReturnValueOnce(false);
-    await expect(loader(args())).rejects.toMatchObject({ status: 404 });
-    expect(mocks.course).not.toHaveBeenCalled();
-    mocks.course.mockResolvedValue(null);
-    await expect(loader(args())).rejects.toMatchObject({ status: 404 });
-    expect(mocks.handle).not.toHaveBeenCalled();
-  });
-
-  it("offers exit for the live course even when new entries are disabled", async () => {
-    mocks.enabled.mockReturnValue(false);
-    mocks.session.mockResolvedValue(learner);
-    mocks.loaderData.mockReturnValue(await loader(args()));
-    render(<StudentPreviewPage />);
-    expect(screen.getByRole("button", { name: "Exit preview" })).toHaveAttribute("value", "exit");
-    expect(screen.getByText(/clear this test student’s activity/)).toBeVisible();
-    expect(mocks.lease).toHaveBeenCalledWith("child", "student");
-    expect(mocks.handle).not.toHaveBeenCalled();
-  });
-
-  it.each([null, { ...lease, courseId: "other" }])(
-    "rejects stale exit confirmations on GET and POST",
-    async (current) => {
-      mocks.session.mockResolvedValue(learner);
-      mocks.lease.mockResolvedValue(current);
-      await expect(loader(args())).rejects.toMatchObject({ status: 404 });
-      await expect(action(args("exit"))).rejects.toMatchObject({ status: 404 });
-      expect(mocks.handle).not.toHaveBeenCalled();
-    },
+  expect(screen.getByRole("textbox", { name: "Ask about this course" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Back to course preview" }).getAttribute("href")).toBe(
+    "/student-preview/one",
   );
+  expect(screen.queryByRole("link", { name: "Preview Course Chat" })).toBeNull();
+  unmount();
+});
 
-  it.each([
-    ["start", "start"],
-    ["exit", "stop"],
-  ])(
-    "routes the %s POST to Better Auth, then redirects to the ordinary course",
-    async (intent, endpoint) => {
-      if (intent === "exit") mocks.session.mockResolvedValue(learner);
-      mocks.handle.mockResolvedValue(new Response(null));
-      const result = await action(args(intent));
-      const [request] = mocks.handle.mock.calls[0] as [Request];
-      expect(new URL(request.url).pathname).toBe(`/api/auth/student-view/${endpoint}`);
-      expect(request.method).toBe("POST");
-      expect(await request.json()).toEqual({ courseId: "c1" });
-      expect(result).toBeInstanceOf(Response);
-      const redirect = result as Response;
-      expect(redirect.status).toBe(303);
-      expect(redirect.headers.get("Location")).toBe("/courses/c1");
-    },
+it("cancels a pending preview reply on Stop", () => {
+  const current = { id: "one", name: "Intro", code: "DATA 301", isPublished: true };
+  useLoaderData.mockReturnValue({
+    current,
+    courses: [current],
+    view: { course: {} },
+    chatOpen: true,
+    chatLimits: { messageChars: 8000, totalChars: 64_000, messageCount: 25 },
+  });
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const { unmount } = render(
+    <MemoryRouter>
+      <StudentPreviewPage />
+    </MemoryRouter>,
   );
-
-  it("reports a busy learner without redirecting or exposing the auth handler body", async () => {
-    mocks.handle.mockResolvedValue(new Response("internal detail", { status: 409 }));
-    const result = await action(args("start"));
-    if (result instanceof Response) throw new Error("unexpected redirect");
-    expect(result.init?.status).toBe(409);
-    mocks.loaderData.mockReturnValue({ ...lease, mode: "start" });
-    mocks.actionData.mockReturnValue(result.data);
-    render(<StudentPreviewPage />);
-    expect(screen.getByRole("alert")).toHaveTextContent(/in use or awaiting cleanup/);
+  fireEvent.change(screen.getByRole("textbox", { name: "Ask about this course" }), {
+    target: { value: "Question" },
   });
-
-  it("rejects obsolete chat intents and non-POST switches", async () => {
-    await expect(action(args("chat"))).rejects.toMatchObject({ status: 400 });
-    const get = args();
-    await expect(
-      action({ ...get, request: new Request(get.url, { method: "PUT" }) }),
-    ).rejects.toMatchObject({ status: 405 });
-    expect(mocks.handle).not.toHaveBeenCalled();
-  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  const signal = fetchMock.mock.calls[0][1]?.signal;
+  expect(signal?.aborted).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(signal?.aborted).toBe(true);
+  unmount();
+  fetchMock.mockRestore();
 });

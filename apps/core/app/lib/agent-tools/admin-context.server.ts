@@ -1,5 +1,4 @@
 import prisma from "~/lib/prisma.server";
-import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import type { RbacUser } from "~/lib/auth/course-access.server";
 import { listBugReports } from "~/lib/bug-reports/server";
 import { z } from "zod";
@@ -122,7 +121,7 @@ export async function listAdminUsers(
   const email = normalized.email?.trim().toLowerCase();
   const query = normalized.query?.trim();
 
-  const search =
+  const where =
     email && email.length > 0
       ? { email: { equals: email, mode: "insensitive" as const } }
       : query && query.length > 0
@@ -134,7 +133,6 @@ export async function listAdminUsers(
           }
         : {};
 
-  const where = { ...search, ...REAL_PARTICIPANT_WHERE };
   const [users, total] = await Promise.all([
     prisma.user.findMany({
       where,
@@ -218,10 +216,7 @@ export async function listAdminCourseEnrollments(
   const where = {
     courseId,
     userId,
-    user: {
-      ...REAL_PARTICIPANT_WHERE,
-      email: userEmail ? { equals: userEmail, mode: "insensitive" as const } : undefined,
-    },
+    user: userEmail ? { email: { equals: userEmail, mode: "insensitive" as const } } : undefined,
     isActive: z.boolean().safeParse(opts.isActive).data,
     enrolledAt: enrolledAtFilter,
   };
@@ -342,7 +337,7 @@ export async function resolveAdminUserId(
   const id = opts.userId?.trim();
   if (id) {
     const found = await prisma.user.findUnique({
-      where: { id, ...REAL_PARTICIPANT_WHERE },
+      where: { id },
       select: { id: true, email: true, name: true },
     });
     if (!found) {
@@ -354,7 +349,7 @@ export async function resolveAdminUserId(
   const email = opts.userEmail?.trim().toLowerCase();
   if (email) {
     const found = await prisma.user.findFirst({
-      where: { ...REAL_PARTICIPANT_WHERE, email: { equals: email, mode: "insensitive" } },
+      where: { email: { equals: email, mode: "insensitive" } },
       select: { id: true, email: true, name: true },
     });
     if (!found) {

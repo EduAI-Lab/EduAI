@@ -67,7 +67,7 @@ async function recalculateActivityAnalytics(tx, activityId) {
       },
     }),
     tx.activityFeedback.findMany({
-      where: { activityId, isPreview: false },
+      where: { activityId },
       select: { rating: true },
     }),
   ]);

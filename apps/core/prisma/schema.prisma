@@ -13,11 +13,6 @@ datasource db {
 }
 
 model User {
-  /// Synthetic learner; ordinary user/roster reports must not include this account.
-  isTestStudent             Boolean                @default(false)
-  /// Owning course, unique so co-instructors share one account. Null for ordinary users.
-  testStudentCourseId       String?                @unique
-  testStudentCourse         Course?                @relation("CourseTestStudent", fields: [testStudentCourseId], references: [id], onDelete: Cascade)
   id                        String                 @id @default(cuid())
   email                     String                 @unique
   name                      String
@@ -70,9 +65,6 @@ model User {
 }
 
 model Session {
-  /// Preview leases remain as cleanup records after Better Auth removes either login.
-  previewAsInstructor StudentPreviewSession? @relation("PreviewInstructorSession")
-  previewAsStudent    StudentPreviewSession? @relation("PreviewStudentSession")
   id        String   @id @default(cuid())
   expiresAt DateTime
   token     String   @unique
@@ -87,26 +79,6 @@ model Session {
   // `onDelete: Cascade` from User seq-scans this table on account deletion.
   @@index([userId])
   @@map("session")
-}
-
-/// Exclusive lease on a permanent course learner. Delete only after both apps acknowledge cleanup.
-model StudentPreviewSession {
-  id                  String   @id @default(cuid())
-  /// Also acts as a lock while cleanup is pending, including if the instructor signs out.
-  courseId            String   @unique
-  testUserId          String   @unique
-  instructorUserId    String
-  /// SET NULL preserves the cleanup record on expiry, revocation, or account deletion.
-  instructorSessionId String?  @unique
-  instructorSession   Session? @relation("PreviewInstructorSession", fields: [instructorSessionId], references: [id], onDelete: SetNull)
-  testSessionId       String?  @unique
-  testSession         Session? @relation("PreviewStudentSession", fields: [testSessionId], references: [id], onDelete: SetNull)
-  startedAt           DateTime @default(now())
-  /// Absolute deadline, independent of Better Auth sliding session refresh.
-  expiresAt           DateTime
-  endedAt             DateTime?
-  @@index([expiresAt])
-  @@map("student_preview_sessions")
 }
 
 model Account {
@@ -162,8 +134,6 @@ model Discipline {
 }
 
 model Course {
-  /// Permanent preview identity, independent of the instructor currently using preview.
-  testStudent                 User?                     @relation("CourseTestStudent")
   id                          String                    @id @default(cuid())
   code                        String
   name                        String

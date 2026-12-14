@@ -119,8 +119,10 @@ test.describe("INSTRUCTOR dashboard", () => {
       "href",
       `/instructor/courses/${id}?tab=analytics`,
     );
-    // A Tutor shortcut must not bypass the Core session-switch confirmation.
-    await expect(sections.getByRole("link", { name: "Preview as student" })).toHaveCount(0);
+    await expect(sections.getByRole("link", { name: "Preview as student" })).toHaveAttribute(
+      "href",
+      `/student/courses/${id}`,
+    );
 
     // The ⋯ menu carries the course publish toggle — the grid's own publish control.
     await page.getByRole("button", { name: `${fx.course.code} actions` }).click();

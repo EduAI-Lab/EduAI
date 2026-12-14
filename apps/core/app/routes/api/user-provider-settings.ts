@@ -7,7 +7,6 @@ import {
 import prisma from "~/lib/prisma.server";
 import { readBoundedJson } from "~/lib/chat-input.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
-import { previewAccountDenied } from "~/lib/auth/student-preview-restrictions.server";
 import {
   BEDROCK_USER_SETTINGS_ERROR,
   isBedrockProviderName,
@@ -88,13 +87,12 @@ async function readProviderSettingsBody(request: Request) {
   );
 }
 
-/** POST to upsert, DELETE to remove. Tutor proxies these writes with the same Core cookie. */
+/** POST to upsert, DELETE to remove. */
 export async function action({ request }: ActionFunctionArgs) {
   return withErrorResponse(
     async () => {
       const session = await getRequestSession(request);
       if (!session?.user) return unauthorized();
-      if (session.user.isTestStudent) return previewAccountDenied();
 
       if (request.method === "POST") {
         const bodyResult = await readProviderSettingsBody(request);

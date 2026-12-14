@@ -28,11 +28,10 @@ export async function userNeedsStudentIdOnboarding(
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { studentId: true, isTestStudent: true },
+    select: { studentId: true },
   });
 
-  // A course-owned learner must never claim a real student's Canvas/SIS identity.
-  return !user?.isTestStudent && readStoredStudentId(user?.studentId) == null;
+  return readStoredStudentId(user?.studentId) == null;
 }
 
 /** Redirects students/TAs without a linked student number to onboarding. */

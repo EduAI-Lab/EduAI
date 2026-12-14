@@ -34,11 +34,8 @@
  */
 export function toPublicUser(user) {
   if (!user) return null;
-  const { password, preview, ...rest } = user;
-  if (!user.isTestStudent || !preview) return rest;
-  // The browser needs the notice and exit destination, not Tutor's service-to-service lease receipt.
-  const { courseId, courseName, expiresAt } = preview;
-  return { ...rest, preview: { courseId, courseName, expiresAt } };
+  const { password, ...rest } = user;
+  return rest;
 }
 
 /**

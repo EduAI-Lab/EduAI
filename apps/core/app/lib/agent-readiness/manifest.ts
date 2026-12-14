@@ -151,6 +151,13 @@ export const CORE_API_ENDPOINTS: ApiEndpointEntry[] = [
     routeFile: "routes/api/preferences.ts",
   }),
   entry({
+    method: "GET",
+    path: "/api/student-preview/:courseId/session",
+    readiness: "excluded",
+    reason: "Validates the instructor's browser preview session for AI Tutor",
+    routeFile: "routes/api/student-preview-session.ts",
+  }),
+  entry({
     method: "POST",
     path: "/api/sessions/validate",
     readiness: "excluded",
