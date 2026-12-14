@@ -15,10 +15,11 @@ import {
 } from "~/lib/auth/student-preview-lease.server";
 import { cleanupRbac, seedUser, seedCourse, enroll } from "../helpers/rbac";
 
-it("continues past a mismatched cleanup identity and retries the repaired row", async () => {
+it("reports a failed sweep after cleaning later leases and succeeds after repair", async () => {
   const prefix = randomUUID();
   const courseIds: string[] = [];
   const userIds: string[] = [];
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("AI_TUTOR_SERVER_URL", "");
   try {
     const ordinary = await seedUser();
@@ -50,7 +51,11 @@ it("continues past a mismatched cleanup identity and retries the repaired row", 
     const chatById = (id: string) => prisma.chat.findUnique({ where: { id } });
     const leaseById = (id: string) => prisma.studentPreviewSession.findUnique({ where: { id } });
 
-    await reapInvalidPreviewLeases();
+    await expect(reapInvalidPreviewLeases()).rejects.toThrow("Preview cleanup failed for 1 lease");
+    expect(log).toHaveBeenCalledWith(
+      "[PREVIEW_LEASE_REAP_FAILED]",
+      expect.objectContaining({ leaseId: first.lease.id }),
+    );
     expect(await chatById(protectedChat.id)).toBeTruthy();
     expect(await chatById(first.chat.id)).toBeTruthy();
     expect(await leaseById(first.lease.id)).toMatchObject({ endedAt: null });
@@ -61,11 +66,12 @@ it("continues past a mismatched cleanup identity and retries the repaired row", 
       where: { id: first.lease.id },
       data: { testUserId: first.learner.id },
     });
-    await reapInvalidPreviewLeases();
+    await expect(reapInvalidPreviewLeases()).resolves.toBe(1);
     expect(await leaseById(first.lease.id)).toMatchObject({ endedAt: expect.any(Date) });
     expect(await chatById(first.chat.id)).toBeNull();
     expect(await chatById(protectedChat.id)).toBeTruthy();
   } finally {
+    log.mockRestore();
     vi.unstubAllEnvs();
     await prisma.studentPreviewSession.deleteMany({ where: { courseId: { in: courseIds } } });
     await prisma.chat.deleteMany({ where: { userId: { in: userIds } } });

@@ -2,7 +2,7 @@
 
 Monorepo for the EduAI platform — a suite of AI-powered educational tools built for UBC course delivery.
 
-Core keeps a course's test student locked until AI Tutor confirms cleanup for the same preview session. Core excludes this learner from roster sync, staff chat lists and participant counts without removing its course access. Interactive Student Preview remains gated pending cross-app verification. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
+Core keeps a course's test student locked until AI Tutor confirms cleanup for the same preview session. If one lease throws during cleanup, Core processes the remaining leases before reporting the failed run. Core excludes this learner from roster sync, staff chat lists and participant counts without removing it from course access. Interactive Student Preview remains gated pending cross-app verification. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
 
 When interactive Student Preview is enabled, the instructor confirms the browser-wide switch on Core before entering the ordinary course page. Core labels the tab and provides an **Exit preview** link while the test student is active. AI Tutor uses that same learner session for published lessons, answers and platform AI. If the instructor's password expires during preview, Core blocks further preview reads and writes. Practice work stays out of staff submissions, analytics and AI oversight, even before cleanup.
 

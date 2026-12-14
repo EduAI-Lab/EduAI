@@ -226,10 +226,11 @@ export async function revokePreviewLease(id: string) {
   return revoked;
 }
 
-/** Reap abandoned sessions even when logout never reached Core (closed browser, expiry, or revocation). */
+/** Reap abandoned sessions. Report row errors to the scheduler only after other leases get their turn. */
 export async function reapInvalidPreviewLeases(signal?: AbortSignal) {
   let after: string | undefined;
   let revoked = 0;
+  let failed = 0;
   for (;;) {
     signal?.throwIfAborted();
     const rows: {
@@ -244,7 +245,7 @@ export async function reapInvalidPreviewLeases(signal?: AbortSignal) {
       take: 100,
       select: { id: true, endedAt: true, testSessionId: true, testUserId: true },
     });
-    if (!rows.length) return revoked;
+    if (!rows.length) break;
     for (const row of rows) {
       signal?.throwIfAborted();
       try {
@@ -258,6 +259,7 @@ export async function reapInvalidPreviewLeases(signal?: AbortSignal) {
         }
       } catch (error) {
         signal?.throwIfAborted();
+        failed++;
         // Advance this sweep past the failed lease. The next sweep retries it from the beginning.
         console.error("[PREVIEW_LEASE_REAP_FAILED]", {
           leaseId: row.id,
@@ -267,4 +269,7 @@ export async function reapInvalidPreviewLeases(signal?: AbortSignal) {
       after = row.id;
     }
   }
+  if (failed)
+    throw new Error(`Preview cleanup failed for ${failed} ${failed === 1 ? "lease" : "leases"}`);
+  return revoked;
 }
