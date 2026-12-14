@@ -48,6 +48,9 @@ const { mockGetKey, mockSetKey, mockValidateKey, mockKeysRef } = vi.hoisted(() =
   };
 });
 
+// The mode UI is hidden by default (SHOW_CHAT_MODE_TOGGLE); keep covering the preserved code.
+vi.mock("~/lib/ui-flags", () => ({ SHOW_CHAT_MODE_TOGGLE: true }));
+
 vi.mock("~/hooks/use-api-keys", () => ({
   useApiKeys: () => ({
     keys: mockKeysRef.current,

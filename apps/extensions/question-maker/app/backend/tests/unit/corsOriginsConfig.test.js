@@ -33,14 +33,25 @@ describe("parseCorsOrigins", () => {
 });
 
 describe("parseQmAiProviderBudgets", () => {
-  it("lets a fresh caller reserve one worst-case extraction", () => {
+  it("lets a fresh caller reserve three worst-case extractions", () => {
     expect(parseQmAiProviderBudgets({})).toEqual({
       qmMaxExtractProviderCalls: 36,
-      qmAiProviderCallLimit: 90,
+      qmAiProviderCallLimit: 216,
     });
     expect(parseQmAiProviderBudgets({ QM_MAX_EXTRACT_PROVIDER_CALLS: "50" })).toEqual({
       qmMaxExtractProviderCalls: 50,
-      qmAiProviderCallLimit: 100,
+      qmAiProviderCallLimit: 300,
+    });
+    expect(parseQmAiProviderBudgets({ QM_MAX_EXTRACT_PROVIDER_CALLS: "5" })).toEqual({
+      qmMaxExtractProviderCalls: 5,
+      qmAiProviderCallLimit: 90,
+    });
+  });
+
+  it("keeps an explicit QM_AI_PROVIDER_CALL_LIMIT", () => {
+    expect(parseQmAiProviderBudgets({ QM_AI_PROVIDER_CALL_LIMIT: "120" })).toEqual({
+      qmMaxExtractProviderCalls: 36,
+      qmAiProviderCallLimit: 120,
     });
   });
 });

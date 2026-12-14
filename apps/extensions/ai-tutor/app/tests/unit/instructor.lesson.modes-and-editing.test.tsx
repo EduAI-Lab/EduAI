@@ -14,6 +14,9 @@ import type { Activity } from "~/lib/types";
 const mockUpdateActivity = vi.fn();
 let mockTopics: { id: string; name: string }[] = [];
 
+// The hidden UI is gated by ui-flags; keep covering the preserved code.
+vi.mock("~/lib/ui-flags", () => ({ SHOW_CHAT_MODE_TOGGLE: true }));
+
 vi.mock("~/lib/api", () => ({
   default: {
     lessonById: vi.fn().mockResolvedValue({ id: 1, title: "Lesson 1", moduleId: null }),

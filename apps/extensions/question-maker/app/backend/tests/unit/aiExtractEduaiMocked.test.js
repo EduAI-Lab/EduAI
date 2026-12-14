@@ -299,13 +299,18 @@ describe("extractQuestionsFromText chunk scheduling (#2344)", () => {
     enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
     findAll.mockResolvedValue([]);
     config.qmMaxExtractProviderCalls = 36;
+    // These cases are sized for 5,000-character chunks, three at a time.
+    config.qmExtractChunkChars = 5_000;
+    config.qmExtractConcurrency = 3;
   });
 
   afterEach(() => {
     config.qmMaxExtractProviderCalls = 2;
+    delete config.qmExtractChunkChars;
+    delete config.qmExtractConcurrency;
   });
 
-  it("runs up to three chunks at once instead of one after another", async () => {
+  it("runs up to the configured number of chunks at once instead of one after another", async () => {
     // Four ~1,000-char blocks fit in one 5,000-char chunk, so 24 blocks make 6 chunks.
     const pending = deferredProvider();
     const extraction = extractQuestionsFromText(buildExam(24), 7, "m", {});
@@ -422,7 +427,149 @@ describe("extractQuestionsFromText chunk scheduling (#2344)", () => {
     ).rejects.toMatchObject({
       code: "QM_EXTRACT_DEADLINE",
       statusCode: 504,
-      message: expect.stringContaining("try a smaller upload"),
+      message: expect.stringContaining("Upload fewer pages at a time"),
+    });
+  });
+});
+
+describe("extractQuestionsFromText call sizing (#2371)", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+    generateQuestions.mockResolvedValue([extractedRow("q")]);
+    config.qmMaxExtractProviderCalls = 36;
+  });
+
+  afterEach(() => {
+    config.qmMaxExtractProviderCalls = 2;
+    delete config.qmExtractChunkChars;
+    delete config.qmExtractProviderTimeoutMs;
+  });
+
+  it("sends about a page of text per call by default", async () => {
+    // Six ~900-character blocks: two fit in 2,000 characters, five in 5,000.
+    await extractQuestionsFromText(buildExam(6, 900), 7, "m", {});
+
+    expect(generateQuestions).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends the configured amount of text per call", async () => {
+    config.qmExtractChunkChars = 1_000;
+
+    await extractQuestionsFromText(buildExam(6, 900), 7, "m", {});
+
+    expect(generateQuestions).toHaveBeenCalledTimes(6);
+  });
+
+  it("gives each call extraction's own timeout instead of the shared 30s AI timeout", async () => {
+    config.qmExtractProviderTimeoutMs = 45_000;
+
+    await extractQuestionsFromText("Some exam text for extraction.", 7, "m", {});
+
+    expect(generateQuestions.mock.calls[0][0].timeoutMs).toBe(45_000);
+  });
+
+  it("allows a call more than 30s when no extraction timeout is configured", async () => {
+    await extractQuestionsFromText("Some exam text for extraction.", 7, "m", {});
+
+    expect(generateQuestions.mock.calls[0][0].timeoutMs).toBeGreaterThan(30_000);
+  });
+
+  it("reports one slow call as a provider timeout and does not retry it", async () => {
+    generateQuestions.mockRejectedValue(
+      Object.assign(new Error("AI operation deadline exceeded"), {
+        code: "QM_AI_OPERATION_DEADLINE",
+        timeoutBoundary: "provider_timeout",
+        timeoutMs: 120_000,
+      }),
+    );
+
+    await expect(
+      extractQuestionsFromText("Some exam text for extraction.", 7, "m", {}),
+    ).rejects.toMatchObject({
+      code: "QM_EXTRACT_PROVIDER_TIMEOUT",
+      statusCode: 504,
+      message:
+        "The AI model took more than 2 minutes to read one part of this upload. Try again, or upload fewer pages at a time.",
+    });
+    expect(generateQuestions).toHaveBeenCalledOnce();
+  });
+
+  it("names the configured per-call timeout in the slow-call message", async () => {
+    config.qmExtractProviderTimeoutMs = 90_000;
+    // Like eduaiService, report the timeout this call was given.
+    generateQuestions.mockImplementation(async (params) => {
+      throw Object.assign(new Error("AI operation deadline exceeded"), {
+        code: "QM_AI_OPERATION_DEADLINE",
+        timeoutBoundary: "provider_timeout",
+        timeoutMs: params.timeoutMs,
+      });
+    });
+
+    await expect(
+      extractQuestionsFromText("Some exam text for extraction.", 7, "m", {}),
+    ).rejects.toMatchObject({
+      code: "QM_EXTRACT_PROVIDER_TIMEOUT",
+      message:
+        "The AI model took more than 90 seconds to read one part of this upload. Try again, or upload fewer pages at a time.",
+    });
+  });
+
+  it("says how long extraction ran when the whole upload runs out of time", async () => {
+    config.qmExtractDeadlineMs = 270_000;
+    onTestFinished(() => {
+      config.qmExtractDeadlineMs = 120_000;
+    });
+    const deadlineAt = Date.now() + 30;
+    generateQuestions.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      throw Object.assign(new Error("AI operation deadline exceeded"), {
+        code: "QM_AI_OPERATION_DEADLINE",
+      });
+    });
+
+    await expect(
+      extractQuestionsFromText("Some exam text for extraction.", 7, "m", {}, { deadlineAt }),
+    ).rejects.toMatchObject({
+      code: "QM_EXTRACT_DEADLINE",
+      message:
+        "Question extraction ran out of time after 4.5 minutes. Upload fewer pages at a time.",
+    });
+  });
+
+  it("explains an upload that splits into too many parts", async () => {
+    config.qmExtractChunkChars = 1_000;
+
+    await expect(extractQuestionsFromText(buildExam(24, 900), 7, "m", {})).rejects.toMatchObject({
+      code: "QM_EXTRACT_CHUNK_LIMIT",
+      message:
+        "This upload is too long to extract at once: it splits into 24 parts, and the limit is 23. Upload fewer pages at a time.",
+    });
+  });
+
+  it("explains an upload that used up its AI calls", async () => {
+    config.qmMaxExtractProviderCalls = 1;
+    generateQuestions.mockResolvedValue([]);
+
+    await expect(
+      extractQuestionsFromText("Some exam text for extraction.", 7, "m", {}),
+    ).rejects.toMatchObject({
+      code: "QM_EXTRACT_PROVIDER_CALL_LIMIT",
+      message:
+        "Question extraction used all 1 of its AI calls before finishing. Upload fewer pages at a time.",
+    });
+  });
+
+  it("explains an upload with too much text", async () => {
+    await expect(extractQuestionsFromText("x".repeat(120_001), 7, "m", {})).rejects.toMatchObject({
+      code: "QM_EXTRACT_TEXT_TOO_LARGE",
+      message:
+        "This upload has 120,001 characters of text, and the limit is 120,000. Upload fewer pages at a time.",
     });
   });
 });

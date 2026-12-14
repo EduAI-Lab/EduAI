@@ -423,6 +423,38 @@ function sendAdmissionError(res, validation) {
     .json({ success: false, error: validation.message, code: validation.code });
 }
 
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** Refuse a request over the caller's AI call budget, saying what is left and when it resets. */
+function sendProviderBudgetError(res, cost, reservation) {
+  const { used = 0, limit, resetAt } = reservation;
+  if (!Number.isInteger(limit)) {
+    return res.status(429).json({
+      success: false,
+      error: "AI usage limit reached. Try again later.",
+      code: "QM_AI_PROVIDER_BUDGET_EXCEEDED",
+    });
+  }
+  const retryAfterSeconds = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+  res.set("Retry-After", String(retryAfterSeconds));
+  const windowMinutes = Math.max(1, Math.ceil(qmAiRateLimitWindowMs() / 60_000));
+  // Waiting cannot help a request that is bigger than the whole budget.
+  const error =
+    cost > limit
+      ? `This request needs up to ${cost} AI calls, more than the ${limit} allowed per ${plural(windowMinutes, "minute")}. Try a smaller request.`
+      : `AI usage limit reached: this request needs up to ${cost} AI calls, and you have ${Math.max(0, limit - used)} of your ${limit} left. Try again in ${plural(Math.max(1, Math.ceil(retryAfterSeconds / 60)), "minute")}.`;
+  return res.status(429).json({
+    success: false,
+    error,
+    code: "QM_AI_PROVIDER_BUDGET_EXCEEDED",
+    requested: cost,
+    used,
+    limit,
+    resetAt: new Date(resetAt).toISOString(),
+    retryAfterSeconds,
+  });
+}
+
 /** Reserve a route's worst-case provider-call cost and start its shared deadline. */
 export function qmAiProviderCallAdmission({
   validate,
@@ -438,15 +470,7 @@ export function qmAiProviderCallAdmission({
     const cost = getCost(req, input);
     const reservation = reserveQmAiProviderCalls(req, cost);
     if (!reservation.ok) {
-      if (reservation.resetAt) {
-        const retryAfter = Math.max(1, Math.ceil((reservation.resetAt - Date.now()) / 1000));
-        res.set("Retry-After", String(retryAfter));
-      }
-      return res.status(429).json({
-        success: false,
-        error: "AI provider-call budget exceeded; try again later",
-        code: "QM_AI_PROVIDER_BUDGET_EXCEEDED",
-      });
+      return sendProviderBudgetError(res, cost, reservation);
     }
 
     const controller = new AbortController();

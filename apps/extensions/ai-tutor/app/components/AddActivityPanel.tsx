@@ -27,6 +27,7 @@
  *   `server/src/routes/activities.js`
  */
 
+import { SHOW_CHAT_MODE_TOGGLE } from "~/lib/ui-flags";
 import type { FormEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
@@ -994,85 +995,87 @@ export default function AddActivityPanel({
                     />
                   </div>
 
-                  <div className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-muted/40 p-4">
-                    <div className="flex items-center gap-2">
-                      <span className="flex size-6 items-center justify-center rounded-md bg-accent/15 text-accent">
-                        <IconSparkles className="size-3.5" aria-hidden="true" />
-                      </span>
-                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        AI study buddy
-                      </span>
-                      <HelpHint {...AI_TUTOR_HELP.authoringModes} LinkComponent={Link} />
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Choose which AI assistance modes students can use for this activity.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        {
-                          key: "teach" as const,
-                          label: "Teach me",
-                          description: "Explains the topic and answers questions directly.",
-                          icon: IconSchool,
-                          enabled: enableTeachMode,
-                          other: enableGuideMode,
-                          set: setEnableTeachMode,
-                        },
-                        {
-                          key: "guide" as const,
-                          label: "Guide me",
-                          description:
-                            "Withholds the answer and coaches with hints and questions instead.",
-                          icon: IconRoute,
-                          enabled: enableGuideMode,
-                          other: enableTeachMode,
-                          set: setEnableGuideMode,
-                        },
-                      ].map((mode) => {
-                        const ModeIcon = mode.icon;
-                        return (
-                          <button
-                            key={mode.key}
-                            type="button"
-                            aria-pressed={mode.enabled}
-                            title={mode.description}
-                            onClick={() => {
-                              if (mode.enabled && !mode.other) {
-                                setAiModeError(AI_MODE_REQUIRED);
-                                return;
-                              }
-                              setAiModeError(null);
-                              mode.set(!mode.enabled);
-                            }}
-                            className={cn(
-                              "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
-                              mode.enabled
-                                ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-2xs)]"
-                                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
-                            )}
-                          >
-                            <ModeIcon className="size-3.5" aria-hidden="true" />
-                            {mode.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <ul className="space-y-0.5 text-xs text-muted-foreground">
-                      <li>
-                        <span className="font-medium text-foreground">Teach me</span> explains the
-                        topic and answers questions directly.
-                      </li>
-                      <li>
-                        <span className="font-medium text-foreground">Guide me</span> withholds the
-                        answer and coaches with hints and questions instead.
-                      </li>
-                    </ul>
-                    {aiModeError && (
-                      <p role="alert" className="text-xs text-destructive">
-                        {aiModeError}
+                  {SHOW_CHAT_MODE_TOGGLE && (
+                    <div className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-muted/40 p-4">
+                      <div className="flex items-center gap-2">
+                        <span className="flex size-6 items-center justify-center rounded-md bg-accent/15 text-accent">
+                          <IconSparkles className="size-3.5" aria-hidden="true" />
+                        </span>
+                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          AI study buddy
+                        </span>
+                        <HelpHint {...AI_TUTOR_HELP.authoringModes} LinkComponent={Link} />
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Choose which AI assistance modes students can use for this activity.
                       </p>
-                    )}
-                  </div>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          {
+                            key: "teach" as const,
+                            label: "Teach me",
+                            description: "Explains the topic and answers questions directly.",
+                            icon: IconSchool,
+                            enabled: enableTeachMode,
+                            other: enableGuideMode,
+                            set: setEnableTeachMode,
+                          },
+                          {
+                            key: "guide" as const,
+                            label: "Guide me",
+                            description:
+                              "Withholds the answer and coaches with hints and questions instead.",
+                            icon: IconRoute,
+                            enabled: enableGuideMode,
+                            other: enableTeachMode,
+                            set: setEnableGuideMode,
+                          },
+                        ].map((mode) => {
+                          const ModeIcon = mode.icon;
+                          return (
+                            <button
+                              key={mode.key}
+                              type="button"
+                              aria-pressed={mode.enabled}
+                              title={mode.description}
+                              onClick={() => {
+                                if (mode.enabled && !mode.other) {
+                                  setAiModeError(AI_MODE_REQUIRED);
+                                  return;
+                                }
+                                setAiModeError(null);
+                                mode.set(!mode.enabled);
+                              }}
+                              className={cn(
+                                "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
+                                mode.enabled
+                                  ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-2xs)]"
+                                  : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                              )}
+                            >
+                              <ModeIcon className="size-3.5" aria-hidden="true" />
+                              {mode.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <ul className="space-y-0.5 text-xs text-muted-foreground">
+                        <li>
+                          <span className="font-medium text-foreground">Teach me</span> explains the
+                          topic and answers questions directly.
+                        </li>
+                        <li>
+                          <span className="font-medium text-foreground">Guide me</span> withholds
+                          the answer and coaches with hints and questions instead.
+                        </li>
+                      </ul>
+                      {aiModeError && (
+                        <p role="alert" className="text-xs text-destructive">
+                          {aiModeError}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <Label htmlFor="new-activity-hint" className="flex items-center gap-1.5">

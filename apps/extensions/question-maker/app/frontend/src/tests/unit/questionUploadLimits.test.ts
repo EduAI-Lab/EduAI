@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   QUESTION_UPLOAD_MAX_FILE_BYTES,
   QUESTION_UPLOAD_MAX_TEXT_CHARS,
+  noTextDetectedMessage,
   validateQuestionUploadFile,
   validateQuestionUploadText,
 } from "@/utils/questionUploadLimits";
@@ -31,5 +32,23 @@ describe("Question Maker upload resource guards", () => {
 
   it("allows normal extracted text", () => {
     expect(validateQuestionUploadText("Question 1: explain the algorithm.")).toBeNull();
+  });
+});
+
+describe("no-text upload messages", () => {
+  it("explains that a PDF may be scanned or printed to PDF, and what to upload instead", () => {
+    expect(noTextDetectedMessage("pdf")).toBe(
+      'No text detected in the uploaded file. This PDF may be a scan, or saved with "Print to PDF", which can turn text into pictures. Upload the original PDF, or upload the pages as images.',
+    );
+  });
+
+  it("suggests a clearer image when OCR finds no text", () => {
+    expect(noTextDetectedMessage("image")).toBe(
+      "No text detected in the uploaded file. Try a clearer or higher-resolution image.",
+    );
+  });
+
+  it("keeps the plain no-text message for a text file", () => {
+    expect(noTextDetectedMessage("text")).toBe("No text detected in the uploaded file.");
   });
 });
