@@ -7,12 +7,130 @@ import prisma from "~/lib/prisma.server";
 import { appendChatMessagesLocked } from "~/lib/chat/chat-message-writes.server";
 import {
   acquirePreviewLease,
+  livePreviewLease,
   reapInvalidPreviewLeases,
   revokePreviewLease,
   retryPreviewCleanup,
   writeWithPreviewSession,
 } from "~/lib/auth/student-preview-lease.server";
-import { seedUser, seedCourse, enroll } from "../helpers/rbac";
+import { cleanupRbac, seedUser, seedCourse, enroll } from "../helpers/rbac";
+
+it("continues past a mismatched cleanup identity and retries the repaired row", async () => {
+  const prefix = randomUUID();
+  const courseIds: string[] = [];
+  const userIds: string[] = [];
+  vi.stubEnv("AI_TUTOR_SERVER_URL", "");
+  try {
+    const ordinary = await seedUser();
+    userIds.push(ordinary.id);
+    const rows = [];
+    for (const suffix of ["a", "b"]) {
+      const course = await seedCourse();
+      courseIds.push(course.id);
+      const learner = await seedUser();
+      userIds.push(learner.id);
+      await prisma.user.update({
+        where: { id: learner.id },
+        data: { isTestStudent: true, testStudentCourseId: course.id },
+      });
+      const chat = await prisma.chat.create({ data: { userId: learner.id, courseId: course.id } });
+      const lease = await prisma.studentPreviewSession.create({
+        data: {
+          id: `${prefix}-${suffix}`,
+          courseId: course.id,
+          testUserId: suffix === "a" ? ordinary.id : learner.id,
+          instructorUserId: ordinary.id,
+          expiresAt: new Date(0),
+        },
+      });
+      rows.push({ lease, learner, chat });
+    }
+    const [first, later] = rows;
+    const protectedChat = await prisma.chat.create({ data: { userId: ordinary.id } });
+    const chatById = (id: string) => prisma.chat.findUnique({ where: { id } });
+    const leaseById = (id: string) => prisma.studentPreviewSession.findUnique({ where: { id } });
+
+    await reapInvalidPreviewLeases();
+    expect(await chatById(protectedChat.id)).toBeTruthy();
+    expect(await chatById(first.chat.id)).toBeTruthy();
+    expect(await leaseById(first.lease.id)).toMatchObject({ endedAt: null });
+    expect(await chatById(later.chat.id)).toBeNull();
+    expect(await leaseById(later.lease.id)).toMatchObject({ endedAt: expect.any(Date) });
+
+    await prisma.studentPreviewSession.update({
+      where: { id: first.lease.id },
+      data: { testUserId: first.learner.id },
+    });
+    await reapInvalidPreviewLeases();
+    expect(await leaseById(first.lease.id)).toMatchObject({ endedAt: expect.any(Date) });
+    expect(await chatById(first.chat.id)).toBeNull();
+    expect(await chatById(protectedChat.id)).toBeTruthy();
+  } finally {
+    vi.unstubAllEnvs();
+    await prisma.studentPreviewSession.deleteMany({ where: { courseId: { in: courseIds } } });
+    await prisma.chat.deleteMany({ where: { userId: { in: userIds } } });
+    await cleanupRbac({ courseIds, userIds });
+  }
+});
+
+it("checks the instructor's current credential age on preview reads and writes", async () => {
+  const teacher = await seedUser({ role: "INSTRUCTOR" });
+  const courseIds: string[] = [];
+  try {
+    const course = await seedCourse();
+    courseIds.push(course.id);
+    await prisma.user.update({ where: { id: teacher.id }, data: { emailVerified: true } });
+    await enroll(course.id, teacher.id, "INSTRUCTOR");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = new Date("2026-06-20T12:00:00.000Z");
+    vi.setSystemTime(now);
+    const parent = await prisma.session.create({
+      data: { userId: teacher.id, token: randomUUID(), expiresAt: new Date(+now + 3600000) },
+    });
+    const result = await acquirePreviewLease(parent.id, course.id);
+    if (result.status !== "started") throw new Error("Expected instructor preview");
+    const writer = { sessionId: result.session.id, testUserId: result.lease.testUserId };
+    const read = () => livePreviewLease(writer.sessionId, writer.testUserId);
+    const write = vi.fn(async () => "written");
+    const expectAllowed = async () => {
+      expect(await read()).toMatchObject({ leaseId: result.lease.id });
+      await expect(writeWithPreviewSession(writer, write)).resolves.toBe("written");
+    };
+    await expectAllowed();
+    const account = await prisma.account.create({
+      data: { userId: teacher.id, accountId: teacher.id, providerId: "credential" },
+    });
+    await expectAllowed();
+    const boundary = new Date(now);
+    boundary.setDate(boundary.getDate() - 365);
+    await prisma.account.update({
+      where: { id: account.id },
+      data: { passwordChangedAt: boundary },
+    });
+    await expectAllowed();
+    vi.setSystemTime(new Date(+now + 1));
+    write.mockClear();
+    await expect(writeWithPreviewSession(writer, write)).rejects.toThrow("Student preview ended");
+    expect(write).not.toHaveBeenCalled();
+    expect(await read()).toBeNull();
+
+    vi.stubEnv("AI_TUTOR_SERVER_URL", "");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await reapInvalidPreviewLeases();
+    expect(
+      await prisma.studentPreviewSession.findUnique({ where: { id: result.lease.id } }),
+    ).toMatchObject({ endedAt: expect.any(Date) });
+    expect(await prisma.session.findUnique({ where: { id: writer.sessionId } })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+    await prisma.studentPreviewSession.deleteMany({ where: { courseId: { in: courseIds } } });
+    await cleanupRbac({ courseIds, userIds: [teacher.id] });
+  }
+});
 
 it("holds the learner through a failed Tutor purge and rejects the first instructor's delayed write after reuse", async () => {
   const course = await seedCourse();

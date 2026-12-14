@@ -5,6 +5,8 @@ import { z } from "zod";
 import prisma from "~/lib/prisma.server";
 import { ensureCourseTestStudent } from "~/lib/courses/test-student.server";
 import { lockCourseEnrollmentMutations, type TxClient } from "~/lib/courses/enrollments.server";
+import { passwordExpiryCutoff } from "~/lib/auth/password-expiry.server";
+import { redactErrorForConsole } from "~/lib/redact.server";
 
 const MAX_AGE_MS = 120 * 60 * 1000;
 
@@ -80,7 +82,17 @@ export async function livePreviewLease(
       },
       instructorSession: {
         expiresAt: { gt: now },
-        user: { isTestStudent: false, emailVerified: true, isActive: true },
+        user: {
+          isTestStudent: false,
+          emailVerified: true,
+          isActive: true,
+          accounts: {
+            none: {
+              providerId: "credential",
+              passwordChangedAt: { lt: passwordExpiryCutoff(now) },
+            },
+          },
+        },
       },
     },
     select: { id: true, courseId: true, instructorUserId: true, expiresAt: true },
@@ -235,13 +247,22 @@ export async function reapInvalidPreviewLeases(signal?: AbortSignal) {
     if (!rows.length) return revoked;
     for (const row of rows) {
       signal?.throwIfAborted();
-      if (row.endedAt) {
-        await retryPreviewCleanup(row.id);
-      } else if (
-        !row.testSessionId ||
-        !(await livePreviewLease(row.testSessionId, row.testUserId))
-      ) {
-        if (await revokePreviewLease(row.id)) revoked++;
+      try {
+        if (row.endedAt) {
+          await retryPreviewCleanup(row.id);
+        } else if (
+          !row.testSessionId ||
+          !(await livePreviewLease(row.testSessionId, row.testUserId))
+        ) {
+          if (await revokePreviewLease(row.id)) revoked++;
+        }
+      } catch (error) {
+        signal?.throwIfAborted();
+        // Advance this sweep past the failed lease. The next sweep retries it from the beginning.
+        console.error("[PREVIEW_LEASE_REAP_FAILED]", {
+          leaseId: row.id,
+          error: redactErrorForConsole(error),
+        });
       }
       after = row.id;
     }

@@ -3,6 +3,7 @@
 - The Question Maker new-question URL uses `QuestionComposerPage` and `ComposerMetadataFields`; changes to the older add-question dialog do not affect that route.
 - Course topics created from AI Tutor and Question Maker authoring controls are written through the Core-backed topic API, then selected in the current form.
 - Student Preview has two enrollment contracts: full roster sync excludes the synthetic learner; exact-user lookup includes it for authorization. Apply the real-participant predicate before pagination and aggregation, not to the learner's own access checks.
+- Preview lease checks apply the shared password expiry cutoff in the parent account query, including inside the final write transaction. Failed sweep rows remain eligible for the next sweep.
 - Preview browser tests must use the same browser context across app origins. Signing out revokes the parent session; confirming exit restores it. The disposable E2E stack enables both flags, not the shared deployment.
 - Question Maker's shared `Toaster` has a dismiss button, and its app-level placement is top-right so it does not cover the sticky save actions.
 - RAG/AI source of truth: `docs/rag-ai/README.md` indexes current chat/RAG, embeddings, routing, vLLM, testing, performance, and development-server guidance; HELPME references in `FUTURE_WORK.md` describe potential upgrades, not shipped behavior.

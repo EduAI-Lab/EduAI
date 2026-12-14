@@ -27,7 +27,7 @@
 
 ## Purpose
 
-The [preview lease integration test](apps/core/app/tests/integration/student-preview-lease.integration.test.ts) covers teaching access, expiry, parent revocation, cleanup retries and two instructors sharing a learner. A held chat reply cannot write after the second preview starts. The [logout route tests](apps/core/app/tests/unit/auth-logout.route.test.ts) verify synthetic preference cleanup stays with the lease transaction.
+The [preview lease integration test](apps/core/app/tests/integration/student-preview-lease.integration.test.ts) covers teaching access, expiry, parent revocation, cleanup retries and two instructors sharing a learner. It checks that a failed cleanup row can be repaired and retried while later rows proceed, and that parent credential expiry blocks reads and writes and triggers sweep revocation. A held chat reply cannot write after the second preview starts. The [logout route tests](apps/core/app/tests/unit/auth-logout.route.test.ts) verify synthetic preference cleanup stays with the lease transaction.
 
 The [Tutor preview write tests](apps/extensions/ai-tutor/server/tests/integration/preview-write-fence.test.js) check that cleanup requires the service credential, late answers cannot be saved, and repeating an old cleanup does not erase a newer answer.
 
