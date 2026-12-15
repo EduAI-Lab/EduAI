@@ -22,6 +22,27 @@ function gradeFailure(code, status) {
   return error;
 }
 
+/**
+ * Fetch failures can carry the request URL. Keep the name and a URL-stripped
+ * message so a timeout, a network failure, and a thrown bug are distinguishable
+ * without logging the address or the student answer.
+ */
+function logGradeFetchFailure(error) {
+  const name = typeof error?.name === "string" ? error.name : "Error";
+  const code =
+    typeof error?.cause?.code === "string"
+      ? error.cause.code
+      : typeof error?.code === "string"
+        ? error.code
+        : undefined;
+  const raw = typeof error?.message === "string" ? error.message : "";
+  const message = raw.replace(/https?:\/\/\S+/gi, "[url]").slice(0, 200);
+  const detail = { name };
+  if (code) detail.code = code;
+  if (message) detail.message = message;
+  console.error("[answer-grade] fetch failed", detail);
+}
+
 /** Instructor key stored as a string or as `{ text }`. Empty means there is nothing to grade against. */
 export function instructorKeyText(answer) {
   const raw = typeof answer === "string" ? answer : answer?.text;
@@ -106,7 +127,8 @@ async function requestWrittenGrade(userMessage, { cookie, fetchImpl }) {
       }),
       signal: AbortSignal.timeout(GRADE_TIMEOUT_MS),
     });
-  } catch {
+  } catch (error) {
+    logGradeFetchFailure(error);
     throw gradeFailure("GRADE_UNAVAILABLE", 503);
   }
 

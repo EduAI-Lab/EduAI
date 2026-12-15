@@ -1375,7 +1375,11 @@ router.post("/questions/:id/answer", async (req, res) => {
       }
     } catch (error) {
       if (error?.code === "GRADE_UNAVAILABLE") {
-        return res.status(503).json({
+        const status =
+          Number.isInteger(error.status) && error.status >= 400 && error.status <= 599
+            ? error.status
+            : 503;
+        return res.status(status).json({
           error: "The answer could not be checked right now. Try again.",
         });
       }

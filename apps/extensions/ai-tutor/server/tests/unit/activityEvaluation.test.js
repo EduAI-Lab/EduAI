@@ -135,6 +135,30 @@ describe("evaluateWrittenAnswer", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("logs a fetch failure without its URL and still reports the grade unavailable", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError("Failed to parse URL https://core.example/api/completion");
+    });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: "GRADE_UNAVAILABLE", status: 503 });
+    expect(errorLog).toHaveBeenCalledWith(
+      "[answer-grade] fetch failed",
+      expect.objectContaining({
+        name: "TypeError",
+        message: "Failed to parse URL [url]",
+      }),
+    );
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("https://core.example");
+    errorLog.mockRestore();
+  });
+
   it("leaves a written answer with no model key ungraded and does not call Core", async () => {
     const fetchImpl = vi.fn();
     const open = { config: { questionType: "SHORT_TEXT", question: "Explain it." } };
