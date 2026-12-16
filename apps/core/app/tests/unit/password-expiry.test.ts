@@ -94,6 +94,26 @@ describe("getPasswordChangedAt", () => {
 // page-loader redirect (below) and the `/api/*` middleware guard in
 // `root.tsx`.
 describe("isPasswordExpiredForUser", () => {
+  it.each([
+    ["missing credential account", null, false],
+    ["untracked password change", { passwordChangedAt: null }, false],
+    ["exactly 365 days", { passwordChangedAt: new Date("2025-06-20T12:00:00.000Z") }, false],
+    [
+      "365 days plus one millisecond",
+      { passwordChangedAt: new Date("2025-06-20T11:59:59.999Z") },
+      true,
+    ],
+  ] as const)("evaluates credential age for %s", async (_label, account, expired) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-06-20T12:00:00.000Z"));
+      vi.mocked(prisma.account.findFirst).mockResolvedValue(account as never);
+      expect(await isPasswordExpiredForUser("parent")).toBe(expired);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns false when the password is not expired", async () => {
     vi.mocked(prisma.account.findFirst).mockResolvedValue({
       passwordChangedAt: new Date(),
