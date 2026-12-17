@@ -201,6 +201,8 @@ test.describe("AI Tutor STUDENT — answering an MCQ", () => {
 
 test.describe("AI Tutor STUDENT — short-text activity", () => {
   test("a student can type and submit a short-text answer", async ({ page, playwright }) => {
+    // The grade call waits out its 45s server timeout when no model is reachable.
+    test.setTimeout(90_000);
     const { studentId } = await registerStudent(page);
     const seeded = await seedPublishedCourseAndEnroll(playwright, studentId, {
       name: "Short Text Course",
@@ -231,16 +233,19 @@ test.describe("AI Tutor STUDENT — short-text activity", () => {
       });
       const input = page.getByPlaceholder(/type your answer/i);
       await expect(page.getByRole("button", { name: /submit answer/i })).toBeDisabled();
-      // The model grades the written answer. Without a reachable model the
-      // page shows a retry error instead of sending it to an instructor.
+      // The model grades the written answer. E2E has no model, so the grade
+      // call runs out the 45s server timeout and the page shows that it could
+      // not be checked, instead of sending the answer to an instructor.
       await input.fill("base case");
       await page.getByRole("button", { name: /submit answer/i }).click();
       await expect(
         page.getByText("Submitted. Your instructor will review this answer."),
       ).toHaveCount(0);
       await expect(
-        page.getByText(/Correct!|Not quite\. Keep going!|There was a problem submitting\./),
-      ).toBeVisible({ timeout: 45_000 });
+        page.getByText(
+          /Correct!|Not quite\. Keep going!|could not be checked right now|There was a problem submitting\./,
+        ),
+      ).toBeVisible({ timeout: 55_000 });
     } finally {
       await seeded.dispose();
     }
