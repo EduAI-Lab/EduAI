@@ -30,6 +30,7 @@
  *          components/StudentActivityFeedbackCard, components/bug-report/useBugReport
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { z } from "zod";
 import { IconSparkles } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { Link } from "react-router";
@@ -51,7 +52,7 @@ import { LessonReading } from "../components/lessons/LessonReading";
 import { ModuleHero } from "../components/lessons/ModuleHero";
 import { LessonActivityView, LessonQuestionNav } from "../components/lessons/LessonActivityView";
 import StudentAiChat, { type StudentAiChatHandle } from "../components/StudentAiChat";
-import api from "../lib/api";
+import api, { ApiHttpError } from "../lib/api";
 import type {
   Activity,
   ActivityLastSubmission,
@@ -157,6 +158,21 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
     activities: activitiesPage.data,
     activitiesTotal: activitiesPage.total,
   };
+}
+
+const submitErrorBody = z.object({
+  error: z.string().trim().min(1),
+});
+
+/** Prefer the server's sentence (rate limit, attempt cap, grade outage) over a generic failure. */
+function submitFailureMessage(error: ApiHttpError): string {
+  try {
+    const parsed = submitErrorBody.safeParse(JSON.parse(error.message));
+    if (parsed.success) return parsed.data.error;
+  } catch {
+    // Body was not JSON.
+  }
+  return "There was a problem submitting.";
 }
 
 /**
@@ -453,8 +469,11 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
           },
         };
       });
-    } catch {
-      const error = "There was a problem submitting.";
+    } catch (caught) {
+      const error =
+        caught instanceof ApiHttpError
+          ? submitFailureMessage(caught)
+          : "There was a problem submitting.";
       setAttempts((prev) => ({ ...prev, [activity.id]: { answer, error } }));
     }
   };

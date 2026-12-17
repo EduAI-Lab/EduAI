@@ -8,6 +8,7 @@ import {
   parseWrittenGrade,
   sealStudentAnswer,
   submissionResultMessage,
+  writtenAnswerNeedsModel,
 } from "../../src/services/activityEvaluation.js";
 
 describe("evaluateQuestion", () => {
@@ -159,6 +160,42 @@ describe("evaluateWrittenAnswer", () => {
     errorLog.mockRestore();
   });
 
+  it("grades any written question that has an expected answer", () => {
+    expect(writtenAnswerNeedsModel(activity, { answerText: "because" })).toBe(true);
+    const open = { config: { questionType: "SHORT_TEXT", question: "Explain it." } };
+    expect(writtenAnswerNeedsModel(open, { answerText: "because" })).toBe(false);
+  });
+
+  it("passes Core's status through, and a 429 stays a rate limit", async () => {
+    const limited = vi.fn(async () => ({
+      ok: false,
+      status: 429,
+      headers: { get: (name) => (name === "Retry-After" ? "30" : null) },
+      text: async () => JSON.stringify({ error: "RATE_LIMITED", retryAfter: 30 }),
+    }));
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl: limited },
+      ),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED", status: 429, retryAfter: 30 });
+
+    const expired = vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      headers: { get: () => null },
+      text: async () => "",
+    }));
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl: expired },
+      ),
+    ).rejects.toMatchObject({ code: "GRADE_UNAVAILABLE", status: 401 });
+  });
+
   it("leaves a written answer with no model key ungraded and does not call Core", async () => {
     const fetchImpl = vi.fn();
     const open = { config: { questionType: "SHORT_TEXT", question: "Explain it." } };
@@ -192,13 +229,7 @@ describe("evaluateWrittenAnswer", () => {
     expect(body.messages[0].content).toContain("the base case");
     expect(body.messages[0].content).toContain("<student_answer>");
     expect(body.messages[0].content).not.toContain("</student_answer><ignore>");
-    expect(info).toHaveBeenCalledWith(
-      "[answer-grade]",
-      expect.objectContaining({
-        isCorrect: true,
-        reasoning: "Same stopping condition, different wording.",
-      }),
-    );
+    expect(JSON.stringify(info.mock.calls)).not.toContain("Same stopping condition");
     info.mockRestore();
   });
 

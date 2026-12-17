@@ -15,11 +15,37 @@ Reply with one JSON object and nothing else. Put reasoning first, then isCorrect
 {"reasoning":"Brief comparison of student logic vs. instructor key.","isCorrect":true}
 isCorrect is a boolean.`;
 
-function gradeFailure(code, status) {
+function gradeFailure(code, status, extra = {}) {
   const error = new Error(code);
   error.code = code;
   error.status = status;
+  if (Number.isInteger(extra.retryAfter) && extra.retryAfter > 0) {
+    error.retryAfter = extra.retryAfter;
+  }
   return error;
+}
+
+/**
+ * How long Core asked us to wait, in seconds. Same rule as guidance: JSON
+ * `retryAfter` when it is a positive integer, otherwise the `Retry-After`
+ * header. Null when neither is.
+ */
+function retryAfterSeconds(errorText, retryAfterHeader) {
+  let fromBody;
+  try {
+    fromBody = JSON.parse(errorText)?.retryAfter;
+  } catch {
+    fromBody = undefined;
+  }
+  for (const candidate of [fromBody, retryAfterHeader]) {
+    const seconds = Number(candidate);
+    if (Number.isInteger(seconds) && seconds > 0) return seconds;
+  }
+  return null;
+}
+
+function coreStatus(status) {
+  return Number.isInteger(status) && status >= 400 && status <= 599 ? status : 503;
 }
 
 /**
@@ -69,7 +95,7 @@ export function buildWrittenGradeUserMessage({ question, key, studentAnswer }) {
   return `Question:\n${question}\n\nInstructor key (trusted):\n${key}\n\n${sealStudentAnswer(studentAnswer)}`;
 }
 
-/** Read the model JSON. Reasoning is logged here and never returned. */
+/** Read the model JSON. The explanation is discarded; only `isCorrect` is kept. */
 export function parseWrittenGrade(raw) {
   if (typeof raw !== "string" || !raw.trim()) {
     throw gradeFailure("GRADE_UNAVAILABLE", 503);
@@ -95,16 +121,29 @@ export function parseWrittenGrade(raw) {
     throw gradeFailure("GRADE_UNAVAILABLE", 503);
   }
 
-  const reasoning = typeof parsed.reasoning === "string" ? parsed.reasoning.trim() : "";
-  console.info("[answer-grade]", {
-    isCorrect: parsed.isCorrect,
-    reasoning: reasoning.slice(0, 500),
-  });
   return { isCorrect: parsed.isCorrect };
 }
 
+/** Non-OK Core responses keep their status. 429 is a rate limit, not "try again now". */
+async function throwCoreGradeFailure(response) {
+  const status = coreStatus(response.status);
+  let errorText = "";
+  try {
+    errorText = await response.text();
+  } catch {
+    errorText = "";
+  }
+  if (status === 429) {
+    const header =
+      typeof response.headers?.get === "function" ? response.headers.get("Retry-After") : null;
+    const retryAfter = retryAfterSeconds(errorText, header);
+    throw gradeFailure("RATE_LIMITED", 429, retryAfter === null ? {} : { retryAfter });
+  }
+  throw gradeFailure("GRADE_UNAVAILABLE", status);
+}
+
 async function requestWrittenGrade(userMessage, { cookie, fetchImpl }) {
-  if (!cookie) throw gradeFailure("GRADE_UNAVAILABLE", 503);
+  if (!cookie) throw gradeFailure("GRADE_UNAVAILABLE", 401);
   const model = process.env.EDUAI_MODEL || DEFAULT_TUTOR_MODEL;
   const headers = {
     "Content-Type": "application/json",
@@ -132,7 +171,7 @@ async function requestWrittenGrade(userMessage, { cookie, fetchImpl }) {
     throw gradeFailure("GRADE_UNAVAILABLE", 503);
   }
 
-  if (!response.ok) throw gradeFailure("GRADE_UNAVAILABLE", 503);
+  if (!response.ok) await throwCoreGradeFailure(response);
   let data;
   try {
     data = await response.json();
@@ -144,8 +183,19 @@ async function requestWrittenGrade(userMessage, { cookie, fetchImpl }) {
 }
 
 /**
- * Grade a written answer. A blank submission is incorrect and never calls Core.
- * A missing model key stays ungraded (`isCorrect: null`) and never calls Core.
+ * True only when this submit would call Core. A blank answer or a question
+ * with no expected answer stays off the model.
+ */
+export function writtenAnswerNeedsModel(activity, payload) {
+  const answerText = typeof payload?.answerText === "string" ? payload.answerText : "";
+  if (answerText.trim() === "") return false;
+  return instructorKeyText(activity?.config?.answer) !== "";
+}
+
+/**
+ * Grade a written answer against the expected answer the author stored.
+ * A blank submission is incorrect and never calls Core.
+ * A missing expected answer stays ungraded (`isCorrect: null`) and never calls Core.
  * The returned object is only `{ isCorrect }`.
  */
 export async function evaluateWrittenAnswer(activity, payload, options = {}) {
@@ -153,8 +203,6 @@ export async function evaluateWrittenAnswer(activity, payload, options = {}) {
   if (answerText.trim() === "") return { isCorrect: false };
 
   const key = instructorKeyText(activity?.config?.answer);
-  // No key means an open-ended question. Store it ungraded for the staff queue
-  // and do not call Core. A keyed answer is graded below.
   if (!key) return { isCorrect: null };
 
   const userMessage = buildWrittenGradeUserMessage({

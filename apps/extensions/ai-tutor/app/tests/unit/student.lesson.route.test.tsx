@@ -12,6 +12,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router";
 import type { Route } from "../../routes/+types/student.lesson";
 import type { Activity } from "~/lib/types";
+import { ApiHttpError } from "~/lib/api";
 
 const mockSubmitAnswer = vi.fn();
 const mockSubmitActivityFeedback = vi.fn();
@@ -331,6 +332,31 @@ describe("student.lesson — answer submission", () => {
     });
 
     expect(await screen.findByText("There was a problem submitting.")).toBeInTheDocument();
+  });
+
+  it("shows the server's rate-limit sentence instead of a generic submit error", async () => {
+    mockSubmitAnswer.mockRejectedValue(
+      new ApiHttpError(
+        429,
+        JSON.stringify({
+          error: "You're sending messages too quickly. Wait 30 seconds and try again.",
+          code: "AI_TUTOR_RATE_LIMITED",
+        }),
+      ),
+    );
+    wrap();
+
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Option A" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("radio", { name: "Option A" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    });
+
+    expect(
+      await screen.findByText(
+        "You're sending messages too quickly. Wait 30 seconds and try again.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("submits a SHORT_TEXT answer via answerText", async () => {
