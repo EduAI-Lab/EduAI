@@ -156,3 +156,42 @@ export const deduplicateExtractedQuestions = (questions) => {
     .sort((a, b) => (keyOrder.get(a[0]) ?? 0) - (keyOrder.get(b[0]) ?? 0))
     .map(([, q]) => q);
 };
+
+/** Lowercases and collapses whitespace so OCR'd text compares equal to the model's copy. */
+const comparableText = (text) => text.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Removes MCQ options that the model copied into the question text as well as
+ * into `choices` (#2385). Only a trailing run that repeats every choice, in
+ * order and labelled `(A)`, `A)` or `A.`, is removed, whether one per line or
+ * all on one line. Lettered lines that are not the choices stay.
+ */
+export const stripRepeatedChoices = (content, choices) => {
+  if (typeof content !== "string" || !Array.isArray(choices) || choices.length < 2) {
+    return content;
+  }
+  const expected = choices.map((choice) => ({
+    letter: choice.letter.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    text: comparableText(choice.text),
+  }));
+  /** True when `tail` is exactly the choices, each behind its own label. */
+  const isChoiceRun = (tail) => {
+    let rest = comparableText(tail);
+    for (const { letter, text } of expected) {
+      const label = rest.match(new RegExp(`^(?:\\(${letter}\\)|${letter}[).])\\s*`));
+      if (!label) return false;
+      rest = rest.slice(label[0].length);
+      if (!rest.startsWith(text)) return false;
+      rest = rest.slice(text.length).trimStart();
+    }
+    return rest === "";
+  };
+  const firstLetter = expected[0].letter;
+  const firstLabel = new RegExp(`(^|\\s)(?:\\(${firstLetter}\\)|${firstLetter}[).])`, "gi");
+  for (const match of content.matchAll(firstLabel)) {
+    const start = match.index + match[1].length;
+    const stem = content.slice(0, start).trimEnd();
+    if (stem && isChoiceRun(content.slice(start))) return stem;
+  }
+  return content;
+};

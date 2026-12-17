@@ -772,3 +772,57 @@ describe("extractQuestionsFromText question types", () => {
     expect(systemPromptOverride).not.toMatch(/\bLA\b/);
   });
 });
+
+describe("extractQuestionsFromText MCQ options in the question text (#2385)", () => {
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue([]);
+  });
+
+  const stem = "1. A class Vehicle declares protected int speed. What can a subclass Car do?";
+
+  /** Runs one extraction whose provider returns `row`, and gives back the one question. */
+  const extractOne = async (row) => {
+    generateQuestions.mockResolvedValue([row]);
+    const [question] = await extractQuestionsFromText("1. Some exam question text.", 7, "m", {});
+    return question;
+  };
+
+  it.each([
+    ["(A) text", (c) => `(${c.letter}) ${c.text}`],
+    ["A) text", (c) => `${c.letter}) ${c.text}`],
+    ["A. text", (c) => `${c.letter}. ${c.text}`],
+  ])("removes options labelled like %s that repeat the choices", async (_label, format) => {
+    const question = await extractOne(
+      vehicleMcq({ content: `${stem}\n${vehicleChoices.map(format).join("\n")}` }),
+    );
+    expect(question.question).toBe(stem);
+    expect(question.choices).toEqual(vehicleChoices);
+  });
+
+  it("removes options that repeat the choices on one line", async () => {
+    const inline = vehicleChoices.map((c) => `(${c.letter}) ${c.text}`).join(" ");
+    const question = await extractOne(vehicleMcq({ content: `${stem} ${inline}` }));
+    expect(question.question).toBe(stem);
+  });
+
+  it("keeps lettered lines that are not the question's choices", async () => {
+    const content = `${stem}\nA) Car extends Vehicle.\nB) Car is declared in another package.`;
+    const question = await extractOne(vehicleMcq({ content }));
+    expect(question.question).toBe(content);
+  });
+
+  it("tells both extraction prompts to keep MCQ options out of the question text", async () => {
+    generateQuestions.mockResolvedValueOnce([]).mockResolvedValueOnce([vehicleMcq({})]);
+    await extractQuestionsFromText("1. Some exam question text.", 7, "m", {});
+    const [first, retry] = generateQuestions.mock.calls.map(([args]) => args.systemPromptOverride);
+    for (const prompt of [first, retry]) {
+      expect(prompt).toMatch(/never (put|include|repeat) (the )?(MCQ )?options in "content"/i);
+    }
+  });
+});

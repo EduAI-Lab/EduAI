@@ -31,6 +31,7 @@ import {
   extractProviderCallLimitMessage,
   extractProviderTimeoutMessage,
   extractTextTooLargeMessage,
+  stripRepeatedChoices,
 } from "./extractionUtils.js";
 
 const AI_PROVIDERS = {
@@ -365,6 +366,9 @@ const sanitizeEduAIQuestion = (question) => {
       .filter((c) => c.text.length > 0);
     if (choices.length < 2) choices = null;
   }
+  // The model often copies the printed options into "content" as well as
+  // "choices" (#2385); show them only once.
+  const questionText = choices ? stripRepeatedChoices(content, choices) : content;
 
   // Preserve answer (letter for MCQ, full text for a written response)
   const modelAnswer =
@@ -376,7 +380,7 @@ const sanitizeEduAIQuestion = (question) => {
 
   return {
     summary: summarySource,
-    question: content,
+    question: questionText,
     instructions: undefined,
     difficulty,
     answer,
@@ -491,6 +495,7 @@ ${continuationNote}Requirements:
 - Provide a concise "description" (<= 12 words) that summarizes the question without repeating it verbatim.
 - Set answer to null if unknown. Do NOT fabricate answers.
 - For MCQ, the answer is the correct choice letter only (e.g. "A"), never the choice text. For SA (written response), the answer is the answer text.
+- For MCQ, never put the options in "content": "content" holds only the question stem, and every option goes in "choices", even though the source prints the options under the question.
 - If the source prints an "Answer:" or "Solution:" line under a question, use it as that question's answer and leave that line out of content.
 - Assign primary_topic_id and secondary_topic_ids from the course topics in the user message when relevant.
 - Always set "reasoning_level" to one of: factual, analytical, application (use "factual" if unsure).
@@ -517,7 +522,7 @@ Source material:
 ${chunk}
 """`;
 
-    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear, otherwise SA (written response). Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (MCQ: the choice letter only; SA: the answer text; null if the source shows none), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
+    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear, otherwise SA (written response). For MCQ, never put the options in "content": "content" holds only the question stem and the options go in "choices". Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (MCQ: the choice letter only; SA: the answer text; null if the source shows none), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
 
     const extractionRetryUserPrompt = `Extract all questions from:\n"""${chunk}"""`;
 
