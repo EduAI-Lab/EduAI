@@ -53,7 +53,7 @@ All three funnel through the same `generateWithSupervisor()` → `supervisedGene
 
 ## The supervisor's verdict
 
-`callSupervisor()` fetches the `supervisor-prompt` template and asks it to review the tutor's draft against a **visible** context (the same prompt the tutor saw) and a **hidden** context the tutor never sees, which adds the student's knowledge level and — for guide/custom — the formatted answer key (`formatAnswerKey()`). This is how the supervisor can tell a draft is leaking the answer without ever handing the answer to the tutor.
+`callSupervisor()` fetches the `supervisor-prompt` template and asks it to review the tutor's draft against a **visible** context (the same prompt the tutor saw) and a **hidden** context the tutor never sees, which adds the student's knowledge level and — for guide/custom — the formatted answer key (`formatAnswerKey()`). This is how the supervisor can tell a draft is leaking the answer without ever handing the answer to the tutor. The supervisor uses the key for correctness too (#2384): the tutor has to work the question out itself and can get it wrong, so rule 6 of the prompt has the supervisor reject drafts whose reasoning contradicts the key or that cast doubt on a student answer that already matches it.
 
 The supervisor must respond with JSON shaped:
 
