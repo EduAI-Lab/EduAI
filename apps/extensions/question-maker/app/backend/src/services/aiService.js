@@ -322,7 +322,7 @@ const normalizeMcqAnswer = (answer, choices) => {
 };
 
 /** Cleans and normalizes EduAI question objects into the format expected by uploads. */
-const sanitizeEduAIQuestion = (question) => {
+const sanitizeEduAIQuestion = (question, courseTopicIds = new Map()) => {
   const rawContent = typeof question?.content === "string" ? question.content.trim() : "";
   const { content, inlineAnswer } = splitInlineAnswers(rawContent);
   if (!content) return null;
@@ -337,16 +337,20 @@ const sanitizeEduAIQuestion = (question) => {
 
   // Anything but MCQ is a written response (SA); long answer (LA) was folded into it.
   const type = question?.type === "MCQ" ? "MCQ" : "SA";
-  const primaryTopicId =
-    Number.isInteger(question?.primary_topic_id) && question.primary_topic_id > 0
-      ? Number(question.primary_topic_id)
+  // Topic IDs are CUID strings (#2385). Keep only IDs of this course's topics,
+  // so a made-up ID never reaches the review dialog or the save.
+  const courseTopicId = (value) =>
+    (typeof value === "string" || typeof value === "number") &&
+    courseTopicIds.has(String(value).trim())
+      ? courseTopicIds.get(String(value).trim())
       : null;
+  const primaryTopicId = courseTopicId(question?.primary_topic_id);
   const secondaryTopicIds = Array.isArray(question?.secondary_topic_ids)
     ? Array.from(
         new Set(
           question.secondary_topic_ids
-            .map((value) => Number(value))
-            .filter((value) => Number.isInteger(value) && value !== primaryTopicId),
+            .map(courseTopicId)
+            .filter((value) => value !== null && value !== primaryTopicId),
         ),
       )
     : [];
@@ -453,6 +457,7 @@ const extractQuestionsWithEduAI = async (
   }
 
   // Format topics for the prompt
+  const courseTopicIds = new Map(topics.map((topic) => [String(topic.id), topic.id]));
   const topicsSection =
     topics.length > 0
       ? `\n\nCourse topics:\n${topics.map((t) => `- ID ${t.id}: ${t.name}`).join("\n")}\n`
@@ -497,7 +502,7 @@ ${continuationNote}Requirements:
 - For MCQ, the answer is the correct choice letter only (e.g. "A"), never the choice text. For SA (written response), the answer is the answer text.
 - For MCQ, never put the options in "content": "content" holds only the question stem, and every option goes in "choices", even though the source prints the options under the question.
 - If the source prints an "Answer:" or "Solution:" line under a question, use it as that question's answer and leave that line out of content.
-- Assign primary_topic_id and secondary_topic_ids from the course topics in the user message when relevant.
+- Assign primary_topic_id and secondary_topic_ids from the course topics in the user message when relevant. Copy each topic ID exactly as a string; use null and [] when no topic fits.
 - Always set "reasoning_level" to one of: factual, analytical, application (use "factual" if unsure).
 
 Format each question as a JSON object with these exact fields:
@@ -508,8 +513,8 @@ Format each question as a JSON object with these exact fields:
     "reasoning_level": "factual/analytical/application",
     "type": "MCQ/SA",
     "answer": null, "A" (MCQ choice letter) or "answer text" (SA),
-    "primary_topic_id": number | null,
-    "secondary_topic_ids": number[],
+    "primary_topic_id": "course topic ID" | null,
+    "secondary_topic_ids": ["course topic ID", ...],
     "choices": [{"letter": "A", "text": "..."}, ...]  // REQUIRED for MCQ only
   }
 
@@ -522,9 +527,9 @@ Source material:
 ${chunk}
 """`;
 
-    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear, otherwise SA (written response). For MCQ, never put the options in "content": "content" holds only the question stem and the options go in "choices". Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (MCQ: the choice letter only; SA: the answer text; null if the source shows none), primary_topic_id (null), secondary_topic_ids ([]), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
+    const extractionRetrySystemPrompt = `You extract exam questions from text. The input is always from a real exam (e.g. AP Computer Science). Extract EVERY numbered or "Consider the following" item as one JSON object. Use type MCQ when (A)-(E) or (A)-(D) choices appear, otherwise SA (written response). For MCQ, never put the options in "content": "content" holds only the question stem and the options go in "choices". Use difficulty "medium" and reasoning_level "factual" when unsure. Return ONLY a JSON array of objects with fields: content, description, difficulty, reasoning_level, type, answer (MCQ: the choice letter only; SA: the answer text; null if the source shows none), primary_topic_id (the ID of the best-fitting course topic listed in the user message, copied exactly as a string, or null), secondary_topic_ids (other listed course topic IDs, or []), choices (for MCQ). Never return {"error":true} unless the text is literally empty.`;
 
-    const extractionRetryUserPrompt = `Extract all questions from:\n"""${chunk}"""`;
+    const extractionRetryUserPrompt = `Extract all questions from:\n"""${chunk}"""${topicsSection}`;
 
     const runChunkExtraction = async (systemPrompt, userPrompt) => {
       assertQmAiDeadline({ signal: chunkSignal, deadlineAt });
@@ -570,7 +575,9 @@ ${chunk}
               "QM_EXTRACT_PROVIDER_TIMEOUT",
             ),
       );
-      return questions.map((question) => sanitizeEduAIQuestion(question)).filter(Boolean);
+      return questions
+        .map((question) => sanitizeEduAIQuestion(question, courseTopicIds))
+        .filter(Boolean);
     };
 
     try {

@@ -826,3 +826,71 @@ describe("extractQuestionsFromText MCQ options in the question text (#2385)", ()
     }
   });
 });
+
+describe("extractQuestionsFromText topic assignment (#2385)", () => {
+  const topics = [
+    { id: "cmrecursion0001", name: "Recursion" },
+    { id: "cmsorting000002", name: "Sorting" },
+  ];
+
+  beforeEach(() => {
+    generateQuestions.mockReset();
+    findByPk.mockReset();
+    findAll.mockReset();
+    enrichCourseDetail.mockReset();
+    findByPk.mockResolvedValue({ id: 7, coreCourseId: null });
+    enrichCourseDetail.mockImplementation(async (course) => ({ ...course, code: null }));
+    findAll.mockResolvedValue(topics);
+  });
+
+  const extractOne = async (row) => {
+    generateQuestions.mockResolvedValue([{ content: "1. Trace fib(4).", type: "SA", ...row }]);
+    const [question] = await extractQuestionsFromText("1. Trace fib(4).", 7, "m", {});
+    return question;
+  };
+
+  it("keeps the course topic IDs the model assigns", async () => {
+    const question = await extractOne({
+      primary_topic_id: "cmrecursion0001",
+      secondary_topic_ids: ["cmsorting000002"],
+    });
+    expect(question.primaryTopicId).toBe("cmrecursion0001");
+    expect(question.secondaryTopicIds).toEqual(["cmsorting000002"]);
+  });
+
+  it("drops topic IDs that are not one of the course's topics", async () => {
+    const question = await extractOne({
+      primary_topic_id: "cmmadeup0000003",
+      secondary_topic_ids: ["cmsorting000002", "cmmadeup0000004", 3],
+    });
+    expect(question.primaryTopicId).toBeNull();
+    expect(question.secondaryTopicIds).toEqual(["cmsorting000002"]);
+  });
+
+  it("does not repeat the primary topic among the secondary topics", async () => {
+    const question = await extractOne({
+      primary_topic_id: "cmrecursion0001",
+      secondary_topic_ids: ["cmrecursion0001", "cmsorting000002"],
+    });
+    expect(question.secondaryTopicIds).toEqual(["cmsorting000002"]);
+  });
+
+  it("describes topic IDs to the model as strings", async () => {
+    await extractOne({});
+    const { systemPromptOverride } = generateQuestions.mock.calls[0][0];
+    expect(systemPromptOverride).not.toMatch(/"primary_topic_id": number/);
+  });
+
+  it("gives the retry prompt the course topics and asks it to assign them", async () => {
+    generateQuestions
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { content: "1. Trace fib(4).", type: "SA", primary_topic_id: "cmrecursion0001" },
+      ]);
+    const [question] = await extractQuestionsFromText("1. Trace fib(4).", 7, "m", {});
+    const retry = generateQuestions.mock.calls[1][0];
+    expect(retry.userPromptOverride).toContain("cmrecursion0001");
+    expect(retry.systemPromptOverride).not.toContain("primary_topic_id (null)");
+    expect(question.primaryTopicId).toBe("cmrecursion0001");
+  });
+});
