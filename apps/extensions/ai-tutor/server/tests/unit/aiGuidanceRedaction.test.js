@@ -106,6 +106,9 @@ describe("AI guidance diagnostic redaction", () => {
 
     const secondTutorRequest = JSON.parse(global.fetch.mock.calls[2][1].body);
     expect(secondTutorRequest.messages[0].content).not.toContain(canary);
+    // #2384: a draft may be rejected for wrong reasoning, which the tutor can't
+    // see, so the fixed feedback must ask it to re-work the question.
+    expect(secondTutorRequest.messages[0].content).toContain("re-check your reasoning");
     expect(result.message).not.toContain(canary);
     expect(JSON.stringify(result.trace)).not.toContain(canary);
     expect(result.trace.finalOutcome).toBe("safe_fallback");
