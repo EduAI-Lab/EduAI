@@ -9,6 +9,11 @@
  *
  * The activity cap counts stored attempts whose `isCorrect` is already set
  * (model grades, blanks, and staff marks). Pending reviews (`null`) do not.
+ * Past that cap the submit is refused and not stored. The model is the grader,
+ * so another attempt is not left in Needs grading for staff.
+ *
+ * The windows and the in-flight set live in this process. One AI Tutor server
+ * shares the limit; several processes would each count on their own.
  */
 
 const GRADE_WINDOW_MS = 60_000;
@@ -39,6 +44,7 @@ export function admitWrittenGradeCall({ userId, gradedAttempts, now = Date.now()
   if (!userId) {
     return { ok: false, code: "GRADE_UNAVAILABLE", status: 401 };
   }
+  // Refused, not queued. Nothing is stored, and the model is not called.
   if (gradedAttempts >= MAX_GRADED_ATTEMPTS_PER_ACTIVITY) {
     return { ok: false, code: "GRADE_ATTEMPTS_EXHAUSTED", status: 403 };
   }
