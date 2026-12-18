@@ -6,11 +6,12 @@ import type { AIModel } from "~/hooks/api/types";
  * is filled in by the builders below, so this is the whole contract the caller
  * hands to `POST /api/ai-models` — not an open bag it has to inspect.
  */
-export type LocalModelCreatePayload = {
+export type LocalModelCreatePayload = LiteLlmCapabilities & {
   modelId: string;
   name: string;
   description: string;
-  type: "CHAT";
+  type: "CHAT" | "EMBEDDING";
+  supportsVideoInput?: boolean;
   supportsImages: boolean;
   supportsTools: boolean;
   supportsStreaming: boolean;
@@ -26,7 +27,9 @@ export type LocalModelCreatePayload = {
 };
 
 /** A discovered model's fields plus the provider it was discovered under. */
-export type LocalModelCreateRequest = LocalModelCreatePayload & { providerId: string };
+export type LocalModelCreateRequest = LocalModelCreatePayload & {
+  providerId: string;
+};
 
 export type LocalModelSyncResult = {
   created: number;
@@ -41,9 +44,10 @@ export type LocalModelCapabilities = {
   supportsTools: boolean;
 };
 
+/** Defaults for manual registration. Live sync overrides these with observed support. */
 export function vllmModelCapabilities(modelId: string): LocalModelCapabilities {
   const qwen38 = modelId.trim().toLowerCase() === "qwen3.8-27b-instruct";
-  return { supportsImages: qwen38, supportsTools: qwen38 };
+  return { supportsImages: qwen38, supportsTools: false };
 }
 
 export function buildOllamaModelCreatePayload(ollama: OllamaModel): LocalModelCreatePayload {
@@ -65,26 +69,67 @@ export function buildOllamaModelCreatePayload(ollama: OllamaModel): LocalModelCr
   };
 }
 
+/** Whitelisted proxy fields. Omitted fields preserve existing admin choices. */
+export type LiteLlmCapabilities = {
+  supportsTools?: boolean;
+  supportsParallelTools?: boolean;
+  supportsImages?: boolean;
+  supportsStructuredOutput?: boolean;
+  supportsReasoning?: boolean;
+  supportsAudioInput?: boolean;
+  contextWindowTokens?: number;
+};
+
+/** Evidence required for automatic registration. Missing evidence requires manual review. */
+export type VerifiedCapabilities = LiteLlmCapabilities & {
+  type: "CHAT" | "EMBEDDING";
+  supportsImages: boolean;
+  supportsVideoInput: boolean;
+  supportsStreaming: boolean;
+};
+
+// An embedding cannot participate in chat routing or inherit chat-only flags.
+const embeddingDefaults = {
+  supportsTools: false,
+  supportsParallelTools: false,
+  supportsImages: false,
+  supportsVideoInput: false,
+  supportsStreaming: false,
+  supportsStructuredOutput: false,
+  supportsReasoning: false,
+  supportsAudioInput: false,
+  routerTier: null,
+} as const;
+
+/** Build a new provider entry. Existing activation and chat tiers are never reset by sync. */
 export function buildVllmModelCreatePayload(vllm: VllmModel): LocalModelCreatePayload {
   const capabilities = vllmModelCapabilities(vllm.id);
+  const embedding = vllm.capabilities?.type === "EMBEDDING" || vllm.id === "mxbai-embed-large";
   const displayName = vllm.id
     .split(/[-_]/)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 
-  return {
+  const payload: LocalModelCreatePayload = {
+    ...vllm.capabilities,
     modelId: vllm.id,
     name: displayName,
     description: `Local vLLM model: ${vllm.id}`,
-    type: "CHAT",
-    supportsImages: capabilities.supportsImages,
-    supportsTools: capabilities.supportsTools,
-    supportsStreaming: true,
+    type: embedding ? "EMBEDDING" : "CHAT",
+    supportsImages:
+      !embedding && (vllm.capabilities?.supportsImages ?? capabilities.supportsImages),
+    supportsVideoInput: embedding ? false : vllm.capabilities?.supportsVideoInput,
+    // Tool routing requires explicit positive evidence even on familiar aliases.
+    supportsTools: !embedding && vllm.capabilities?.supportsTools === true,
+    supportsStreaming: !embedding && (vllm.capabilities?.supportsStreaming ?? true),
+
     inputPricing: 0,
     outputPricing: 0,
     isActive: true,
     routerTier: null,
   };
+  if (embedding) Object.assign(payload, embeddingDefaults);
+  return payload;
 }
 
 export function formatLocalModelSyncMessage(
@@ -136,4 +181,61 @@ export async function syncLocalModels(
   }
 
   return result;
+}
+
+/**
+ * Reconcile only verified vLLM entries through the existing admin create/patch APIs.
+ * Preserve operator-managed fields. Only embeddings must leave the chat routing pool.
+ */
+export async function reconcileVllmModels(
+  existing: AIModel[],
+  providerId: string,
+  discovered: VllmModel[],
+  create: (data: LocalModelCreateRequest) => Promise<void>,
+  patch: (id: string, changes: Partial<LocalModelCreatePayload>) => Promise<void>,
+) {
+  const registered = new Map(
+    existing.filter((m) => m.providerId === providerId).map((m) => [m.modelId, m]),
+  );
+  const review: string[] = [];
+  const failed: string[] = [];
+  let added = 0,
+    updated = 0,
+    unchanged = 0;
+  for (const model of discovered) {
+    const caps = model.capabilities;
+    const previous = registered.get(model.id);
+    // A Hub outage must not prevent metadata updates for known chat entries.
+    // Partial evidence cannot create an entry or change an existing model type.
+    if (!caps) review.push(model.id);
+    if (!caps && (!model.metadata || previous?.type !== "CHAT")) continue;
+    try {
+      if (!previous) {
+        await create({ ...buildVllmModelCreatePayload(model), providerId });
+        added++;
+        continue;
+      }
+      const changes =
+        caps?.type === "EMBEDDING" ? { ...caps, ...embeddingDefaults } : (caps ?? model.metadata!);
+
+      if (
+        Object.entries(changes).every(([key, value]) => previous[key as keyof AIModel] === value)
+      ) {
+        unchanged++;
+        continue;
+      }
+      await patch(previous.id, changes);
+      updated++;
+    } catch {
+      failed.push(model.id);
+    }
+  }
+  const parts = [
+    "vLLM: added " + added + " model(s)",
+    updated + " updated",
+    unchanged + " unchanged",
+  ];
+  if (review.length) parts.push("Needs review: " + review.join(", "));
+  if (failed.length) parts.push("Failed: " + failed.join(", "));
+  return parts.join(". ");
 }

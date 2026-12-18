@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch } from "~/hooks/api/config";
 import {
@@ -24,25 +24,35 @@ export function useAiModels() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [providerId, setProviderId] = useState<string | null>(null);
   const [models, setModels] = useState<AIModel[]>([]);
+  const [hostedFilter, setHostedFilter] = useState<string | null>(null);
+  const latestRead = useRef(0);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // A sync may finish after the inventory changes. Refresh the latest query
+  // and ignore slower reads of a previous page or hosting filter.
+  const query = paginationQuery(pagination, {
+    search: debouncedSearch,
+    providerId,
+    hostedVllm: hostedFilter,
+  });
+  const currentQuery = useRef(query);
   const refresh = useCallback(async () => {
+    const read = ++latestRead.current;
     try {
       setError(null);
-      const query = paginationQuery(pagination, {
-        search: debouncedSearch,
-        providerId,
-      });
+      const query = currentQuery.current;
       const response = await apiFetch<PaginatedResponse<AIModel>>(`/api/ai-models?${query}`);
+      if (read !== latestRead.current) return;
       setModels(response.data);
       setTotal(response.total);
     } catch (err) {
+      if (read !== latestRead.current) return;
       console.error("Failed to fetch models:", err);
       setError(err instanceof Error ? err.message : "Failed to fetch models");
     }
-  }, [pagination, debouncedSearch, providerId]);
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), SEARCH_DEBOUNCE_MS);
@@ -52,14 +62,15 @@ export function useAiModels() {
   // A new filter invalidates the current offset.
   useEffect(() => {
     setPagination((prev) => (prev.pageIndex === 0 ? prev : { ...prev, pageIndex: 0 }));
-  }, [debouncedSearch, providerId]);
+  }, [debouncedSearch, providerId, hostedFilter]);
 
   useEffect(() => {
+    currentQuery.current = query;
     void (async () => {
       await refresh();
       setIsLoading(false);
     })();
-  }, [refresh]);
+  }, [refresh, query]);
 
   const createModel = useCallback(
     async (data: ModelFormData) => {
@@ -107,6 +118,7 @@ export function useAiModels() {
     setSearch,
     providerId,
     setProviderId,
+    setHostedFilter,
     isLoading,
     error,
     refresh,
