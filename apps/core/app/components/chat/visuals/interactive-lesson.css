@@ -1,0 +1,72 @@
+.edu-lesson {
+  --lesson-blue: #285dcc;
+  --lesson-green: #047967;
+  --lesson-orange: #c74c16;
+  container-type: inline-size;
+}
+.dark .edu-lesson {
+  --lesson-blue: #85acff;
+  --lesson-green: #5bd5bc;
+  --lesson-orange: #ffaa69;
+}
+.edu-lesson .lesson-stage {
+  border-block: 1px solid var(--border);
+  background-color: color-mix(in srgb, var(--lesson-blue) 4%, var(--card));
+  background-image: radial-gradient(color-mix(in srgb, var(--lesson-blue) 15%, transparent) 0.8px, transparent 0.9px);
+  background-size: 16px 16px;
+}
+.edu-lesson .lesson-icon, .edu-lesson .lesson-play, .edu-lesson .lesson-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: .5rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.edu-lesson .lesson-icon:hover:not(:disabled) {background: var(--muted)}
+.edu-lesson .lesson-icon:disabled {opacity: .35; cursor: default}
+.edu-lesson .lesson-play {
+  gap: .4rem;
+  padding-inline: .8rem;
+  font-size: .875rem;
+  font-weight: 600;
+  background: var(--foreground);
+  color: var(--background);
+}
+.edu-lesson .lesson-play[aria-pressed="false"] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.edu-lesson input[type="range"] {
+  width: 100%;
+  min-height: 1.5rem;
+  accent-color: var(--lesson-blue);
+  cursor: pointer;
+}
+.edu-lesson .lesson-cell {
+  min-width: 2.65rem;
+  min-height: 2.9rem;
+  padding: .35rem;
+  font-weight: 600;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.edu-lesson .lesson-cell[data-discarded="true"] {text-decoration: line-through; color: var(--muted-foreground)}
+.edu-lesson .lesson-cell[aria-current="step"] {background: var(--lesson-blue); color: var(--background); border-color: var(--lesson-blue)}
+.edu-lesson .lesson-cell:hover {outline: 1px solid var(--lesson-blue)}
+.edu-lesson :is(button,input):focus-visible {outline: 2px solid var(--lesson-blue); outline-offset: 2px}
+.edu-lesson .lesson-parameters {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 1.5rem;
+  padding-top: .8rem;
+  margin-top: .8rem;
+  border-top: 1px solid var(--border);
+}
+@container (width < 400px) {
+  .edu-lesson .lesson-parameters {grid-template-columns: 1fr; gap:.5rem}
+  .edu-lesson .lesson-stage svg text {font-size: 21px}
+  .edu-lesson .lesson-cell {min-width: 2.2rem; min-height: 2.5rem}
+}

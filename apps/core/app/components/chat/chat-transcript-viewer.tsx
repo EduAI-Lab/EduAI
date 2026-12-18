@@ -84,6 +84,9 @@ export function ChatTranscriptViewer({
             <ChatMessage
               key={message.id || `msg-${index}`}
               message={message}
+              precedingQuestion={
+                messages[index - 1]?.role === "user" ? messages[index - 1].content : undefined
+              }
               assistiveDisplay={message.metadata?.adhdAssist === true}
               materialSources={message.metadata?.ragSources}
               materialTopics={message.metadata?.ragTopics}

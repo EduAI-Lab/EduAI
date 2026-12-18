@@ -117,6 +117,7 @@ import {
   type CourseScopeVerdict,
 } from "~/lib/ai/course-scope-guardrail";
 import { buildChatToolRegistry, buildToolCallingSystemPrompt } from "~/lib/ai/chat-tools";
+import { chatVisualPrompt } from "~/lib/ai/chat-visual-prompt";
 import {
   appendCustomInstructions,
   composeSecurityPrompt,
@@ -3106,6 +3107,11 @@ export async function action({ request }: ActionFunctionArgs) {
               ),
             })
           : undefined;
+
+        if (chatMode === "learning" && !isServiceKeyCaller && !effectiveAdhdAssist) {
+          const visualPrompt = chatVisualPrompt(lastUserText);
+          if (visualPrompt) streamConfig.system = `${streamConfig.system ?? ""}\n\n${visualPrompt}`;
+        }
 
         streamConfig.system = composeSecurityPrompt(
           composeSystemPrompt(streamConfig.system ?? "", {

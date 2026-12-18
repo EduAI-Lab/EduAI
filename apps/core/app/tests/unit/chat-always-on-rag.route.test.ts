@@ -316,6 +316,23 @@ describe("Smart course RAG gate (#484)", () => {
       expect(lastStreamConfig().system).toContain(SHORT_FIRST_ANSWER_INSTRUCTION);
     });
 
+    it("adds the visual format only on visual requests (#2251)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([]);
+      mockStream();
+      await action(makeRequest(baseBody()));
+      expect(lastStreamConfig().system).not.toContain("eduai-visual");
+      mockStream();
+      const messages = [{ id: "msg-2", role: "user", content: "Plot y = x squared" }];
+      const response = await action(makeRequest(baseBody({ messages })));
+      expect(response.status).toBe(200);
+      expect(lastStreamConfig().system).toContain("eduai-visual");
+      mockStream();
+      const simulation = [{ id: "msg-3", role: "user", content: "Simulate projectile motion" }];
+      await action(makeRequest(baseBody({ messages: simulation })));
+      expect(lastStreamConfig().system).toContain('"type":"projectile"');
+      expect(lastStreamConfig().system).not.toContain('"type":"sequence"');
+    });
+
     it("tells the model not to ask broad questions to narrow down (#2297)", async () => {
       vi.mocked(findRelevantContent).mockResolvedValue([]);
       mockStream();

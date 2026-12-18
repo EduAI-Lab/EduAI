@@ -6,6 +6,42 @@ shared retrieval and formatting live in
 [`chat-rag.ts`](../../apps/core/app/lib/chat-rag.ts) and
 [`embedding.ts`](../../apps/core/app/lib/ai/embedding.ts).
 
+## Visual replies in Core learning chat (#2251)
+
+For graph, illustration, animation and selected teaching requests, [the visual instructions](../../apps/core/app/lib/ai/chat-visual-prompt.ts)
+let the model include one `eduai-visual` JSON fence alongside its explanation.
+This uses the existing text stream and saved message. It adds no image service,
+database columns or extra model calls. Service-key requests, admin and instructor
+assistants, and Assist mode keep their existing prompting contracts.
+
+The [renderer](../../apps/core/app/components/chat/visuals/) validates completed
+blocks and draws SVG from numeric pairs, labeled bars or a small set of drawing
+primitives. It never executes generated expressions or accepts arbitrary SVG.
+The Data button exposes the original values. For a requested plot, a complete
+two-column Markdown table can also supply a chart. The table stays visible.
+Validation checks structure and bounds. A valid graph can still contain wrong
+model calculations, and generated labels can overlap. Check content with the
+target model before release.
+
+For ideal projectile motion, equal sine waves and binary search the model
+chooses initial values and a playback or manual mode. The browser computes the
+trajectory, superposition or search steps. For other animated topics the model
+can describe two to eight complete frames with short notes. These frames
+use the same drawing primitives as static diagrams. In comparison mode each
+frame has a unique label that becomes a button. A malformed visual leaves
+the surrounding explanation available. A well-formed sequence may still
+contain factual errors. Playback requires a user action and respects reduced
+motion. A saved reply reopens at its original settings.
+
+For a quick smoke test, ask for a line graph of `(0,0), (1,4), (4,2)`.
+The second point should be one quarter across the plot. Inspect the points
+with the arrow keys, toggle Data, reopen the chat and download the SVG.
+Then ask for a labeled drawing of light reflecting off a mirror and check
+the ray directions and the accompanying description.
+Try "Animate a projectile at 20 m/s, 45 degrees, with gravity 10 m/s²".
+Check for a range of 40 m and a peak of 10 m. Change the angle, reset,
+then check manual playback with reduced motion enabled.
+
 ## Request lifecycle
 
 ```mermaid

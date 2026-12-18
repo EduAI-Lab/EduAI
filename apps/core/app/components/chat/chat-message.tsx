@@ -25,6 +25,8 @@ import { cn } from "~/lib/utils";
 import { stripModelSourceCitations } from "~/lib/chat/material-citations";
 import { stripThinking } from "~/lib/ai/strip-thinking";
 import { ChatAttachmentChips } from "./chat-attachment-chips";
+import { ChatVisual } from "./visuals/chat-visual";
+import { chartFromTable, copyVisuals, splitVisuals } from "./visuals/visual";
 // Streamdown CSS, scoped to this chunk instead of the global sheet (#1222).
 // Every Core surface that renders markdown reaches ChatMessage, so importing here
 // keeps the stylesheet off routes that render no markdown. KaTeX's sheet is not
@@ -33,6 +35,7 @@ import "~/styles/chat-markdown.css";
 
 export interface ChatMessageProps {
   message: Message;
+  precedingQuestion?: string;
   isStreaming?: boolean;
   /** Human-readable model name recorded for this assistant message. */
   answeredByLabel?: string | null;
@@ -113,6 +116,7 @@ export function ChatMessage(props: ChatMessageProps) {
 
 function ChatMessageBody({
   message,
+  precedingQuestion,
   isStreaming = false,
   answeredByLabel,
   highlightRole = null,
@@ -149,9 +153,8 @@ function ChatMessageBody({
     const textContent = message.role === "assistant" ? stripThinking(rawText) : rawText;
 
     // Copy what the student sees: no invented citation on a course turn (#1936).
-    await navigator.clipboard.writeText(
-      stripsCitations ? stripModelSourceCitations(textContent) : textContent,
-    );
+    const clean = stripsCitations ? stripModelSourceCitations(textContent) : textContent;
+    await navigator.clipboard.writeText(message.role === "assistant" ? copyVisuals(clean) : clean);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -238,6 +241,14 @@ function ChatMessageBody({
       : normalizedContent;
 
   const hasTextContent = textContent.length > 0;
+  const tableChart =
+    precedingQuestion &&
+    message.role === "assistant" &&
+    !isStreaming &&
+    !incomplete &&
+    !assistiveDisplay
+      ? chartFromTable(precedingQuestion, textContent)
+      : null;
 
   const highlightClass =
     highlightRole === "active"
@@ -336,6 +347,28 @@ function ChatMessageBody({
                   </MessageContent>
                 ),
               )
+            ) : message.role === "assistant" && /eduai-visual/i.test(textContent) ? (
+              splitVisuals(textContent, isStreaming).map((part, index) => {
+                if (part.kind === "visual") return <ChatVisual key={index} spec={part.spec} />;
+                if (part.kind === "markdown")
+                  return part.text.trim() ? (
+                    <MessageContent
+                      key={index}
+                      markdown
+                      isAnimating={isStreaming}
+                      className="bg-transparent p-0 text-foreground"
+                    >
+                      {part.text}
+                    </MessageContent>
+                  ) : null;
+                return (
+                  <p key={index} role="status" className="text-sm text-muted-foreground">
+                    {part.kind === "pending"
+                      ? "Drawing visual…"
+                      : "This visual couldn’t be drawn. Try asking for it again."}
+                  </p>
+                );
+              })
             ) : (
               <MessageContent
                 markdown={true}
@@ -346,6 +379,7 @@ function ChatMessageBody({
               </MessageContent>
             )}
 
+            {tableChart && <ChatVisual spec={tableChart} />}
             {incomplete ? (
               <p className="text-xs text-muted-foreground px-1">This reply was cut off.</p>
             ) : null}

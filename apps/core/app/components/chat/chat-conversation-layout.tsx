@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle, Button } from "@eduai/ui";
 import { ChatDisclaimer } from "~/components/chat/chat-disclaimer";
 import { ChatInput } from "~/components/chat/chat-input";
 import { ChatMessage } from "~/components/chat/chat-message";
+import { asText } from "~/lib/json-value";
 import { ChatTypingIndicator } from "~/components/chat/chat-typing-indicator";
 import { ChatWelcome } from "~/components/chat/chat-welcome";
 import type { ChatWelcomeProps } from "~/components/chat/chat-welcome";
@@ -220,6 +221,11 @@ export function ChatConversationLayout({
                       <ChatMessage
                         key={message.id}
                         message={message as Message}
+                        precedingQuestion={
+                          messages[index - 1]?.role === "user"
+                            ? (asText(messages[index - 1].content) ?? undefined)
+                            : undefined
+                        }
                         isStreaming={isStreamingMessage}
                         answeredByLabel={answeredByLabel}
                         highlightRole={resolveMessageHighlightRole(index, messages, assistive)}
