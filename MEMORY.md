@@ -1,5 +1,7 @@
 # Working memory
 
+- AI Model Admin (#2390) filters the catalogue only after complete fleet discovery. Keep the sync lookup unfiltered so a returning model reuses its saved settings. Only reviewed public model IDs may reach Hugging Face.
+
 - The Question Maker new-question URL uses `QuestionComposerPage` and `ComposerMetadataFields`; changes to the older add-question dialog do not affect that route.
 - Course topics created from AI Tutor and Question Maker authoring controls are written through the Core-backed topic API, then selected in the current form.
 - Student Preview has two enrollment contracts: full roster sync excludes the synthetic learner; exact-user lookup includes it for authorization. Apply the real-participant predicate before pagination and aggregation, not to the learner's own access checks.

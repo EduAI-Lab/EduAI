@@ -5,18 +5,19 @@
       "id": "cmps01",
       "baseUrl": "http://cmps01.ok.ubc.ca:8001",
       "jobTypes": ["interactive"],
-      "models": ["qwen3.5-2b-instruct", "qwen3.5-9b-instruct"]
+      "models": ["qwen3.5-2b-instruct", "qwen3.5-9b-instruct", "mxbai-embed-large"]
     },
     {
       "id": "cmps02",
       "baseUrl": "http://cmps02.ok.ubc.ca:8001",
       "jobTypes": ["interactive"],
-      "models": ["qwen3.8-27b-instruct"]
+      "models": ["qwen3.5-2b-instruct", "qwen3.8-27b-instruct"]
     },
     {
       "id": "cmps03",
       "baseUrl": "http://cmps03.ok.ubc.ca:8001",
-      "jobTypes": ["background"]
+      "jobTypes": ["interactive"],
+      "models": ["qwen4-35b-a3b"]
     }
   ]
 }

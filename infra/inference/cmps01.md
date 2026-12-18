@@ -1,6 +1,9 @@
 # CMPS01 host
 
-Last verified: 2026-08-31
+Core on edu-dev1 verified the authenticated edge on 2026-12-17. It advertised
+`qwen3.5-2b-instruct`, `qwen3.5-9b-instruct`, `mxbai-embed-large`.
+
+The backend bindings below were last inspected on 2026-08-31.
 
 CMPS01 is the repository-managed reference inference host. Its implementation
 runbook and deployment scripts remain in [`../cmps01/README.md`](../cmps01/README.md).

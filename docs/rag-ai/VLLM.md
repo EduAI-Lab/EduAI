@@ -27,7 +27,8 @@ edge/base URL, not a backend port that is not reachable from the app host.
 ## Current server models
 
 The current server inventory is Qwen 3.5 2B in the Small tier, Qwen 3.5 9B in
-the Large tier on CMPS01/CMPS03, and Qwen 3.8 27B for Assist Auto on CMPS02.
+the Large tier on CMPS01, and Qwen 3.8 27B for Assist Auto on CMPS02.
+CMPS03 advertises `qwen4-35b-a3b`. See the [verified inventory](../../infra/inference/README.md#verified-host-snapshot).
 The routing semantics, Auto-selection rules, and repository/deployment model-name
 drift warning are documented in
 [`MODEL_ROUTING.md`](./MODEL_ROUTING.md).
@@ -103,9 +104,8 @@ requests. Selection, affinity, health, and ejection details are in
 
 ## CMPS03 operational status
 
-CMPS03 is healthy for interactive fleet traffic as verified on 2026-09-02. Its
-authenticated port-8001 `/v1/models` response advertises
-`qwen3.5-2b-instruct` and `qwen3.5-9b-instruct`.
+On 2026-12-17, edu-dev1 verified that CMPS03 advertised only `qwen4-35b-a3b`
+through its authenticated port-8001 `/v1/models` endpoint.
 
 The former `HTTP 400 no_db_connection` / `No connected db.` response was caused
 by the CMPS03 LiteLLM `master_key` not matching Core's `VLLM_API_KEY`. This

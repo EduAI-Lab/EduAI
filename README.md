@@ -62,6 +62,8 @@ EduAI/
 
 ### [EduAI](apps/core/)
 
+Under **Admin → AI Management**, inspect live model locations and capabilities before enabling a model. **Sync vLLM models** checks the fleet and pauses writes when discovery is incomplete. See [fleet operations](docs/rag-ai/VLLM.md) and [development status monitoring](infra/development/README.md).
+
 RAG-powered chat platform and the central API layer for the EduAI ecosystem. Handles AI provider routing, course-aware retrieval, auth, account-level Assistive Mode (`data-assistive` gating), and exposes the API that AI Tutor and Question Maker integrate with.
 
 Core and its extensions use the shared EduAI graduation-cap mark for in-app branding and browser-tab favicons. The canonical SVG assets live in each app's `public/` directory so they remain available to static hosting and deployments.
