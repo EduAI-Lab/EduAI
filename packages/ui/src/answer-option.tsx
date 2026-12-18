@@ -51,7 +51,7 @@ const chipByState = {
 
 const plainByState = {
   default: "text-muted-foreground",
-  selected: "text-secondary",
+  selected: "text-secondary dark:text-primary-text",
   correct: "text-[var(--color-success-700)]",
   incorrect: "text-destructive",
 } satisfies Record<AnswerOptionState, string>;
