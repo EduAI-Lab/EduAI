@@ -30,6 +30,7 @@
  *          components/StudentActivityFeedbackCard, components/bug-report/useBugReport
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { z } from "zod";
 import { IconSparkles } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { Link } from "react-router";
@@ -51,7 +52,7 @@ import { LessonReading } from "../components/lessons/LessonReading";
 import { ModuleHero } from "../components/lessons/ModuleHero";
 import { LessonActivityView, LessonQuestionNav } from "../components/lessons/LessonActivityView";
 import StudentAiChat, { type StudentAiChatHandle } from "../components/StudentAiChat";
-import api from "../lib/api";
+import api, { ApiHttpError } from "../lib/api";
 import type {
   Activity,
   ActivityLastSubmission,
@@ -85,7 +86,7 @@ const PLAYER_ACTIVITY_PAGE_SIZE = 50;
 /** Fetch the next page once the student is this close to the loaded end. */
 const PLAYER_PREFETCH_MARGIN = 5;
 
-/** Shown when a submit returns isCorrect=null (written responses wait for staff grading). */
+/** Shown when a written answer has no model key and stays ungraded. */
 const PENDING_REVIEW_MESSAGE = "Submitted. Your instructor will review this answer.";
 
 type StudentFeedbackState = {
@@ -106,7 +107,7 @@ type FeedbackApi = typeof api & {
   ) => Promise<{ ok?: boolean }>;
 };
 
-/** `null` = no answer key, so the submission waits for staff grading (#1982). */
+/** `null` means there was no model answer, so the submission waits for staff. */
 function resultMessage(isCorrect: boolean | null) {
   if (isCorrect === null) return PENDING_REVIEW_MESSAGE;
   return isCorrect ? "Correct!" : "Not quite. Keep going!";
@@ -157,6 +158,21 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
     activities: activitiesPage.data,
     activitiesTotal: activitiesPage.total,
   };
+}
+
+const submitErrorBody = z.object({
+  error: z.string().trim().min(1),
+});
+
+/** Prefer the server's sentence (rate limit, attempt cap, grade outage) over a generic failure. */
+function submitFailureMessage(error: ApiHttpError): string {
+  try {
+    const parsed = submitErrorBody.safeParse(JSON.parse(error.message));
+    if (parsed.success) return parsed.data.error;
+  } catch {
+    // Body was not JSON.
+  }
+  return "There was a problem submitting.";
 }
 
 /**
@@ -453,8 +469,11 @@ export default function StudentLessonPlayer({ loaderData }: Route.ComponentProps
           },
         };
       });
-    } catch {
-      const error = "There was a problem submitting.";
+    } catch (caught) {
+      const error =
+        caught instanceof ApiHttpError
+          ? submitFailureMessage(caught)
+          : "There was a problem submitting.";
       setAttempts((prev) => ({ ...prev, [activity.id]: { answer, error } }));
     }
   };
