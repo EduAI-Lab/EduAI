@@ -32,7 +32,7 @@ edge/base URL, not a backend port that is not reachable from the app host.
 
 The current server inventory is Qwen 3.5 2B in the Small tier, Qwen 3.5 9B in
 the Large tier on CMPS01, and Qwen 3.8 27B for Assist Auto on CMPS02.
-CMPS03 advertises `qwen4-35b-a3b`. See the [verified inventory](../../infra/inference/README.md#verified-host-snapshot).
+CMPS03 advertises `qwen4-35b-a3b`. See the [verified inventory](../DEPLOYMENT.md#inference-fleet).
 The routing semantics, Auto-selection rules, and repository/deployment model-name
 drift warning are documented in
 [`MODEL_ROUTING.md`](./MODEL_ROUTING.md).

@@ -74,11 +74,11 @@ export function parseModelInfo(body: z.input<typeof modelInfoEnvelope>) {
 }
 
 /** Read once per trusted host. Missing or restricted metadata must not block the existing live checks. */
-export async function readModelInfo(raw: string, key: string) {
+export async function readModelInfo(raw: string, key: string, request = fetch) {
   const base = resolveAllowedVllmBaseUrl(raw).replace(/\/$/, "").replace(/\/v1$/, "");
   try {
     for (const path of ["/model/info", "/v1/model/info"]) {
-      const response = await fetch(base + path, {
+      const response = await request(base + path, {
         headers: { Authorization: "Bearer " + key },
         redirect: "error",
         signal: AbortSignal.timeout(5000),

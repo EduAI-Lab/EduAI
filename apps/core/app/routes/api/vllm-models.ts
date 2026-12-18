@@ -19,6 +19,10 @@ export async function action({ request }: ActionFunctionArgs) {
 }
 
 function inventoryResponse(request: Request, audit: boolean) {
+  // Charge discovery against the same budget and leave headroom for 60s proxies.
+  const deadline = audit
+    ? AbortSignal.any([request.signal, AbortSignal.timeout(50_000)])
+    : undefined;
   return withErrorResponse(
     async () => {
       const session = await getRequestSession(request);
@@ -33,7 +37,17 @@ function inventoryResponse(request: Request, audit: boolean) {
           { status: result.status },
         );
       const { servers, baseUrl } = result;
-      const models = audit ? await auditInventory(result) : result.models;
+      const models = audit ? await auditInventory(result, deadline) : result.models;
+      // Only a successful response authorizes the browser to reconcile the registry.
+      if (deadline?.aborted) {
+        return Response.json(
+          {
+            servers,
+            error: "Model sync timed out. No changes saved. Check server load and retry.",
+          },
+          { status: 504, headers: { "Cache-Control": "no-store" } },
+        );
+      }
       return Response.json(
         { models, servers, baseUrl },
         { headers: { "Cache-Control": "no-store" } },

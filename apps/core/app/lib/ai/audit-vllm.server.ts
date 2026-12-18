@@ -9,7 +9,16 @@ import type { discoverVllmModels } from "./discover-vllm-models.server";
 type Inventory = Extract<Awaited<ReturnType<typeof discoverVllmModels>>, { ok: true }>;
 
 /** Only publish flags supported by every replica. Never infer absence from a timeout. */
-export async function auditInventory(inventory: Inventory) {
+export async function auditInventory(inventory: Inventory, signal?: AbortSignal) {
+  // Keep each probe's own limit while sharing a single budget across all replicas.
+  const probeFetch: typeof fetch = async (url, init) => {
+    signal?.throwIfAborted();
+    if (!signal) return fetch(url, init);
+    return fetch(url, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+    });
+  };
   const fleet = getAllFleetServers();
   // A failed server may host any alias. Discovery remains readable, but no
   // subset of replicas can authorize a create or patch, including metadata.
@@ -33,8 +42,9 @@ export async function auditInventory(inventory: Inventory) {
         (fleet.length ? null : inventory.baseUrl);
       if (!raw) return;
       const base = resolveAllowedVllmBaseUrl(raw).replace(/\/$/, "").replace(/\/v1$/, "");
-      const info = await readModelInfo(base, key);
+      const info = await readModelInfo(base, key, probeFetch);
       for (const id of new Set(server.models)) {
+        if (signal?.aborted) return;
         // Keep an empty row for hosts that omit metadata. One replica cannot speak for all.
         const group = metadata.get(id) ?? [];
         group.push(commonCapabilities(info.get(id) ?? []));
@@ -44,7 +54,7 @@ export async function auditInventory(inventory: Inventory) {
           conflicts.add(id);
           continue;
         }
-        const probe = await checkModel(base, key, id, undefined, mode);
+        const probe = await checkModel(base, key, id, signal ? probeFetch : undefined, mode);
         if (probe.reason === "Deployment mode conflicts with reviewed card") conflicts.add(id);
         if (probe.type === "CHAT" && probe.image === false) imageDenied.add(id);
         if (probe.review || !probe.type || probe.streaming == null) continue;

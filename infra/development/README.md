@@ -2,7 +2,7 @@
 
 ## Check a newly installed model
 
-1. Compare the authenticated edge response with the [CMPS inventory](../inference/README.md#verified-host-snapshot).
+1. Compare the authenticated edge response with the [CMPS inventory](../../docs/DEPLOYMENT.md#inference-fleet).
    Use the exact served ID, including case. A downloaded model is visible to Core
    only after its proxy advertises it to Core's key.
 2. In **Admin → AI Management → Servers**, check each host's URL and job types.
@@ -18,17 +18,16 @@
    discovery function. If a host fails, healthy hosts can still return results.
    Incomplete discovery pauses sync writes and disables automatic hiding. Retry after every server responds.
 
-With Core's environment already loaded, run this from `apps/core` to compare
-the primary proxy with CMPS03 without printing credentials.
+Use the [fleet check](../inference/README.md#fleet-validation) to verify all three servers.
 
-```bash
-node scripts/diagnose-cmps03.mjs qwen4-35b-a3b
-```
+## Sync timeouts
 
-An ID exclusive to CMPS03 is expected. The command exits nonzero for an
-unavailable inventory, an empty CMPS03 list or a missing requested ID.
-It does not check CMPS02. Use the [fleet check](../inference/README.md#fleet-validation)
-to verify all three servers.
+Configure the proxy in front of Core with a read timeout longer than 50 seconds.
+The shared 50-second audit budget starts before discovery and covers all hosts.
+If the budget expires during the audit, Core returns HTTP 504 with the discovered
+server inventory. The browser skips registry reconciliation. From `apps/core`,
+run `node --import tsx scripts/check-model-capabilities.ts` with Core's environment
+to identify slow hosts. Check their load and connectivity before retrying sync.
 
 ## Verify model capabilities
 

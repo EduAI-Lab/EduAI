@@ -110,6 +110,50 @@ describe("GET /api/vllm-models", () => {
   });
 });
 
+// #2390 — never publish partial capability evidence after the shared sync budget expires.
+it("aborts active inference and preserves inventory without starting queued probes", async () => {
+  vi.stubEnv("VLLM_API_KEY", "test");
+  vi.stubEnv("VLLM_FLEET_CHAT_URLS", "http://cmps01:8001");
+  resetFleetRegistryCache();
+  const deadline = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const timer = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockImplementation((ms) => (ms === 50_000 ? deadline.signal : timeout(ms)));
+  const ids = ["qwen4-35b-a3b", "queued"];
+  const request = new Request("http://localhost/api/vllm-models", {
+    method: "POST",
+    headers: { "X-EduAI-Sync": "vllm" },
+  });
+  let active: AbortSignal | null | undefined;
+  global.fetch = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ data: ids.map((id) => ({ id })) }))
+    .mockResolvedValueOnce(Response.json({ data: [] }))
+    .mockResolvedValueOnce(Response.json({ pipeline_tag: "image-text-to-text" }))
+    .mockImplementationOnce(async (_url, init) => {
+      active = init?.signal;
+      deadline.abort();
+      throw new Error("cancelled");
+    });
+  try {
+    const response = await action({ request } as never);
+    expect(response.status).toBe(504);
+    expect(await response.json()).toEqual({
+      servers: [expect.objectContaining({ models: ids })],
+      error: expect.stringContaining("retry"),
+    });
+    expect(active?.aborted).toBe(true);
+    expect(global.fetch).toHaveBeenCalledTimes(4);
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      expect.stringContaining("/v1/chat/completions"),
+      expect.anything(),
+    );
+  } finally {
+    timer.mockRestore();
+  }
+});
+
 // A background read or non-admin request must never dispatch synthetic inference.
 it("rejects sync without the explicit header or an admin session", async () => {
   global.fetch = vi.fn();

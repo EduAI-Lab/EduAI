@@ -280,6 +280,13 @@ Restarting picks up a changed server-side `.env`, but a changed `VITE_`-prefixed
 
 ## Inference fleet
 
+Core can optionally use outbound HTTPS to `huggingface.co` on port 443 during
+model sync. The capability audit requests `/api/models/<public-card-id>` only
+for reviewed public mappings. It sends no fleet key, private alias or chat data.
+If access is blocked or the lookup times out after five seconds, local probes
+still run. Without Hub metadata, verification requires a consistent LiteLLM
+mode. Models without either source of type information require manual review.
+
 The current Qwen deployment contract uses these served model IDs:
 
 - small tier: `qwen3.5-2b-instruct`

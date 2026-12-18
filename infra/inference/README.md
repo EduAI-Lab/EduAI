@@ -1,6 +1,6 @@
 # EduAI inference fleet
 
-Last verified: 2026-12-17
+Last verified: 2026-09-02
 
 This directory documents the CMPS fleet as a set of related hosts. The fleet is
 not homogeneous, so host-specific model inventory and readiness are kept separate
@@ -46,19 +46,13 @@ must not be substituted for the standard large tier in the general model catalog
 
 ## Verified host snapshot
 
-On 2026-12-17, Core on edu-dev1 queried each authenticated port-8001
-`/v1/models` endpoint. The six server/model pairs represent five unique IDs
-because CMPS01 and CMPS02 share the 2B model. These checks establish visibility
-from development. They do not measure generation quality or production access.
-
-See [development discovery and monitoring](../development/README.md) for sync,
-status checks and recovery.
+The following results came from authenticated port-8001 checks on 2026-09-02:
 
 | Host | Models observed | Authenticated edge | Fleet disposition |
 | --- | --- | --- | --- |
-| [CMPS01](./cmps01.md) | `qwen3.5-2b-instruct`, `qwen3.5-9b-instruct`, `mxbai-embed-large` | HTTP 200 | Healthy; small, large, and embedding capacity |
-| [CMPS02](./cmps02.md) | `qwen3.5-2b-instruct`, `qwen3.8-27b-instruct` | HTTP 200 | Healthy; small tier and Assist Auto |
-| [CMPS03](./cmps03.md) | `qwen4-35b-a3b` | HTTP 200 | Healthy; interactive, no automatic tier assignment |
+| [CMPS01](./cmps01.md) | Qwen 3.5 2B, Qwen 3.5 9B, `mxbai-embed-large` | HTTP 200 | Healthy; small, large, and embedding capacity |
+| [CMPS02](./cmps02.md) | Qwen 3.5 2B, Qwen 3.8 27B | HTTP 200 | Healthy; small tier and Assist Auto |
+| [CMPS03](./cmps03.md) | Qwen 3.5 2B, Qwen 3.5 9B | HTTP 200 | Healthy; small and large tiers |
 
 CMPS02's missing 9B model is intentional and should be represented in the
 host-scoped fleet configuration. A smoke-test warning about that missing global

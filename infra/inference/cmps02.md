@@ -1,9 +1,6 @@
 # CMPS02 host
 
-Core on edu-dev1 verified the authenticated edge on 2026-12-17. It advertised
-`qwen3.5-2b-instruct`, `qwen3.8-27b-instruct`.
-
-The backend bindings below were last inspected on 2026-09-02.
+Last verified: 2026-09-02
 
 CMPS02 is a heterogeneous inference host. Its current large-model backend is
 Qwen 3.8 27B for the Assist Auto capability, not the standard Qwen 3.5 9B tier.
