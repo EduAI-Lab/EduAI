@@ -652,14 +652,17 @@ CRITICAL: Your previous reply did not match the required JSON question format. R
         const lines = text.split("\n");
         const choices = [];
         const questionLines = [];
-        const choicePattern = /^([A-Za-z])\)\s*(.+)$/;
+        // "A) …", "(A) …" (AP exams) and "A. …" (#2385). Only capitals for the
+        // last two, so written-response sub-parts like "(a)" are not read as choices.
+        const choicePattern = /^(?:([A-Za-z])\)|\(([A-Z])\)|([A-Z])\.)\s*(.+)$/;
         let foundChoices = false;
         for (const line of lines) {
           const trimmed = line.trim();
           const match = trimmed.match(choicePattern);
           if (match) {
             foundChoices = true;
-            choices.push({ letter: match[1].toUpperCase(), text: match[2].trim() });
+            const letter = match[1] ?? match[2] ?? match[3];
+            choices.push({ letter: letter.toUpperCase(), text: match[4].trim() });
           } else if (trimmed && !foundChoices) {
             questionLines.push(line);
           }

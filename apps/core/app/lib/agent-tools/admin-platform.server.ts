@@ -20,7 +20,7 @@ import { clearCourseEmbeddingSettingsCache } from "~/lib/ai/embedding";
 import { areCloudProvidersEnabled } from "~/lib/ai/cloud-providers.server";
 import { invalidateTierModelCache } from "~/lib/ai/routing/tiers";
 import { InvalidOllamaBaseUrlError, ollamaTagsUrl } from "~/lib/ai/ollama-url.server";
-import { resolveVllmApiKey } from "~/lib/ai/vllm-api-key.server";
+import { discoverVllmModels } from "~/lib/ai/discover-vllm-models.server";
 import {
   getReEmbedJobForCourse,
   serializeReEmbedJob,
@@ -854,14 +854,6 @@ export async function getAdminDashboardStats(actor: RbacUser) {
   });
 }
 
-function resolveVllmBaseUrl(raw: string): string {
-  let base = raw.replace(/\/$/, "");
-  if (!base.endsWith("/v1")) {
-    base = `${base}/v1`;
-  }
-  return base;
-}
-
 /** ADMIN — list models from local Ollama (GET /api/ollama-models). */
 /**
  * The `/api/tags` fields this tool surfaces. Ollama sends more per entry and is
@@ -928,45 +920,13 @@ export async function listAdminOllamaModels(actor: RbacUser, baseUrl?: string) {
   }
 }
 
-/** ADMIN — list models from vLLM/LiteLLM proxy (GET /api/vllm-models). */
+/** ADMIN only. Include unavailable hosts alongside the same live inventory shown in AI Management. */
 export async function listAdminVllmModels(actor: RbacUser) {
   const denied = requirePlatformAdmin(actor);
   if (denied) return denied;
 
-  const vllmPort = process.env.VLLM_PORT || "8001";
-  const rawBase = process.env.VLLM_BASE_URL || `http://localhost:${vllmPort}`;
-  const baseUrl = resolveVllmBaseUrl(rawBase);
-  const apiKey = resolveVllmApiKey();
-  if (!apiKey) {
-    return { error: "VLLM_API_KEY_NOT_CONFIGURED" };
-  }
-
-  try {
-    const modelsUrl = `${baseUrl}/models`;
-    const response = await fetch(modelsUrl, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) {
-      return { error: `VLLM_FETCH_FAILED: ${response.status} ${response.statusText}` };
-    }
-    const data = (await response.json()) as {
-      data?: Array<{ id: string; owned_by?: string; created?: number }>;
-    };
-    const models = data.data ?? [];
-    return adminPayload({ models, count: models.length, baseUrl });
-  } catch (error: unknown) {
-    const err = error as { name?: string; code?: string; message?: string };
-    let message = err.message || "Failed to connect to vLLM proxy";
-    if (err.name === "AbortError") {
-      message = "Request timeout — vLLM proxy did not respond within 10s";
-    } else if (err.code === "ECONNREFUSED") {
-      message = "Connection refused — check VLLM_BASE_URL and LiteLLM";
-    }
-    return { error: message, baseUrl };
-  }
+  const result = await discoverVllmModels();
+  if (!result.ok) return { error: result.error };
+  const { models, servers, baseUrl } = result;
+  return adminPayload({ models, count: models.length, servers, baseUrl });
 }

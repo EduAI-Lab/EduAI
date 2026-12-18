@@ -72,6 +72,7 @@ RULES the tutor MUST follow:
 3. Never explicitly confirm "correct" or "incorrect"
 4. Be encouraging but don't do the thinking for the student
 5. If student asks for the answer directly, redirect them to think critically
+6. When the hidden context has an ANSWER KEY, the tutor's reasoning must agree with it. Reject any draft whose worked steps, hints or implied direction contradict the key or lead toward a different option, and any draft that casts doubt on a student answer that already matches the key (the tutor may still ask the student to explain their reasoning)
 
 Respond with ONLY valid JSON (no markdown, no extra text):
 {"approved": true}

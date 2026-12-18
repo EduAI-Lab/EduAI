@@ -78,6 +78,13 @@ The staged-file pre-commit hooks are a quick check. Run the root pre-push comman
 
 Use [`.github/pull_request_template.md`](../.github/pull_request_template.md) — GitHub pre-fills it when you open a PR. Fill in every section and tick only the checklist items you have actually done.
 
+### Code comments
+
+- Introduce new or substantially changed source files with their purpose and callers. Document new or changed exports (including components, handlers and types): their contract, authorization boundary, and meaningful failure cases where applicable.
+- Explain decisions a maintainer must preserve: access checks, transaction boundaries, cleanup order, retries and assumptions about other services. For example, “Keep the course locked until Tutor confirms cleanup; the next instructor reuses this learner.” Avoid comments such as “Set the lock” that merely repeat a statement.
+- Document the purpose and constraints of new schema fields, models and hand-written migrations. In tests, identify the behavior being protected and link the tracked issue when one exists.
+- Update or remove stale comments in the same change. Do not leave commented-out code or untracked TODOs. Comments aid review; they do not replace tests.
+
 ### Common mistakes to avoid
 - Linking a **closed** issue — the linked issue must be open
 - Putting a **size or week in the issue title** — those are board fields

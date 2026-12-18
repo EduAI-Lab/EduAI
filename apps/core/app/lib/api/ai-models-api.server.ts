@@ -1,3 +1,4 @@
+import { z } from "zod";
 import prisma from "~/lib/prisma.server";
 import type { Prisma } from "@prisma/client";
 import { enforceAdminIfApiKey, requireServiceKey } from "~/lib/auth/guards.server";
@@ -87,6 +88,25 @@ export async function handleAiModelsApiRequest(request: Request) {
       if (!isAdminCatalogue && !(await areCloudProvidersEnabled())) {
         where.provider = { name: { in: LOCAL_INFERENCE_PROVIDERS } };
       }
+      // This optional admin display filter never affects routing or the unfiltered
+      // sync lookup. Apply it before count/skip so hidden records leave no gaps.
+      const hosted = url.searchParams.get("hostedVllm");
+      if (isAdminCatalogue && hosted !== null) {
+        let ids: string[];
+        try {
+          ids = z.array(z.string().refine((id) => id.trim().length > 0)).parse(JSON.parse(hosted));
+        } catch {
+          return apiError(400, "INVALID_HOSTED_MODELS");
+        }
+
+        where.AND = {
+          OR: [
+            { provider: { name: { not: "vllm" } } },
+            // Match the exact served alias used for sync and routing. Free-text search stays case-insensitive.
+            { modelId: { in: ids } },
+          ],
+        };
+      }
       if (search) {
         where.OR = [
           { name: { contains: search, mode: "insensitive" } },
@@ -99,7 +119,8 @@ export async function handleAiModelsApiRequest(request: Request) {
         prisma.aIModel.findMany({
           where,
           include: { provider: true },
-          orderBy: { name: "asc" },
+          // The registry can contain multiple aliases with the same display name.
+          orderBy: [{ name: "asc" }, { id: "asc" }],
           skip: pagination.skip,
           take: pagination.take,
         }),
@@ -130,9 +151,19 @@ export async function handleAiModelsApiRequest(request: Request) {
         return validationErrorFromZod(result.error);
       }
 
+      const { maxTokens, contextWindowTokens } = result.data;
+      if (maxTokens != null && contextWindowTokens != null && maxTokens > contextWindowTokens) {
+        return apiError(400, "Max Request Tokens cannot exceed the context window.");
+      }
+
+      if (result.data.supportsParallelTools && !result.data.supportsTools) {
+        return apiError(400, "Parallel tool calling requires function calling.");
+      }
       if (result.data.supportsTools && result.data.type !== "CHAT") {
         return new Response(
-          JSON.stringify({ error: "Only CHAT models can have supportsTools enabled" }),
+          JSON.stringify({
+            error: "Only CHAT models can have supportsTools enabled",
+          }),
           { status: 400, headers: { "Content-Type": "application/json" } },
         );
       }
@@ -146,7 +177,9 @@ export async function handleAiModelsApiRequest(request: Request) {
         result.data.type !== "CHAT"
       ) {
         return new Response(
-          JSON.stringify({ error: "Only CHAT models can have an Auto Routing Tier" }),
+          JSON.stringify({
+            error: "Only CHAT models can have an Auto Routing Tier",
+          }),
           { status: 400, headers: { "Content-Type": "application/json" } },
         );
       }
@@ -177,6 +210,15 @@ export async function handleAiModelsApiRequest(request: Request) {
           headers: { "Content-Type": "application/json" },
         });
       } catch (error: any) {
+        // Prisma may surface a PostgreSQL check violation without a P-code.
+        // Match only our named constraint and keep database details private.
+        if (
+          String(error.meta?.database_error ?? error.message).includes(
+            "ai_models_request_window_check",
+          )
+        ) {
+          return apiError(400, "Max Request Tokens cannot exceed the context window.");
+        }
         if (error.code === "P2002") {
           return apiError(409, "MODEL_ID_NOT_UNIQUE");
         }
@@ -208,26 +250,50 @@ export async function handleAiModelsApiRequest(request: Request) {
         return validationErrorFromZod(result.error);
       }
 
-      const existingModel = await prisma.aIModel.findUnique({ where: { id: modelId } });
+      const existingModel = await prisma.aIModel.findUnique({
+        where: { id: modelId },
+      });
       if (!existingModel) {
         return new Response("Model not found", { status: 404 });
       }
 
+      // PATCH can change either limit alone. Preserve explicit nulls and let admins
+      // deactivate older inconsistent records without first repairing their limits.
+      if (result.data.maxTokens !== undefined || result.data.contextWindowTokens !== undefined) {
+        const { maxTokens, contextWindowTokens } = {
+          ...existingModel,
+          ...result.data,
+        };
+        if (maxTokens != null && contextWindowTokens != null && maxTokens > contextWindowTokens) {
+          return apiError(400, "Max Request Tokens cannot exceed the context window.");
+        }
+      }
+
       const nextType = result.data.type ?? existingModel.type;
       const nextSupportsTools = result.data.supportsTools ?? existingModel.supportsTools;
+      // Validate the effective pair for partial updates, including disabling
+      // function calling while parallel calls were previously enabled.
+      const nextParallel = result.data.supportsParallelTools ?? existingModel.supportsParallelTools;
+      if (nextParallel && !nextSupportsTools) {
+        return apiError(400, "Parallel tool calling requires function calling.");
+      }
       const nextRouterTier =
         result.data.routerTier !== undefined ? result.data.routerTier : existingModel.routerTier;
 
       if (nextSupportsTools && nextType !== "CHAT") {
         return new Response(
-          JSON.stringify({ error: "Only CHAT models can have supportsTools enabled" }),
+          JSON.stringify({
+            error: "Only CHAT models can have supportsTools enabled",
+          }),
           { status: 400, headers: { "Content-Type": "application/json" } },
         );
       }
 
       if (nextRouterTier !== null && nextType !== "CHAT") {
         return new Response(
-          JSON.stringify({ error: "Only CHAT models can have an Auto Routing Tier" }),
+          JSON.stringify({
+            error: "Only CHAT models can have an Auto Routing Tier",
+          }),
           { status: 400, headers: { "Content-Type": "application/json" } },
         );
       }
@@ -261,6 +327,15 @@ export async function handleAiModelsApiRequest(request: Request) {
       } catch (error: any) {
         if (error.code === "P2025") {
           return apiError(404, "MODEL_NOT_FOUND");
+        }
+        // Prisma may surface a PostgreSQL check violation without a P-code.
+        // Match only our named constraint and keep database details private.
+        if (
+          String(error.meta?.database_error ?? error.message).includes(
+            "ai_models_request_window_check",
+          )
+        ) {
+          return apiError(400, "Max Request Tokens cannot exceed the context window.");
         }
         if (error.code === "P2002") {
           return apiError(409, "MODEL_ID_NOT_UNIQUE");

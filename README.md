@@ -2,9 +2,9 @@
 
 Monorepo for the EduAI platform — a suite of AI-powered educational tools built for UBC course delivery.
 
-Core keeps a course's test student locked until AI Tutor confirms cleanup for the same preview session. Core excludes this learner from roster sync, staff chat lists and participant counts without removing its course access. Interactive Student Preview remains gated pending cross-app verification. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
+Core keeps a course's test student locked until AI Tutor confirms cleanup for the same preview session. If one lease throws during cleanup, Core processes the remaining leases before reporting the failed run. Core excludes this learner from roster sync, staff chat lists and participant counts without removing it from course access. Interactive Student Preview remains gated pending cross-app verification. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
 
-When interactive Student Preview is enabled, the instructor confirms the browser-wide switch on Core before entering the ordinary course page. Core labels the tab and provides an **Exit preview** link while the test student is active. AI Tutor uses that same learner session for published lessons, answers and platform AI. Practice work stays out of staff submissions, analytics and AI oversight, even before cleanup.
+When interactive Student Preview is enabled, the instructor confirms the browser-wide switch on Core before entering the ordinary course page. Core labels the tab and provides an **Exit preview** link while the test student is active. AI Tutor uses that same learner session for published lessons, answers and platform AI. If the instructor's password expires during preview, Core blocks further preview reads and writes. Practice work stays out of staff submissions, analytics and AI oversight, even before cleanup.
 
 See the [instructor walkthrough](docs/USER_GUIDE.md#preview-a-course-as-a-student) for entry, exit and logout, and the [browser test inventory](TESTS.md#student-preview) for the isolated Core/Tutor/Question Maker checks.
 
@@ -61,6 +61,8 @@ EduAI/
 ## Apps
 
 ### [EduAI](apps/core/)
+
+Under **Admin → AI Management**, inspect live model locations and capabilities before enabling a model. **Sync vLLM models** checks the fleet and pauses writes when discovery is incomplete. See [fleet operations](docs/rag-ai/VLLM.md) and [development status monitoring](infra/development/README.md).
 
 RAG-powered chat platform and the central API layer for the EduAI ecosystem. Handles AI provider routing, course-aware retrieval, auth, account-level Assistive Mode (`data-assistive` gating), and exposes the API that AI Tutor and Question Maker integrate with.
 

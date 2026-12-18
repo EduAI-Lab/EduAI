@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { IconFilter, IconPlus, IconSearch } from "@tabler/icons-react";
 
@@ -31,14 +31,19 @@ import type { RoutingModelSettingKey, RoutingModelSettings } from "~/lib/routing
 import type { FleetConnectionTest, FleetServerConfig } from "~/hooks/api/use-fleet-config";
 import {
   buildOllamaModelCreatePayload,
-  buildVllmModelCreatePayload,
+  reconcileVllmModels,
   formatLocalModelSyncMessage,
   syncLocalModels,
   type LocalModelCreatePayload,
 } from "~/lib/ai/local-model-sync";
 
 /** What `GET /api/vllm-models` answers with: the discovered models, or why not. */
-type VllmModelsResponse = { error?: string; models?: VllmModel[] };
+type Inventory = { serverId: string; models: string[]; error?: string };
+type VllmModelsResponse = {
+  servers?: Inventory[];
+  error?: string;
+  models?: VllmModel[];
+};
 
 function isVllmFetchNotFound(message: string, httpStatus?: number): boolean {
   return (
@@ -61,6 +66,8 @@ export type AiModelsAdminViewProps = {
   /** Model search text; resolved server-side (#1041). */
   modelSearch: string;
   onModelSearchChange: (next: string) => void;
+  /** A null filter keeps every saved record visible when discovery is incomplete. */
+  onHostedFilterChange?: (ids: string | null) => void;
   /** Provider filter, by id; `null` means all providers. */
   modelProviderId: string | null;
   onModelProviderIdChange: (next: string | null) => void;
@@ -90,6 +97,11 @@ export type AiModelsAdminViewProps = {
   onSaveFleetConfig: (servers: FleetServerConfig[]) => Promise<FleetServerConfig[]>;
 };
 
+/**
+ * The admin route supplies the saved catalogue and mutation handlers. Opening
+ * the page only reads fleet locations. Explicit sync may issue inference probes
+ * and write through the admin APIs, which independently check permissions.
+ */
 export function AiModelsAdminView({
   providers,
   providersTotal,
@@ -101,6 +113,7 @@ export function AiModelsAdminView({
   onModelsPaginationChange,
   modelSearch,
   onModelSearchChange,
+  onHostedFilterChange,
   modelProviderId,
   onModelProviderIdChange,
   isLoading,
@@ -128,6 +141,7 @@ export function AiModelsAdminView({
   fleetConfigError,
   onSaveFleetConfig,
 }: AiModelsAdminViewProps) {
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [modelDialogOpen, setModelDialogOpen] = useState(false);
   const [providerDialogOpen, setProviderDialogOpen] = useState(false);
   const [editingModel, setEditingModel] = useState<AIModel | null>(null);
@@ -135,6 +149,50 @@ export function AiModelsAdminView({
   const [ollamaModels, setOllamaModels] = useState<OllamaModel[]>([]);
   const [fetchingOllamaModels, setFetchingOllamaModels] = useState(false);
   const [ollamaError, setOllamaError] = useState<string | null>(null);
+  const [inventory, setInventory] = useState<Inventory[] | null>(null);
+  const [inventoryError, setInventoryError] = useState<string | null>(null);
+  const [showUnhosted, setShowUnhosted] = useState(false);
+  // Missing from one server is insufficient. Only a complete live snapshot can
+  // exclude saved vLLM entries, never static assignments or connection-test data.
+  const completeInventory =
+    !inventoryError &&
+    !!inventory?.length &&
+    fleetServers.length > 0 &&
+    inventory.every((server) => !server.error) &&
+    fleetServers.every(({ id }) => inventory.some((server) => server.serverId === id));
+  const hostedFilter =
+    completeInventory && !showUnhosted
+      ? JSON.stringify([...new Set(inventory.flatMap((server) => server.models))].sort())
+      : null;
+  useEffect(() => {
+    onHostedFilterChange?.(hostedFilter);
+  }, [hostedFilter, onHostedFilterChange]);
+
+  const generation = useRef(0);
+  // Saving replaces the server array even for same-size edits. Ignore older reads after a sync.
+  useEffect(() => {
+    const current = ++generation.current;
+    setInventory(null);
+    setInventoryError(null);
+    if (!fleetServers.length) return;
+    const controller = new AbortController();
+    void fetch("/api/vllm-models", { signal: controller.signal })
+      .then(async (res) => {
+        const data: VllmModelsResponse = await res.json();
+        if (controller.signal.aborted || current !== generation.current) return;
+        // A failed response can still identify reachable hosts and failed peers.
+        if (Array.isArray(data.servers)) setInventory(data.servers);
+        if (!res.ok || !Array.isArray(data.servers)) {
+          setInventoryError(data.error || "Unable to load vLLM server locations.");
+          return;
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && current === generation.current)
+          setInventoryError("Unable to load vLLM server locations. Retry Sync vLLM Models.");
+      });
+    return () => controller.abort();
+  }, [fleetServers]);
   const [vllmModels, setVllmModels] = useState<VllmModel[]>([]);
   const [fetchingVllmModels, setFetchingVllmModels] = useState(false);
   const [vllmError, setVllmError] = useState<string | null>(null);
@@ -203,11 +261,23 @@ export function AiModelsAdminView({
 
   const handleFetchVllmModels = useCallback(
     async (options?: { autoRegister?: boolean }) => {
+      const current = ++generation.current;
+      setInventoryError(null);
       setFetchingVllmModels(true);
       setVllmError(null);
       setVllmFetched(false);
+      let responseServers: Inventory[] = [];
+      let inventoryReceived = false;
       try {
-        const res = await fetch("/api/vllm-models");
+        const res = await fetch(
+          "/api/vllm-models",
+          options?.autoRegister
+            ? {
+                method: "POST",
+                headers: { "X-EduAI-Sync": "vllm" },
+              }
+            : undefined,
+        );
         let data: VllmModelsResponse = {};
         try {
           data = await res.json();
@@ -216,6 +286,7 @@ export function AiModelsAdminView({
             `Invalid response from server (HTTP ${res.status}). Restart dev server if /api/vllm-models is missing.`,
           );
         }
+        if (Array.isArray(data.servers)) responseServers = data.servers;
         if (!res.ok) {
           const err = new Error(
             data.error ?? `Failed to fetch vLLM models (HTTP ${res.status})`,
@@ -224,16 +295,33 @@ export function AiModelsAdminView({
           throw err;
         }
         const discovered = data.models ?? [];
+        if (current !== generation.current) return;
+        inventoryReceived = true;
+        setInventory(responseServers);
         setVllmModels(discovered);
 
-        if (options?.autoRegister !== false && vllmProvider && discovered.length > 0) {
-          await registerDiscoveredModels(
-            vllmProvider,
-            "vLLM",
-            discovered.map(buildVllmModelCreatePayload),
+        if (options?.autoRegister && vllmProvider) {
+          // An offline replica can invalidate even apparently healthy aliases.
+          if (data.servers?.some((server) => server.error)) {
+            setSyncMessage(
+              "Sync paused. Retry when every vLLM server responds. No models changed.",
+            );
+            return;
+          }
+          const existing = await fetchModelsByProvider(vllmProvider.id);
+          if (current !== generation.current) return;
+          setSyncMessage(
+            await reconcileVllmModels(
+              existing,
+              vllmProvider.id,
+              discovered,
+              onCreateModel,
+              onUpdateModel,
+            ),
           );
         }
       } catch (err: unknown) {
+        if (current !== generation.current) return;
         const message = err instanceof Error ? err.message : "Failed to fetch vLLM models";
         const httpStatus = (err as { httpStatus?: number }).httpStatus;
         if (isVllmFetchNotFound(message, httpStatus)) {
@@ -243,13 +331,19 @@ export function AiModelsAdminView({
         } else {
           setVllmError(message);
         }
-        setVllmModels([]);
+        // A registry read can fail after a successful discovery. Keep that
+        // snapshot. On discovery failure, retain host diagnostics only.
+        if (!inventoryReceived) {
+          setInventory(responseServers);
+          setInventoryError("Incomplete discovery. Hosting filters are paused.");
+          setVllmModels([]);
+        }
       } finally {
         setFetchingVllmModels(false);
         setVllmFetched(true);
       }
     },
-    [registerDiscoveredModels, vllmProvider],
+    [onCreateModel, onUpdateModel, vllmProvider],
   );
 
   const handleSyncOllamaFromTab = useCallback(async () => {
@@ -270,11 +364,12 @@ export function AiModelsAdminView({
     }
     setSyncingProvider("vllm");
     setSyncMessage(null);
-    await handleFetchVllmModels();
+    await handleFetchVllmModels({ autoRegister: true });
     setSyncingProvider(null);
   }, [handleFetchVllmModels, vllmProvider]);
 
   const handleModelDialogChange = useCallback((open: boolean) => {
+    setSaveError(null);
     setModelDialogOpen(open);
     if (!open) {
       setOllamaModels([]);
@@ -301,6 +396,7 @@ export function AiModelsAdminView({
   };
 
   const handleModelSubmit = async (data: ModelFormData) => {
+    setSaveError(null);
     try {
       if (editingModel) {
         await onUpdateModel(editingModel.id, data);
@@ -310,6 +406,8 @@ export function AiModelsAdminView({
       setModelDialogOpen(false);
       setEditingModel(null);
     } catch (err) {
+      // Keep the draft visible and avoid rendering raw provider or database errors.
+      setSaveError("Could not save the model. Check the field values and try again.");
       console.error("Failed to save model:", err);
     }
   };
@@ -391,23 +489,21 @@ export function AiModelsAdminView({
   const fleetModelLocations = useMemo(() => {
     const locations = new Map<string, Set<string>>();
     const addLocation = (serverId: string, modelId: string) => {
-      const key = `vllm:${modelId.toLowerCase()}`;
+      const key = `vllm:${modelId}`;
       const serverIds = locations.get(key) ?? new Set<string>();
       serverIds.add(serverId);
       locations.set(key, serverIds);
     };
 
-    for (const server of fleetServers) {
-      for (const modelId of server.models) addLocation(server.id, modelId);
-    }
-    for (const server of fleetConnectionTest?.servers ?? []) {
+    // Static declarations can outlive the models installed on a server.
+    for (const server of inventory ?? fleetConnectionTest?.servers ?? []) {
       for (const modelId of server.models) addLocation(server.serverId, modelId);
     }
 
     return Object.fromEntries(
       [...locations.entries()].map(([modelId, serverIds]) => [modelId, [...serverIds]]),
     );
-  }, [fleetConnectionTest, fleetServers]);
+  }, [fleetConnectionTest, inventory]);
 
   const handleSaveAutoRouting = async ({ smallModelIds, largeModelIds }: AutoRoutingSelection) => {
     const small = new Set(smallModelIds);
@@ -521,6 +617,20 @@ export function AiModelsAdminView({
                       onEditAssist={() => void handleEditAssistModel()}
                     />
 
+                    {inventoryError && (
+                      <p role="alert" className="text-sm text-destructive">
+                        {inventoryError}
+                      </p>
+                    )}
+                    {inventory?.some((server) => server.error) && (
+                      <p role="alert" className="text-sm text-destructive">
+                        Incomplete vLLM discovery.{" "}
+                        {inventory
+                          .filter((server) => server.error)
+                          .map((server) => server.serverId + ": " + server.error)
+                          .join(", ")}
+                      </p>
+                    )}
                     {(syncMessage || ollamaError || vllmError) && (
                       <div className="space-y-2">
                         {syncMessage && (
@@ -570,8 +680,28 @@ export function AiModelsAdminView({
                       </Select>
                     </div>
 
+                    {completeInventory && (
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={showUnhosted}
+                          onChange={(event) => setShowUnhosted(event.target.checked)}
+                        />
+                        Show models not hosted on the fleet
+                      </label>
+                    )}
                     <AIModelsTable
-                      models={models}
+                      completeInventory={completeInventory}
+                      // Avoid flashing stale rows while the filtered page is in flight.
+                      models={
+                        hostedFilter === null
+                          ? models
+                          : models.filter(
+                              (model) =>
+                                model.provider.name !== "vllm" ||
+                                fleetModelLocations[`vllm:${model.modelId}`]?.length,
+                            )
+                      }
                       fleetModelLocations={fleetModelLocations}
                       onEdit={(model) => {
                         setEditingModel(model);
@@ -651,6 +781,7 @@ export function AiModelsAdminView({
 
       <ModelFormDialog
         open={modelDialogOpen}
+        saveError={saveError}
         onOpenChange={handleModelDialogChange}
         model={editingModel}
         providers={providers}

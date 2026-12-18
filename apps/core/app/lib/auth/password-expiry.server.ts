@@ -27,14 +27,18 @@ export function invalidatePasswordExpiryCache(userId?: string): void {
   }
 }
 
+/** Credential changes strictly before this local-calendar cutoff have expired. */
+export function passwordExpiryCutoff(now: Date): Date {
+  const cutoff = new Date(now);
+  cutoff.setDate(cutoff.getDate() - PASSWORD_EXPIRY_DAYS);
+  return cutoff;
+}
+
 /**
  * Returns whether a password has expired.
  */
 export function isPasswordExpired(passwordChangedAt: Date | null): boolean {
-  if (!passwordChangedAt) return false;
-  const expiresAt = new Date(passwordChangedAt);
-  expiresAt.setDate(expiresAt.getDate() + PASSWORD_EXPIRY_DAYS);
-  return new Date() > expiresAt;
+  return passwordChangedAt !== null && passwordChangedAt < passwordExpiryCutoff(new Date());
 }
 
 /**

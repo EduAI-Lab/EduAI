@@ -4,6 +4,7 @@ import {
   buildVllmModelCreatePayload,
   formatLocalModelSyncMessage,
   syncLocalModels,
+  reconcileVllmModels,
 } from "~/lib/ai/local-model-sync";
 import type { AIModel } from "~/hooks/api/types";
 
@@ -74,12 +75,12 @@ describe("buildVllmModelCreatePayload", () => {
     expect(payload.routerTier).toBeNull();
   });
 
-  it("marks the managed Qwen3.8 model as tool-capable and multimodal", () => {
+  it("requires explicit tool evidence even for the managed Qwen3.8 alias", () => {
     const payload = buildVllmModelCreatePayload({ id: "qwen3.8-27b-instruct" });
 
     expect(payload).toMatchObject({
       modelId: "qwen3.8-27b-instruct",
-      supportsTools: true,
+      supportsTools: false,
       supportsImages: true,
     });
   });
@@ -131,5 +132,105 @@ describe("formatLocalModelSyncMessage", () => {
         createdNames: ["a", "b"],
       }),
     ).toBe("Ollama: added 2 model(s), 1 already registered.");
+  });
+});
+
+// Only measured fields are writable by sync. Unknown models require an operator decision.
+describe("verified fleet sync", () => {
+  const caps = {
+    type: "EMBEDDING" as const,
+    supportsVideoInput: false,
+    supportsImages: false,
+    supportsStreaming: false,
+  };
+  it("corrects an existing embedding while leaving activation and prices alone", async () => {
+    const patch = vi.fn();
+    const result = await reconcileVllmModels(
+      [
+        {
+          ...existingModel,
+          supportsParallelTools: true,
+          modelId: "mxbai-embed-large",
+          isActive: false,
+        },
+      ],
+      providerId,
+      [{ id: "mxbai-embed-large", capabilities: caps }, { id: "custom" }],
+      vi.fn(),
+      patch,
+    );
+    expect(patch).toHaveBeenCalledExactlyOnceWith("m1", {
+      ...caps,
+      supportsParallelTools: false,
+      supportsStructuredOutput: false,
+      supportsReasoning: false,
+      supportsAudioInput: false,
+      supportsTools: false,
+      routerTier: null,
+    });
+    expect(result).toContain("Needs review: custom");
+  });
+  it("creates an embedding without chat features and skips it on repeat sync", async () => {
+    const create = vi.fn(),
+      patch = vi.fn();
+    const discovered = [{ id: "mxbai-embed-large", capabilities: caps }];
+    await reconcileVllmModels([], providerId, discovered, create, patch);
+    expect(create.mock.calls[0][0]).toMatchObject({
+      ...caps,
+      supportsParallelTools: false,
+      supportsStructuredOutput: false,
+      supportsReasoning: false,
+      supportsAudioInput: false,
+      supportsTools: false,
+      routerTier: null,
+    });
+    await reconcileVllmModels(
+      [{ ...existingModel, ...create.mock.calls[0][0] }],
+      providerId,
+      discovered,
+      create,
+      patch,
+    );
+    expect(create).toHaveBeenCalledOnce();
+    expect(patch).not.toHaveBeenCalled();
+  });
+  // Sync writes models individually. A failed alias must not block the rest
+  // of the fleet, and an inconclusive probe must not reclassify a saved row.
+  it("reports failed writes separately from metadata-only updates", async () => {
+    const create = vi.fn().mockRejectedValueOnce(new Error("registration failed"));
+    const patch = vi.fn();
+    const result = await reconcileVllmModels(
+      [existingModel],
+      providerId,
+      [
+        { id: "unavailable", capabilities: caps },
+        { id: existingModel.modelId, metadata: { supportsReasoning: true } },
+      ],
+      create,
+      patch,
+    );
+    expect(patch).toHaveBeenCalledExactlyOnceWith(existingModel.id, { supportsReasoning: true });
+    expect(result).toContain("1 updated");
+    expect(result).toContain("Needs review: " + existingModel.modelId);
+    expect(result).toContain("Failed: unavailable");
+  });
+
+  it("preserves chat tools and routing tiers", async () => {
+    const patch = vi.fn();
+    const chat = {
+      ...caps,
+      type: "CHAT" as const,
+      supportsImages: true,
+      supportsVideoInput: true,
+      supportsStreaming: true,
+    };
+    await reconcileVllmModels(
+      [{ ...existingModel, routerTier: "TIER_1" }],
+      providerId,
+      [{ id: "llama3", capabilities: chat }],
+      vi.fn(),
+      patch,
+    );
+    expect(patch).toHaveBeenCalledExactlyOnceWith("m1", chat);
   });
 });

@@ -1,35 +1,28 @@
-import type { LoaderFunctionArgs } from "react-router";
-import { resolveVllmApiKey } from "~/lib/ai/vllm-api-key.server";
+import { discoverVllmModels } from "~/lib/ai/discover-vllm-models.server";
+/** Admin AI Models discovery reads live inventories without changing routing or registration. */
+import { auditInventory } from "~/lib/ai/audit-vllm.server";
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { getRequestSession } from "~/lib/auth/request-session.server";
 import { withErrorResponse } from "~/lib/errors.server";
 
-function resolveVllmBaseUrl(raw: string): string {
-  let base = raw.replace(/\/$/, "");
-  if (!base.endsWith("/v1")) {
-    base = `${base}/v1`;
-  }
-  return base;
-}
-
-function formatVllmFetchError(err: { name?: string; code?: string; message?: string }): string {
-  if (err.name === "AbortError") {
-    return "Request timeout — vLLM proxy did not respond within 10s";
-  }
-  if (err.code === "ECONNREFUSED") {
-    return "Connection refused — set VLLM_BASE_URL in apps/core/.env on the server (e.g. http://cmps01.ok.ubc.ca:8001) and ensure LiteLLM is running";
-  }
-  if (
-    err.code === "ERR_SSL_WRONG_VERSION_NUMBER" ||
-    err.message?.includes("wrong version number")
-  ) {
-    return "Use http:// not https:// for VLLM_BASE_URL (vLLM speaks plain HTTP)";
-  }
-  // Never surface a raw `err.message` — an upstream/transport error would
-  // stringify its internals (host, driver detail) into the response (#1560).
-  return "Failed to connect to vLLM proxy";
-}
-
+/** ADMIN only. Keep healthy hosts usable and report any incomplete discovery. */
 export async function loader({ request }: LoaderFunctionArgs) {
+  return inventoryResponse(request, false);
+}
+
+/** Only explicit admin sync may issue inference requests. Never accept caller-supplied endpoints. */
+export async function action({ request }: ActionFunctionArgs) {
+  if (request.method !== "POST" || request.headers.get("X-EduAI-Sync") !== "vllm") {
+    return Response.json({ error: "Expected an explicit vLLM sync" }, { status: 400 });
+  }
+  return inventoryResponse(request, true);
+}
+
+function inventoryResponse(request: Request, audit: boolean) {
+  // Charge discovery against the same budget and leave headroom for 60s proxies.
+  const deadline = audit
+    ? AbortSignal.any([request.signal, AbortSignal.timeout(50_000)])
+    : undefined;
   return withErrorResponse(
     async () => {
       const session = await getRequestSession(request);
@@ -37,70 +30,28 @@ export async function loader({ request }: LoaderFunctionArgs) {
         return new Response("Forbidden: Admins only", { status: 403 });
       }
 
-      const vllmPort = process.env.VLLM_PORT || "8001";
-      const rawBase = process.env.VLLM_BASE_URL || `http://localhost:${vllmPort}`;
-      const baseUrl = resolveVllmBaseUrl(rawBase);
-      const apiKey = resolveVllmApiKey();
-      if (!apiKey) {
+      const result = await discoverVllmModels();
+      if (!result.ok)
         return Response.json(
-          { error: "VLLM_API_KEY is not configured (required in production)" },
-          { status: 503 },
+          { error: result.error, servers: result.servers },
+          { status: result.status },
         );
-      }
-
-      try {
-        const modelsUrl = `${baseUrl}/models`;
-        const response = await fetch(modelsUrl, {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          signal: AbortSignal.timeout(10000),
-        });
-
-        if (!response.ok) {
-          return new Response(
-            JSON.stringify({
-              error: `Failed to fetch vLLM models: ${response.status} ${response.statusText}`,
-              baseUrl: modelsUrl,
-              hint: "Check LiteLLM proxy on cmps01 (infra/cmps01/README.md)",
-            }),
-            {
-              status: response.status,
-              headers: { "Content-Type": "application/json" },
-            },
-          );
-        }
-
-        const data = await response.json();
-        const models =
-          data.data?.map((model: { id: string; owned_by?: string; created?: number }) => ({
-            id: model.id,
-            owned_by: model.owned_by,
-            created: model.created,
-          })) ?? [];
-
-        return new Response(JSON.stringify({ models, baseUrl }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      } catch (error: unknown) {
-        console.error("Error fetching vLLM models:", error);
-        const err = error as { name?: string; code?: string; message?: string };
-
-        return new Response(
-          JSON.stringify({
-            error: formatVllmFetchError(err),
-            baseUrl,
-            details: err.code || err.name || "Unknown error",
-          }),
+      const { servers, baseUrl } = result;
+      const models = audit ? await auditInventory(result, deadline) : result.models;
+      // Only a successful response authorizes the browser to reconcile the registry.
+      if (deadline?.aborted) {
+        return Response.json(
           {
-            status: 500,
-            headers: { "Content-Type": "application/json" },
+            servers,
+            error: "Model sync timed out. No changes saved. Check server load and retry.",
           },
+          { status: 504, headers: { "Cache-Control": "no-store" } },
         );
       }
+      return Response.json(
+        { models, servers, baseUrl },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     },
     { request },
   );

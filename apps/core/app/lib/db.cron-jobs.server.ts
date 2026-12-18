@@ -992,8 +992,9 @@ export function triggerCronJobAsync(
  * Dispatch administrator-triggered runs from the dedicated worker. Keeping
  * this claim in the worker means shell scripts always execute as eduai-cron;
  * the Core web process only records the requested run in Postgres.
+ * Scope the development probe worker before LIMIT so other jobs cannot starve it.
  */
-export async function dispatchManualCronRuns(): Promise<void> {
+export async function dispatchManualCronRuns(onlyJob?: "ai-status-probe"): Promise<void> {
   const claimed =
     globalThis.__manualCronRunIds ?? (globalThis.__manualCronRunIds = new Set<string>());
   const rows = await prisma.$queryRaw<Array<{ id: string; jobName: string; leaseOwner: string }>>`
@@ -1001,11 +1002,15 @@ export async function dispatchManualCronRuns(): Promise<void> {
     FROM cron_job_runs
     WHERE status = 'RUNNING'::"CronJobStatus"
       AND "triggerSource" IN ('ADMIN_UI'::"CronJobTriggerSource", 'ADMIN_CHAT'::"CronJobTriggerSource")
+      AND (${onlyJob ?? null}::text IS NULL OR "jobName" = ${onlyJob ?? null})
     ORDER BY "startedAt" ASC
     LIMIT 20
   `;
 
   for (const row of rows) {
+    // Check again before claiming the run. The probe worker uses Core's account
+    // and must never start a shell job intended for the dedicated cron account.
+    if (onlyJob && row.jobName !== onlyJob) continue;
     if (claimed.has(row.id)) continue;
     const job = KNOWN_CRON_JOBS.find((candidate) => candidate.name === row.jobName);
     if (!job || job.triggerEnabled === false) continue;
