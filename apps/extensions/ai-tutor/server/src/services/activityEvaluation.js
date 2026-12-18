@@ -1,9 +1,37 @@
 import { randomUUID } from "crypto";
 import { getEduAiCompletionUrl } from "./eduaiClient.js";
 import { serviceAuthHeader } from "./systemSettings.js";
-import { DEFAULT_TUTOR_MODEL } from "./aiModelPolicy.js";
+import { loadProvidersWithCoreKey, resolveTutorModelSelection } from "./aiModelPolicy.js";
 
 const GRADE_TIMEOUT_MS = 45_000;
+// One retry for transient Core failures, mirroring callEduAI's single retry.
+// The delay is short because the shared 45s timeout signal still bounds the
+// whole logical call; tests can shrink it via options.retryDelayMs.
+const GRADE_RETRY_DELAY_MS = 500;
+const GRADE_MAX_ATTEMPTS = 2;
+
+// Same rule as guidance: UBC-hosted providers are served with the deployment
+// key Core injects, every other provider needs a key from somewhere.
+const SERVER_HOSTED_PROVIDERS = new Set(["vllm", "ollama"]);
+function providerRequiresApiKey(provider) {
+  return provider ? !SERVER_HOSTED_PROVIDERS.has(provider) : true;
+}
+
+/**
+ * Mirrors callEduAI's retry predicate: 503 is always transient, and a 429 is
+ * normally proxy-level — except Core's own application rate-limit payload,
+ * whose window is far longer than the bounded backoff here.
+ */
+function isRetryableGradeStatus(status, errorText) {
+  if (status === 503) return true;
+  if (status !== 429) return false;
+  try {
+    const coreError = JSON.parse(errorText)?.error;
+    return coreError !== "RATE_LIMITED" && coreError !== "Too Many Requests";
+  } catch {
+    return true;
+  }
+}
 
 /** Repeated grading of the same answer stays deterministic. */
 export const GRADE_TEMPERATURE = 0;
@@ -124,8 +152,12 @@ export function parseWrittenGrade(raw) {
   return { isCorrect: parsed.isCorrect };
 }
 
-/** Non-OK Core responses keep their status. 429 is a rate limit, not "try again now". */
-async function throwCoreGradeFailure(response) {
+/**
+ * Build the failure for a non-OK Core response without throwing, so the retry
+ * loop can decide whether the status is transient. 429 is a rate limit, not
+ * "try again now"; other statuses keep Core's own code.
+ */
+async function coreGradeFailure(response) {
   const status = coreStatus(response.status);
   let errorText = "";
   try {
@@ -137,41 +169,88 @@ async function throwCoreGradeFailure(response) {
     const header =
       typeof response.headers?.get === "function" ? response.headers.get("Retry-After") : null;
     const retryAfter = retryAfterSeconds(errorText, header);
-    throw gradeFailure("RATE_LIMITED", 429, retryAfter === null ? {} : { retryAfter });
+    const failure = gradeFailure("RATE_LIMITED", 429, retryAfter === null ? {} : { retryAfter });
+    failure.errorText = errorText;
+    return failure;
   }
-  throw gradeFailure("GRADE_UNAVAILABLE", status);
+  const failure = gradeFailure("GRADE_UNAVAILABLE", status);
+  failure.errorText = errorText;
+  return failure;
 }
 
-async function requestWrittenGrade(userMessage, { cookie, fetchImpl }) {
+/**
+ * Resolve the grading model through the admin policy so a model the admin
+ * disabled (#1645 allow-list) is never requested or billed. The env override
+ * still wins when policy allows it; a policy rejection is a server-side
+ * misconfiguration, so it surfaces as an unavailable grade, not a student error.
+ */
+async function resolveGradeModel() {
+  try {
+    return await resolveTutorModelSelection(process.env.EDUAI_MODEL || null);
+  } catch (error) {
+    if (error?.status === 403) throw gradeFailure("GRADE_UNAVAILABLE", 503);
+    throw error;
+  }
+}
+
+/**
+ * Grading always runs the fixed system model, so no student BYOK keys are
+ * forwarded (unlike callEduAI, which forwards every held key for Core's
+ * fleet-down fallback). A key-requiring provider must therefore be one Core
+ * serves with its own deployment key; otherwise the grade fails with a clear
+ * status instead of a mystery Core rejection.
+ */
+async function assertGradeProviderKeyed(provider) {
+  if (!providerRequiresApiKey(provider)) return;
+  const coreKeyedProviders = await loadProvidersWithCoreKey();
+  // A Core outage is not a missing key; say so instead of blaming the model.
+  if (coreKeyedProviders === null) throw gradeFailure("GRADE_UNAVAILABLE", 503);
+  if (!coreKeyedProviders.has(provider)) throw gradeFailure("GRADE_UNAVAILABLE", 400);
+}
+
+async function requestWrittenGrade(userMessage, { cookie, fetchImpl, retryDelayMs }) {
   if (!cookie) throw gradeFailure("GRADE_UNAVAILABLE", 401);
-  const model = process.env.EDUAI_MODEL || DEFAULT_TUTOR_MODEL;
+  const model = await resolveGradeModel();
+  await assertGradeProviderKeyed(model.split(":")[0]);
   const headers = {
     "Content-Type": "application/json",
     cookie,
   };
   Object.assign(headers, serviceAuthHeader());
 
+  // One signal covers every attempt and the backoff, so the whole logical call
+  // stays inside GRADE_TIMEOUT_MS, like callEduAI's deadline.
+  const signal = AbortSignal.timeout(GRADE_TIMEOUT_MS);
+  const delayMs = Number.isFinite(retryDelayMs) ? retryDelayMs : GRADE_RETRY_DELAY_MS;
   let response;
-  try {
-    response = await fetchImpl(getEduAiCompletionUrl(), {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        messages: [{ id: randomUUID(), role: "user", content: userMessage }],
-        systemPrompt: GRADE_SYSTEM_PROMPT,
-        model,
-        temperature: GRADE_TEMPERATURE,
-        streaming: false,
-        routingContext: { feature: "tutor", jobType: "interactive" },
-      }),
-      signal: AbortSignal.timeout(GRADE_TIMEOUT_MS),
-    });
-  } catch (error) {
-    logGradeFetchFailure(error);
-    throw gradeFailure("GRADE_UNAVAILABLE", 503);
+  for (let attempt = 1; attempt <= GRADE_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      response = await fetchImpl(getEduAiCompletionUrl(), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          messages: [{ id: randomUUID(), role: "user", content: userMessage }],
+          systemPrompt: GRADE_SYSTEM_PROMPT,
+          model,
+          temperature: GRADE_TEMPERATURE,
+          streaming: false,
+          routingContext: { feature: "tutor", jobType: "interactive" },
+        }),
+        signal,
+      });
+    } catch (error) {
+      logGradeFetchFailure(error);
+      throw gradeFailure("GRADE_UNAVAILABLE", 503);
+    }
+
+    if (response.ok) break;
+    const failure = await coreGradeFailure(response);
+    const retryable =
+      isRetryableGradeStatus(failure.status, failure.errorText) && attempt < GRADE_MAX_ATTEMPTS;
+    if (!retryable) throw failure;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 
-  if (!response.ok) await throwCoreGradeFailure(response);
   let data;
   try {
     data = await response.json();
@@ -213,6 +292,7 @@ export async function evaluateWrittenAnswer(activity, payload, options = {}) {
   const raw = await requestWrittenGrade(userMessage, {
     cookie: options.cookie ?? "",
     fetchImpl: options.fetchImpl ?? fetch,
+    retryDelayMs: options.retryDelayMs,
   });
   return parseWrittenGrade(raw);
 }

@@ -65,6 +65,19 @@ vi.mock("../../src/services/activityAnalytics.js", () => ({
   resyncSubmissionMetrics: (...args) => resyncSubmissionMetrics(...args),
 }));
 
+// Grading resolves its model through the admin policy and checks the provider
+// key gate against Core's catalog; both touch the database, so stub them here.
+// Defaults keep the stock behavior: policy allows the default model and Core
+// holds a deployment key for its provider.
+vi.mock("../../src/services/aiModelPolicy.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    resolveTutorModelSelection: vi.fn(async (requested) => requested || "google:gemini-2.5-flash"),
+    loadProvidersWithCoreKey: vi.fn(async () => new Set(["google"])),
+  };
+});
+
 const { default: activityRoutes } = await import("../../src/routes/activities.js");
 const { resetWrittenGradeAdmissionForTests, MAX_GRADED_ATTEMPTS_PER_ACTIVITY } =
   await import("../../src/services/writtenGradeAdmission.js");

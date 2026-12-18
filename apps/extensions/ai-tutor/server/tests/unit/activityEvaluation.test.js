@@ -11,6 +11,23 @@ import {
   writtenAnswerNeedsModel,
 } from "../../src/services/activityEvaluation.js";
 
+// Grading resolves its model through the admin policy and checks the provider
+// key gate against Core's catalog; both touch the database, so stub them here.
+// Defaults keep the stock behavior: policy allows the default model and Core
+// holds a deployment key for its provider.
+const mockResolveTutorModelSelection = vi.fn(
+  async (requested) => requested || "google:gemini-2.5-flash",
+);
+const mockLoadProvidersWithCoreKey = vi.fn(async () => new Set(["google"]));
+vi.mock("../../src/services/aiModelPolicy.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    resolveTutorModelSelection: (...args) => mockResolveTutorModelSelection(...args),
+    loadProvidersWithCoreKey: (...args) => mockLoadProvidersWithCoreKey(...args),
+  };
+});
+
 describe("evaluateQuestion", () => {
   // ── MCQ: answer stored as raw number ──────────────────────────────
 
@@ -180,6 +197,8 @@ describe("evaluateWrittenAnswer", () => {
         { cookie: "sid=1", fetchImpl: limited },
       ),
     ).rejects.toMatchObject({ code: "RATE_LIMITED", status: 429, retryAfter: 30 });
+    // Core's own rate-limit window outlasts the bounded backoff, so it is never retried.
+    expect(limited).toHaveBeenCalledTimes(1);
 
     const expired = vi.fn(async () => ({
       ok: false,
@@ -194,6 +213,103 @@ describe("evaluateWrittenAnswer", () => {
         { cookie: "sid=1", fetchImpl: expired },
       ),
     ).rejects.toMatchObject({ code: "GRADE_UNAVAILABLE", status: 401 });
+  });
+
+  it("retries a transient Core 503 once and grades on the second attempt", async () => {
+    const flaky = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        headers: { get: () => null },
+        text: async () => "upstream unavailable",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ content: JSON.stringify({ isCorrect: true }) }),
+      });
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl: flaky, retryDelayMs: 0 },
+      ),
+    ).resolves.toEqual({ isCorrect: true });
+    expect(flaky).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after one retry when Core stays unavailable", async () => {
+    const down = vi.fn(async () => ({
+      ok: false,
+      status: 503,
+      headers: { get: () => null },
+      text: async () => "upstream unavailable",
+    }));
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl: down, retryDelayMs: 0 },
+      ),
+    ).rejects.toMatchObject({ code: "GRADE_UNAVAILABLE", status: 503 });
+    expect(down).toHaveBeenCalledTimes(2);
+  });
+
+  it("requests the model the admin policy allows, not the raw env default", async () => {
+    mockResolveTutorModelSelection.mockResolvedValueOnce("vllm:ubc-llama");
+    const fetchImpl = gradeFetch({ isCorrect: true });
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl },
+      ),
+    ).resolves.toEqual({ isCorrect: true });
+    const [, request] = fetchImpl.mock.calls[0];
+    expect(JSON.parse(request.body).model).toBe("vllm:ubc-llama");
+  });
+
+  it("treats a policy-disallowed model as unavailable and never calls Core", async () => {
+    const forbidden = new Error("Selected tutor model is not allowed");
+    forbidden.status = 403;
+    mockResolveTutorModelSelection.mockRejectedValueOnce(forbidden);
+    const fetchImpl = vi.fn();
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: "GRADE_UNAVAILABLE", status: 503 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("refuses a key-requiring provider Core does not hold a key for", async () => {
+    mockResolveTutorModelSelection.mockResolvedValueOnce("openai:gpt-4o");
+    mockLoadProvidersWithCoreKey.mockResolvedValueOnce(new Set(["google"]));
+    const fetchImpl = vi.fn();
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: "GRADE_UNAVAILABLE", status: 400 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("reports a Core catalog outage as unavailable, not a missing key", async () => {
+    mockResolveTutorModelSelection.mockResolvedValueOnce("openai:gpt-4o");
+    mockLoadProvidersWithCoreKey.mockResolvedValueOnce(null);
+    const fetchImpl = vi.fn();
+    await expect(
+      evaluateWrittenAnswer(
+        activity,
+        { answerText: "the base case" },
+        { cookie: "sid=1", fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: "GRADE_UNAVAILABLE", status: 503 });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("leaves a written answer with no model key ungraded and does not call Core", async () => {
