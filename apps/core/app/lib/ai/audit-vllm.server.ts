@@ -19,6 +19,8 @@ export async function auditInventory(inventory: Inventory) {
   )
     return inventory.models;
   const key = process.env.VLLM_API_KEY?.trim();
+  // A media denial is conclusive even when a separate probe times out.
+  const imageDenied = new Set<string>();
   const conflicts = new Set<string>();
   const metadata = new Map<string, LiteLlmCapabilities[]>();
   const results = new Map<string, VerifiedCapabilities[]>();
@@ -44,6 +46,7 @@ export async function auditInventory(inventory: Inventory) {
         }
         const probe = await checkModel(base, key, id, undefined, mode);
         if (probe.reason === "Deployment mode conflicts with reviewed card") conflicts.add(id);
+        if (probe.type === "CHAT" && probe.image === false) imageDenied.add(id);
         if (probe.review || !probe.type || probe.streaming == null) continue;
         const rows = results.get(id) ?? [];
         rows.push({
@@ -62,9 +65,21 @@ export async function auditInventory(inventory: Inventory) {
     const hosts = inventory.servers.filter((server) => server.models.includes(model.id));
     const fields = commonCapabilities(metadata.get(model.id) ?? []);
     // Do not apply chat metadata over a conflicting or partially verified type.
-    if (rows?.length && (rows.length !== hosts.length || rows.some((r) => r.type !== rows[0].type)))
-      return model;
-    if (!rows?.length) return Object.keys(fields).length ? { ...model, metadata: fields } : model;
+    if (rows?.length && rows.some((r) => r.type !== rows[0].type)) return model;
+    if (imageDenied.has(model.id)) fields.supportsImages = false;
+    if (rows?.length && rows.length !== hosts.length) {
+      return fields.supportsImages === false
+        ? { ...model, metadata: { supportsImages: false } }
+        : model;
+    }
+    // Without a confirmed type, return only the proxy fields. Reconciliation
+    // may use them for an existing CHAT entry but cannot create or retype one.
+    if (!rows?.length) {
+      // Proxy metadata alone cannot establish vision. Preserve an unknown
+      // result instead of enabling routing after a timeout or malformed reply.
+      if (fields.supportsImages === true) delete fields.supportsImages;
+      return Object.keys(fields).length ? { ...model, metadata: fields } : model;
+    }
     const chatFields = rows[0].type === "CHAT" ? fields : undefined;
     return {
       ...model,

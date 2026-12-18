@@ -253,6 +253,8 @@ describe("AiModelsAdminView", () => {
 
       await waitFor(() => {
         expect(consoleError).toHaveBeenCalledWith("Failed to save model:", expect.any(Error));
+        expect(screen.getByRole("alert")).toHaveTextContent("Could not save the model");
+        expect(screen.getByLabelText("Model ID")).toHaveValue("new-model");
       });
       expect(screen.getByRole("heading", { name: "Create Model" })).toBeInTheDocument();
 
@@ -733,6 +735,82 @@ describe("AiModelsAdminView", () => {
       await waitFor(() => {
         expect(screen.getByText("Ollama unreachable")).toBeInTheDocument();
       });
+    });
+
+    // Diagnostic rows can accompany an HTTP error. Keep the responding host
+    // visible and leave the catalogue unfiltered until a complete read succeeds.
+    it("retains per-server diagnostics on a failed sync response", async () => {
+      global.fetch = vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: "Fleet unavailable",
+            servers: [
+              { serverId: "cmps02", models: [model.modelId] },
+              { serverId: "cmps03", models: [], error: "HTTP 503" },
+            ],
+          },
+          { status: 503 },
+        ),
+      );
+      renderView({
+        providers: [vllmProvider],
+        models: [{ ...model, provider: vllmProvider, providerId: vllmProvider.id }],
+      });
+      fireEvent.click(screen.getByRole("button", { name: /sync vllm models/i }));
+      expect(await screen.findByText("Fleet unavailable")).toBeInTheDocument();
+      expect(screen.getByText(/cmps03: HTTP 503/)).toBeInTheDocument();
+      expect(screen.getByText("Server: cmps02")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Show models not hosted on the fleet")).toBeNull();
+    });
+
+    it("keeps aliases with different capitalization distinct", async () => {
+      global.fetch = vi.fn().mockResolvedValue(
+        Response.json({
+          servers: [{ serverId: "cmps03", models: ["GPT-TEST"] }],
+        }),
+      );
+      renderView({
+        providers: [vllmProvider],
+        fleetServers: [{ id: "cmps03", baseUrl: "http://cmps03", jobTypes: [], models: [] }],
+        models: [{ ...model, provider: vllmProvider, providerId: vllmProvider.id }],
+      });
+      const show = await screen.findByLabelText("Show models not hosted on the fleet");
+      expect(screen.queryByText("gpt-test")).toBeNull();
+      fireEvent.click(show);
+      expect(screen.getByText("Not hosted")).toBeInTheDocument();
+    });
+
+    // A healthy host can still report usable-looking results during an outage.
+    // The admin must be able to see them without creating or patching any row.
+    it("pauses both writes when an explicit sync reports an offline host", async () => {
+      const onCreateModel = vi.fn();
+      const onUpdateModel = vi.fn();
+      vi.mocked(fetchModelsByProvider).mockClear();
+      global.fetch = vi.fn().mockResolvedValue(
+        Response.json({
+          servers: [
+            { serverId: "cmps02", models: ["shared"] },
+            { serverId: "cmps03", models: [], error: "HTTP 503" },
+          ],
+          models: [
+            {
+              id: "shared",
+              capabilities: {
+                type: "CHAT",
+                supportsStreaming: true,
+                supportsImages: true,
+                supportsVideoInput: true,
+              },
+            },
+          ],
+        }),
+      );
+      renderView({ providers: [vllmProvider], onCreateModel, onUpdateModel });
+      fireEvent.click(screen.getByRole("button", { name: /sync vllm models/i }));
+      expect(await screen.findByText(/Sync paused/)).toBeInTheDocument();
+      expect(fetchModelsByProvider).not.toHaveBeenCalled();
+      expect(onCreateModel).not.toHaveBeenCalled();
+      expect(onUpdateModel).not.toHaveBeenCalled();
     });
 
     it("syncs discovered vLLM models and shows the result message", async () => {

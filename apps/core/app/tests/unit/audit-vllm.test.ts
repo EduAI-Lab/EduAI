@@ -58,6 +58,45 @@ it("requires evidence for each replica and keeps disabled video separate from un
   expect(await auditInventory(inventory)).toEqual(inventory.models);
 });
 
+// A positive proxy flag cannot override a rejected image or stand in for
+// a missing probe result when video or streaming verification fails.
+it.each([false, null])(
+  "keeps vision conservative after an incomplete audit (%s)",
+  async (image) => {
+    vi.stubEnv("VLLM_API_KEY", "test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () =>
+        Response.json({
+          data: [
+            {
+              model_name: "shared",
+              model_info: { supports_vision: true, supports_reasoning: true },
+            },
+          ],
+        }),
+      ),
+    );
+    vi.mocked(checkModel).mockResolvedValue({
+      type: "CHAT",
+      streaming: true,
+      image,
+      video: null,
+      review: true,
+    });
+    const result = await auditInventory({
+      ok: true,
+      baseUrl: "http://a",
+      models: [{ id: "shared", owned_by: undefined, created: undefined }],
+      servers: ["a", "b"].map((serverId) => ({ serverId, models: ["shared"], error: undefined })),
+    });
+    expect(result[0]).not.toHaveProperty("capabilities");
+    expect(result[0]).toHaveProperty("metadata.supportsReasoning", true);
+    if (image === false) expect(result[0]).toHaveProperty("metadata.supportsImages", false);
+    else expect(result[0]).not.toHaveProperty("metadata.supportsImages");
+  },
+);
+
 // An unavailable host can hold a second copy of any advertised model.
 it("returns discovery only when a replica is unavailable", async () => {
   vi.stubEnv("VLLM_API_KEY", "test");

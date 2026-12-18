@@ -184,7 +184,9 @@ export async function syncLocalModels(
 }
 
 /**
- * Reconcile only verified vLLM entries through the existing admin create/patch APIs.
+ * Reconcile one audited inventory through the admin create and patch APIs.
+ * A metadata-only update to an existing chat model can count as both updated
+ * and needing review. A failed write leaves earlier successful writes intact.
  * Preserve operator-managed fields. Only embeddings must leave the chat routing pool.
  */
 export async function reconcileVllmModels(

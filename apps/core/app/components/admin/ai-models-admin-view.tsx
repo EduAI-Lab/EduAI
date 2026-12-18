@@ -97,6 +97,11 @@ export type AiModelsAdminViewProps = {
   onSaveFleetConfig: (servers: FleetServerConfig[]) => Promise<FleetServerConfig[]>;
 };
 
+/**
+ * The admin route supplies the saved catalogue and mutation handlers. Opening
+ * the page only reads fleet locations. Explicit sync may issue inference probes
+ * and write through the admin APIs, which independently check permissions.
+ */
 export function AiModelsAdminView({
   providers,
   providersTotal,
@@ -136,6 +141,7 @@ export function AiModelsAdminView({
   fleetConfigError,
   onSaveFleetConfig,
 }: AiModelsAdminViewProps) {
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [modelDialogOpen, setModelDialogOpen] = useState(false);
   const [providerDialogOpen, setProviderDialogOpen] = useState(false);
   const [editingModel, setEditingModel] = useState<AIModel | null>(null);
@@ -149,6 +155,7 @@ export function AiModelsAdminView({
   // Missing from one server is insufficient. Only a complete live snapshot can
   // exclude saved vLLM entries, never static assignments or connection-test data.
   const completeInventory =
+    !inventoryError &&
     !!inventory?.length &&
     fleetServers.length > 0 &&
     inventory.every((server) => !server.error) &&
@@ -173,11 +180,12 @@ export function AiModelsAdminView({
       .then(async (res) => {
         const data: VllmModelsResponse = await res.json();
         if (controller.signal.aborted || current !== generation.current) return;
+        // A failed response can still identify reachable hosts and failed peers.
+        if (Array.isArray(data.servers)) setInventory(data.servers);
         if (!res.ok || !Array.isArray(data.servers)) {
           setInventoryError(data.error || "Unable to load vLLM server locations.");
           return;
         }
-        setInventory(data.servers);
       })
       .catch(() => {
         if (!controller.signal.aborted && current === generation.current)
@@ -258,6 +266,8 @@ export function AiModelsAdminView({
       setFetchingVllmModels(true);
       setVllmError(null);
       setVllmFetched(false);
+      let responseServers: Inventory[] = [];
+      let inventoryReceived = false;
       try {
         const res = await fetch(
           "/api/vllm-models",
@@ -276,6 +286,7 @@ export function AiModelsAdminView({
             `Invalid response from server (HTTP ${res.status}). Restart dev server if /api/vllm-models is missing.`,
           );
         }
+        if (Array.isArray(data.servers)) responseServers = data.servers;
         if (!res.ok) {
           const err = new Error(
             data.error ?? `Failed to fetch vLLM models (HTTP ${res.status})`,
@@ -285,7 +296,8 @@ export function AiModelsAdminView({
         }
         const discovered = data.models ?? [];
         if (current !== generation.current) return;
-        setInventory(data.servers ?? []);
+        inventoryReceived = true;
+        setInventory(responseServers);
         setVllmModels(discovered);
 
         if (options?.autoRegister && vllmProvider) {
@@ -319,8 +331,13 @@ export function AiModelsAdminView({
         } else {
           setVllmError(message);
         }
-        setInventory([]);
-        setVllmModels([]);
+        // A registry read can fail after a successful discovery. Keep that
+        // snapshot. On discovery failure, retain host diagnostics only.
+        if (!inventoryReceived) {
+          setInventory(responseServers);
+          setInventoryError("Incomplete discovery. Hosting filters are paused.");
+          setVllmModels([]);
+        }
       } finally {
         setFetchingVllmModels(false);
         setVllmFetched(true);
@@ -352,6 +369,7 @@ export function AiModelsAdminView({
   }, [handleFetchVllmModels, vllmProvider]);
 
   const handleModelDialogChange = useCallback((open: boolean) => {
+    setSaveError(null);
     setModelDialogOpen(open);
     if (!open) {
       setOllamaModels([]);
@@ -378,6 +396,7 @@ export function AiModelsAdminView({
   };
 
   const handleModelSubmit = async (data: ModelFormData) => {
+    setSaveError(null);
     try {
       if (editingModel) {
         await onUpdateModel(editingModel.id, data);
@@ -387,6 +406,8 @@ export function AiModelsAdminView({
       setModelDialogOpen(false);
       setEditingModel(null);
     } catch (err) {
+      // Keep the draft visible and avoid rendering raw provider or database errors.
+      setSaveError("Could not save the model. Check the field values and try again.");
       console.error("Failed to save model:", err);
     }
   };
@@ -468,7 +489,7 @@ export function AiModelsAdminView({
   const fleetModelLocations = useMemo(() => {
     const locations = new Map<string, Set<string>>();
     const addLocation = (serverId: string, modelId: string) => {
-      const key = `vllm:${modelId.toLowerCase()}`;
+      const key = `vllm:${modelId}`;
       const serverIds = locations.get(key) ?? new Set<string>();
       serverIds.add(serverId);
       locations.set(key, serverIds);
@@ -678,7 +699,7 @@ export function AiModelsAdminView({
                           : models.filter(
                               (model) =>
                                 model.provider.name !== "vllm" ||
-                                fleetModelLocations[`vllm:${model.modelId.toLowerCase()}`]?.length,
+                                fleetModelLocations[`vllm:${model.modelId}`]?.length,
                             )
                       }
                       fleetModelLocations={fleetModelLocations}
@@ -760,6 +781,7 @@ export function AiModelsAdminView({
 
       <ModelFormDialog
         open={modelDialogOpen}
+        saveError={saveError}
         onOpenChange={handleModelDialogChange}
         model={editingModel}
         providers={providers}

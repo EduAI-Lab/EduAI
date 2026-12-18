@@ -106,6 +106,10 @@ const formatRouterTier = (tier: AIModel["routerTier"]) => {
   return tier.replace("TIER_", "Tier ");
 };
 
+/**
+ * Render one page of saved models. Hosting is independent of activation and
+ * routing. Only label a missing location when discovery covered every server.
+ */
 export function AIModelsTable({
   models,
   completeInventory = false,
@@ -142,7 +146,7 @@ export function AIModelsTable({
             const open = expanded === model.id;
             const location =
               model.provider.name === "vllm"
-                ? fleetModelLocations[`vllm:${model.modelId.toLowerCase()}`]
+                ? fleetModelLocations[`vllm:${model.modelId}`]
                 : undefined;
             const count = capabilityLabels.filter(([key]) => model[key]).length;
             return (

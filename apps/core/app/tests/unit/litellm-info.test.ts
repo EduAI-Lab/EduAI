@@ -1,6 +1,11 @@
 // Exercise the metadata boundary without contacting a live proxy or sending a real key.
 import { expect, it, afterEach, vi } from "vitest";
-import { commonCapabilities, parseModelInfo, readModelInfo } from "~/lib/ai/litellm-info.server";
+import {
+  commonCapabilities,
+  deploymentMode,
+  parseModelInfo,
+  readModelInfo,
+} from "~/lib/ai/litellm-info.server";
 import { buildVllmModelCreatePayload, reconcileVllmModels } from "~/lib/ai/local-model-sync";
 import { CreateAIModelSchema, UpdateAIModelSchema } from "~/lib/ai/schemas";
 import type { AIModel } from "~/types/ai";
@@ -29,6 +34,18 @@ const expected = {
   contextWindowTokens: 262144,
   supportsAudioInput: false,
 };
+
+// A proxy can route one public alias to multiple underlying deployments.
+it("rejects ambiguous types and unsupported parallel tool claims", () => {
+  expect(deploymentMode([{ mode: "chat" }, { mode: "embedding" }])).toBe("conflict");
+  expect(deploymentMode([{ mode: "chat" }, {}])).toBe("conflict");
+  expect(deploymentMode([{ mode: "chat" }, { mode: "chat" }])).toBe("chat");
+  expect(commonCapabilities([{ supportsParallelTools: true }])).toEqual({});
+  expect(commonCapabilities([{ supportsTools: false, supportsParallelTools: true }])).toEqual({
+    supportsTools: false,
+    supportsParallelTools: false,
+  });
+});
 
 it("keeps only seven known fields and uses the least capable deployment", () => {
   const grouped = parseModelInfo({ data: [row, row, { ...row, model_name: "other" }] });

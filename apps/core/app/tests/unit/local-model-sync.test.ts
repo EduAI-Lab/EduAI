@@ -194,6 +194,27 @@ describe("verified fleet sync", () => {
     expect(create).toHaveBeenCalledOnce();
     expect(patch).not.toHaveBeenCalled();
   });
+  // Sync writes models individually. A failed alias must not block the rest
+  // of the fleet, and an inconclusive probe must not reclassify a saved row.
+  it("reports failed writes separately from metadata-only updates", async () => {
+    const create = vi.fn().mockRejectedValueOnce(new Error("registration failed"));
+    const patch = vi.fn();
+    const result = await reconcileVllmModels(
+      [existingModel],
+      providerId,
+      [
+        { id: "unavailable", capabilities: caps },
+        { id: existingModel.modelId, metadata: { supportsReasoning: true } },
+      ],
+      create,
+      patch,
+    );
+    expect(patch).toHaveBeenCalledExactlyOnceWith(existingModel.id, { supportsReasoning: true });
+    expect(result).toContain("1 updated");
+    expect(result).toContain("Needs review: " + existingModel.modelId);
+    expect(result).toContain("Failed: unavailable");
+  });
+
   it("preserves chat tools and routing tiers", async () => {
     const patch = vi.fn();
     const chat = {

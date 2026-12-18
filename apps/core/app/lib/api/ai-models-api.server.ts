@@ -102,7 +102,8 @@ export async function handleAiModelsApiRequest(request: Request) {
         where.AND = {
           OR: [
             { provider: { name: { not: "vllm" } } },
-            { modelId: { in: ids, mode: "insensitive" } },
+            // Match the exact served alias used for sync and routing. Free-text search stays case-insensitive.
+            { modelId: { in: ids } },
           ],
         };
       }
@@ -118,7 +119,8 @@ export async function handleAiModelsApiRequest(request: Request) {
         prisma.aIModel.findMany({
           where,
           include: { provider: true },
-          orderBy: { name: "asc" },
+          // The registry can contain multiple aliases with the same display name.
+          orderBy: [{ name: "asc" }, { id: "asc" }],
           skip: pagination.skip,
           take: pagination.take,
         }),

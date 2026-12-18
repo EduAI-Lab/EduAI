@@ -501,6 +501,33 @@ it("edits capability flags and context independently of the output limit", () =>
   });
 });
 
+// Native validation can be bypassed by programmatic submit. Both paths must
+// reject invalid limits while allowing administrators to clear saved overrides.
+it.each(["0", "-1", "1.5", "2147483648"])("blocks invalid token limits %s", (raw) => {
+  const onSubmit = vi.fn();
+  render(
+    <ModelFormDialog
+      open
+      onOpenChange={vi.fn()}
+      onSubmit={onSubmit}
+      providers={[baseProvider]}
+      model={baseModel}
+    />,
+  );
+  const save = screen.getByRole("button", { name: "Update Model" });
+  for (const label of ["Max Request Tokens", "Context window (tokens)"]) {
+    const input = screen.getByLabelText(label);
+    fireEvent.change(input, { target: { value: raw } });
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("whole number");
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest("form")!);
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "" } });
+    expect(save).toBeEnabled();
+  }
+});
+
 // Validate changes to either field and allow the exact window boundary.
 it("blocks oversized requests and lets admins clear a saved limit", async () => {
   const onSubmit = vi.fn();

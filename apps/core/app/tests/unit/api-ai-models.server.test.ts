@@ -206,10 +206,7 @@ describe("GET /api/ai-models cloud filter", () => {
     expect(whereOfFirstCount()).toMatchObject({
       OR: expect.any(Array),
       AND: {
-        OR: [
-          { provider: { name: { not: "vllm" } } },
-          { modelId: { in: ["qwen4"], mode: "insensitive" } },
-        ],
+        OR: [{ provider: { name: { not: "vllm" } } }, { modelId: { in: ["qwen4"] } }],
       },
     });
   });

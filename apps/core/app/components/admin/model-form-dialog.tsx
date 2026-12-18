@@ -75,14 +75,21 @@ export interface ModelFormDialogProps {
   onFetchVllmModels?: () => void;
   vllmFetched?: boolean;
   syncMessage?: string | null;
+  saveError?: string | null;
 }
 
+/**
+ * Edit a registry entry without converting an unreported capability to false.
+ * Optional switches look off when unknown, but their values remain absent
+ * from the JSON request until the administrator changes them.
+ */
 export function ModelFormDialog({
   open,
   onOpenChange,
   model,
   providers,
   onSubmit,
+  saveError,
   ollamaModels = [],
   fetchingOllamaModels = false,
   ollamaError = null,
@@ -283,13 +290,23 @@ export function ModelFormDialog({
   };
 
   // Recheck both directions so reducing the window never silently truncates an existing limit.
-  const exceedsWindow =
-    Boolean(formData.contextWindowTokens) &&
-    Number(formData.maxTokens) > Number(formData.contextWindowTokens);
+  // Native number validation does not cover programmatic form submission.
+  // Blank fields clear overrides. Mirror the API's positive PostgreSQL Int range.
+  const validLimit = (raw: string) =>
+    raw === "" || (Number.isInteger(Number(raw)) && Number(raw) >= 1 && Number(raw) <= 2147483647);
+  const invalidWindow = !validLimit(formData.contextWindowTokens);
+  const requestError = !validLimit(formData.maxTokens)
+    ? "Max Request Tokens must be a whole number from 1 to 2,147,483,647."
+    : !invalidWindow &&
+        formData.contextWindowTokens &&
+        Number(formData.maxTokens) > Number(formData.contextWindowTokens)
+      ? `Max Request Tokens cannot exceed the context window (${formData.contextWindowTokens} tokens).`
+      : null;
+  const invalidLimits = invalidWindow || Boolean(requestError);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (exceedsWindow) return;
+    if (invalidLimits) return;
     onSubmit({
       ...formData,
       contextWindowTokens: formData.contextWindowTokens
@@ -582,16 +599,15 @@ export function ModelFormDialog({
                   type="number"
                   min={1}
                   max={formData.contextWindowTokens || 2147483647}
-                  aria-invalid={exceedsWindow}
-                  aria-describedby={exceedsWindow ? "request-limit-error" : undefined}
+                  aria-invalid={Boolean(requestError)}
+                  aria-describedby={requestError ? "request-limit-error" : undefined}
                   value={formData.maxTokens}
                   onChange={(e) => setFormData({ ...formData, maxTokens: e.target.value })}
                   placeholder="Optional"
                 />
-                {exceedsWindow && (
+                {requestError && (
                   <p id="request-limit-error" role="alert" className="text-xs text-destructive">
-                    Max Request Tokens cannot exceed the context window (
-                    {formData.contextWindowTokens} tokens).
+                    {requestError}
                   </p>
                 )}
               </div>
@@ -628,12 +644,19 @@ export function ModelFormDialog({
                   min={1}
                   max={2147483647}
                   step={1}
+                  aria-invalid={invalidWindow}
+                  aria-describedby={invalidWindow ? "window-error" : undefined}
                   value={formData.contextWindowTokens}
                   placeholder="Unknown"
                   onChange={(e) =>
                     setFormData({ ...formData, contextWindowTokens: e.target.value })
                   }
                 />
+                {invalidWindow && (
+                  <p id="window-error" role="alert" className="text-xs text-destructive">
+                    Context window must be a whole number from 1 to 2,147,483,647.
+                  </p>
+                )}
               </div>
               <div className="col-span-2 space-y-2">
                 <Label htmlFor="contextFillRatio">Context Fill Ratio</Label>
@@ -730,6 +753,11 @@ export function ModelFormDialog({
             </fieldset>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background px-3 py-3 sm:px-6">
+            {saveError && (
+              <p role="alert" className="w-full text-sm text-destructive">
+                {saveError}
+              </p>
+            )}
             <Switch
               id="isActive"
               checked={formData.isActive}
@@ -741,7 +769,7 @@ export function ModelFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={exceedsWindow}>
+            <Button type="submit" disabled={invalidLimits}>
               {model ? "Update" : "Create"} Model
             </Button>
           </div>

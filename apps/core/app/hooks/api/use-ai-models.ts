@@ -130,30 +130,38 @@ export function useAiModels() {
 }
 
 /**
- * Fetch every model belonging to one provider (#1041).
- *
- * Local-model sync must dedupe against the provider's full set; the paged list
- * the table holds would make it recreate models that already exist.
+ * Fetch every saved entry for a provider in pages of up to 200 (#1041). Do not apply the
+ * table's hosting filter here. A returning alias needs its existing database ID
+ * so sync can preserve activation, pricing and routing settings.
  */
 export async function fetchModelsByProvider(providerId: string): Promise<AIModel[]> {
-  const params = new URLSearchParams({ providerId, page: "1", pageSize: "200" });
-  const response = await apiFetch<PaginatedResponse<AIModel>>(`/api/ai-models?${params}`);
-  return response.data;
+  return fetchAllModels(providerId);
 }
 
-/** Fetch the complete model list for the Auto configuration dialog. */
-export async function fetchAllModels(): Promise<AIModel[]> {
+/** Read the full registry for routing or sync. Reject incomplete scans before any writes. */
+export async function fetchAllModels(providerId?: string): Promise<AIModel[]> {
+  const seen = new Set<string>();
   const models: AIModel[] = [];
   let page = 1;
   let total = 0;
 
   do {
     const params = new URLSearchParams({ page: String(page), pageSize: "200" });
+    if (providerId) params.set("providerId", providerId);
     const response = await apiFetch<PaginatedResponse<AIModel>>(`/api/ai-models?${params}`);
+    // Rows can shift between pages during concurrent admin changes. Treat a
+    // duplicate, a changed count or a premature empty page as an incomplete scan.
+    for (const row of response.data) seen.add(row.id);
+    if (
+      (page > 1 && total !== response.total) ||
+      seen.size !== models.length + response.data.length ||
+      (response.data.length === 0 && models.length < response.total)
+    ) {
+      throw new Error("The model registry changed while loading. Please retry.");
+    }
     models.push(...response.data);
     total = response.total;
     page++;
-    if (response.data.length === 0) break;
   } while (models.length < total);
 
   return models;
