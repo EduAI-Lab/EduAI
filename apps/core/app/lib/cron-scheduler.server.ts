@@ -63,10 +63,16 @@ function scheduleOne(
   getTaskScheduleMap().set(jobName, schedule);
 }
 
-/** Refresh schedules from the database in the dedicated cron worker only. */
-export async function refreshCronSchedules(): Promise<void> {
+/**
+ * Refresh schedules and dispatch manual requests in a dedicated worker.
+ * The full worker omits onlyJob. The development worker must use the same scope
+ * for both paths so a manual request cannot bypass its scheduled-job filter.
+ * Keep the scope fixed for the process lifetime. Skipping a job here does not
+ * stop a task that an earlier call already registered.
+ */
+export async function refreshCronSchedules(onlyJob?: "ai-status-probe"): Promise<void> {
   try {
-    await dispatchManualCronRuns();
+    await dispatchManualCronRuns(onlyJob);
   } catch (err) {
     console.error("[cron] Failed to dispatch manual runs:", redactErrorForConsole(err));
   }
@@ -75,6 +81,7 @@ export async function refreshCronSchedules(): Promise<void> {
   const schedules = getTaskScheduleMap();
 
   for (const job of KNOWN_CRON_JOBS) {
+    if (onlyJob && job.name !== onlyJob) continue;
     if (!job.script && job.execution !== "CORE") continue;
     const schedule = overrideMap.get(job.name) ?? job.schedule;
     if (schedules.get(job.name) === schedule) continue;
