@@ -109,7 +109,7 @@ interface PendingRunRow {
  * would pass even if the predicate were `WHERE false`, which is exactly how a
  * filter that matched zero rows in production survived review.
  */
-function applyClaimFilter(sql: string, rows: PendingRunRow[]): PendingRunRow[] {
+function applyClaimFilter(sql: string, rows: PendingRunRow[], args: unknown[]): PendingRunRow[] {
   const where = /WHERE (.+?) ORDER BY/.exec(sql)?.[1];
   if (!where) throw new Error(`manual-dispatch query has no WHERE clause: ${sql}`);
 
@@ -128,6 +128,13 @@ function applyClaimFilter(sql: string, rows: PendingRunRow[]): PendingRunRow[] {
       matched = matched.filter((row) => allowed.has(row.triggerSource));
       continue;
     }
+    if (condition === '( ::text IS NULL OR "jobName" = )') {
+      // Prisma passes the template first, then binds the scope twice. A null
+      // scope must preserve every eligible job for the full worker.
+      expect(args[1]).toBe(args[2]);
+      if (args[1] !== null) matched = matched.filter((row) => row.jobName === args[2]);
+      continue;
+    }
     // Unmodelled predicates are a test failure, not a silent pass: any change to
     // the claim filter has to be reflected here deliberately.
     throw new Error(`unsupported predicate in manual-dispatch query: ${condition}`);
@@ -139,7 +146,7 @@ function seedPendingRuns(rows: PendingRunRow[]): void {
   mockQueryRaw.mockImplementation((...args: unknown[]) => {
     const sql = sqlTextOf(args);
     const isClaimQuery = sql.includes("FROM cron_job_runs") && sql.includes('"triggerSource" IN (');
-    return Promise.resolve(isClaimQuery ? applyClaimFilter(sql, rows) : []);
+    return Promise.resolve(isClaimQuery ? applyClaimFilter(sql, rows, args) : []);
   });
 }
 
@@ -912,6 +919,13 @@ describe("dispatchManualCronRuns", () => {
     status: "RUNNING",
     triggerSource: "ADMIN_UI",
   };
+
+  it("leaves unrelated manual runs for the full worker", async () => {
+    seedPendingRuns([coreRun]);
+    await dispatchManualCronRuns("ai-status-probe");
+    expect(wasClaimed(coreRun.id)).toBe(false);
+    expect(mockNotifyExpiringApiKeys).not.toHaveBeenCalled();
+  });
 
   // dispatchManualCronRuns calls triggerCronJobAsync as a same-module call,
   // which cannot be spied on cleanly. Assert the observable behaviour

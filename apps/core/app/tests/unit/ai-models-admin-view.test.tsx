@@ -62,7 +62,7 @@ function renderView(overrides: Partial<React.ComponentProps<typeof AiModelsAdmin
   const onModelSearchChange = vi.fn();
   const onModelProviderIdChange = vi.fn();
   const onModelsPaginationChange = vi.fn();
-  render(
+  const view = (props: typeof overrides) => (
     <MemoryRouter>
       <AiModelsAdminView
         providers={[provider]}
@@ -101,11 +101,17 @@ function renderView(overrides: Partial<React.ComponentProps<typeof AiModelsAdmin
         fleetConfigSaving={false}
         fleetConfigError={null}
         onSaveFleetConfig={vi.fn()}
-        {...overrides}
+        {...props}
       />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
-  return { onModelSearchChange, onModelProviderIdChange, onModelsPaginationChange };
+  const { rerender } = render(view(overrides));
+  return {
+    onModelSearchChange,
+    onModelProviderIdChange,
+    onModelsPaginationChange,
+    update: (props: typeof overrides) => rerender(view({ ...overrides, ...props })),
+  };
 }
 
 beforeEach(() => {
@@ -182,7 +188,7 @@ describe("AiModelsAdminView", () => {
 
       // Edit is the first icon button in the model row.
       const row = screen.getByText("Test Model").closest("tr")!;
-      fireEvent.click(within(row).getAllByRole("button")[0]);
+      fireEvent.click(within(row).getByRole("button", { name: "Edit Test Model" }));
 
       expect(screen.getByRole("heading", { name: "Edit Model" })).toBeInTheDocument();
       expect(screen.getByLabelText("Model ID")).toHaveValue("gpt-test");
@@ -216,7 +222,7 @@ describe("AiModelsAdminView", () => {
       renderView({ onUpdateModel });
 
       const row = screen.getByText("Test Model").closest("tr")!;
-      fireEvent.click(within(row).getAllByRole("button")[0]);
+      fireEvent.click(within(row).getByRole("button", { name: "Edit Test Model" }));
       await waitFor(() => {
         expect(screen.getByDisplayValue("gpt-test")).toBeInTheDocument();
       });
@@ -258,7 +264,7 @@ describe("AiModelsAdminView", () => {
       renderView({ onDeleteModel });
 
       const row = screen.getByText("Test Model").closest("tr")!;
-      fireEvent.click(within(row).getAllByRole("button")[1]);
+      fireEvent.click(within(row).getByRole("button", { name: "Delete Test Model" }));
       fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
       await waitFor(() => {
@@ -272,7 +278,7 @@ describe("AiModelsAdminView", () => {
       renderView({ onDeleteModel });
 
       const row = screen.getByText("Test Model").closest("tr")!;
-      fireEvent.click(within(row).getAllByRole("button")[1]);
+      fireEvent.click(within(row).getByRole("button", { name: "Delete Test Model" }));
       fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
       await waitFor(() => {
@@ -511,7 +517,13 @@ describe("AiModelsAdminView", () => {
   });
 
   describe("fleet tab", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
     it("shows the fleet config editor and saves the current server list", async () => {
+      // Loading the table also reads the inventory before the operator opens Servers.
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ servers: [] })));
       const onSaveFleetConfig = vi.fn().mockResolvedValue(undefined);
       renderView({
         fleetServers: [
@@ -545,7 +557,127 @@ describe("AiModelsAdminView", () => {
     });
   });
 
+  it("shows the exact LiteLLM context and distinguishes disabled from unknown", () => {
+    renderView({
+      providers: [vllmProvider],
+      models: [
+        {
+          ...model,
+          provider: vllmProvider,
+          providerId: vllmProvider.id,
+          supportsTools: true,
+          supportsParallelTools: true,
+          supportsStructuredOutput: true,
+          supportsReasoning: true,
+          supportsAudioInput: false,
+          contextWindowTokens: 262144,
+          maxTokens: 512,
+        },
+      ],
+    });
+    const toggle = screen.getByRole("button", { name: "Capabilities for Test Model" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Video input").closest("td")).toHaveAttribute("colspan", "6");
+    expect(screen.getByText("262,144")).toBeInTheDocument();
+    expect(screen.getByText("Audio input").nextElementSibling).toHaveTextContent("No");
+    expect(screen.getByText("Parallel tool calling").nextElementSibling).toHaveTextContent("Yes");
+    expect(screen.getByText("Structured JSON output").nextElementSibling).toHaveTextContent("Yes");
+  });
+
   describe("local model sync", () => {
+    // Only complete inventories can establish absence. Showing old entries must
+    // not edit them, and an outage must restore the full registry automatically.
+    it("hides missing vLLM rows by default and fails open on partial discovery", async () => {
+      const fleet = (id: string) => [{ id, baseUrl: "http://" + id, jobTypes: [], models: [] }];
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({ servers: [{ serverId: "cmps03", models: ["other"] }] }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            servers: [
+              { serverId: "cmps03", models: ["other"] },
+              { serverId: "cmps02", models: [], error: "offline" },
+            ],
+          }),
+        );
+      const onHostedFilterChange = vi.fn();
+      const { update } = renderView({
+        fleetServers: fleet("cmps03"),
+        onHostedFilterChange,
+        models: [{ ...model, provider: vllmProvider, providerId: vllmProvider.id }],
+      });
+      const show = await screen.findByLabelText("Show models not hosted on the fleet");
+      expect(onHostedFilterChange).toHaveBeenLastCalledWith('["other"]');
+      expect(screen.queryByText(model.modelId)).toBeNull();
+      fireEvent.click(show);
+      expect(screen.getByText("Not hosted")).toBeInTheDocument();
+      expect(onHostedFilterChange).toHaveBeenLastCalledWith(null);
+      fireEvent.click(show);
+      update({ fleetServers: [...fleet("cmps03"), ...fleet("cmps02")] });
+      await screen.findByText(/Incomplete vLLM discovery/);
+      expect(screen.getByText(model.modelId)).toBeInTheDocument();
+      expect(screen.queryByText("Not hosted")).toBeNull();
+      expect(onHostedFilterChange).toHaveBeenLastCalledWith(null);
+    });
+
+    it("refreshes after same-size fleet edits and reports failed reads", async () => {
+      const fleet = (id: string) => [{ id, baseUrl: "http://" + id, jobTypes: [], models: [] }];
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({ servers: [{ serverId: "cmps02", models: ["gpt-test"] }] }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({ servers: [{ serverId: "cmps03", models: ["gpt-test"] }] }),
+        )
+        .mockResolvedValueOnce(Response.json({ error: "Fleet unavailable" }, { status: 503 }))
+        .mockRejectedValueOnce(new Error("offline"));
+      const { update } = renderView({
+        fleetServers: fleet("cmps02"),
+        models: [{ ...model, provider: vllmProvider, providerId: vllmProvider.id }],
+      });
+      await screen.findByText(/Server: cmps02/);
+      update({ fleetServers: fleet("cmps03") });
+      await screen.findByText(/Server: cmps03/);
+      expect(screen.queryByText(/Server: cmps02/)).toBeNull();
+      update({ fleetServers: fleet("cmps01") });
+      await screen.findByText("Fleet unavailable");
+      update({ fleetServers: fleet("cmps02") });
+      await screen.findByText(/Unable to load vLLM server locations/);
+    });
+
+    it("uses live locations instead of stale declarations without registering on load", async () => {
+      global.fetch = vi.fn().mockResolvedValue(
+        Response.json({
+          servers: [
+            { serverId: "cmps02", models: ["gpt-test"] },
+            { serverId: "cmps03", models: [] },
+          ],
+        }),
+      );
+      const onCreateModel = vi.fn();
+      renderView({
+        models: [{ ...model, provider: vllmProvider, providerId: vllmProvider.id }],
+        providers: [vllmProvider],
+        fleetServers: [
+          {
+            id: "cmps03",
+            baseUrl: "http://cmps03:8001",
+            jobTypes: ["interactive"],
+            models: ["gpt-test"],
+          },
+        ],
+        onCreateModel,
+      });
+      expect(await screen.findByText(/Server: cmps02/)).toBeInTheDocument();
+      expect(screen.queryByText(/Server: cmps03/)).toBeNull();
+      expect(onCreateModel).not.toHaveBeenCalled();
+    });
+
     const originalFetch = global.fetch;
 
     beforeEach(() => {
@@ -606,7 +738,20 @@ describe("AiModelsAdminView", () => {
     it("syncs discovered vLLM models and shows the result message", async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({ models: [{ id: "qwen-7b", owned_by: "vllm" }] }),
+        json: async () => ({
+          models: [
+            {
+              id: "qwen-7b",
+              owned_by: "vllm",
+              capabilities: {
+                type: "CHAT",
+                supportsStreaming: true,
+                supportsImages: true,
+                supportsVideoInput: true,
+              },
+            },
+          ],
+        }),
       }) as typeof fetch;
       const onCreateModel = vi.fn().mockResolvedValue(undefined);
 
@@ -616,7 +761,11 @@ describe("AiModelsAdminView", () => {
 
       await waitFor(() => {
         expect(onCreateModel).toHaveBeenCalledWith(
-          expect.objectContaining({ modelId: "qwen-7b", providerId: "prov-vllm" }),
+          expect.objectContaining({
+            modelId: "qwen-7b",
+            providerId: "prov-vllm",
+            supportsVideoInput: true,
+          }),
         );
       });
       await waitFor(() => {

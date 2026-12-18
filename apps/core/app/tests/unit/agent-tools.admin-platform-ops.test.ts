@@ -707,6 +707,31 @@ describe("listAdminOllamaModels", () => {
 });
 
 describe("listAdminVllmModels", () => {
+  it("reports the shared fleet inventory including partial outages", async () => {
+    const { resetFleetRegistryCache } = await import("~/lib/ai/routing/fleet/registry");
+    vi.stubEnv("VLLM_API_KEY", "test");
+    vi.stubEnv("VLLM_FLEET_CHAT_URLS", "http://cmps01:8001,http://cmps02:8001,http://cmps03:8001");
+    resetFleetRegistryCache();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(new Response(null, { status: 503 }))
+          .mockResolvedValueOnce(Response.json({ data: [{ id: "27b" }] }))
+          .mockResolvedValueOnce(Response.json({ data: [{ id: "qwen4" }] })),
+      );
+      const result = await listAdminVllmModels(ADMIN);
+      expect(result).toMatchObject({
+        count: 2,
+        models: [{ id: "27b" }, { id: "qwen4" }],
+        servers: [{ error: "HTTP 503" }, { models: ["27b"] }, { models: ["qwen4"] }],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      resetFleetRegistryCache();
+    }
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -737,7 +762,7 @@ describe("listAdminVllmModels", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await listAdminVllmModels(ADMIN);
-    expect(result).toEqual({ error: "VLLM_FETCH_FAILED: 503 Service Unavailable" });
+    expect(result).toEqual({ error: "HTTP 503" });
   });
 
   it("returns a timeout message on AbortError", async () => {
@@ -764,11 +789,11 @@ describe("listAdminVllmModels", () => {
     });
   });
 
-  it("returns the underlying message for other thrown errors", async () => {
+  it("keeps raw transport errors out of chatbot responses", async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error("boom"));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await listAdminVllmModels(ADMIN);
-    expect(result).toMatchObject({ error: "boom" });
+    expect(result).toMatchObject({ error: "Failed to connect to vLLM proxy" });
   });
 });

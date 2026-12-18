@@ -7,8 +7,9 @@ vi.mock("~/lib/auth/server", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));
 
-import { loader } from "~/routes/api/vllm-models";
+import { action, loader } from "~/routes/api/vllm-models";
 import { auth } from "~/lib/auth/server";
+import { resetFleetRegistryCache } from "~/lib/ai/routing/fleet/registry";
 
 function makeArgs() {
   return {
@@ -29,9 +30,26 @@ beforeEach(() => {
 
 afterEach(() => {
   global.fetch = ORIGINAL_FETCH;
+  vi.unstubAllEnvs();
+  resetFleetRegistryCache();
 });
 
 describe("GET /api/vllm-models", () => {
+  it("keeps cmps02 and cmps03 models and reports partial failures without duplicates", async () => {
+    vi.stubEnv("VLLM_API_KEY", "test");
+    vi.stubEnv("VLLM_FLEET_CHAT_URLS", "http://cmps01:8001,http://cmps02:8001,http://cmps03:8001");
+    resetFleetRegistryCache();
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "shared" }, { id: "27b" }] }))
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "shared" }, { id: "qwen4-35b-a3b" }] }));
+    const body = await (await loader(makeArgs())).json();
+    expect(body.models).toEqual([{ id: "shared" }, { id: "27b" }, { id: "qwen4-35b-a3b" }]);
+    expect(body.servers[0].error).toContain("503");
+    expect(body.servers[2].models).toEqual(["shared", "qwen4-35b-a3b"]);
+  });
+
   it("returns 403 for a non-admin", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValue({
       user: { id: "u1", role: "STUDENT" },
@@ -90,4 +108,17 @@ describe("GET /api/vllm-models", () => {
     const body = await res.json();
     expect(body.error).toContain("timeout");
   });
+});
+
+// A background read or non-admin request must never dispatch synthetic inference.
+it("rejects sync without the explicit header or an admin session", async () => {
+  global.fetch = vi.fn();
+  const args = (headers: Record<string, string>) =>
+    ({
+      request: new Request("http://localhost/api/vllm-models", { method: "POST", headers }),
+    }) as never;
+  expect((await action(args({}))).status).toBe(400);
+  vi.mocked(auth.api.getSession).mockResolvedValue(null as never);
+  expect((await action(args({ "X-EduAI-Sync": "vllm" }))).status).toBe(403);
+  expect(global.fetch).not.toHaveBeenCalled();
 });

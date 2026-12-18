@@ -100,7 +100,9 @@ describe("GET /api/ai-models", () => {
   it("falls through to the service-key guard for a bearer token with no session", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValue(null as never);
     vi.mocked(requireServiceKey).mockResolvedValue(
-      new Response(JSON.stringify({ error: "Invalid service key" }), { status: 401 }) as never,
+      new Response(JSON.stringify({ error: "Invalid service key" }), {
+        status: 401,
+      }) as never,
     );
 
     const response = await handleAiModelsApiRequest(
@@ -196,6 +198,22 @@ describe("GET /api/ai-models cloud filter", () => {
   }
   const LOCAL_ONLY = { name: { in: expect.arrayContaining(["vllm"]) } };
 
+  // Apply hosting and text search together before pagination, preserving other providers.
+  it("restricts only vLLM rows to the supplied live inventory", async () => {
+    await handleAiModelsApiRequest(
+      request("GET", "/api/ai-models?page=1&pageSize=25&search=qwen&hostedVllm=%5B%22qwen4%22%5D"),
+    );
+    expect(whereOfFirstCount()).toMatchObject({
+      OR: expect.any(Array),
+      AND: {
+        OR: [
+          { provider: { name: { not: "vllm" } } },
+          { modelId: { in: ["qwen4"], mode: "insensitive" } },
+        ],
+      },
+    });
+  });
+
   it("keeps the full catalogue for an admin cookie session", async () => {
     cloudProvidersState.enabled = false;
     await handleAiModelsApiRequest(request("GET", "/api/ai-models?page=1&pageSize=25"));
@@ -240,6 +258,18 @@ describe("GET /api/ai-models cloud filter", () => {
 });
 
 describe("POST /api/ai-models", () => {
+  // Direct API clients must obey the editor's parallel calling dependency.
+  it("rejects parallel calls without function calling", async () => {
+    const response = await handleAiModelsApiRequest(
+      request("POST", "/api/ai-models", {
+        ...validBody,
+        supportsParallelTools: true,
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(prisma.aIModel.create).not.toHaveBeenCalled();
+  });
+
   const validBody = {
     modelId: "gpt-4o",
     name: "GPT-4o",
@@ -266,7 +296,11 @@ describe("POST /api/ai-models", () => {
 
   it("400s when supportsTools is set on a non-CHAT model", async () => {
     const response = await handleAiModelsApiRequest(
-      request("POST", "/api/ai-models", { ...validBody, type: "EMBEDDING", supportsTools: true }),
+      request("POST", "/api/ai-models", {
+        ...validBody,
+        type: "EMBEDDING",
+        supportsTools: true,
+      }),
     );
     expect(response.status).toBe(400);
   });
@@ -286,7 +320,11 @@ describe("POST /api/ai-models", () => {
     vi.mocked(prisma.aIModel.create).mockResolvedValue(MODEL_ROW as never);
 
     const response = await handleAiModelsApiRequest(
-      request("POST", "/api/ai-models", { ...validBody, type: "EMBEDDING", routerTier: null }),
+      request("POST", "/api/ai-models", {
+        ...validBody,
+        type: "EMBEDDING",
+        routerTier: null,
+      }),
     );
     expect(response.status).toBe(201);
   });
@@ -324,6 +362,20 @@ describe("POST /api/ai-models", () => {
 });
 
 describe("PATCH /api/ai-models/:id", () => {
+  it("checks the saved parallel flag when disabling function calling", async () => {
+    vi.mocked(prisma.aIModel.findUnique).mockResolvedValue({
+      type: "CHAT",
+      supportsTools: true,
+      supportsParallelTools: true,
+      routerTier: null,
+    } as never);
+    const response = await handleAiModelsApiRequest(
+      request("PATCH", "/api/ai-models/m", { supportsTools: false }),
+    );
+    expect(response.status).toBe(400);
+    expect(prisma.aIModel.update).not.toHaveBeenCalled();
+  });
+
   const patchBody = { name: "Renamed" };
 
   it("400s without a model id in the path", async () => {
@@ -421,7 +473,10 @@ describe("PATCH /api/ai-models/:id", () => {
 
   it("updates the model, invalidates the tier cache, and returns 200", async () => {
     vi.mocked(prisma.aIModel.findUnique).mockResolvedValue(MODEL_ROW as never);
-    vi.mocked(prisma.aIModel.update).mockResolvedValue({ ...MODEL_ROW, name: "Renamed" } as never);
+    vi.mocked(prisma.aIModel.update).mockResolvedValue({
+      ...MODEL_ROW,
+      name: "Renamed",
+    } as never);
 
     const response = await handleAiModelsApiRequest(
       request("PATCH", "/api/ai-models/model-1", patchBody),
@@ -429,6 +484,19 @@ describe("PATCH /api/ai-models/:id", () => {
     expect(response.status).toBe(200);
     expect((await body(response)).name).toBe("Renamed");
     expect(invalidateTierModelCache).toHaveBeenCalled();
+  });
+
+  // Concurrent edits can invalidate the pair after the handler has read the row.
+  it("returns a validation error for a database window violation without a Prisma code", async () => {
+    vi.mocked(prisma.aIModel.findUnique).mockResolvedValue(MODEL_ROW as never);
+    vi.mocked(prisma.aIModel.update).mockRejectedValueOnce(
+      new Error('violates check constraint "ai_models_request_window_check"'),
+    );
+    const response = await handleAiModelsApiRequest(
+      request("PATCH", "/api/ai-models/model-1", { maxTokens: 1 }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("Max Request Tokens");
   });
 
   it("404s when the row disappears mid-update (P2025)", async () => {
@@ -516,3 +584,21 @@ describe("unsupported method", () => {
     expect(response.status).toBe(405);
   });
 });
+
+// A partial update must respect the other value already stored in the registry.
+it.each([{ maxTokens: 1025 }, { contextWindowTokens: 511 }])(
+  "rejects a request limit above the effective context window %j",
+  async (patch) => {
+    vi.mocked(prisma.aIModel.findUnique).mockResolvedValue({
+      type: "CHAT",
+      routerTier: null,
+      maxTokens: 512,
+      contextWindowTokens: 1024,
+    } as never);
+    const response = await handleAiModelsApiRequest(
+      request("PATCH", "/api/ai-models/model-1", patch),
+    );
+    expect(response.status).toBe(400);
+    expect(prisma.aIModel.update).not.toHaveBeenCalled();
+  },
+);

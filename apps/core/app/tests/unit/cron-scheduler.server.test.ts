@@ -12,6 +12,7 @@ vi.mock("node-cron", () => ({
 }));
 
 vi.mock("~/lib/db.cron-jobs.server", () => ({
+  dispatchManualCronRuns: vi.fn(),
   KNOWN_CRON_JOBS: [
     {
       name: "backup-nightly",
@@ -58,6 +59,7 @@ beforeEach(() => {
   delete globalThis.__cronSchedulerInitPromise;
   globalThis.__cronTasks?.forEach((task) => task.stop());
   delete globalThis.__cronTasks;
+  delete globalThis.__cronTaskSchedules;
 });
 
 describe("cron scheduler initialization", () => {
@@ -189,4 +191,31 @@ describe("cron scheduler initialization", () => {
 
     expect(scheduleMock).toHaveBeenCalledWith("0 4 * * *", expect.any(Function), expect.anything());
   });
+});
+
+it("limits the development worker to the AI probe and honors schedule overrides", async () => {
+  const { KNOWN_CRON_JOBS, dispatchManualCronRuns } = await import("~/lib/db.cron-jobs.server");
+  const { refreshCronSchedules } = await import("~/lib/cron-scheduler.server");
+  // Keep unrelated jobs in the fixture to catch accidental scheduling of
+  // every Core handler when the development worker requests just the probe.
+  KNOWN_CRON_JOBS.push({
+    name: "ai-status-probe",
+    schedule: "*/15 * * * *",
+    script: "Core handler",
+    execution: "CORE",
+    description: "Probe",
+    scheduleLabel: "Every 15 minutes",
+  });
+  overrideFindManyMock.mockResolvedValue([{ jobName: "ai-status-probe", schedule: "*/5 * * * *" }]);
+  scheduleMock.mockReturnValue({ stop: vi.fn() });
+  try {
+    await refreshCronSchedules("ai-status-probe");
+    expect(dispatchManualCronRuns).toHaveBeenCalledWith("ai-status-probe");
+    expect(scheduleMock).toHaveBeenCalledOnce();
+    expect(scheduleMock).toHaveBeenCalledWith("*/5 * * * *", expect.any(Function), {
+      timezone: "UTC",
+    });
+  } finally {
+    KNOWN_CRON_JOBS.pop();
+  }
 });
