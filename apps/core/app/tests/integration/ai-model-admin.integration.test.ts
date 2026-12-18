@@ -71,11 +71,13 @@ it("rejects partial edits against stored limits and tool dependencies, then clea
   expect(created.status).toBe(201);
   const where = { providerId_modelId: { providerId, modelId } };
   const row = await prisma.aIModel.findUniqueOrThrow({ where });
-  for (const patch of [
+  // Type each partial update independently so omitted fields stay absent.
+  const invalidPatches: ModelRequest[] = [
     { maxTokens: 513 },
     { contextWindowTokens: 511 },
     { supportsTools: false },
-  ]) {
+  ];
+  for (const patch of invalidPatches) {
     expect((await send("PATCH", "/" + row.id, patch)).status).toBe(400);
   }
   expect((await send("PATCH", "/" + row.id, { maxTokens: 0 })).status).toBe(422);
