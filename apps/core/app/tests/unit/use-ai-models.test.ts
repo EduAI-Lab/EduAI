@@ -45,6 +45,24 @@ describe("useAiModels", () => {
     vi.mocked(apiFetch).mockReset();
   });
 
+  // A complete but empty fleet excludes saved vLLM entries. An unavailable
+  // fleet must remove the filter entirely and restore the unfiltered count.
+  it("distinguishes an empty inventory from incomplete discovery", async () => {
+    mockPage([model], 10);
+    const { result } = renderHook(() => useAiModels());
+    await waitFor(() => expect(result.current.total).toBe(10));
+    mockPage([], 0);
+    act(() => result.current.setHostedFilter("[]"));
+    await waitFor(() => expect(result.current.total).toBe(0));
+    expect(new URL(listUrls().at(-1)!, "http://localhost").searchParams.get("hostedVllm")).toBe(
+      "[]",
+    );
+    mockPage([model], 10);
+    act(() => result.current.setHostedFilter(null));
+    await waitFor(() => expect(result.current.total).toBe(10));
+    expect(listUrls().at(-1)).not.toContain("hostedVllm");
+  });
+
   it("requests the first page with paging params and exposes the server total", async () => {
     mockPage([model], 137);
 
@@ -209,6 +227,28 @@ describe("useAiModels", () => {
 describe("fetchModelsByProvider", () => {
   beforeEach(() => {
     vi.mocked(apiFetch).mockReset();
+  });
+
+  // A saved model can be on the second page even if the fleet has only one live alias.
+  it("reads beyond 200 records and preserves the provider scope", async () => {
+    const first = Array.from({ length: 200 }, (_, i) => ({ ...model, id: "row-" + i }));
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce({ data: first, total: 201 })
+      .mockResolvedValueOnce({ data: [model], total: 201 });
+    const items = await fetchModelsByProvider("prov-1");
+    expect(items).toHaveLength(201);
+    expect(items[200]).toEqual(model);
+    const params = new URL(listUrls()[1], "http://localhost").searchParams;
+    expect(params.get("page")).toBe("2");
+    expect(params.get("providerId")).toBe("prov-1");
+    expect(params.has("hostedVllm")).toBe(false);
+  });
+
+  it("rejects an incomplete registry rather than treating missing rows as new", async () => {
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce({ data: [model], total: 2 })
+      .mockResolvedValueOnce({ data: [], total: 2 });
+    await expect(fetchModelsByProvider("prov-1")).rejects.toThrow("retry");
   });
 
   it("asks for one bounded page scoped to the provider and unwraps the envelope", async () => {

@@ -449,3 +449,122 @@ describe("ModelFormDialog — form actions", () => {
     expect(screen.getByLabelText("Model ID")).toHaveValue("gpt-4o");
   });
 });
+
+// Optional capability switches must preserve unknown values until explicitly edited.
+it("edits capability flags and context independently of the output limit", () => {
+  const onSubmit = vi.fn();
+  render(
+    <ModelFormDialog
+      open
+      onOpenChange={vi.fn()}
+      onSubmit={onSubmit}
+      providers={[baseProvider]}
+      model={{
+        ...baseModel,
+        maxTokens: 512,
+        contextWindowTokens: 262144,
+        supportsVideoInput: true,
+        supportsParallelTools: true,
+        supportsAudioInput: null,
+        supportsStructuredOutput: true,
+        supportsReasoning: true,
+      }}
+    />,
+  );
+  expect(screen.getByLabelText("Video input")).toBeChecked();
+  expect(screen.getByLabelText("Parallel tool calling")).toBeChecked();
+  fireEvent.click(screen.getByLabelText("Function calling"));
+  expect(screen.getByLabelText("Parallel tool calling")).toBeDisabled();
+  expect(screen.getByLabelText("Parallel tool calling")).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText("Reasoning"));
+  fireEvent.change(screen.getByLabelText("Context window (tokens)"), {
+    target: { value: "131072" },
+  });
+  fireEvent.submit(screen.getByRole("button", { name: "Update Model" }).closest("form")!);
+  const body = JSON.parse(JSON.stringify(onSubmit.mock.calls[0][0]));
+  expect(body).toMatchObject({
+    maxTokens: 512,
+    contextWindowTokens: 131072,
+    supportsParallelTools: false,
+    supportsTools: false,
+    supportsReasoning: false,
+    supportsStructuredOutput: true,
+    supportsVideoInput: true,
+  });
+  expect(body).not.toHaveProperty("supportsAudioInput");
+  fireEvent.click(screen.getByLabelText("Audio input"));
+  fireEvent.change(screen.getByLabelText("Context window (tokens)"), { target: { value: "" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Update Model" }).closest("form")!);
+  expect(onSubmit.mock.calls[1][0]).toMatchObject({
+    supportsAudioInput: true,
+    contextWindowTokens: null,
+  });
+});
+
+// Native validation can be bypassed by programmatic submit. Both paths must
+// reject invalid limits while allowing administrators to clear saved overrides.
+it.each(["0", "-1", "1.5", "2147483648"])("blocks invalid token limits %s", (raw) => {
+  const onSubmit = vi.fn();
+  render(
+    <ModelFormDialog
+      open
+      onOpenChange={vi.fn()}
+      onSubmit={onSubmit}
+      providers={[baseProvider]}
+      model={baseModel}
+    />,
+  );
+  const save = screen.getByRole("button", { name: "Update Model" });
+  for (const label of ["Max Request Tokens", "Context window (tokens)"]) {
+    const input = screen.getByLabelText(label);
+    fireEvent.change(input, { target: { value: raw } });
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("whole number");
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest("form")!);
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "" } });
+    expect(save).toBeEnabled();
+  }
+});
+
+// Validate changes to either field and allow the exact window boundary.
+it("blocks oversized requests and lets admins clear a saved limit", async () => {
+  const onSubmit = vi.fn();
+  render(
+    <ModelFormDialog
+      open
+      onOpenChange={vi.fn()}
+      onSubmit={onSubmit}
+      providers={[baseProvider]}
+      model={{
+        ...baseModel,
+        inputPricing: 0,
+        outputPricing: 0,
+        maxTokens: 512,
+        contextWindowTokens: 1024,
+      }}
+    />,
+  );
+  const limit = screen.getByLabelText("Max Request Tokens");
+  const save = screen.getByRole("button", { name: "Update Model" });
+  fireEvent.change(screen.getByLabelText("Context window (tokens)"), { target: { value: "256" } });
+  expect(limit).toHaveAttribute("max", "256");
+  expect(save).toBeDisabled();
+  fireEvent.submit(save.closest("form")!);
+  expect(onSubmit).not.toHaveBeenCalled();
+  fireEvent.change(limit, { target: { value: "256" } });
+  expect(limit).toBeValid();
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: 256 })),
+  );
+  fireEvent.change(limit, { target: { value: "" } });
+  expect(limit).toBeValid();
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: null })),
+  );
+});

@@ -37,12 +37,23 @@ export const UpdateAIProviderSchema = z.object({
 const RouterTierSchema = z.enum(["TIER_1", "TIER_2", "TIER_3"]).nullable();
 
 // AI Model Schemas
+// Both registration and correction accept only the supported proxy fields.
+const deploymentFields = {
+  supportsParallelTools: z.boolean().optional(),
+  supportsStructuredOutput: z.boolean().optional(),
+  supportsReasoning: z.boolean().optional(),
+  supportsAudioInput: z.boolean().optional(),
+  contextWindowTokens: z.number().int().positive().max(2147483647).nullable().optional(),
+};
+
 export const CreateAIModelSchema = z.object({
+  ...deploymentFields,
   modelId: z.string().min(1, "Model ID is required"),
   name: z.string().min(1, "Name is required"),
   description: z.string().min(1, "Description is required"),
   type: z.enum(["CHAT", "COMPLETION", "EMBEDDING", "IMAGE", "AUDIO", "VIDEO"]),
-  maxTokens: z.number().int().min(1).optional(),
+  maxTokens: z.number().int().positive().max(2147483647).optional(),
+  supportsVideoInput: z.boolean().optional(),
   supportsImages: z.boolean().default(false),
   supportsTools: z.boolean().default(false),
   supportsStreaming: z.boolean().default(true),
@@ -63,11 +74,14 @@ export const CreateAIModelSchema = z.object({
 });
 
 export const UpdateAIModelSchema = z.object({
+  ...deploymentFields,
   modelId: z.string().min(1, "Model ID is required").optional(),
   name: z.string().min(1, "Name is required").optional(),
   description: z.string().min(1, "Description is required").optional(),
   type: z.enum(["CHAT", "COMPLETION", "EMBEDDING", "IMAGE", "AUDIO", "VIDEO"]).optional(),
-  maxTokens: z.number().int().min(1).optional(),
+  // Allow an explicit reset when the administrator reduces the context window.
+  maxTokens: z.number().int().positive().max(2147483647).nullable().optional(),
+  supportsVideoInput: z.boolean().optional(),
   supportsImages: z.boolean().optional(),
   supportsTools: z.boolean().optional(),
   supportsStreaming: z.boolean().optional(),

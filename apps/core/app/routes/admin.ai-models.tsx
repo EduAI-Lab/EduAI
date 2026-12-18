@@ -71,6 +71,7 @@ export default function AIModelsPage() {
     setPagination: setModelsPagination,
     search: modelSearch,
     setSearch: setModelSearch,
+    setHostedFilter,
     providerId: modelProviderId,
     setProviderId: setModelProviderId,
     isLoading: modelsLoading,
@@ -164,6 +165,7 @@ export default function AIModelsPage() {
         onModelsPaginationChange={setModelsPagination}
         modelSearch={modelSearch}
         onModelSearchChange={setModelSearch}
+        onHostedFilterChange={setHostedFilter}
         modelProviderId={modelProviderId}
         onModelProviderIdChange={setModelProviderId}
         isLoading={isLoading}

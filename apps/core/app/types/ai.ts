@@ -17,13 +17,23 @@ export type AIProvider = {
 
 export type RouterTier = "TIER_1" | "TIER_2" | "TIER_3";
 
-export type AIModel = {
+/** Nullable server-reported capabilities. Missing metadata must not clear existing values. */
+export type DeploymentFields = {
+  supportsParallelTools?: boolean | null;
+  supportsStructuredOutput?: boolean | null;
+  supportsReasoning?: boolean | null;
+  supportsAudioInput?: boolean | null;
+  contextWindowTokens?: number | null;
+};
+
+export type AIModel = DeploymentFields & {
   id: string;
   modelId: string;
   name: string;
   description: string;
   type: "CHAT" | "COMPLETION" | "EMBEDDING" | "IMAGE" | "AUDIO" | "VIDEO";
   maxTokens?: number;
+  supportsVideoInput?: boolean | null;
   supportsImages: boolean;
   supportsTools: boolean;
   supportsStreaming: boolean;

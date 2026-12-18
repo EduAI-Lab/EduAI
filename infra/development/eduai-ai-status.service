@@ -1,0 +1,28 @@
+[Unit]
+Description=EduAI development AI status probe
+After=network-online.target eduai-core.service
+Wants=network-online.target
+
+# Run this unit only on development hosts without the full cron worker.
+# Manual run IDs are tracked inside each process, so two workers could both
+# dispatch the same request. Restart after a release switch or fleet file edit
+# because the worker has its own module and fleet registry caches.
+[Service]
+Type=simple
+User=service_eduai
+WorkingDirectory=/srv/www/eduai-development/current/apps/core
+# Match Core's environment file order so probes use the same database and
+# inference credentials as the status page. No shell-job secrets are needed.
+EnvironmentFile=-/etc/eduai/inference.env
+EnvironmentFile=/etc/eduai/eduai-core.env
+EnvironmentFile=/etc/eduai/student-preview-dev.env
+ExecStart=/usr/local/bin/node --import tsx scripts/ai-status-worker.ts
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
