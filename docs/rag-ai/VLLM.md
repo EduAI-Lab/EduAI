@@ -1,9 +1,5 @@
 # vLLM and local inference
 
-For a new or missing model, follow the [AI Management discovery and sync guide](../../infra/development/README.md#check-a-newly-installed-model).
-The guide covers [capability evidence](../../infra/development/README.md#verify-model-capabilities) and
-[stale status recovery](../../infra/development/README.md#restore-a-gray-ai-indicator).
-
 This is the current application-facing contract for local vLLM inference. Host
 installation details belong in [`infra/cmps01/README.md`](../../infra/cmps01/README.md);
 the shared development deployment is in
@@ -30,9 +26,10 @@ edge/base URL, not a backend port that is not reachable from the app host.
 
 ## Current server models
 
-The current server inventory is Qwen 3.5 2B in the Small tier, Qwen 3.5 9B in
-the Large tier on CMPS01, and Qwen 3.8 27B for Assist Auto on CMPS02.
-CMPS03 advertises `qwen4-35b-a3b`. See the [verified inventory](../DEPLOYMENT.md#inference-fleet).
+The current server inventory is Qwen 3.5 2B in the Small tier on CMPS01, Qwen
+3.5 9B in the Large tier on CMPS01, Qwen 3.8 27B for Assist Auto on CMPS02, and
+`qwen4-35b-a3b` on CMPS02 and CMPS03.
+See the [verified inventory](../../infra/inference/README.md#verified-host-snapshot).
 The routing semantics, Auto-selection rules, and repository/deployment model-name
 drift warning are documented in
 [`MODEL_ROUTING.md`](./MODEL_ROUTING.md).

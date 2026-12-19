@@ -1,6 +1,6 @@
 # EduAI inference fleet
 
-Last verified: 2026-09-02
+Last verified: 2026-12-18
 
 This directory documents the CMPS fleet as a set of related hosts. The fleet is
 not homogeneous, so host-specific model inventory and readiness are kept separate
@@ -43,16 +43,26 @@ The standard application model IDs are:
 The fleet is heterogeneous. CMPS02 intentionally does not serve the standard
 `qwen3.5-9b-instruct` large tier; its 27B model is reserved for Assist Auto and
 must not be substituted for the standard large tier in the general model catalog.
+CMPS02 and CMPS03 serve `qwen4-35b-a3b` as a Qwen 4 large-tier option with
+identical configuration.
 
 ## Verified host snapshot
 
-The following results came from authenticated port-8001 checks on 2026-09-02:
+On 2026-12-19, Core on edu-dev1 queried each authenticated port-8001
+`/v1/models` endpoint, and each host was inspected over SSH. The seven
+server/model pairs represent six unique IDs; CMPS01 and CMPS03 both serve
+`qwen4-35b-a3b` (CMPS02 adopted it on 2026-12-19, replacing its 2B model).
+These checks establish visibility from development. They do not measure
+generation quality or production access.
+
+See [`../rag-ai/MODEL_ROUTING.md`](../../docs/rag-ai/MODEL_ROUTING.md) for
+application routing and the model catalog contract.
 
 | Host | Models observed | Authenticated edge | Fleet disposition |
 | --- | --- | --- | --- |
-| [CMPS01](./cmps01.md) | Qwen 3.5 2B, Qwen 3.5 9B, `mxbai-embed-large` | HTTP 200 | Healthy; small, large, and embedding capacity |
-| [CMPS02](./cmps02.md) | Qwen 3.5 2B, Qwen 3.8 27B | HTTP 200 | Healthy; small tier and Assist Auto |
-| [CMPS03](./cmps03.md) | Qwen 3.5 2B, Qwen 3.5 9B | HTTP 200 | Healthy; small and large tiers |
+| [CMPS01](./cmps01.md) | `qwen3.5-2b-instruct` (65,536), `qwen3.5-9b-instruct` (131,072), `mxbai-embed-large` (512), `qwen3.8-27b-instruct` (131,072) | HTTP 200 | Healthy; small, large, embedding, and 27B capacity after the 2026-12-18 GPU swap |
+| [CMPS02](./cmps02.md) | `qwen4-35b-a3b` (262,144), `qwen3.8-27b-instruct` (65,536) | HTTP 200 | Healthy; Qwen 4 large tier (2026-12-19) and Assist Auto |
+| [CMPS03](./cmps03.md) | `qwen4-35b-a3b` (262,144) | HTTP 200 | Healthy; interactive dual-replica, no automatic tier assignment |
 
 CMPS02's missing 9B model is intentional and should be represented in the
 host-scoped fleet configuration. A smoke-test warning about that missing global
