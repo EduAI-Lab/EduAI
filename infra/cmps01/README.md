@@ -80,8 +80,11 @@ The live host audit on 2026-08-31 found `eduai-vllm` and `eduai-vllm-t3` running
 with `vllm/vllm-openai:latest`, plus an embedding container on `127.0.0.1:18003`.
 The authenticated edge returned HTTP 200 and advertised the two Qwen model IDs
 and `mxbai-embed-large`. The repository migration procedure below targets the
-versioned `v0.27.1` image; do not assume that target and the live image tag or
-runtime flags are identical. Capture `docker inspect` output before replacing a
+vLLM 0.35.0 image pinned by digest
+(`vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56`,
+tag `v0.35.0`), matching the live 2B/9B backends upgraded on 2026-12-18; do not
+assume that target and the live image tag or runtime flags are identical.
+Capture `docker inspect` output before replacing a
 live container and record the resulting model ID, image, GPU, and max context.
 The same audit showed Ollama listening on `*:11434`, which does not match the
 localhost-only security contract below. Reconcile that binding and re-run
@@ -166,7 +169,7 @@ The repository-managed target commands are:
 docker run -d --name eduai-vllm --gpus '"device=0"' \
   -p 127.0.0.1:18001:8000 \
   --restart unless-stopped \
-  vllm/vllm-openai:v0.27.1 \
+  vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 \
   --model Qwen/Qwen3.5-2B \
   --served-model-name qwen3.5-2b-instruct \
   --host 0.0.0.0 \
@@ -176,7 +179,7 @@ docker run -d --name eduai-vllm --gpus '"device=0"' \
 docker run -d --name eduai-vllm-t3 --gpus '"device=1"' \
   -p 127.0.0.1:18002:8000 \
   --restart unless-stopped \
-  vllm/vllm-openai:v0.27.1 \
+  vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 \
   --model Qwen/Qwen3.5-9B \
   --served-model-name qwen3.5-9b-instruct \
   --host 0.0.0.0 \
@@ -297,7 +300,7 @@ SSH to cmps01. Template (adjust GPU, model, flags):
 docker run -d --name eduai-vllm-new --gpus '"device=0"' \
   -p 127.0.0.1:18004:8000 \
   --restart unless-stopped \
-  vllm/vllm-openai:v0.27.1 \
+  vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 \
   --model REVIEWED_HUGGING_FACE_MODEL \
   --served-model-name STABLE_SERVED_MODEL_ID \
   --host 0.0.0.0 \

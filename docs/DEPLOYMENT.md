@@ -280,13 +280,6 @@ Restarting picks up a changed server-side `.env`, but a changed `VITE_`-prefixed
 
 ## Inference fleet
 
-Core can optionally use outbound HTTPS to `huggingface.co` on port 443 during
-model sync. The capability audit requests `/api/models/<public-card-id>` only
-for reviewed public mappings. It sends no fleet key, private alias or chat data.
-If access is blocked or the lookup times out after five seconds, local probes
-still run. Without Hub metadata, verification requires a consistent LiteLLM
-mode. Models without either source of type information require manual review.
-
 The current Qwen deployment contract uses these served model IDs:
 
 - small tier: `qwen3.5-2b-instruct`
@@ -300,7 +293,7 @@ for model sync, worker setup and stale status recovery.
 | Host | Served models observed | Authenticated port-8001 result / role |
 | --- | --- | --- |
 | CMPS01 | `qwen3.5-2b-instruct`, `qwen3.5-9b-instruct`, `mxbai-embed-large` | HTTP 200; small, large, and embedding capacity |
-| CMPS02 | `qwen3.5-2b-instruct`, `qwen3.8-27b-instruct` | HTTP 200; small tier and Assist Auto |
+| CMPS02 | `qwen4-35b-a3b`, `qwen3.8-27b-instruct` | HTTP 200; Qwen 4 large tier (replaced 2B on 2026-12-19) and Assist Auto |
 | CMPS03 | `qwen4-35b-a3b` | HTTP 200; interactive, no automatic tier assignment |
 
 CMPS02 does not advertise `qwen3.5-9b-instruct` by design. A fleet smoke run may
