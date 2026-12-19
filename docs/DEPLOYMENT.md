@@ -280,20 +280,28 @@ Restarting picks up a changed server-side `.env`, but a changed `VITE_`-prefixed
 
 ## Inference fleet
 
+Core can optionally use outbound HTTPS to `huggingface.co` on port 443 during
+model sync. The capability audit requests `/api/models/<public-card-id>` only
+for reviewed public mappings. It sends no fleet key, private alias or chat data.
+If access is blocked or the lookup times out after five seconds, local probes
+still run. Without Hub metadata, verification requires a consistent LiteLLM
+mode. Models without either source of type information require manual review.
+
 The current Qwen deployment contract uses these served model IDs:
 
 - small tier: `qwen3.5-2b-instruct`
 - large tier: `qwen3.5-9b-instruct` where that tier is installed
 - Assist Auto: `qwen3.8-27b-instruct` on CMPS02
 
-The fleet is intentionally heterogeneous. As verified on 2026-09-02, all three
-authenticated port-8001 edges were healthy:
+The fleet is intentionally heterogeneous. On 2026-12-17, edu-dev1 reached all three
+authenticated port-8001 edges. See the [development monitoring guide](../infra/development/README.md)
+for model sync, worker setup and stale status recovery.
 
 | Host | Served models observed | Authenticated port-8001 result / role |
 | --- | --- | --- |
-| CMPS01 | Qwen 3.5 2B, Qwen 3.5 9B, `mxbai-embed-large` | HTTP 200; small, large, and embedding capacity |
-| CMPS02 | Qwen 3.5 2B, Qwen 3.8 27B | HTTP 200; small tier and Assist Auto |
-| CMPS03 | Qwen 3.5 2B, Qwen 3.5 9B | HTTP 200; small and large tiers |
+| CMPS01 | `qwen3.5-2b-instruct`, `qwen3.5-9b-instruct`, `mxbai-embed-large` | HTTP 200; small, large, and embedding capacity |
+| CMPS02 | `qwen3.5-2b-instruct`, `qwen3.8-27b-instruct` | HTTP 200; small tier and Assist Auto |
+| CMPS03 | `qwen4-35b-a3b` | HTTP 200; interactive, no automatic tier assignment |
 
 CMPS02 does not advertise `qwen3.5-9b-instruct` by design. A fleet smoke run may
 therefore print a warning when checking the global large-tier expectation; that

@@ -74,7 +74,11 @@ test("a teaching enrollment can switch to a learner, answer in Tutor, and reuse 
   const player = `${AI_TUTOR_URL}/student/lesson/${lesson.id}`;
   await page.goto(player);
   const answer = page.getByRole("radio", { name: "Option A" });
-  await answer.click();
+  // Lesson initialization can reset an early selection. Retry only the choice, never submission.
+  await expect(async () => {
+    await answer.click({ timeout: 2_000 });
+    await expect(answer).toBeChecked({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   await page.getByRole("button", { name: /submit answer/i }).click();
   await expect(page.getByText("Correct!", { exact: true })).toBeVisible();
   await notice.getByRole("link", { name: "Exit preview" }).click();

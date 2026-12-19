@@ -44,8 +44,11 @@ const SUPERVISOR_ERROR_MESSAGE =
   "AI study buddy encountered an issue reviewing the response. Please try again.";
 const FALLBACK_MESSAGE =
   "I'm having trouble formulating a helpful response right now. Please try rephrasing your question, or ask your instructor for guidance.";
+// Fixed text because the supervisor's own feedback may quote the answer key.
+// Drafts are also rejected for contradicting the key (#2384), so ask the tutor
+// to re-work the question rather than only rephrase.
 const SUPERVISOR_REVISION_FEEDBACK =
-  "Revise the response to stay more Socratic and avoid directly revealing the answer.";
+  "Revise the response to stay more Socratic and avoid directly revealing the answer. Before you guide the student, re-check your reasoning on the question step by step, since your previous draft may have pointed toward a wrong answer.";
 const GENERATION_ERROR_MESSAGE = "AI study buddy not available right now. Please try again later.";
 const CORE_STORED_KEY = "__core_stored__";
 

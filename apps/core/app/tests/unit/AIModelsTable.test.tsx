@@ -76,7 +76,7 @@ describe("AIModelsTable — rendering", () => {
     expect(screen.getByText("OpenAI")).toBeInTheDocument();
   });
 
-  it("marks vLLM models as local and shows their configured server", () => {
+  it("shows the live server for a local vLLM model", () => {
     const vllmModel = {
       ...baseModel,
       id: "m-vllm",
@@ -96,7 +96,7 @@ describe("AIModelsTable — rendering", () => {
     );
 
     expect(screen.getByText("vLLM")).toBeInTheDocument();
-    expect(screen.getByText("Local")).toBeInTheDocument();
+    expect(screen.queryByText("Not hosted")).toBeNull();
     expect(screen.getByText("Server: cmps01")).toBeInTheDocument();
   });
 
@@ -131,7 +131,7 @@ describe("AIModelsTable — rendering", () => {
     expect(screen.getByText("GPT-3.5")).toBeInTheDocument();
   });
 
-  it("shows the model's Auto Routing Tier in the Auto Tier column (#1679)", () => {
+  it("shows the model's Auto Routing Tier in the combined type and tier column (#1679)", () => {
     render(
       <AIModelsTable
         models={[{ ...baseModel, routerTier: "TIER_1" as const }]}
@@ -140,7 +140,7 @@ describe("AIModelsTable — rendering", () => {
         onToggleActive={vi.fn()}
       />,
     );
-    expect(screen.getByText("Auto Tier")).toBeInTheDocument();
+    expect(screen.getByText("Type / Tier")).toBeInTheDocument();
     expect(screen.getByText("Tier 1")).toBeInTheDocument();
   });
 
@@ -172,9 +172,16 @@ describe("AIModelsTable — callbacks", () => {
         onToggleActive={vi.fn()}
       />,
     );
-    const [editBtn] = screen.getAllByRole("button");
+    // Capability details also have a button. Action order can change at narrow widths.
+    const editBtn = screen.getByRole("button", { name: "Edit GPT-4o" });
     fireEvent.click(editBtn);
     expect(onEdit).toHaveBeenCalledWith(baseModel);
+    const details = screen.getByRole("button", { name: "Capabilities for GPT-4o" });
+    fireEvent.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Max request tokens")).toBeInTheDocument();
+    fireEvent.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "false");
   });
 
   it("calls onDelete with the model id after confirming the delete dialog", () => {
@@ -187,7 +194,7 @@ describe("AIModelsTable — callbacks", () => {
         onToggleActive={vi.fn()}
       />,
     );
-    const [, trashBtn] = screen.getAllByRole("button");
+    const trashBtn = screen.getByRole("button", { name: "Delete GPT-4o" });
     fireEvent.click(trashBtn);
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(onDelete).toHaveBeenCalledWith("m1");
@@ -203,7 +210,7 @@ describe("AIModelsTable — callbacks", () => {
         onToggleActive={vi.fn()}
       />,
     );
-    const [, trashBtn] = screen.getAllByRole("button");
+    const trashBtn = screen.getByRole("button", { name: "Delete GPT-4o" });
     fireEvent.click(trashBtn);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onDelete).not.toHaveBeenCalled();

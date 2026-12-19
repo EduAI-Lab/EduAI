@@ -1137,6 +1137,32 @@ describe("generateQuestions", () => {
     ]);
   });
 
+  it.each([
+    ["(A) Red", "(B) Blue"],
+    ["A. Red", "B. Blue"],
+  ])("parses embedded MCQ choices labelled like %s", async (first, second) => {
+    axios.post.mockResolvedValue({
+      status: 200,
+      data: {
+        content: [
+          {
+            content: `What color?\n${first}\n${second}`,
+            type: "MCQ",
+            difficulty: "easy",
+            reasoning_level: "factual",
+            answer: "A",
+          },
+        ],
+      },
+    });
+    const out = await eduaiService.generateQuestions(baseParams);
+    expect(out[0].content).toBe("What color?");
+    expect(out[0].choices).toEqual([
+      { letter: "A", text: "Red" },
+      { letter: "B", text: "Blue" },
+    ]);
+  });
+
   it("falls back to placeholder choices for an MCQ with none (unenforced count)", async () => {
     axios.post.mockResolvedValue({
       status: 200,
