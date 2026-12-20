@@ -51,9 +51,12 @@ load-balances across all three Qwen4 replicas on both hosts.
 ## Verified host snapshot
 
 On 2026-12-19, Core on edu-dev1 queried each authenticated port-8001
-`/v1/models` endpoint, and each host was inspected over SSH. The seven
-server/model pairs represent six unique IDs; CMPS01 and CMPS03 both serve
-`qwen4-35b-a3b` (CMPS02 adopted it on 2026-12-19, replacing its 2B model).
+`/v1/models` endpoint, and each host was inspected over SSH. The ten
+server/model pairs represent nine unique IDs; CMPS02 and CMPS03 both serve
+the Qwen 4 family (CMPS02 adopted it on 2026-12-19, replacing its 2B model),
+each with its own per-GPU ID and CMPS03 additionally exposing the
+cross-host `qwen4-35b-a3b-pool`. No Qwen 4 ID is shared across hosts; the
+only shared ID is `qwen3.8-27b-instruct` (CMPS01 and CMPS02).
 These checks establish visibility from development. They do not measure
 generation quality or production access.
 
