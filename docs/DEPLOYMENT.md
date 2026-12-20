@@ -299,8 +299,8 @@ for model sync, worker setup and stale status recovery.
 
 | Host | Served models observed | Authenticated port-8001 result / role |
 | --- | --- | --- |
-| CMPS01 | `qwen3.5-2b-instruct`, `qwen3.5-9b-instruct`, `mxbai-embed-large` | HTTP 200; small, large, and embedding capacity |
-| CMPS02 | `qwen3.5-2b-instruct`, `qwen3.8-27b-instruct` | HTTP 200; small tier and Assist Auto |
+| CMPS01 | `qwen3.5-2b-instruct`, `qwen3.5-9b-instruct`, `mxbai-embed-large`, `qwen3.8-27b-instruct` | HTTP 200; small, large, embedding, and 27B capacity after the 2026-12-18 GPU swap |
+| CMPS02 | `qwen4-35b-a3b`, `qwen3.8-27b-instruct` | HTTP 200; Qwen 4 large tier (replaced 2B on 2026-12-19) and Assist Auto (65,536 context) |
 | CMPS03 | `qwen4-35b-a3b` | HTTP 200; interactive, no automatic tier assignment |
 
 CMPS02 does not advertise `qwen3.5-9b-instruct` by design. A fleet smoke run may
