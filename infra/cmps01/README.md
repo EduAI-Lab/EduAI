@@ -82,8 +82,9 @@ The authenticated edge returned HTTP 200 and advertised the two Qwen model IDs
 and `mxbai-embed-large`. The repository migration procedure below targets the
 vLLM 0.35.0 image pinned by digest
 (`vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56`,
-tag `v0.35.0`), matching the live 2B/9B backends upgraded on 2026-12-18; do not
-assume that target and the live image tag or runtime flags are identical.
+tag `v0.35.0`), matching the live 2B/9B backends upgraded on 2026-12-18; the
+live containers' runtime flags still differ from the target below (see
+[`../inference/cmps01.md`](../inference/cmps01.md)).
 Capture `docker inspect` output before replacing a
 live container and record the resulting model ID, image, GPU, and max context.
 The same audit showed Ollama listening on `*:11434`, which does not match the

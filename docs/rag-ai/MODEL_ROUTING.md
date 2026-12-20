@@ -25,7 +25,7 @@ The current server inventory is heterogeneous:
 | --- | --- | --- |
 | Small | Qwen 3.5 2B (CMPS01) | Default and lower-cost interactive work when the request does not need a larger model |
 | Large | Qwen 3.5 9B (CMPS01) | Escalated or more capable interactive work, including requests that need stronger reasoning or tools |
-| Assist Auto | Qwen 3.8 27B (CMPS02) | The dedicated Assist Auto capability; not the standard large tier |
+| Assist Auto | Qwen 3.8 27B (CMPS02; also served on CMPS01 after the 2026-12-18 GPU swap) | The dedicated Assist Auto capability; not the standard large tier |
 
 CMPS02 and CMPS03 advertise `qwen4-35b-a3b` for interactive use with identical
 configuration (CMPS02 replaced its 2B model on 2026-12-19). Syncing a new model

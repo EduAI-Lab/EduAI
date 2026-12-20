@@ -49,9 +49,10 @@ identical configuration.
 ## Verified host snapshot
 
 On 2026-12-19, Core on edu-dev1 queried each authenticated port-8001
-`/v1/models` endpoint, and each host was inspected over SSH. The seven
-server/model pairs represent six unique IDs; CMPS01 and CMPS03 both serve
-`qwen4-35b-a3b` (CMPS02 adopted it on 2026-12-19, replacing its 2B model).
+`/v1/models` endpoint, and each host was inspected over SSH. The eight
+server/model pairs represent seven unique IDs; CMPS02 and CMPS03 both serve
+`qwen4-35b-a3b` (CMPS02 adopted it on 2026-12-19, replacing its 2B model), and
+`qwen3.8-27b-instruct` is the only ID shared by two hosts (CMPS01 and CMPS02).
 These checks establish visibility from development. They do not measure
 generation quality or production access.
 

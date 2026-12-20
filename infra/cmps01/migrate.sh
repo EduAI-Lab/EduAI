@@ -34,6 +34,10 @@ docker rm eduai-vllm eduai-vllm-t3 2>/dev/null || true
 # Remove proxy if re-running migration
 docker compose down 2>/dev/null || true
 
+# Image target updated to vLLM 0.35.0 (digest-pinned), matching the live 2B/9B
+# backends upgraded and verified on 2026-12-18 with these same flags. Note the
+# live layout still differs: both backends on GPU 0 with 131,072 context.
+# See infra/inference/cmps01.md before running against the live host.
 echo "=== Step 2: recreate backends (localhost only) ==="
 
 docker run -d --name eduai-vllm --gpus '"device=0"' \
