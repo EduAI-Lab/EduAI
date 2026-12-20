@@ -280,11 +280,19 @@ Restarting picks up a changed server-side `.env`, but a changed `VITE_`-prefixed
 
 ## Inference fleet
 
+Core can optionally use outbound HTTPS to `huggingface.co` on port 443 during
+model sync. The capability audit requests `/api/models/<public-card-id>` only
+for reviewed public mappings. It sends no fleet key, private alias or chat data.
+If access is blocked or the lookup times out after five seconds, local probes
+still run. Without Hub metadata, verification requires a consistent LiteLLM
+mode. Models without either source of type information require manual review.
+
 The current Qwen deployment contract uses these served model IDs:
 
 - small tier: `qwen3.5-2b-instruct`
 - large tier: `qwen3.5-9b-instruct` where that tier is installed
-- Assist Auto: `qwen3.8-27b-instruct` on CMPS02
+- Assist Auto: `qwen3.8-27b-instruct`, served on both CMPS01 (131,072 context)
+  and CMPS02 (65,536 context)
 
 The fleet is intentionally heterogeneous. On 2026-12-17, edu-dev1 reached all three
 authenticated port-8001 edges. See the [development monitoring guide](../infra/development/README.md)
@@ -292,7 +300,7 @@ for model sync, worker setup and stale status recovery.
 
 | Host | Served models observed | Authenticated port-8001 result / role |
 | --- | --- | --- |
-| CMPS01 | `qwen3.5-2b-instruct`, `qwen3.5-9b-instruct`, `mxbai-embed-large` | HTTP 200; small, large, and embedding capacity |
+| CMPS01 | `qwen3.5-2b-instruct`, `qwen3.5-9b-instruct`, `mxbai-embed-large`, `qwen3.8-27b-instruct` | HTTP 200; small, large, embedding, and 27B capacity after the 2026-12-18 GPU swap |
 | CMPS02 | `qwen4-35b-a3b-cmps02-gpu0`, `qwen3.8-27b-instruct` | HTTP 200; Qwen 4 large tier (replaced 2B on 2026-12-19) and Assist Auto |
 | CMPS03 | `qwen4-35b-a3b`, `qwen4-35b-a3b-cmps03-gpu1`/`-gpu0`, `qwen4-35b-a3b-pool` | HTTP 200; interactive dual-replica plus a cross-host load-balanced pool |
 
