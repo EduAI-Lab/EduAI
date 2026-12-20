@@ -38,7 +38,7 @@ The standard application model IDs are:
 
 - small tier: `qwen3.5-2b-instruct`;
 - large tier: `qwen3.5-9b-instruct`, only where the host advertises it;
-- Assist Auto: `qwen3.8-27b-instruct`, currently on CMPS02
+- Assist Auto: `qwen3.8-27b-instruct`, on CMPS02 (also served on CMPS01 since the 2026-12-18 GPU swap)
 
 The fleet is heterogeneous. CMPS02 intentionally does not serve the standard
 `qwen3.5-9b-instruct` large tier; its 27B model is reserved for Assist Auto and
