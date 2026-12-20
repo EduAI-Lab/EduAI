@@ -43,8 +43,8 @@ The standard application model IDs are:
 The fleet is heterogeneous. CMPS02 intentionally does not serve the standard
 `qwen3.5-9b-instruct` large tier; its 27B model is reserved for Assist Auto and
 must not be substituted for the standard large tier in the general model catalog.
-CMPS02 and CMPS03 serve `qwen4-35b-a3b` as a Qwen 4 large-tier option with
-identical configuration. CMPS02's ID is `qwen4-35b-a3b-cmps02-gpu0` (renamed
+CMPS02 and CMPS03 serve Qwen 4 35B-A3B as a large-tier option with identical
+configuration. CMPS02's ID is `qwen4-35b-a3b-cmps02-gpu0` (renamed
 2026-12-19); CMPS03 additionally exposes `qwen4-35b-a3b-pool`, which
 load-balances across all three Qwen4 replicas on both hosts.
 

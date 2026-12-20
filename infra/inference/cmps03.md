@@ -16,6 +16,15 @@ December 17 handoff:
 | LiteLLM `eduai-qwen4-live` | `127.0.0.1:18091` | — | LiteLLM 1.114.0; `eduai-qwen4-dual-config` at `/app/service-config` (ro) |
 | nginx edge `eduai-edge-proxy` | host `:8001` | — | Authenticated public inference edge |
 
+Both replicas run the same image (`eduai-qwen4-engine:svc1`), share the
+read-only `eduai-qwen4-weights` volume, and use `--max-model-len 262144`,
+FP8 KV cache, prefix caching, MTP speculative decoding, and the media limits
+recorded in the handoff. Generation counters were active on both backends.
+All active containers use `unless-stopped`; Docker is enabled at boot. The
+recovery containers (`-text-`, `-single-`, `eduai-litellm-before-114`,
+`eduai-9b-held`, `eduai-proxy-held`, `eduai-qwen4-recovery-check`) are
+present and stopped, as documented.
+
 ## LiteLLM model IDs and cross-host pool · 2026-12-19
 
 The CMPS03 LiteLLM config (`eduai-qwen4-dual-config`) advertises:
@@ -40,20 +49,12 @@ plus in-volume `config.yaml.pre-pool` copies. Rollback: restore the backup
 config and restart the LiteLLM container.
 
 Verification (2026-12-19): discovery on both edges returned the expected IDs;
-the CMPS02 backend counter rose from 11 to 45 successful requests during the
-verification window, confirming cross-host routing; LiteLLM logs on both hosts
-showed sustained 200s with no errors after the initial cross-host model-name
-mismatch was fixed (the pool's remote deployment must request the ID CMPS02
-actually serves).
-
-Both replicas run the same image (`eduai-qwen4-engine:svc1`), share the
-read-only `eduai-qwen4-weights` volume, and use `--max-model-len 262144`,
-FP8 KV cache, prefix caching, MTP speculative decoding, and the media limits
-recorded in the handoff. Generation counters were active on both backends.
-All active containers use `unless-stopped`; Docker is enabled at boot. The
-recovery containers (`-text-`, `-single-`, `eduai-litellm-before-114`,
-`eduai-9b-held`, `eduai-proxy-held`, `eduai-qwen4-recovery-check`) are
-present and stopped, as documented.
+the CMPS02 backend counter rose during the verification window (11 → 45
+successful requests), consistent with cross-host routing — note that other
+production traffic shared the backend, so the increase is not solely the
+pool's share; LiteLLM logs on both hosts showed sustained 200s with no errors
+after the initial cross-host model-name mismatch was fixed (the pool's remote
+deployment must request the ID CMPS02 actually serves).
 
 Reboot recovery has not been tested. Keep the named volumes and the offline
 `eduai-qwen4-recovery-check` container; the recovery records are local to

@@ -16,8 +16,6 @@ boundary; the shared implementation procedure is
 
 | Component | Binding | GPU | Served model or role |
 | --- | --- | --- | --- |
-| Component | Binding | GPU | Served model or role |
-| --- | --- | --- | --- |
 | `eduai-qwen4-256k` | `127.0.0.1:18001` | 0 | `qwen4-35b-a3b-cmps02-gpu0`, 262,144 context, custom `eduai-qwen4-engine:svc1` (replaced 2B on 2026-12-19; LiteLLM ID renamed 2026-12-19 for the cross-host pool) |
 | `eduai-vllm-t3` | `127.0.0.1:18002` | 1 | `qwen3.8-27b-instruct` for Assist Auto, 65,536 context, vLLM 0.35.0 (upgraded 2026-12-18), qwen3 reasoning parser |
 | LiteLLM `eduai-vllm-proxy` | `127.0.0.1:18091` | — | Config volume `eduai-litellm-info-1797535612` at `/app/metadata` (ro) |
@@ -103,9 +101,7 @@ CMPS03 pool instead. See [`./cmps03.md`](./cmps03.md) for the pool design.
 
 ## Role boundary
 
-- Use `qwen4-35b-a3b` as the large tier where the application selects it; it
-  mirrors the CMPS03 Qwen 4 configuration (256K context, reasoning, tools,
-  vision, MTP speculative decoding).
+- Use `qwen4-35b-a3b-cmps02-gpu0` as the large tier where the application selects it (the bare `qwen4-35b-a3b` ID was removed from this host on 2026-12-19); the CMPS03 pool `qwen4-35b-a3b-pool` is the load-balanced alternative.
 - Treat `qwen3.8-27b-instruct` as the separate Assist Auto capability.
 - Do not label the 27B model as the standard large tier; that name is reserved
   for `qwen3.5-9b-instruct` where installed.
