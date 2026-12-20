@@ -1,5 +1,9 @@
 # vLLM and local inference
 
+For a new or missing model, follow the [AI Management discovery and sync guide](../../infra/development/README.md#check-a-newly-installed-model).
+The guide covers [capability evidence](../../infra/development/README.md#verify-model-capabilities) and
+[stale status recovery](../../infra/development/README.md#restore-a-gray-ai-indicator).
+
 This is the current application-facing contract for local vLLM inference. Host
 installation details belong in [`infra/cmps01/README.md`](../../infra/cmps01/README.md);
 the shared development deployment is in
