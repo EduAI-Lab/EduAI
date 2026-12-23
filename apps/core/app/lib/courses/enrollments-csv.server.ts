@@ -20,6 +20,7 @@
 import type { EnrollmentRole } from "@prisma/client";
 
 import prisma from "~/lib/prisma.server";
+import { redactErrorForConsole } from "~/lib/redact.server";
 import { REAL_PARTICIPANT_WHERE } from "~/lib/courses/real-participant";
 import {
   addEnrollment,
@@ -342,7 +343,25 @@ export async function importEnrollmentRows(
       continue;
     }
 
-    const result = await addEnrollment(courseId, { userId, role: row.role }, actorRank);
+    let result: Awaited<ReturnType<typeof addEnrollment>>;
+    try {
+      result = await addEnrollment(courseId, { userId, role: row.role }, actorRank);
+    } catch (error) {
+      // Keep going so earlier rows still reach the route's audit loop; log the
+      // detail server-side, never to the client.
+      console.error("[enrollments-csv] addEnrollment threw", {
+        line: row.line,
+        courseId,
+        error: redactErrorForConsole(error),
+      });
+      errors.push({
+        line: row.line,
+        email: row.email,
+        code: "IMPORT_FAILED",
+        message: `Could not enroll "${row.email}" (unexpected error).`,
+      });
+      continue;
+    }
     if (result.status === "201") {
       imported += 1;
       created.push({
