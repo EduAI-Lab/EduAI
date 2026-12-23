@@ -74,7 +74,13 @@ describe("importEnrollmentRows — privilege must not widen over the single-add 
     // …and it must not have been looked up either.
     expect(prismaMock.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { isTestStudent: false, email: { in: ["stu@test.edu", "ta@test.edu"] } },
+        where: {
+          isTestStudent: false,
+          OR: [
+            { email: { equals: "stu@test.edu", mode: "insensitive" } },
+            { email: { equals: "ta@test.edu", mode: "insensitive" } },
+          ],
+        },
       }),
     );
   });
