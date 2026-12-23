@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const activityFindUnique = vi.fn();
 const submissionFindUnique = vi.fn();
 const submissionUpdate = vi.fn();
+const submissionCount = vi.fn();
 const createSubmissionWithNextAttempt = vi.fn();
 const recordSubmissionMetrics = vi.fn();
 const resyncSubmissionMetrics = vi.fn();
@@ -20,6 +21,7 @@ vi.mock("../../src/config/database.js", () => ({
     submission: {
       findUnique: (...args) => submissionFindUnique(...args),
       update: (...args) => submissionUpdate(...args),
+      count: (...args) => submissionCount(...args),
     },
   },
 }));
@@ -63,7 +65,22 @@ vi.mock("../../src/services/activityAnalytics.js", () => ({
   resyncSubmissionMetrics: (...args) => resyncSubmissionMetrics(...args),
 }));
 
+// Grading resolves its model through the admin policy and checks the provider
+// key gate against Core's catalog; both touch the database, so stub them here.
+// Defaults keep the stock behavior: policy allows the default model and Core
+// holds a deployment key for its provider.
+vi.mock("../../src/services/aiModelPolicy.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    resolveTutorModelSelection: vi.fn(async (requested) => requested || "google:gemini-2.5-flash"),
+    loadProvidersWithCoreKey: vi.fn(async () => new Set(["google"])),
+  };
+});
+
 const { default: activityRoutes } = await import("../../src/routes/activities.js");
+const { resetWrittenGradeAdmissionForTests, MAX_GRADED_ATTEMPTS_PER_ACTIVITY } =
+  await import("../../src/services/writtenGradeAdmission.js");
 
 const COURSE = { id: 1, coreOfferingId: "core-1", enrollments: [], instructors: [] };
 const LESSON = { isPublished: true, module: { isPublished: true, courseOffering: COURSE } };
@@ -84,6 +101,8 @@ const instructor = buildApp({ id: "prof-1", role: "INSTRUCTOR" });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetWrittenGradeAdmissionForTests();
+  submissionCount.mockResolvedValue(0);
   createSubmissionWithNextAttempt.mockImplementation(async (data) => ({ id: 99, ...data }));
   submissionUpdate.mockImplementation(async ({ where, data }) => ({
     id: where.id,
@@ -94,34 +113,221 @@ beforeEach(() => {
 });
 
 describe("POST /questions/:id/answer", () => {
-  it("sends a keyed short answer to staff grading, not 'Not quite' (#1982, #2027)", async () => {
+  it("grades a written answer with the model and does not return its reasoning", async () => {
     activityFindUnique.mockResolvedValue({
       id: 5,
-      config: { questionType: "SHORT_TEXT", answer: { text: "base case" } },
+      config: {
+        questionType: "SHORT_TEXT",
+        question: "What stops recursion?",
+        answer: { text: "base case" },
+      },
       lesson: LESSON,
     });
+    let sent;
+    const fetchImpl = vi.fn(async (_url, requestInit) => {
+      sent = JSON.parse(requestInit.body);
+      return {
+        ok: true,
+        json: async () => ({
+          content: JSON.stringify({
+            reasoning: "Names the same stopping condition.",
+            isCorrect: true,
+          }),
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchImpl);
 
     const res = await request(student)
       .post("/api/questions/5/answer")
+      .set("Cookie", "sid=student")
       .send({ answerText: "the base case" });
+
+    expect(res.status).toBe(200);
+    expect(sent.temperature).toBe(0);
+    expect(sent.messages[0].content).toContain("What stops recursion?");
+    expect(sent.messages[0].content).toContain("<student_answer>");
+    expect(res.body).toMatchObject({
+      isCorrect: true,
+      message: "Nice! That looks right.",
+    });
+    expect(res.body).not.toHaveProperty("reasoning");
+    expect(JSON.stringify(res.body)).not.toMatch(/Names the same stopping condition/);
+    expect(createSubmissionWithNextAttempt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isCorrect: true,
+        aiFeedback: { message: "Nice! That looks right." },
+      }),
+    );
+    expect(recordSubmissionMetrics).toHaveBeenCalledWith({
+      userId: "student-1",
+      activityId: 5,
+      isCorrect: true,
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it("returns Core's 429 with Retry-After instead of a 503 retry", async () => {
+    activityFindUnique.mockResolvedValue({
+      id: 5,
+      config: {
+        questionType: "SHORT_TEXT",
+        question: "What stops recursion?",
+        answer: { text: "base case" },
+      },
+      lesson: LESSON,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 429,
+        headers: { get: (name) => (name === "Retry-After" ? "42" : null) },
+        text: async () => JSON.stringify({ error: "RATE_LIMITED", retryAfter: 42 }),
+      })),
+    );
+
+    const res = await request(student)
+      .post("/api/questions/5/answer")
+      .set("Cookie", "sid=student")
+      .send({ answerText: "the base case" });
+
+    expect(res.status).toBe(429);
+    expect(res.headers["retry-after"]).toBe("42");
+    expect(res.body).toMatchObject({
+      code: "AI_TUTOR_RATE_LIMITED",
+      retryAfter: 42,
+    });
+    expect(res.body.error).toMatch(/Wait 42 seconds/);
+    expect(createSubmissionWithNextAttempt).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("passes a Core 401 through instead of telling the student to retry", async () => {
+    activityFindUnique.mockResolvedValue({
+      id: 5,
+      config: {
+        questionType: "SHORT_TEXT",
+        question: "What stops recursion?",
+        answer: { text: "base case" },
+      },
+      lesson: LESSON,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 401,
+        headers: { get: () => null },
+        text: async () => "",
+      })),
+    );
+
+    const res = await request(student)
+      .post("/api/questions/5/answer")
+      .set("Cookie", "sid=student")
+      .send({ answerText: "the base case" });
+
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({
+      code: "GRADE_UNAVAILABLE",
+      error: "Your session expired. Sign in again, then resubmit.",
+    });
+    expect(createSubmissionWithNextAttempt).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("stops model grading after the per-activity attempt cap", async () => {
+    activityFindUnique.mockResolvedValue({
+      id: 5,
+      config: {
+        questionType: "SHORT_TEXT",
+        question: "What stops recursion?",
+        answer: { text: "base case" },
+      },
+      lesson: LESSON,
+    });
+    submissionCount.mockResolvedValue(MAX_GRADED_ATTEMPTS_PER_ACTIVITY);
+    const fetchImpl = vi.fn();
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const res = await request(student)
+      .post("/api/questions/5/answer")
+      .set("Cookie", "sid=student")
+      .send({ answerText: "another guess" });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe("GRADE_ATTEMPTS_EXHAUSTED");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(createSubmissionWithNextAttempt).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("rate-limits repeated model grades for one student", async () => {
+    activityFindUnique.mockResolvedValue({
+      id: 5,
+      config: {
+        questionType: "SHORT_TEXT",
+        question: "What stops recursion?",
+        answer: { text: "base case" },
+      },
+      lesson: LESSON,
+    });
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        content: JSON.stringify({ reasoning: "Same idea.", isCorrect: false }),
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchImpl);
+
+    for (let i = 0; i < 5; i += 1) {
+      const ok = await request(student)
+        .post("/api/questions/5/answer")
+        .set("Cookie", "sid=student")
+        .send({ answerText: `guess ${i}` });
+      expect(ok.status).toBe(200);
+    }
+
+    const limited = await request(student)
+      .post("/api/questions/5/answer")
+      .set("Cookie", "sid=student")
+      .send({ answerText: "guess again" });
+
+    expect(limited.status).toBe(429);
+    expect(limited.body.code).toBe("AI_TUTOR_RATE_LIMITED");
+    expect(limited.headers["retry-after"]).toBeTruthy();
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    vi.unstubAllGlobals();
+  });
+
+  it("does not call Core for a written question with no model answer", async () => {
+    activityFindUnique.mockResolvedValue({
+      id: 5,
+      config: { questionType: "SHORT_TEXT", question: "Explain." },
+      lesson: LESSON,
+    });
+    const fetchImpl = vi.fn();
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const res = await request(student)
+      .post("/api/questions/5/answer")
+      .set("Cookie", "sid=student")
+      .send({ answerText: "because" });
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       isCorrect: null,
       message: "Submitted. Your instructor will review this answer.",
     });
+    expect(fetchImpl).not.toHaveBeenCalled();
     expect(createSubmissionWithNextAttempt).toHaveBeenCalledWith(
       expect.objectContaining({
         isCorrect: null,
         aiFeedback: { message: "Submitted. Your instructor will review this answer." },
       }),
     );
-    // Pending is neither correct nor incorrect in analytics.
-    expect(recordSubmissionMetrics).toHaveBeenCalledWith({
-      userId: "student-1",
-      activityId: 5,
-      isCorrect: null,
-    });
+    vi.unstubAllGlobals();
   });
 
   it.each([

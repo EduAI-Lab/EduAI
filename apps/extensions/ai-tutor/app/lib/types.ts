@@ -46,7 +46,7 @@ export type SubmissionRow = {
   response?: SubmissionResponse | null;
   /** Resolved MCQ option label (the choice text), when the pick maps to a choice. */
   answerLabel?: string | null;
-  /** Short-answer reference text for graders; never used for auto-grading. */
+  /** Expected short-answer text. The model grades the submission against it. */
   referenceAnswer?: string | null;
   /** AI grader note, e.g. `{ message: string }`. */
   aiFeedback?: { message?: string | null } | null;

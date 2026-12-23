@@ -123,7 +123,7 @@ describe("AddActivityPanel — an MCQ cannot be saved with no correct answer", (
     pickMainTopic();
     fireEvent.click(screen.getByRole("radio", { name: "Written response" }));
     fillQuestion();
-    fireEvent.change(screen.getByLabelText(/Reference answer/), { target: { value: "Paris" } });
+    fireEvent.change(screen.getByLabelText(/Expected answer/), { target: { value: "Paris" } });
 
     submit();
 
@@ -251,7 +251,7 @@ describe("AddActivityPanel — the model-answer step follows the reference answe
     const step = () => screen.getByText(/Add a model answer/);
     expect(step()).toHaveTextContent("(to do)");
 
-    fireEvent.change(screen.getByLabelText(/Reference answer/), { target: { value: "Paris" } });
+    fireEvent.change(screen.getByLabelText(/Expected answer/), { target: { value: "Paris" } });
     expect(step()).toHaveTextContent("(done)");
   });
 });

@@ -23,7 +23,7 @@ import {
   IconInfoCircle,
 } from "@tabler/icons-react";
 import { Link } from "react-router";
-import { AnswerOption, Badge, Button, Card, Input } from "@eduai/ui";
+import { AnswerOption, Badge, Button, Card } from "@eduai/ui";
 import StudentActivityFeedbackCard from "~/components/StudentActivityFeedbackCard";
 import { QuestionFigure } from "~/components/QuestionFigure";
 import { Spinner } from "@eduai/ui";
@@ -273,13 +273,28 @@ export function LessonActivityView({
             </div>
           )
         ) : (
-          <Input
+          <textarea
             aria-label="Your answer"
+            aria-invalid={result !== null && !awaitingReview && !wasCorrect ? true : undefined}
+            data-answer-state={
+              result !== null && !awaitingReview ? (wasCorrect ? "correct" : "incorrect") : "open"
+            }
             value={text}
+            rows={4}
             onChange={(e) => onTextChange(e.target.value)}
             placeholder="Type your answer…"
-            className="rounded-xl text-base"
+            spellCheck={false}
             disabled={!canSubmitAnswers || answerLocked}
+            className={cn(
+              "max-h-40 min-h-24 w-full resize-y overflow-auto rounded-xl border bg-input px-3 py-2 text-base whitespace-pre-wrap break-words",
+              "placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+              "disabled:cursor-not-allowed disabled:opacity-50",
+              result !== null && !awaitingReview && wasCorrect
+                ? "border-[var(--color-success-500)] bg-[var(--color-success-100)]"
+                : result !== null && !awaitingReview
+                  ? "border-destructive/40 bg-destructive/10"
+                  : "border-border",
+            )}
           />
         )}
 
@@ -354,7 +369,7 @@ export function LessonActivityView({
             role="status"
             data-result-state={wasCorrect ? "correct" : awaitingReview ? "pending" : "incorrect"}
             className={cn(
-              "flex items-center gap-3 rounded-[var(--radius-lg)] p-4",
+              "flex items-start gap-3 rounded-[var(--radius-lg)] p-4",
               wasCorrect
                 ? "border border-[var(--color-success-500)] bg-[var(--color-success-100)] text-[var(--color-success-700)]"
                 : awaitingReview
@@ -367,7 +382,7 @@ export function LessonActivityView({
             ) : (
               <IconInfoCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
             )}
-            <span className="font-medium">{result}</span>
+            <span className="min-w-0 font-medium break-words">{result}</span>
             {awaitingReview && (
               <Badge variant="muted" size="sm" className="ml-auto shrink-0">
                 Awaiting review
