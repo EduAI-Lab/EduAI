@@ -274,7 +274,7 @@ export function ChatInput({
                   if (!attachmentsEnabled || controlsDisabled || isLoading) return;
                   if (attachments.paste(e.clipboardData)) e.preventDefault();
                 }}
-                className="max-h-[144px] min-h-[56px] resize-none border-none bg-transparent px-4 py-3.5 text-[17px] text-foreground placeholder:text-muted-foreground/50 dark:placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 disabled:opacity-60"
+                className="max-h-[144px] min-h-[56px] resize-none border-none bg-transparent px-4 py-3.5 text-[17px] text-foreground focus-visible:ring-0 focus-visible:ring-offset-0 disabled:opacity-60"
               />
             </PromptInput>
 

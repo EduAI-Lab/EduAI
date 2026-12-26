@@ -49,6 +49,14 @@ describe("ChatInput — rendering", () => {
     expect(screen.getByPlaceholderText("Ask anything…")).toBeInTheDocument();
   });
 
+  // Half-opacity placeholder text falls to about 2:1 in light mode (#2299).
+  it("keeps the placeholder at full contrast in both themes", () => {
+    render(<ChatInput {...makeProps()} />);
+    const textarea = screen.getByPlaceholderText("Ask anything…");
+    expect(textarea).toHaveClass("placeholder:text-muted-foreground");
+    expect(textarea.className).not.toMatch(/placeholder:text-muted-foreground\//);
+  });
+
   it("renders the settings gear button", () => {
     render(<ChatInput {...makeProps()} />);
     expect(screen.getByRole("button", { name: /chat settings/i })).toBeInTheDocument();
