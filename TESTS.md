@@ -1422,6 +1422,7 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`chat-history-utils.test.ts`](apps/core/app/tests/unit/chat-history-utils.test.ts) | (#2302) A history row shows the chat's title first, then its preview. |
 | [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2302) A new chat is created with a title taken from its first question. An existing untitled chat (e.g. created from a saved system prompt) is titled when its question arrives. Only a chat with no stored messages is titled that way; an older chat isn't retitled from its latest message. |
 | [`AccessibilitySettingsTab.test.tsx`](apps/core/app/tests/unit/AccessibilitySettingsTab.test.tsx) | (#2303) A saved accent colour is read on load; picking one sets `data-accent` on `<html>` and saves it; Default removes it. The saved accent is selected on the first render; blocked site storage doesn't break the picker. |
+| [`enrollments-csv.import-errors.test.ts`](apps/core/app/tests/unit/enrollments-csv.import-errors.test.ts) | (#1849) `importEnrollmentRows`: when `addEnrollment` throws on one row of 10, the import still resolves with 9 imported and 9 `created` entries (so the route audits them), plus one `IMPORT_FAILED` error at that row's line with a generic message that does not leak the thrown error. |
 
 ## EduAI Integration Tests
 
