@@ -38,13 +38,15 @@ const MANAGE_ENROLLMENTS_RANK = 2;
  * Size rejections are 413; format rejections are 422. Inferred rather than
  * annotated so the keys stay pinned to `EnrollmentCsvFileErrorCode` — adding a
  * file-level error code without a status here becomes a type error at the
- * lookup site.
+ * lookup site. `INVALID_MULTIPART` is the one route-local key: it comes from the
+ * multipart parse here, never from `parseEnrollmentCsv`.
  */
 const FILE_ERROR_STATUS = {
   FILE_TOO_LARGE: 413,
   TOO_MANY_ROWS: 413,
   EMPTY_FILE: 422,
   MISSING_EMAIL_COLUMN: 422,
+  INVALID_MULTIPART: 422,
 } as const;
 
 /**
@@ -110,8 +112,8 @@ async function readBoundedBody(
   return body;
 }
 
-/** `false` when the body exceeded `maxBytes` and was abandoned unread. */
-type CsvBodyResult = { ok: true; csv: string } | { ok: false };
+/** `ok: false` means the body exceeded `maxBytes` (abandoned unread), or, with `malformed`, was not parseable multipart. */
+type CsvBodyResult = { ok: true; csv: string } | { ok: false; malformed?: true };
 
 /**
  * Accept either a raw `text/csv` body or a multipart upload with a `file`
@@ -131,11 +133,17 @@ async function readCsvBody(request: Request, maxBytes: number): Promise<CsvBodyR
   // rather than re-implementing it — the size decision has been made by now, so
   // this parse is bounded. The Content-Type header is passed through because it
   // carries the boundary the parser needs.
-  const form = await new Request(request.url, {
-    method: "POST",
-    headers: { "Content-Type": request.headers.get("Content-Type") ?? "" },
-    body: bytes,
-  }).formData();
+  let form: FormData;
+  try {
+    form = await new Request(request.url, {
+      method: "POST",
+      headers: { "Content-Type": request.headers.get("Content-Type") ?? "" },
+      body: bytes,
+    }).formData();
+  } catch {
+    // A missing boundary or broken framing makes formData() throw a TypeError.
+    return { ok: false, malformed: true };
+  }
   const file = form.get("file");
   // `FormData.get` answers with a `File` for a real upload and a string when a
   // caller posted the CSV as a plain field; both are legitimate here.
@@ -204,6 +212,15 @@ export async function action({ request, params }: ActionFunctionArgs) {
       }
 
       const body = await readCsvBody(request, maxBodyBytes);
+      if (!body.ok && body.malformed) {
+        return jsonResponse(
+          {
+            error: "INVALID_MULTIPART",
+            message: "The upload is not valid multipart/form-data.",
+          },
+          FILE_ERROR_STATUS.INVALID_MULTIPART,
+        );
+      }
       if (!body.ok) return tooLarge();
 
       const parsed = parseEnrollmentCsv(body.csv);

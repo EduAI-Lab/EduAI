@@ -1422,6 +1422,7 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`chat-history-utils.test.ts`](apps/core/app/tests/unit/chat-history-utils.test.ts) | (#2302) A history row shows the chat's title first, then its preview. |
 | [`chat-always-on-rag.route.test.ts`](apps/core/app/tests/unit/chat-always-on-rag.route.test.ts) | (#2302) A new chat is created with a title taken from its first question. An existing untitled chat (e.g. created from a saved system prompt) is titled when its question arrives. Only a chat with no stored messages is titled that way; an older chat isn't retitled from its latest message. |
 | [`AccessibilitySettingsTab.test.tsx`](apps/core/app/tests/unit/AccessibilitySettingsTab.test.tsx) | (#2303) A saved accent colour is read on load; picking one sets `data-accent` on `<html>` and saves it; Default removes it. The saved accent is selected on the first render; blocked site storage doesn't break the picker. |
+| [`enrollments-csv.route-multipart.test.ts`](apps/core/app/tests/unit/enrollments-csv.route-multipart.test.ts) | (#1852) `POST /api/courses/:id/enrollments/csv` with a malformed multipart body (no boundary, or framing that does not match the declared boundary) returns 422 `INVALID_MULTIPART` instead of a 500, and never reaches the importer. |
 
 ## EduAI Integration Tests
 
