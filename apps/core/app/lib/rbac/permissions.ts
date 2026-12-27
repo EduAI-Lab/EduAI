@@ -77,6 +77,12 @@ export function canRenameMaterial(
   return false;
 }
 
+// #1910: a material's category decides what a student's course chat may reveal
+// from it, so like student visibility it has no TA carve-out.
+export function canSetMaterialCategory(access: CourseAccess): boolean {
+  return access === "admin" || access === "unit" || access === "instructor";
+}
+
 // §8 Course Topics
 export function canViewTopics(access: CourseAccess, isPublished: boolean): boolean {
   if (!access) return false;

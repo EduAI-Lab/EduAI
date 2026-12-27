@@ -20,6 +20,8 @@ import {
   IconWorldUpload,
 } from "@tabler/icons-react";
 import { Button } from "@eduai/ui";
+import { MaterialCategoryControl } from "~/components/courses/material-category-control";
+import type { MaterialCategory } from "~/lib/materials/material-category";
 import {
   CoursePublishButton,
   CoursePublishDialog,
@@ -515,6 +517,7 @@ export function CourseDetailManagerView({
     canReviewTopicSuggestions,
     canPublishCourse,
     canDeleteMaterial: canDeleteMaterialForUploader,
+    canSetMaterialCategory,
   } = resolveManagerViewClientGates(access, isEnabled, currentUserId);
   const [searchParams] = useSearchParams();
   const activeTab = resolveCourseNavKey(
@@ -960,6 +963,18 @@ export function CourseDetailManagerView({
     }
   };
 
+  /** #1910: picking a category confirms it; the list re-reads so the row shows that. */
+  const handleSetMaterialCategory = async (materialId: string, category: MaterialCategory) => {
+    if (!courseId) return;
+    const res = await fetch(`/api/courses/${courseId}/materials/${materialId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category }),
+    });
+    if (!res.ok) throw new Error("Failed to change category");
+    await onRefreshMaterials?.();
+  };
+
   // #1749: which material has a retry in flight, so its popover button can
   // show progress instead of accepting a second click.
   const [retryingMaterialId, setRetryingMaterialId] = useState<string | null>(null);
@@ -1378,6 +1393,14 @@ export function CourseDetailManagerView({
               if (!m) return null;
               return (
                 <>
+                  {m.category && (
+                    <MaterialCategoryControl
+                      category={m.category}
+                      confirmed={m.categoryConfirmed ?? false}
+                      canEdit={canSetMaterialCategory}
+                      onChange={(category) => handleSetMaterialCategory(m.id, category)}
+                    />
+                  )}
                   <MaterialVisibilityChip material={m} />
                   {canRenameMaterial(m) && (
                     <Button

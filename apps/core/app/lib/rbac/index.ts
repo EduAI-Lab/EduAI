@@ -21,6 +21,7 @@ export {
   canViewMaterial,
   canDeleteMaterial,
   canRenameMaterial,
+  canSetMaterialCategory,
   canViewTopics,
   canManageTopics,
   courseChatViewPolicyKey,
