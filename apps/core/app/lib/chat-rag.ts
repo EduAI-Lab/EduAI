@@ -5,6 +5,7 @@ import {
   TOOL_RAG_MAX_CHARS_PER_CHUNK,
 } from "~/lib/ai/tool-output-limits";
 import { findRelevantContent } from "~/lib/ai/embedding";
+import type { MaterialCategory } from "~/lib/materials/material-category";
 import { isImageAttachment } from "~/lib/chat/chat-attachments";
 
 // Re-export the shared tool-output limits so existing importers (and tests) that
@@ -25,6 +26,12 @@ export type HybridRagHit = {
   namedInQuestion?: boolean;
   /** The material's final chunk, so the model can say how a deck ends (#2240). */
   lastOfMaterial?: boolean;
+  /**
+   * The material's category (#1910): on a student turn it decides how the model
+   * may use the excerpt and whether it counts as a source. Every real hit
+   * carries it; a hand-built hit without one is treated as lecture material.
+   */
+  category?: MaterialCategory;
   /** Set on a copy the size cap cut short: the full text, so the copy keeps its source number. */
   fullContent?: string;
 };

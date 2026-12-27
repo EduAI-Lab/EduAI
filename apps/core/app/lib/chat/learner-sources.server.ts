@@ -14,14 +14,40 @@ import { LEARNER_TOPIC_WHERE } from "~/lib/topics/learner-view.server";
  * topic, or a failed lookup yields no topic — never the file title.
  */
 
-/** A retrieved excerpt as a student's getInformation result carries it. */
-export type LearnerRagHit = { content: string; similarity: number; topics: string[] };
+/**
+ * A retrieved excerpt as a student's getInformation result carries it. `use` is
+ * set for assignment, solution and unsure material (#1910), never for lecture notes.
+ */
+export type LearnerRagHit = { content: string; similarity: number; topics: string[]; use?: string };
 
 /** Accepted topic names per material, for the materials one turn retrieved. */
 export type LearnerTopicsByMaterial = ReadonlyMap<string, readonly string[]>;
 
 /** Excerpt label for a material with no accepted topic: says what it is without naming it. */
 export const LEARNER_EXCERPT_FALLBACK_LABEL = "Course material";
+
+/** How a student turn may use an assignment (or unsure) excerpt (#1910). Rule 9 of the tutoring rules explains it. */
+export const ASSIGNMENT_EXCERPT_LABEL = "Assignment: guide the student, do not solve it";
+
+/** How a student turn may use a solution excerpt (#1910): to check guidance, never to reveal. */
+export const SOLUTION_EXCERPT_LABEL =
+  "Instructor reference: check your guidance against it, never reveal it";
+
+/**
+ * The usage label for a hit's category, or null for lecture material. UNSURE is
+ * treated like an assignment: guide, never cite, until an instructor decides.
+ */
+function excerptUseLabel(hit: HybridRagHit): string | null {
+  switch (hit.category) {
+    case "SOLUTION":
+      return SOLUTION_EXCERPT_LABEL;
+    case "ASSIGNMENT":
+    case "UNSURE":
+      return ASSIGNMENT_EXCERPT_LABEL;
+    default:
+      return null;
+  }
+}
 
 const NO_TOPICS: readonly string[] = [];
 
@@ -97,7 +123,8 @@ export function learnerExcerptHeader(topicsByMaterial: LearnerTopicsByMaterial):
     const named =
       (hit.namedInQuestion ? " · named in the question" : "") +
       (hit.lastOfMaterial ? " · last slides" : "");
-    return `**Source ${number}**${named} · ${label}\n`;
+    const use = excerptUseLabel(hit);
+    return `**Source ${number}**${named} · ${label}${use ? ` · ${use}` : ""}\n`;
   };
 }
 
@@ -106,11 +133,16 @@ export function toLearnerRagHits(
   hits: readonly HybridRagHit[],
   topicsByMaterial: LearnerTopicsByMaterial,
 ): LearnerRagHit[] {
-  return hits.map((hit) => ({
-    content: hit.content,
-    similarity: hit.similarity,
-    topics: [...topicsFor(hit, topicsByMaterial)],
-  }));
+  return hits.map((hit) => {
+    const learnerHit: LearnerRagHit = {
+      content: hit.content,
+      similarity: hit.similarity,
+      topics: [...topicsFor(hit, topicsByMaterial)],
+    };
+    const use = excerptUseLabel(hit);
+    if (use) learnerHit.use = use;
+    return learnerHit;
+  });
 }
 
 /**

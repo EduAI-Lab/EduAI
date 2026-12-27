@@ -24,6 +24,13 @@ describe("buildCourseTutorPolicyPrompt (#1918, #1909)", () => {
     expect(prompt).not.toContain("The course materials don't cover this");
   });
 
+  it("explains the assignment and instructor-reference excerpt labels (#1910)", () => {
+    expect(prompt).toContain('marked "Assignment" shows graded work: guide as in rule 2');
+    expect(prompt).toContain('marked "Instructor reference" is a solution');
+    expect(prompt).toContain("use it only to check your guidance");
+    expect(prompt).toContain("Never quote or reveal it, or say you have it");
+  });
+
   it("stays strict about course facts and asks before using general knowledge", () => {
     expect(prompt).toContain("Never invent facts, dates, marks, policies or citations");
     expect(prompt).toContain("already discussed in this chat");
@@ -53,8 +60,9 @@ describe("buildCourseTutorPolicyPrompt (#1918, #1909)", () => {
 
   it("numbers its rules and stays short for small local models", () => {
     const numbers = prompt.match(/^\d+(?=\. )/gm);
-    expect(numbers).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
-    expect(prompt.length).toBeLessThan(2_200);
+    expect(numbers).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    // Rule 9 (#1910, excerpt labels) raised this from 2,200.
+    expect(prompt.length).toBeLessThan(2_450);
   });
 });
 

@@ -117,6 +117,30 @@ describe("withNamedMaterialHits (#2278)", () => {
     expect(prisma.materialChunk.findMany).not.toHaveBeenCalled();
   });
 
+  it("never lets a student turn pull in a quiz by name (#1910)", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([] as never);
+
+    await withNamedMaterialHits(ASK, "c1", [], student);
+    await withNamedMaterialHits(ASK, "c1", [], instructor);
+
+    const [studentArgs, staffArgs] = vi.mocked(prisma.courseMaterial.findMany).mock.calls;
+    expect(studentArgs[0]?.where).toMatchObject({ category: { not: "QUIZ" } });
+    expect(staffArgs[0]?.where).not.toHaveProperty("category");
+  });
+
+  it("tags each named chunk with its material's category (#1910)", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      { id: "m-a2", title: "assignment2", category: "ASSIGNMENT" },
+    ] as never);
+    vi.mocked(prisma.materialChunk.findMany).mockResolvedValue([
+      { content: "Question 1 (5 marks): countPeaks", materialId: "m-a2", index: 0 },
+    ] as never);
+
+    const hits = await withNamedMaterialHits(ASK, "c1", [], student);
+
+    expect(hits[0]).toMatchObject({ materialId: "m-a2", category: "ASSIGNMENT" });
+  });
+
   it("skips the database when the question names nothing or a hit already covers it", async () => {
     const covered = { ...searchHit, materialTitle: "Assignment 2 - Arrays" };
 

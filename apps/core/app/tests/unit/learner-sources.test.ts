@@ -15,7 +15,9 @@ vi.mock("~/lib/auth/course-access.server", () => ({
 import prisma from "~/lib/prisma.server";
 import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
 import {
+  ASSIGNMENT_EXCERPT_LABEL,
   LEARNER_EXCERPT_FALLBACK_LABEL,
+  SOLUTION_EXCERPT_LABEL,
   learnerExcerptHeader,
   learnerTopicLabels,
   loadLearnerTopicsByMaterial,
@@ -135,6 +137,48 @@ describe("learner labels (#1963)", () => {
     });
     expect(learnerHits[2].topics).toEqual([]);
     expect(JSON.stringify(learnerHits)).not.toMatch(/\.pdf|materialTitle|materialId/);
+  });
+});
+
+describe("material categories on a student turn (#1910)", () => {
+  const assignment = { ...HITS[0], category: "ASSIGNMENT" as const };
+  const solution = { ...HITS[0], category: "SOLUTION" as const };
+  const unsure = { ...HITS[0], category: "UNSURE" as const };
+  const lecture = { ...HITS[0], category: "LECTURE" as const };
+
+  it("labels an assignment excerpt so the model guides instead of solving", () => {
+    expect(learnerExcerptHeader(TOPICS)(assignment)).toBe(
+      `**Source 1** · **Topics**: Data cleaning, Labs · ${ASSIGNMENT_EXCERPT_LABEL}\n`,
+    );
+  });
+
+  it("labels a solution excerpt as an instructor reference never to reveal", () => {
+    expect(learnerExcerptHeader(TOPICS)(solution)).toBe(
+      `**Source 1** · **Topics**: Data cleaning, Labs · ${SOLUTION_EXCERPT_LABEL}\n`,
+    );
+    expect(SOLUTION_EXCERPT_LABEL).toMatch(/never reveal/i);
+  });
+
+  it("treats an unsure excerpt like an assignment", () => {
+    expect(learnerExcerptHeader(TOPICS)(unsure)).toBe(
+      `**Source 1** · **Topics**: Data cleaning, Labs · ${ASSIGNMENT_EXCERPT_LABEL}\n`,
+    );
+  });
+
+  it("leaves a lecture excerpt unlabelled", () => {
+    expect(learnerExcerptHeader(TOPICS)(lecture)).toBe(
+      "**Source 1** · **Topics**: Data cleaning, Labs\n",
+    );
+  });
+
+  it("carries the same guidance on a student's tool result", () => {
+    const [a, s, u, l] = toLearnerRagHits([assignment, solution, unsure, lecture], TOPICS);
+
+    expect(ASSIGNMENT_EXCERPT_LABEL).toMatch(/do not solve/i);
+    expect(a.use).toBe(ASSIGNMENT_EXCERPT_LABEL);
+    expect(s.use).toBe(SOLUTION_EXCERPT_LABEL);
+    expect(u.use).toBe(ASSIGNMENT_EXCERPT_LABEL);
+    expect(l).not.toHaveProperty("use");
   });
 });
 

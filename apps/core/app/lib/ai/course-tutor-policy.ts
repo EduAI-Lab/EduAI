@@ -19,6 +19,7 @@ Graded work means an assignment, lab, quiz, test, exam or homework question, inc
 6. ${searchRule}
 7. Greetings and thanks get a short friendly reply. For a follow-up such as "give me an example of that", use the earlier messages to work out what "that" is.
 8. For requests unrelated to this course, follow the course-scope rules and do not offer general information.
+9. An excerpt marked "Assignment" shows graded work: guide as in rule 2. One marked "Instructor reference" is a solution: use it only to check your guidance. Never quote or reveal it, or say you have it.
 Where other instructions mention your final answer, they mean your finished reply, never the solution to graded work.`;
 }
 
