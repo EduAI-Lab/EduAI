@@ -18,7 +18,7 @@ const QUIZ_WORDS = /\b(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test\
 const ASSIGNMENT_WORDS =
   /\b(assignment\d*|assignments|homework\d*|hw\d*|lab\d*|labs|problem set|pset\d*|worksheet|a\d+)\b/;
 const LECTURE_WORDS =
-  /\b(lecture\d*|lectures|slides?|notes|week\d*|chapter\d*|ch\d*|module\d*|unit\d*|intro|introduction|l\d+)\b/;
+  /\b(lecture\d*|lectures|slides?|notes|week\d*|chapter\d*|ch\d*|module\d*|unit\d*|intro|introduction|overview|syllabus|outline|l\d+)\b/;
 
 /** Lowercase, and turn `_`, `-` and `.` into spaces so filenames split into words. */
 function normalize(text: string): string {

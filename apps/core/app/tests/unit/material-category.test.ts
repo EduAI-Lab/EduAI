@@ -40,9 +40,11 @@ describe("suggestMaterialCategory", () => {
     ["Chapter 2 notes", "ch2.pdf", "LECTURE"],
     ["L7 Stack frames", "l7.pdf", "LECTURE"],
     ["Course Intro", "intro.pptx", "LECTURE"],
+    ["Syllabus", "syllabus.pdf", "LECTURE"],
+    ["COSC 211 — Course Overview", "overview.pdf", "LECTURE"],
+    ["Course outline", "outline.docx", "LECTURE"],
     // No rule matches.
     ["cosc211_w4", "cosc211_w4.pdf", "UNSURE"],
-    ["Syllabus", "syllabus.pdf", "UNSURE"],
   ] as const)("%s (%s) -> %s", (title, filename, expected) => {
     expect(suggestMaterialCategory(title, filename)).toBe(expected);
   });
