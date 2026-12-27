@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { IconUpload, IconBook, IconTrash, IconPencil, IconPlus } from "@tabler/icons-react";
 import { Card, CardContent } from "@eduai/ui";
 import { Button } from "@eduai/ui";
+import { MaterialCategoryControl } from "~/components/courses/material-category-control";
 import { termLabel } from "@eduai/ui";
 import { Input } from "@eduai/ui";
 import { StatCard } from "@eduai/ui";
@@ -548,10 +549,21 @@ export function CourseDetailTaView({
             renderItemActions={(item) => {
               const m = materials.find((mat) => mat.id === item.id);
               if (!m) return null;
+              // #1910: every row says how a student's chat may use the file; a TA
+              // sees the category but cannot change it.
+              const category = m.category && (
+                <MaterialCategoryControl
+                  category={m.category}
+                  confirmed={m.categoryConfirmed ?? false}
+                  canEdit={false}
+                  onChange={async () => {}}
+                />
+              );
               // §7: TA may rename/delete only their own uploads.
-              if (!currentUserId || m.uploadedBy !== currentUserId) return null;
+              if (!currentUserId || m.uploadedBy !== currentUserId) return category || null;
               return (
                 <>
+                  {category}
                   <PolicyTooltip flag="tas.canManageMaterials">
                     <Button
                       variant="ghost"

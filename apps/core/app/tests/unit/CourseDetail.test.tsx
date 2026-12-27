@@ -338,6 +338,39 @@ describe("CourseDetailTaView", () => {
     expect(screen.getAllByText("Variables").length).toBeGreaterThan(0);
   });
 
+  it("shows a TA every material's category read-only, own upload or not (#1910)", () => {
+    wrap(
+      <CourseDetailTaView
+        course={COURSE}
+        topics={[]}
+        materials={[
+          {
+            ...MATERIAL,
+            id: "m-own",
+            uploadedBy: "user-ta",
+            category: "SOLUTION",
+            categoryConfirmed: true,
+          },
+          {
+            ...MATERIAL,
+            id: "m-other",
+            uploadedBy: "someone-else",
+            category: "QUIZ",
+            categoryConfirmed: false,
+          },
+        ]}
+        onFilesSelect={onFilesSelect}
+        courseId="c1"
+        currentUserId="user-ta"
+        {...TA_PROPS}
+      />,
+    );
+    expect(screen.getByText("Solution")).toBeInTheDocument();
+    expect(screen.getByText("Quiz")).toBeInTheDocument();
+    expect(screen.getByText("Suggested")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Material category" })).not.toBeInTheDocument();
+  });
+
   it("names the file in the delete confirmation (#1937)", () => {
     wrapWithPolicies(
       <CourseDetailTaView
