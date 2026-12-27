@@ -320,11 +320,18 @@ export async function importEnrollmentRows(
     return false;
   });
 
-  // One lookup for the whole file rather than one per row. Emails are stored
-  // normalized to lowercase (see auth/server.ts), and the parser lowercases too.
+  // One lookup for the whole file rather than one per row. Matched case-insensitively because
+  // mixed-case emails exist in the DB (the parser lowercases the CSV side).
+  // shortcut: Prisma `in` can't be insensitive, so this is an OR of up to 500 equals;
+  // upgrade to a lower(email) raw query if the row cap grows.
   const users = importable.length
     ? await prisma.user.findMany({
-        where: { ...REAL_PARTICIPANT_WHERE, email: { in: importable.map((row) => row.email) } },
+        where: {
+          ...REAL_PARTICIPANT_WHERE,
+          OR: importable.map((row) => ({
+            email: { equals: row.email, mode: "insensitive" as const },
+          })),
+        },
         select: { id: true, email: true },
       })
     : [];
