@@ -47,7 +47,7 @@ import { removeOrphanedSuggestions } from "~/lib/topics/orphaned-suggestions.ser
 import { topicsForMaterials, type MaterialTopic } from "~/lib/topics/material-topics.server";
 import type { JsonResponseBody } from "~/lib/api/json-response.server";
 import { z } from "zod";
-import { suggestMaterialCategory } from "~/lib/materials/material-category";
+import { suggestMaterialCategory, type MaterialCategory } from "~/lib/materials/material-category";
 import { withErrorResponse } from "~/lib/errors.server";
 import {
   previewExcerpt,
@@ -75,7 +75,15 @@ type MaterialEditAuditDetails = {
   newVisibleToStudents?: boolean;
   previousAvailableAt?: Date | null;
   newAvailableAt?: Date | null;
+  previousCategory?: MaterialCategory;
+  newCategory?: MaterialCategory;
 };
+
+/**
+ * Categories an instructor may pick (#1910). UNSURE is only ever the rules'
+ * "no match"; choosing a category is what confirms it, so it is not offered.
+ */
+const settableCategory = z.enum(["LECTURE", "ASSIGNMENT", "SOLUTION", "QUIZ"]);
 
 /**
  * Shared auth resolution for all material routes: session + §7 course access.
@@ -203,7 +211,12 @@ export async function action({ request, params }: ActionFunctionArgs) {
             return json(400, { error: "MATERIAL_ID_REQUIRED" });
           }
 
-          let body: { title?: unknown; visibleToStudents?: unknown; availableAt?: unknown };
+          let body: {
+            title?: unknown;
+            visibleToStudents?: unknown;
+            availableAt?: unknown;
+            category?: unknown;
+          };
           try {
             body = await request.json();
           } catch {
@@ -213,6 +226,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
           const hasTitle = body.title !== undefined;
           const hasVisibility = body.visibleToStudents !== undefined;
           const hasAvailableAt = body.availableAt !== undefined;
+          const hasCategory = body.category !== undefined;
 
           // Only the fields the request actually carried are written, so this
           // starts empty and is filled key by key below.
@@ -253,6 +267,17 @@ export async function action({ request, params }: ActionFunctionArgs) {
             }
           }
 
+          if (hasCategory) {
+            const category = settableCategory.safeParse(body.category);
+            if (!category.success) {
+              return json(400, { error: "INVALID_CATEGORY" });
+            }
+            // Picking a category confirms it: a Canvas re-sync never changes it again.
+            data.category = category.data;
+            data.categoryConfirmedAt = new Date();
+            data.categoryConfirmedBy = user.id;
+          }
+
           if (Object.keys(data).length === 0) {
             return json(400, { error: "NO_FIELDS" });
           }
@@ -265,6 +290,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
               title: true,
               visibleToStudents: true,
               availableAt: true,
+              category: true,
             },
           });
           if (!material) {
@@ -276,7 +302,9 @@ export async function action({ request, params }: ActionFunctionArgs) {
           // The TA carve-out covers renames only; student-visibility controls
           // (visibleToStudents / availableAt) require instructor/admin/unit access,
           // matching the UI that hides the visibility eye from TAs.
-          const changesVisibility = hasVisibility || hasAvailableAt;
+          // #1910: a category decides what a student's course chat may reveal, so
+          // it is a student-protection control like visibility: no TA carve-out.
+          const changesVisibility = hasVisibility || hasAvailableAt || hasCategory;
           const isOwnTaEdit =
             access.level === "ta" && material.uploadedBy === user.id && !changesVisibility;
           if (access.rank < 2 && !isOwnTaEdit) {
@@ -291,17 +319,23 @@ export async function action({ request, params }: ActionFunctionArgs) {
               title: true,
               visibleToStudents: true,
               availableAt: true,
+              category: true,
+              categoryConfirmedAt: true,
             },
           });
 
           // Distinguish a pure rename from a visibility change so the audit trail
           // stays legible; a combined edit records under MATERIAL_UPDATED.
           const visibilityChanged = hasVisibility || hasAvailableAt;
-          const actionCode = !visibilityChanged
-            ? "MATERIAL_RENAMED"
-            : hasTitle
+          const changedParts = [hasTitle, visibilityChanged, hasCategory].filter(Boolean).length;
+          const actionCode =
+            changedParts > 1
               ? "MATERIAL_UPDATED"
-              : "MATERIAL_VISIBILITY_CHANGED";
+              : hasCategory
+                ? "MATERIAL_CATEGORY_CHANGED"
+                : visibilityChanged
+                  ? "MATERIAL_VISIBILITY_CHANGED"
+                  : "MATERIAL_RENAMED";
 
           // The audit entry records only the fields this edit actually changed, so a
           // rename does not leave visibility columns in the trail and vice versa.
@@ -315,6 +349,10 @@ export async function action({ request, params }: ActionFunctionArgs) {
             details.newVisibleToStudents = updated.visibleToStudents;
             details.previousAvailableAt = material.availableAt;
             details.newAvailableAt = updated.availableAt;
+          }
+          if (hasCategory) {
+            details.previousCategory = material.category;
+            details.newCategory = updated.category;
           }
 
           const { fireAndForget, logAuditAction } = await import("~/lib/logging.server");
@@ -331,7 +369,11 @@ export async function action({ request, params }: ActionFunctionArgs) {
             }),
           );
 
-          return json(200, { success: true, material: updated });
+          const { categoryConfirmedAt, ...updatedFields } = updated;
+          return json(200, {
+            success: true,
+            material: { ...updatedFields, categoryConfirmed: Boolean(categoryConfirmedAt) },
+          });
         }
 
         case "DELETE": {
@@ -827,17 +869,20 @@ async function toMaterialListRows(
   // #1965: each material's topics, which staff see and edit. Every caller here
   // is staff (#1962), so every row carries them.
   const topicsByMaterial = await topicsForMaterials(rows.map((row) => row.id));
-  return rows.map(({ _count, topicsSetManuallyAt, ...material }) => {
+  return rows.map(({ _count, topicsSetManuallyAt, categoryConfirmedAt, ...material }) => {
     const row: typeof material & {
       chunkCount: number;
       hasExtractedText?: boolean;
       topics: MaterialTopic[];
       topicsSetManually: boolean;
+      categoryConfirmed: boolean;
     } = {
       ...material,
       chunkCount: _count?.chunks ?? 0,
       topics: topicsByMaterial.get(material.id) ?? [],
       topicsSetManually: topicsSetManuallyAt !== null,
+      // #1910: false means the category is only the rules' suggestion.
+      categoryConfirmed: Boolean(categoryConfirmedAt),
     };
     // Only meaningful for a failed row; left off entirely elsewhere rather
     // than emitted as a misleading `false` (#1749).
@@ -876,6 +921,8 @@ const MATERIAL_LIST_SELECT = {
   duplicateResolution: true,
   failureCode: true,
   topicsSetManuallyAt: true,
+  category: true,
+  categoryConfirmedAt: true,
   createdAt: true,
   updatedAt: true,
   processedAt: true,
