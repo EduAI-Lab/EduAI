@@ -27,6 +27,11 @@ describe("suggestMaterialCategory", () => {
     ["Midterm 2", "midterm2.pdf", "QUIZ"],
     ["Final Exam", "final-exam.pdf", "QUIZ"],
     ["Test 2", "test2.pdf", "QUIZ"],
+    // A bare "test" is a quiz only when it is numbered (review finding).
+    ["Week 9 test-driven development", "tdd.pdf", "LECTURE"],
+    ["lecture_08_t-test", "lecture_08_t-test.pdf", "LECTURE"],
+    ["Lecture 8 - Hypothesis Test", "l8.pdf", "LECTURE"],
+    ["Assignment 2 test cases", "a2-tests.zip", "ASSIGNMENT"],
     // Assignments.
     ["Assignment 3", "assignment3.pdf", "ASSIGNMENT"],
     ["Homework 5", "hw5.pdf", "ASSIGNMENT"],

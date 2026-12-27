@@ -14,7 +14,7 @@ export type MaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
 
 const SOLUTION_WORDS = /\b(solutions?|soln|sol|answer key|answers|marking scheme|rubric)\b/;
 const PRACTICE_WORDS = /\b(practice|sample|review|past|mock)\b/;
-const QUIZ_WORDS = /\b(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test\d*)\b/;
+const QUIZ_WORDS = /\b(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test ?\d+)\b/;
 const ASSIGNMENT_WORDS =
   /\b(assignment\d*|assignments|homework\d*|hw\d*|lab\d*|labs|problem set|pset\d*|worksheet|a\d+)\b/;
 const LECTURE_WORDS =

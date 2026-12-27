@@ -24,9 +24,9 @@ UPDATE "course_materials" AS cm
 SET "category" = (
   CASE
     WHEN n.t ~ '\y(solutions?|soln|sol|answer key|answers|marking scheme|rubric)\y' THEN 'SOLUTION'
-    WHEN n.t ~ '\y(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test\d*)\y'
+    WHEN n.t ~ '\y(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test ?\d+)\y'
       AND n.t ~ '\y(practice|sample|review|past|mock)\y' THEN 'ASSIGNMENT'
-    WHEN n.t ~ '\y(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test\d*)\y' THEN 'QUIZ'
+    WHEN n.t ~ '\y(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test ?\d+)\y' THEN 'QUIZ'
     WHEN n.t ~ '\y(assignment\d*|assignments|homework\d*|hw\d*|lab\d*|labs|problem set|pset\d*|worksheet|a\d+)\y' THEN 'ASSIGNMENT'
     WHEN n.t ~ '\y(lecture\d*|lectures|slides?|notes|week\d*|chapter\d*|ch\d*|module\d*|unit\d*|intro|introduction|overview|syllabus|outline|l\d+)\y' THEN 'LECTURE'
     ELSE 'UNSURE'
