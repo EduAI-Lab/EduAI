@@ -1,0 +1,65 @@
+// @vitest-environment node
+/**
+ * #1910/#1914: a material's category is suggested from its title and filename
+ * by keyword rules only. Solution words beat practice words, practice words
+ * beat quiz/exam words, and anything unmatched is UNSURE.
+ */
+import { describe, expect, it } from "vitest";
+import { suggestMaterialCategory } from "~/lib/materials/material-category";
+
+describe("suggestMaterialCategory", () => {
+  it.each([
+    // Solutions win over every other rule.
+    ["Assignment 2 Solutions", "a2-solutions.pdf", "SOLUTION"],
+    ["Practice Midterm Solutions", "practice-midterm-sol.pdf", "SOLUTION"],
+    ["Quiz 3 Answer Key", "quiz3.pdf", "SOLUTION"],
+    ["Lab 4 marking scheme", "lab4.docx", "SOLUTION"],
+    ["HW1 soln", "hw1_soln.pdf", "SOLUTION"],
+    ["Answers to problem set 2", "ps2.pdf", "SOLUTION"],
+    // Practice material is guided on, not hidden.
+    ["Practice Midterm", "practice_midterm.pdf", "ASSIGNMENT"],
+    ["Sample Exam", "sample-exam.pdf", "ASSIGNMENT"],
+    ["Test 1 Review", "test1-review.pdf", "ASSIGNMENT"],
+    ["Past Final Exam 2023", "final2023.pdf", "ASSIGNMENT"],
+    ["Mock Quiz", "mock-quiz.pdf", "ASSIGNMENT"],
+    // Quizzes and exams.
+    ["Quiz 1", "quiz1.pdf", "QUIZ"],
+    ["Midterm 2", "midterm2.pdf", "QUIZ"],
+    ["Final Exam", "final-exam.pdf", "QUIZ"],
+    ["Test 2", "test2.pdf", "QUIZ"],
+    // Assignments.
+    ["Assignment 3", "assignment3.pdf", "ASSIGNMENT"],
+    ["Homework 5", "hw5.pdf", "ASSIGNMENT"],
+    ["Lab 2", "lab2.pdf", "ASSIGNMENT"],
+    ["Problem Set 4", "pset4.pdf", "ASSIGNMENT"],
+    ["A2", "a2.pdf", "ASSIGNMENT"],
+    ["Worksheet - recursion", "worksheet.docx", "ASSIGNMENT"],
+    // Lecture material.
+    ["Lecture 4 - Recursion", "lecture4.pdf", "LECTURE"],
+    ["Week 3 Slides", "week3.pptx", "LECTURE"],
+    ["Chapter 2 notes", "ch2.pdf", "LECTURE"],
+    ["L7 Stack frames", "l7.pdf", "LECTURE"],
+    ["Course Intro", "intro.pptx", "LECTURE"],
+    // No rule matches.
+    ["cosc211_w4", "cosc211_w4.pdf", "UNSURE"],
+    ["Syllabus", "syllabus.pdf", "UNSURE"],
+  ] as const)("%s (%s) -> %s", (title, filename, expected) => {
+    expect(suggestMaterialCategory(title, filename)).toBe(expected);
+  });
+
+  it("matches test, lab and sol only as whole words", () => {
+    expect(suggestMaterialCategory("Programming contest results", "contest.pdf")).toBe("UNSURE");
+    expect(suggestMaterialCategory("Labelled diagrams", "labelled.pdf")).toBe("UNSURE");
+    expect(suggestMaterialCategory("Solar system", "solar.pdf")).toBe("UNSURE");
+  });
+
+  it("reads the filename when the title has no keyword", () => {
+    expect(suggestMaterialCategory("Week four handout", "assignment4.pdf")).toBe("ASSIGNMENT");
+    expect(suggestMaterialCategory("Untitled", "quiz2-solutions.pdf")).toBe("SOLUTION");
+  });
+
+  it("treats underscores, dashes and dots as word breaks", () => {
+    expect(suggestMaterialCategory("x", "final_exam.pdf")).toBe("QUIZ");
+    expect(suggestMaterialCategory("x", "lecture-01.pdf")).toBe("LECTURE");
+  });
+});
