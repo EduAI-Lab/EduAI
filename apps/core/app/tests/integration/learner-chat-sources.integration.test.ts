@@ -83,6 +83,60 @@ describe("findRelevantContent names the material each hit came from (#1963)", ()
   });
 });
 
+describe("findRelevantContent and material categories (#1910)", () => {
+  async function seedCategorized(title: string, category: "QUIZ" | "SOLUTION") {
+    const seeded = await seedCourseWithChunk(title);
+    await prisma.courseMaterial.update({ where: { id: seeded.material.id }, data: { category } });
+    return seeded;
+  }
+
+  it.each([
+    ["vector", ""],
+    ["hybrid BM25", "1"],
+  ])("never returns a quiz to a student on the %s path", async (_path, hybrid) => {
+    process.env.RAG_HYBRID_BM25 = hybrid;
+    const { course } = await seedCategorized(`Quiz ${hybrid || "v"}`, "QUIZ");
+
+    const hits = await findRelevantContent(
+      `chunk of Quiz ${hybrid || "v"}`,
+      course.id,
+      4,
+      undefined,
+      true,
+    );
+
+    expect(hits).toEqual([]);
+  });
+
+  it("still returns a quiz to staff", async () => {
+    const { course, material } = await seedCategorized("Quiz staff", "QUIZ");
+
+    const hits = await findRelevantContent("chunk of Quiz staff", course.id, 4);
+
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ materialId: material.id, category: "QUIZ" });
+  });
+
+  it.each([
+    ["vector", ""],
+    ["hybrid BM25", "1"],
+  ])("tells a student turn each hit's category on the %s path", async (_path, hybrid) => {
+    process.env.RAG_HYBRID_BM25 = hybrid;
+    const { course, material } = await seedCategorized(`Sol ${hybrid || "v"}`, "SOLUTION");
+
+    const hits = await findRelevantContent(
+      `chunk of Sol ${hybrid || "v"}`,
+      course.id,
+      4,
+      undefined,
+      true,
+    );
+
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ materialId: material.id, category: "SOLUTION" });
+  });
+});
+
 describe("loadLearnerTopicsByMaterial against real rows (#1963)", () => {
   it("returns only accepted, live, non-fallback topics of this course", async () => {
     const { course, material } = await seedCourseWithChunk("Lab 14.pdf");
