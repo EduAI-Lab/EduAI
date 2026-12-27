@@ -19,6 +19,8 @@ export type SeedMaterialOpts = {
   deletedAt?: Date | null;
   unpublishedAt?: Date | null;
   title?: string;
+  /** #1910: defaults to LECTURE, the material every pre-category fixture meant. */
+  category?: "LECTURE" | "ASSIGNMENT" | "SOLUTION" | "QUIZ" | "UNSURE";
 };
 
 export async function seedMaterial(opts: SeedMaterialOpts) {
@@ -36,6 +38,7 @@ export async function seedMaterial(opts: SeedMaterialOpts) {
       availableAt: opts.availableAt ?? null,
       deletedAt: opts.deletedAt ?? null,
       unpublishedAt: opts.unpublishedAt ?? null,
+      category: opts.category ?? "LECTURE",
     },
   });
 }

@@ -135,6 +135,7 @@ import {
   BROAD_QUESTION_INSTRUCTION,
 } from "~/lib/chat-rag";
 import { encodeTextDataUrl } from "~/lib/chat/chat-attachments";
+import { SOLUTION_EXCERPT_LABEL } from "~/lib/chat/learner-sources.server";
 
 const CHAT_ID = "cjld2cjxh0000qzrmn831i7rn";
 const COURSE_ID = "course-1";
@@ -550,6 +551,45 @@ describe("Smart course RAG gate (#484)", () => {
       const stored = JSON.stringify(vi.mocked(prisma.chatMessage.createMany).mock.calls);
       expect(stored).toContain("ZZ-TEST-DATA301-L14-Data-Cleaning");
       expect(stored).toContain("Data cleaning");
+    });
+
+    it("cites only lecture material on a student turn and labels a solution (#1910)", async () => {
+      vi.mocked(findRelevantContent).mockResolvedValue([
+        {
+          content: "Q1 answer: 42 peaks.",
+          similarity: 0.8,
+          materialTitle: "A2 Solutions",
+          materialId: "m-sol",
+          category: "SOLUTION",
+        },
+        {
+          content: "Lab 14 is due Nov 20. Late penalty 7%/day.",
+          similarity: 0.72,
+          materialTitle: "ZZ-TEST-DATA301-L14-Data-Cleaning",
+          materialId: "m14",
+          category: "LECTURE",
+        },
+      ]);
+      vi.mocked(prisma.courseTopicSource.findMany).mockResolvedValue([
+        { materialId: "m14", topic: { name: "Data cleaning" } },
+        { materialId: "m-sol", topic: { name: "Peak counting" } },
+      ] as never);
+      mockStream("asst-1");
+
+      const res = await action(
+        makeRequest(
+          baseBody({
+            messages: [{ id: "msg-1", role: "user", content: "How do I count peaks for A2?" }],
+          }),
+        ),
+      );
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.ragSources).toEqual(["ZZ-TEST-DATA301-L14-Data-Cleaning"]);
+      expect(body.ragTopics).toEqual(["Data cleaning"]);
+      const system = String(lastStreamConfig().system);
+      expect(system).toContain(SOLUTION_EXCERPT_LABEL);
     });
 
     it("still reports file titles to staff (#1936)", async () => {

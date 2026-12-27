@@ -111,6 +111,8 @@ beforeAll(async () => {
         checksum: title,
         status: "READY",
         rawText: "Course content",
+        // #1910: lecture material, the only kind a student is pointed to.
+        category: "LECTURE",
         ...extra,
       },
     });

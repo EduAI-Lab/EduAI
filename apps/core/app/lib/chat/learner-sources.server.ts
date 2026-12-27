@@ -89,13 +89,26 @@ export async function loadLearnerTopicsByMaterial(
   }
 }
 
-/** The topics these excerpts cover, each once, in first-seen order: a student's "Topics:" line. */
+/**
+ * The hits a student turn may point to as sources (#1910): lecture material
+ * only. Assignment, solution and unsure excerpts can shape the reply, but their
+ * titles and topics never appear under it.
+ */
+export function learnerCitableHits<T extends HybridRagHit>(hits: readonly T[]): T[] {
+  return hits.filter((hit) => excerptUseLabel(hit) === null);
+}
+
+/**
+ * The topics these excerpts cover, each once, in first-seen order: a student's
+ * "Topics:" line. Only lecture material counts as a source (#1910): assignment,
+ * solution and unsure excerpts may shape the reply but are never pointed to.
+ */
 export function learnerTopicLabels(
   hits: readonly HybridRagHit[],
   topicsByMaterial: LearnerTopicsByMaterial,
 ): string[] {
   const labels: string[] = [];
-  for (const hit of hits) {
+  for (const hit of learnerCitableHits(hits)) {
     for (const name of topicsFor(hit, topicsByMaterial)) {
       if (!labels.includes(name)) labels.push(name);
     }
@@ -197,7 +210,9 @@ export async function loadVisibleLearnerMaterialTitles(
   if (!courseId) return new Set();
   const gate = await materialGateFor(courseId, { level: "student", rank: 0 });
   const materials = await prisma.courseMaterial.findMany({
-    where: { courseId, deletedAt: null, ...gate },
+    // #1910: only lecture material is ever a student's source, so a label stored
+    // before a file was recategorised drops out too.
+    where: { courseId, deletedAt: null, ...gate, category: "LECTURE" },
     select: { title: true },
   });
   return new Set(materials.map((material) => material.title.trim()));
