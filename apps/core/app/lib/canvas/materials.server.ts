@@ -24,6 +24,8 @@ import type {
   SyncCanvasMaterialsResult,
 } from "@eduai/types";
 import prisma from "~/lib/prisma.server";
+import type { Prisma } from "@prisma/client";
+import { suggestMaterialCategory } from "~/lib/materials/material-category";
 import { startTopicAnalysis } from "~/lib/topics/job.server";
 
 // Both derive from the shared list (#1785) so Canvas cannot drift from what
@@ -284,6 +286,7 @@ export async function importSingleCanvasFile(
       deletedAt: true,
       deletedBy: true,
       unpublishedAt: true,
+      categoryConfirmedAt: true,
     },
   });
 
@@ -309,16 +312,18 @@ export async function importSingleCanvasFile(
   // existing Canvas material stuck at READY, and new imports still get a FAILED row (#1018).
   let materialId: string;
   const provisionalTitle = displayName.replace(/\.[^/.]+$/, "") || displayName;
+  // #1910: rules-only suggestion. A re-sync may refresh it (the Canvas name can
+  // change) but never replaces a category an instructor confirmed.
+  const suggestedCategory = suggestMaterialCategory(provisionalTitle, file.filename || "");
 
   if (existing) {
-    await prisma.courseMaterial.update({
-      where: { id: existing.id },
-      data: {
-        status: "PROCESSING",
-        uploadedBy: userId,
-        canvasUpdatedAt,
-      },
-    });
+    const data: Prisma.CourseMaterialUncheckedUpdateInput = {
+      status: "PROCESSING",
+      uploadedBy: userId,
+      canvasUpdatedAt,
+    };
+    if (!existing.categoryConfirmedAt) data.category = suggestedCategory;
+    await prisma.courseMaterial.update({ where: { id: existing.id }, data });
     materialId = existing.id;
   } else {
     try {
@@ -326,6 +331,7 @@ export async function importSingleCanvasFile(
         data: {
           courseId,
           title: provisionalTitle,
+          category: suggestedCategory,
           mimeType,
           fileSize: bytes.length,
           // Stable provisional checksum until extraction supplies the content hash.

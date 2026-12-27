@@ -47,6 +47,7 @@ import { removeOrphanedSuggestions } from "~/lib/topics/orphaned-suggestions.ser
 import { topicsForMaterials, type MaterialTopic } from "~/lib/topics/material-topics.server";
 import type { JsonResponseBody } from "~/lib/api/json-response.server";
 import { z } from "zod";
+import { suggestMaterialCategory } from "~/lib/materials/material-category";
 import { withErrorResponse } from "~/lib/errors.server";
 import {
   previewExcerpt,
@@ -655,6 +656,8 @@ async function uploadMaterial(
       data: {
         courseId,
         title,
+        // #1910: rules-only suggestion; an instructor confirms it later.
+        category: suggestMaterialCategory(title, file.name || ""),
         mimeType: resolveMaterialMimeType(file) || "application/octet-stream",
         fileSize: file.size || bytes.length,
         checksum: provisionalChecksum,

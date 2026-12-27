@@ -185,9 +185,9 @@ function mockSession(role: string, id = "user-1") {
 }
 
 /** Stub request whose formData() resolves to a file upload (jsdom-safe). */
-function stubUploadArgs() {
+function stubUploadArgs(fileName = "file.pdf") {
   const mockFormData = new FormData();
-  mockFormData.append("file", new File(["content"], "file.pdf", { type: "application/pdf" }));
+  mockFormData.append("file", new File(["content"], fileName, { type: "application/pdf" }));
   mockFormData.append("apiKeys", "{}");
   const stubRequest = {
     // The collection URL a real upload arrives on: the action reads the matched
@@ -717,6 +717,20 @@ describe("POST /api/courses/:courseId/materials action", () => {
     vi.mocked(prisma.courseMaterial.update).mockResolvedValue({ id: "mat-1" } as never);
     const res = await action(stubUploadArgs());
     expect(res.status).toBe(202);
+    await flushBackgroundWork();
+  });
+
+  it("suggests the new material's category from its file name (#1910)", async () => {
+    mockSession("STUDENT", "ta-user");
+    mockAccess({ level: "ta", rank: 1 });
+    vi.mocked(prisma.courseMaterial.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.courseMaterial.create).mockResolvedValue({ id: "mat-1" } as never);
+    vi.mocked(prisma.courseMaterial.update).mockResolvedValue({ id: "mat-1" } as never);
+    const res = await action(stubUploadArgs("Assignment 2 Solutions.pdf"));
+    expect(res.status).toBe(202);
+    expect(prisma.courseMaterial.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ category: "SOLUTION" }) }),
+    );
     await flushBackgroundWork();
   });
 
