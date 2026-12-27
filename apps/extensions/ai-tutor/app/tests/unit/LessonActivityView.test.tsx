@@ -113,16 +113,51 @@ describe("LessonActivityView", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("shows a restored ungraded answer as awaiting review with Edit answer (#2030)", () => {
-    renderView({
-      result: "Submitted. Your instructor will review this answer.",
-      awaitingReview: true,
+  it("marks a written answer correct or incorrect in the field", () => {
+    const written = { ...activity, type: "SHORT_TEXT" as const, options: null };
+    const { rerender } = renderView({
+      activity: written,
+      text: "base case",
+      result: "Correct!",
+      wasCorrect: true,
       answerLocked: true,
     });
-    expect(screen.getByText("Awaiting review")).toBeInTheDocument();
-    const status = screen.getByText("Submitted. Your instructor will review this answer.");
-    expect(status.parentElement?.className).not.toContain("destructive");
-    expect(screen.getByRole("button", { name: /edit answer/i })).toBeInTheDocument();
+    expect(screen.getByLabelText("Your answer")).toHaveAttribute("data-answer-state", "correct");
+    expect(screen.queryByText(/instructor will review/i)).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <LessonActivityView
+          activity={written}
+          questionChunks={["Pick one"]}
+          questionNumber={1}
+          questionCount={1}
+          mcq={null}
+          onSelectMcq={vi.fn()}
+          text="nope"
+          onTextChange={vi.fn()}
+          submitting={false}
+          onSubmit={vi.fn()}
+          result="Not quite. Keep going!"
+          wasCorrect={false}
+          awaitingReview={false}
+          answerLocked
+          onRetry={vi.fn()}
+          submitState="allowed"
+          isUserReady
+          onGuideMe={vi.fn()}
+          hintsRevealed={false}
+          onToggleHints={vi.fn()}
+          feedback={feedback}
+          onFeedbackRating={vi.fn()}
+          onFeedbackNote={vi.fn()}
+          onFeedbackSubmit={vi.fn()}
+          onFeedbackDismiss={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByLabelText("Your answer")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Not quite. Keep going!")).toBeInTheDocument();
   });
 
   it("offers no retry once a restored answer is correct (#2030)", () => {

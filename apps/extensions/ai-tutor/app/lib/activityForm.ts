@@ -40,6 +40,12 @@ export const AI_MODE_REQUIRED = "At least one AI mode must be enabled.";
  */
 export const ANSWER_REQUIRED = "Mark one choice as the correct answer.";
 
+export const WRITTEN_ANSWER_LABEL = "Expected answer";
+
+/** The stored text is the key the model grades against. */
+export const WRITTEN_ANSWER_HELP =
+  "Students are graded against this. Write the answer you want marked correct.";
+
 export type ActivityFormValues = {
   title: string;
   instructionsMd: string;
@@ -245,7 +251,7 @@ export function buildUpdatePayload(values: ActivityFormValues): ActivityUpdateRe
 
   const textAnswer = values.textAnswer.trim();
   if (!textAnswer) {
-    return { error: "Provide a reference answer." };
+    return { error: "Provide the expected answer." };
   }
 
   return {

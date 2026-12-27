@@ -67,7 +67,13 @@ import { StepList } from "~/components/courses/CourseNextSteps";
 import { AI_TUTOR_HELP } from "~/lib/help/help-hints";
 import api, { ApiHttpError } from "../lib/api";
 import { useCourseTopicsContext } from "../hooks/useCourseTopics";
-import { AI_MODE_REQUIRED, ANSWER_REQUIRED, buildMcqSubmission } from "~/lib/activityForm";
+import {
+  AI_MODE_REQUIRED,
+  ANSWER_REQUIRED,
+  WRITTEN_ANSWER_HELP,
+  WRITTEN_ANSWER_LABEL,
+  buildMcqSubmission,
+} from "~/lib/activityForm";
 import { bankQuestionToActivityDraft } from "~/lib/bankQuestionToActivityDraft";
 import type { BankQuestion } from "~/lib/bankQuestionToActivityDraft";
 import { findFigureReference } from "@eduai/types";
@@ -822,18 +828,17 @@ export default function AddActivityPanel({
               <div className="space-y-2">
                 <Label htmlFor="new-activity-answer" className="flex items-center gap-1.5">
                   <IconPencil className="size-3.5 text-secondary" aria-hidden="true" />
-                  Reference answer (for graders)
+                  {WRITTEN_ANSWER_LABEL}
                 </Label>
                 <Input
                   id="new-activity-answer"
                   value={textAnswer}
                   onChange={(event) => setTextAnswer(event.target.value)}
-                  placeholder="A model answer staff can compare against…"
+                  placeholder="The answer you want marked correct"
                   aria-describedby="new-activity-answer-help"
                 />
                 <p id="new-activity-answer-help" className="text-xs text-muted-foreground">
-                  Not used for auto-grading. Written responses go to Needs grading for staff to
-                  mark.
+                  {WRITTEN_ANSWER_HELP}
                 </p>
               </div>
             )}

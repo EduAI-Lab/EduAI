@@ -12,6 +12,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router";
 import type { Route } from "../../routes/+types/student.lesson";
 import type { Activity } from "~/lib/types";
+import { ApiHttpError } from "~/lib/api";
 
 const mockSubmitAnswer = vi.fn();
 const mockSubmitActivityFeedback = vi.fn();
@@ -255,15 +256,14 @@ describe("student.lesson — answer submission", () => {
     expect(await screen.findByText("Not quite. Keep going!")).toBeInTheDocument();
   });
 
-  it("shows an ungraded short answer as awaiting review, not wrong (#1982)", async () => {
-    mockSubmitAnswer.mockResolvedValue({ isCorrect: null });
+  it("shows a written answer the checker marked wrong, not an instructor review", async () => {
+    mockSubmitAnswer.mockResolvedValue({ isCorrect: false });
     wrap({
       activities: [
         makeActivity({
           type: "SHORT_TEXT",
           options: null,
           answer: { text: "4" },
-          completionStatus: "correct",
         }),
       ],
     });
@@ -275,11 +275,10 @@ describe("student.lesson — answer submission", () => {
       fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
     });
 
-    const banner = await screen.findByText("Submitted. Your instructor will review this answer.");
-    expect(banner.parentElement).toHaveAttribute("data-result-state", "pending");
-    expect(screen.queryByText(/Not quite/)).not.toBeInTheDocument();
-    // Completion isn't cleared and the student can still revise and resubmit.
-    expect(screen.getByText("1 of 1 activities completed")).toBeInTheDocument();
+    const banner = await screen.findByText("Not quite. Keep going!");
+    expect(banner.parentElement).toHaveAttribute("data-result-state", "incorrect");
+    expect(screen.queryByText(/instructor will review/i)).not.toBeInTheDocument();
+    expect(input).toHaveAttribute("data-answer-state", "incorrect");
     expect(screen.getByRole("button", { name: /submit answer/i })).toBeEnabled();
   });
 
@@ -306,8 +305,8 @@ describe("student.lesson — answer submission", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the awaiting-review count right after submitting a short answer (#2213)", async () => {
-    mockSubmitAnswer.mockResolvedValue({ isCorrect: null });
+  it("does not count an AI-graded written answer as awaiting review", async () => {
+    mockSubmitAnswer.mockResolvedValue({ isCorrect: false });
     wrap({
       activities: [makeActivity({ type: "SHORT_TEXT", options: null, answer: { text: "4" } })],
     });
@@ -317,9 +316,9 @@ describe("student.lesson — answer submission", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
     });
-    expect(
-      await screen.findByText("0 of 1 activities completed · 1 awaiting review"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Not quite. Keep going!")).toBeInTheDocument();
+    expect(screen.queryByText(/awaiting review/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/instructor will review/i)).not.toBeInTheDocument();
   });
 
   it("shows an inline error when submitAnswer rejects", async () => {
@@ -333,6 +332,31 @@ describe("student.lesson — answer submission", () => {
     });
 
     expect(await screen.findByText("There was a problem submitting.")).toBeInTheDocument();
+  });
+
+  it("shows the server's rate-limit sentence instead of a generic submit error", async () => {
+    mockSubmitAnswer.mockRejectedValue(
+      new ApiHttpError(
+        429,
+        JSON.stringify({
+          error: "You're sending messages too quickly. Wait 30 seconds and try again.",
+          code: "AI_TUTOR_RATE_LIMITED",
+        }),
+      ),
+    );
+    wrap();
+
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Option A" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("radio", { name: "Option A" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /submit answer/i }));
+    });
+
+    expect(
+      await screen.findByText(
+        "You're sending messages too quickly. Wait 30 seconds and try again.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("submits a SHORT_TEXT answer via answerText", async () => {

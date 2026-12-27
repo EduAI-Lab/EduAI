@@ -209,7 +209,11 @@ function extractChoices(config) {
   return null;
 }
 
-/** Short-answer reference text (`answer` string or `{ text }`), shown to graders only. */
+/**
+ * Expected short-answer text (`answer` string or `{ text }`).
+ * The model grades the student's answer against it. Staff can still read it
+ * on the submission.
+ */
 function extractReferenceAnswer(config) {
   if (!config || typeof config !== "object" || config.questionType !== "SHORT_TEXT") return null;
   const { answer } = config;

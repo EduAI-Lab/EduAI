@@ -20,6 +20,8 @@ import {
   ensureChoiceSlots,
   figureFileError,
   sameFigure,
+  WRITTEN_ANSWER_HELP,
+  WRITTEN_ANSWER_LABEL,
   type ActivityFormValues,
   type ActivityUpdatePayload,
 } from "../lib/activityForm";
@@ -353,17 +355,17 @@ export default function EditActivityPanel({
         <div className="space-y-2">
           <Label htmlFor={`activity-${activity.id}-answer`} className="flex items-center gap-1.5">
             <IconPencil className="size-3.5 text-secondary" aria-hidden="true" />
-            Reference answer (for graders)
+            {WRITTEN_ANSWER_LABEL}
           </Label>
           <Input
             id={`activity-${activity.id}-answer`}
             value={values.textAnswer}
             onChange={(event) => setValues((prev) => ({ ...prev, textAnswer: event.target.value }))}
-            placeholder="A model answer staff can compare against"
+            placeholder="The answer you want marked correct"
             aria-describedby={`activity-${activity.id}-answer-help`}
           />
           <p id={`activity-${activity.id}-answer-help`} className="text-xs text-muted-foreground">
-            Not used for auto-grading. Written responses go to Needs grading for staff to mark.
+            {WRITTEN_ANSWER_HELP}
           </p>
         </div>
       )}

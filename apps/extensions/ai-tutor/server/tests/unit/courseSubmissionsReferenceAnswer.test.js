@@ -1,6 +1,6 @@
 /**
- * Short answers are never auto-graded (#2027), so graders get the activity's
- * reference answer alongside each short-answer submission.
+ * Staff see the expected short-answer text alongside each submission.
+ * The model grades the student's answer against that text.
  */
 import express from "express";
 import request from "supertest";

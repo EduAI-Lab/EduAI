@@ -43,9 +43,9 @@ export const AI_TUTOR_HELP = {
   },
   grading: {
     title: "Grading",
-    summary: "Multiple-choice answers grade themselves; written responses wait for you.",
+    summary: "Multiple-choice and written answers are graded when the student submits.",
     details:
-      "A multiple-choice answer is checked against the correct option. A written response is never auto-graded: it waits here for staff, with any reference answer shown alongside it. You can override any grade and add a score.",
+      "A multiple-choice answer is checked against the correct option. A written answer with a model answer is checked by the AI. A written answer with no model answer waits here for staff. You can still override a grade and add a score.",
     href: "/help#grading",
   },
 } satisfies Record<string, HelpHintContent>;

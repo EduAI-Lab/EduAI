@@ -376,9 +376,7 @@ test.describe("UNIT_ADMIN content authoring", () => {
     await expect(dialog.getByRole("button", { name: "Add activity" })).toBeEnabled();
   });
 
-  test("the activity form switches from MCQ to a short-answer reference answer", async ({
-    page,
-  }) => {
+  test("the activity form switches from MCQ to an expected answer", async ({ page }) => {
     await signInThroughPage(page, ua, coursePath);
     await openNewLessonPage(page, "Short Answer");
     await page.getByRole("button", { name: "Add activity" }).click();
@@ -389,7 +387,7 @@ test.describe("UNIT_ADMIN content authoring", () => {
     await dialog.getByRole("radio", { name: "Written response" }).click();
 
     await expect(dialog.getByRole("button", { name: "Mark option A correct" })).toHaveCount(0);
-    await expect(dialog.getByLabel("Reference answer (for graders)")).toBeVisible();
+    await expect(dialog.getByLabel("Expected answer")).toBeVisible();
     // The hint field is shared by both question types, under More options (#2170).
     await dialog.getByRole("button", { name: /^More options/ }).click();
     await expect(dialog.getByLabel(/^Hint/)).toBeVisible();

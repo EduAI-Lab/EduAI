@@ -39,9 +39,12 @@ import {
 } from "../utils/pagination.js";
 import {
   evaluateQuestion,
+  evaluateWrittenAnswer,
   overrideFeedbackMessage,
   submissionResultMessage,
+  writtenAnswerNeedsModel,
 } from "../services/activityEvaluation.js";
+import { admitWrittenGradeCall } from "../services/writtenGradeAdmission.js";
 import { createSubmissionWithNextAttempt } from "../services/submissionAttempts.js";
 import { tutorPreviewWriter, withTutorPreviewWrite } from "../services/previewWriteFence.js";
 import {
@@ -224,6 +227,46 @@ function rateLimitMessage(retryAfter) {
   return retryAfter === undefined
     ? "You're sending messages too quickly. Wait a moment and try again."
     : `You're sending messages too quickly. Wait ${waitPhrase(retryAfter)} and try again.`;
+}
+
+/**
+ * Map a written-grade failure onto the response. Core's status is kept.
+ * A 429 uses the same `AI_TUTOR_RATE_LIMITED` body and `Retry-After` header
+ * as the guidance routes. Returns true when the response was sent.
+ */
+function rejectWrittenGrade(res, failure) {
+  if (failure?.code === "RATE_LIMITED") {
+    if (failure.retryAfter !== undefined) res.set("Retry-After", String(failure.retryAfter));
+    const body = {
+      error: rateLimitMessage(failure.retryAfter),
+      code: "AI_TUTOR_RATE_LIMITED",
+    };
+    if (failure.retryAfter !== undefined) body.retryAfter = failure.retryAfter;
+    res.status(429).json(body);
+    return true;
+  }
+  if (failure?.code === "GRADE_ATTEMPTS_EXHAUSTED") {
+    res.status(403).json({
+      error: "You've used all the checked attempts for this question.",
+      code: "GRADE_ATTEMPTS_EXHAUSTED",
+    });
+    return true;
+  }
+  if (failure?.code === "GRADE_UNAVAILABLE") {
+    const status =
+      Number.isInteger(failure.status) && failure.status >= 400 && failure.status <= 599
+        ? failure.status
+        : 503;
+    res.status(status).json({
+      error:
+        status === 401
+          ? "Your session expired. Sign in again, then resubmit."
+          : "The answer could not be checked right now. Try again.",
+      code: "GRADE_UNAVAILABLE",
+    });
+    return true;
+  }
+  return false;
 }
 
 // The student may pick a secondary topic to focus on for an AI session;
@@ -1266,7 +1309,10 @@ router.get(
  * Auth: enrolled STUDENT only (§15); activity + ancestor chain must be published.
  * Side effects: creates a Submission row with monotonic `attemptNumber`,
  *   updates submission analytics for students, and signals whether
- *   per-activity feedback is still owed.
+ *   per-activity feedback is still owed. A written question with an expected
+ *   answer is graded by the model; that call is rate-limited per user and
+ *   capped per activity, and a non-OK Core response keeps its status
+ *   (429 includes Retry-After).
  *
  * Why: `attemptNumber` is allocated transactionally and guarded by a database
  * uniqueness constraint rather than trusted from the client.
@@ -1360,10 +1406,44 @@ router.post("/questions/:id/answer", async (req, res) => {
 
     const { answerText, answerOption } = parsedAnswer;
 
-    const { isCorrect } = evaluateQuestion(activity, {
-      answerText,
-      answerOption,
-    });
+    const questionType = activity.config?.questionType ?? "MCQ";
+    let isCorrect;
+    let releaseWrittenGrade = null;
+    try {
+      if (questionType === "SHORT_TEXT") {
+        if (writtenAnswerNeedsModel(activity, { answerText })) {
+          const gradedAttempts = await prisma.submission.count({
+            where: {
+              userId: authUser.id,
+              activityId,
+              isPreview: false,
+              isCorrect: { not: null },
+            },
+          });
+          const admission = admitWrittenGradeCall({
+            userId: authUser.id,
+            gradedAttempts,
+          });
+          if (!admission.ok) {
+            rejectWrittenGrade(res, admission);
+            return;
+          }
+          releaseWrittenGrade = admission.release;
+        }
+        ({ isCorrect } = await evaluateWrittenAnswer(
+          activity,
+          { answerText },
+          { cookie: req.headers.cookie ?? "" },
+        ));
+      } else {
+        ({ isCorrect } = evaluateQuestion(activity, { answerText, answerOption }));
+      }
+    } catch (error) {
+      if (rejectWrittenGrade(res, error)) return;
+      throw error;
+    } finally {
+      releaseWrittenGrade?.();
+    }
 
     const message = submissionResultMessage(isCorrect);
     const writer = tutorPreviewWriter(authUser, course.coreOfferingId);
