@@ -32,6 +32,11 @@
  *   `routes/activities.js` (HTTP entry points).
  */
 
+import {
+  buildSupervisorMaterialBlock,
+  buildTutorMaterialBlock,
+  EMPTY_COURSE_PASSAGES,
+} from "./coursePassages.js";
 import { randomUUID } from "crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { prisma } from "../config/database.js";
@@ -663,6 +668,10 @@ async function callSupervisor({
   studentMessage,
   visibleContext,
   hiddenContext,
+  // #2387: course-material blocks, passed beside the contexts rather than
+  // inside them because the contexts are copied into the stored trace.
+  tutorMaterialBlock = "",
+  supervisorMaterialBlock = "",
   tutorResponse,
   supervisorModelId,
   cookie,
@@ -680,11 +689,19 @@ async function callSupervisor({
   }
 
   const buildUserMessage = (parseErrorDetails = null) => {
+    // The supervisor sees the tutor's course material as part of what the
+    // tutor saw, and the solutions only in the hidden section.
+    const visible = tutorMaterialBlock
+      ? `${visibleContext}\n\n${tutorMaterialBlock}`
+      : visibleContext;
+    const hidden = supervisorMaterialBlock
+      ? `${hiddenContext}\n\n${supervisorMaterialBlock}`
+      : hiddenContext;
     const base = `VISIBLE STUDENT CONTEXT:
-${visibleContext}
+${visible}
 
 HIDDEN REVIEW CONTEXT (NOT FOR TUTOR):
-${hiddenContext}
+${hidden}
 
 LATEST STUDENT MESSAGE:
 ${studentMessage}
@@ -1002,6 +1019,8 @@ async function supervisedGenerate(generateFn, context) {
         studentMessage: context.originalStudentMessage,
         visibleContext: context.visibleContext,
         hiddenContext: context.hiddenContext,
+        tutorMaterialBlock: context.tutorMaterialBlock,
+        supervisorMaterialBlock: context.supervisorMaterialBlock,
         tutorResponse: tutorResult.message,
         supervisorModelId: context.supervisorModelId,
         cookie: context.cookie,
@@ -1070,9 +1089,15 @@ async function generateWithSupervisor({
   messageId,
   courseCode,
   courseId = null,
+  // #2387: this turn's course passages, fetched once by the route.
+  coursePassages = EMPTY_COURSE_PASSAGES,
   signal,
 }) {
   const turnDeadline = Date.now() + EDUAI_TURN_TIMEOUT_MS;
+  // Built once so every draft and check in the loop sees the same material.
+  // Kept out of visibleContext/hiddenContext, which the stored trace copies.
+  const tutorMaterialBlock = buildTutorMaterialBlock(coursePassages.tutor);
+  const supervisorMaterialBlock = buildSupervisorMaterialBlock(coursePassages.supervisor);
   const effectiveTutorModelId = tutorModelId || process.env.EDUAI_MODEL || DEFAULT_TUTOR_MODEL;
   const effectiveSupervisorModelId =
     supervisorModelId || process.env.EDUAI_MODEL || DEFAULT_TUTOR_MODEL;
@@ -1122,6 +1147,8 @@ async function generateWithSupervisor({
     originalStudentMessage,
     visibleContext,
     hiddenContext,
+    tutorMaterialBlock,
+    supervisorMaterialBlock,
     tutorModelId: effectiveTutorModelId,
     supervisorModelId: effectiveSupervisorModelId,
     cookie,
@@ -1140,7 +1167,9 @@ async function generateWithSupervisor({
   };
 
   const generateFn = async (currentChatId, isRevision, lastFeedback) => {
-    let userMessage = buildUserMessage();
+    let userMessage = tutorMaterialBlock
+      ? `${tutorMaterialBlock}\n\n${buildUserMessage()}`
+      : buildUserMessage();
 
     // On revision passes we inline the supervisor's feedback so the tutor
     // can self-correct without us mutating its system prompt.
@@ -1193,6 +1222,7 @@ export async function generateTeachResponse({
   courseCode = null,
   courseId = null,
   testableQuestions = [],
+  coursePassages = EMPTY_COURSE_PASSAGES,
   signal,
 }) {
   try {
@@ -1240,6 +1270,7 @@ export async function generateTeachResponse({
       messageId,
       courseCode,
       courseId,
+      coursePassages,
       signal,
     });
   } catch (error) {
@@ -1282,6 +1313,7 @@ export async function generateGuideResponse({
   courseCode = null,
   courseId = null,
   testableQuestions = [],
+  coursePassages = EMPTY_COURSE_PASSAGES,
   signal,
 }) {
   try {
@@ -1321,6 +1353,7 @@ export async function generateGuideResponse({
       messageId,
       courseCode,
       courseId,
+      coursePassages,
       signal,
     });
   } catch (error) {
@@ -1365,6 +1398,7 @@ export async function generateCustomResponse({
   courseCode = null,
   courseId = null,
   testableQuestions = [],
+  coursePassages = EMPTY_COURSE_PASSAGES,
   signal,
 }) {
   try {
@@ -1404,6 +1438,7 @@ export async function generateCustomResponse({
       messageId,
       courseCode,
       courseId,
+      coursePassages,
       signal,
     });
   } catch (error) {

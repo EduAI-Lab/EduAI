@@ -1890,6 +1890,135 @@ describe("Tutoring-flow: question consumption via Core", () => {
     expect(bankInjected).toBe(true);
   });
 
+  describe("course passages (#2387)", () => {
+    const LECTURE_TEXT = "Each sort pass compares neighbours.";
+    const SOLUTION_TEXT = "The answer is B because the list halves.";
+
+    // Routes Core by URL: the passages endpoint gets `passages` (or a status),
+    // the supervisor call approves, every other call is the tutor's draft.
+    function stubCore({ passages = null, status = 200, hang = false } = {}) {
+      stubLiveStudentFetch((url, opts) => {
+        if (typeof url === "string" && url.includes("/material-passages")) {
+          // Like a real fetch, a hung request rejects only when its signal aborts.
+          if (hang) {
+            return new Promise((_resolve, reject) => {
+              opts.signal.addEventListener("abort", () => reject(opts.signal.reason));
+            });
+          }
+          return Promise.resolve({
+            ok: status === 200,
+            status,
+            json: () => Promise.resolve(passages),
+            text: () => Promise.resolve(status === 200 ? "" : "boom"),
+          });
+        }
+        if (typeof url === "string" && url.includes("testable=true")) {
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ questions: [], total: 0 }),
+            text: () => Promise.resolve(""),
+          });
+        }
+        const isSupervisor = opts?.body?.includes("TUTOR DRAFT RESPONSE");
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              content: isSupervisor ? '{"approved":true}' : "Try one pass first.",
+              chatId: "chat-1",
+            }),
+          text: () => Promise.resolve(""),
+        });
+      });
+    }
+
+    const PASSAGES = {
+      tutorPassages: [
+        {
+          content: LECTURE_TEXT,
+          materialTitle: "Week 2.pdf",
+          materialId: "l",
+          category: "LECTURE",
+        },
+      ],
+      supervisorPassages: [
+        { content: SOLUTION_TEXT, materialTitle: "Sol.pdf", materialId: "s", category: "SOLUTION" },
+      ],
+    };
+
+    const postGuide = () =>
+      request(studentApp)
+        .post(`/api/activities/${activity.id}/guide`)
+        .set("Cookie", "session=test-cookie")
+        .set("Sec-Fetch-Site", "same-origin")
+        .send({ message: "Need a hint", knowledgeLevel: "beginner", apiKey: "test-key" });
+
+    const completionMessages = () =>
+      fetch.mock.calls
+        .filter(([url]) => typeof url === "string" && url.includes("/completion"))
+        .map(([, opts]) => JSON.parse(opts.body).messages[0].content);
+
+    it("/guide sends course passages to the tutor and solutions only to the supervisor", async () => {
+      stubCore({ passages: PASSAGES });
+
+      const res = await postGuide();
+
+      expect(res.status).toBe(200);
+      const passageCall = fetch.mock.calls.find(([url]) => url.includes("/material-passages"));
+      expect(passageCall[0]).toContain("/courses/cuid-core-offering/material-passages");
+      const { query } = JSON.parse(passageCall[1].body);
+      expect(query).toContain("Q?");
+      expect(query).toContain("Need a hint");
+      const messages = completionMessages();
+      const tutor = messages.filter((m) => !m.includes("TUTOR DRAFT RESPONSE"));
+      const supervisor = messages.filter((m) => m.includes("TUTOR DRAFT RESPONSE"));
+      expect(tutor.length).toBeGreaterThan(0);
+      expect(supervisor.length).toBeGreaterThan(0);
+      for (const m of tutor) {
+        expect(m).toContain(LECTURE_TEXT);
+        expect(m).not.toContain(SOLUTION_TEXT);
+      }
+      expect(supervisor.some((m) => m.includes(SOLUTION_TEXT))).toBe(true);
+    });
+
+    it("/guide keeps passage text out of the response and the stored trace", async () => {
+      stubCore({ passages: PASSAGES });
+
+      const res = await postGuide();
+
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(res.body)).not.toContain(LECTURE_TEXT);
+      expect(JSON.stringify(res.body)).not.toContain(SOLUTION_TEXT);
+      const traces = await prisma.aiInteractionTrace.findMany({
+        where: { activityId: activity.id },
+      });
+      expect(traces.length).toBeGreaterThan(0);
+      const stored = JSON.stringify(traces);
+      expect(stored).not.toContain(LECTURE_TEXT);
+      expect(stored).not.toContain(SOLUTION_TEXT);
+    });
+
+    it("/guide still answers when the passage fetch fails", async () => {
+      stubCore({ status: 500 });
+
+      const res = await postGuide();
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe("Try one pass first.");
+      for (const m of completionMessages()) expect(m).not.toContain("Course material");
+    });
+
+    it("/guide starts the turn after the fetch timeout", async () => {
+      vi.stubEnv("COURSE_PASSAGES_TIMEOUT_MS", "50");
+      stubCore({ hang: true });
+
+      const res = await postGuide();
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe("Try one pass first.");
+    });
+  });
+
   // The "coreOfferingId is null" scenario this test used to cover is no
   // longer constructible: #1072 step 4 made `coreOfferingId` required at the
   // DB level, so every CourseOffering row is Core-linked by construction.
