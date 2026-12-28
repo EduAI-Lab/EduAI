@@ -12,7 +12,11 @@ export const MATERIAL_CATEGORIES = ["LECTURE", "ASSIGNMENT", "SOLUTION", "QUIZ",
 
 export type MaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
 
-const SOLUTION_WORDS = /\b(solutions?|soln|sol|answer key|answers|marking scheme|rubric)\b/;
+// #2387: also key, answer, worked, solved, completed and marked, so answer keys
+// named without "solution" fail closed. A lecture like "Key Concepts" lands
+// here too; that only hides it until an instructor corrects the category.
+const SOLUTION_WORDS =
+  /\b(solutions?|soln|sol|answer key|answers?|keys?|worked|solved|completed|marked|marking scheme|rubric)\b/;
 const PRACTICE_WORDS = /\b(practice|sample|review|past|mock)\b/;
 const QUIZ_WORDS = /\b(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test ?\d+)\b/;
 const ASSIGNMENT_WORDS =

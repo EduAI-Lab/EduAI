@@ -23,7 +23,7 @@ ALTER TABLE "course_materials"
 UPDATE "course_materials" AS cm
 SET "category" = (
   CASE
-    WHEN n.t ~ '\y(solutions?|soln|sol|answer key|answers|marking scheme|rubric)\y' THEN 'SOLUTION'
+    WHEN n.t ~ '\y(solutions?|soln|sol|answer key|answers?|keys?|worked|solved|completed|marked|marking scheme|rubric)\y' THEN 'SOLUTION'
     WHEN n.t ~ '\y(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test ?\d+)\y'
       AND n.t ~ '\y(practice|sample|review|past|mock)\y' THEN 'ASSIGNMENT'
     WHEN n.t ~ '\y(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test ?\d+)\y' THEN 'QUIZ'

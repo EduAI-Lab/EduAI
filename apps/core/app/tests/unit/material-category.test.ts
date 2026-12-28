@@ -16,6 +16,13 @@ describe("suggestMaterialCategory", () => {
     ["Lab 4 marking scheme", "lab4.docx", "SOLUTION"],
     ["HW1 soln", "hw1_soln.pdf", "SOLUTION"],
     ["Answers to problem set 2", "ps2.pdf", "SOLUTION"],
+    // #2387: answer keys named without "solution" still fail closed.
+    ["A2 Key", "a2_key.pdf", "SOLUTION"],
+    ["Assignment 2 answer", "a2.pdf", "SOLUTION"],
+    ["HW3 worked", "hw3.pdf", "SOLUTION"],
+    ["HW4 solved", "hw4.pdf", "SOLUTION"],
+    ["Lab 4 completed", "lab4.pdf", "SOLUTION"],
+    ["Midterm marked", "midterm.pdf", "SOLUTION"],
     // Practice material is guided on, not hidden.
     ["Practice Midterm", "practice_midterm.pdf", "ASSIGNMENT"],
     ["Sample Exam", "sample-exam.pdf", "ASSIGNMENT"],
