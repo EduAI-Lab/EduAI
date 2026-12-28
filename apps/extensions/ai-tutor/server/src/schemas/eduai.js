@@ -96,3 +96,20 @@ export const EduAiQuestionListSchema = z
     questions: z.array(EduAiQuestionSchema),
   })
   .passthrough();
+
+/**
+ * #2387: one course-material passage from Core's
+ * `POST /courses/:courseId/material-passages`.
+ */
+export const EduAiCoursePassageSchema = z.object({
+  content: z.string(),
+  materialTitle: z.string(),
+  materialId: z.string(),
+  category: z.enum(["LECTURE", "ASSIGNMENT", "SOLUTION", "QUIZ", "UNSURE"]),
+});
+
+/** #2387: Core's split of passages between the tutor and the supervisor. */
+export const EduAiCoursePassagesSchema = z.object({
+  tutorPassages: z.array(EduAiCoursePassageSchema),
+  supervisorPassages: z.array(EduAiCoursePassageSchema),
+});
