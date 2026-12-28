@@ -26,7 +26,7 @@ function MemberPortrait({ member, className }: { member: TeamMember; className: 
       src={member.image ? member.image.replace("/public", "") : ANONYMOUS_PORTRAIT}
       alt={member.name}
       loading="lazy"
-      className={`object-cover ${className} ${member.imagePosition ?? "object-top"}`}
+      className={`${className} ${member.imagePosition ?? "object-top"}`}
     />
   );
 }
@@ -72,7 +72,8 @@ export function MemberCardShell({
         className="group flex cursor-pointer flex-col overflow-hidden transition-colors hover:border-primary-text focus-within:ring-2 focus-within:ring-ring"
       >
         <div className="relative aspect-[4/5] w-full bg-muted">
-          <MemberPortrait member={member} className="h-full w-full" />
+          {/* Absolute, so a tall photo cannot stretch its box past 4:5. */}
+          <MemberPortrait member={member} className="absolute inset-0 h-full w-full object-cover" />
 
           {/* Scrim so the overlaid name stays legible over any portrait. */}
           <div
@@ -121,7 +122,11 @@ export function MemberCardShell({
           <div className="flex max-h-[85vh] flex-col sm:flex-row">
             {/* Portrait: full height down the left, content scrolls on the right. */}
             <div className="relative w-full shrink-0 bg-muted sm:w-2/5 sm:self-stretch">
-              <MemberPortrait member={member} className="h-56 w-full sm:h-full" />
+              {/* The short mobile banner shows the whole photo: cropping can cut off the face. */}
+              <MemberPortrait
+                member={member}
+                className="h-72 w-full object-contain sm:h-full sm:object-cover"
+              />
             </div>
 
             <div className="scrollbar-hover flex flex-1 flex-col gap-5 overflow-y-auto p-6">
