@@ -664,6 +664,13 @@ function normalizeSupervisorVerdict(verdict) {
  * generic safe response) — better to be vague than to leak the answer or
  * surface a 5xx to the student.
  */
+/**
+ * #2387: largest supervisor message that may carry course material. Below
+ * Core's `/api/completion` per-message cap (32,768 characters) with room for
+ * the parse-retry suffix.
+ */
+const SUPERVISOR_MESSAGE_CHAR_LIMIT = 32_000;
+
 async function callSupervisor({
   studentMessage,
   visibleContext,
@@ -691,23 +698,29 @@ async function callSupervisor({
   const buildUserMessage = (parseErrorDetails = null) => {
     // The supervisor sees the tutor's course material as part of what the
     // tutor saw, and the solutions only in the hidden section.
-    const visible = tutorMaterialBlock
-      ? `${visibleContext}\n\n${tutorMaterialBlock}`
-      : visibleContext;
-    const hidden = supervisorMaterialBlock
-      ? `${hiddenContext}\n\n${supervisorMaterialBlock}`
-      : hiddenContext;
-    const base = `VISIBLE STUDENT CONTEXT:
-${visible}
+    const compose = (tutorBlock, supervisorBlock) => `VISIBLE STUDENT CONTEXT:
+${tutorBlock ? `${visibleContext}\n\n${tutorBlock}` : visibleContext}
 
 HIDDEN REVIEW CONTEXT (NOT FOR TUTOR):
-${hidden}
+${supervisorBlock ? `${hiddenContext}\n\n${supervisorBlock}` : hiddenContext}
 
 LATEST STUDENT MESSAGE:
 ${studentMessage}
 
 TUTOR DRAFT RESPONSE:
 ${tutorResponse}`;
+    // #2387: the material blocks must never push the supervisor's message past
+    // Core's per-message cap, which would fail a turn that worked before. Drop
+    // the tutor's copy first (the supervisor already has the draft), then the
+    // solutions, ending at exactly today's message.
+    const withBoth = compose(tutorMaterialBlock, supervisorMaterialBlock);
+    const withSolutions = compose("", supervisorMaterialBlock);
+    const base =
+      withBoth.length <= SUPERVISOR_MESSAGE_CHAR_LIMIT
+        ? withBoth
+        : withSolutions.length <= SUPERVISOR_MESSAGE_CHAR_LIMIT
+          ? withSolutions
+          : compose("", "");
 
     if (!parseErrorDetails) return base;
     return `${base}

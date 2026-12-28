@@ -127,4 +127,22 @@ describe("course passages in tutor turns (#2387)", () => {
       expect(without[0]).not.toContain("Course material");
     });
   }
+
+  it("keeps every model message under Core's per-message cap, dropping the tutor copy first", async () => {
+    stubTutorAndSupervisor();
+    const { generateGuideResponse } = await import("../../src/services/aiGuidance.js");
+    const bigSolution = `${SOLUTION_TEXT} ${"s".repeat(5_400)}`;
+    const big = {
+      tutor: [{ ...COURSE_PASSAGES.tutor[0], content: `${LECTURE_TEXT} ${"l".repeat(5_400)}` }],
+      supervisor: [{ ...COURSE_PASSAGES.supervisor[0], content: bigSolution }],
+    };
+
+    await generateGuideResponse({ ...baseArgs, message: "m".repeat(8_000), coursePassages: big });
+
+    const [tutorMessage, supervisorMessage] = sentMessages();
+    // Core rejects any single message over 32,768 characters.
+    expect(tutorMessage.length).toBeLessThanOrEqual(32_768);
+    expect(supervisorMessage.length).toBeLessThanOrEqual(32_768);
+    expect(supervisorMessage).toContain(SOLUTION_TEXT);
+  });
 });
