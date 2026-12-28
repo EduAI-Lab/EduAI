@@ -86,6 +86,14 @@ describe("team data", () => {
       if (member.research) expect(member.research.supervisors.length).toBeGreaterThan(0);
     }
   });
+
+  it("names the confirmed supervisor for the first three researchers", () => {
+    for (const name of ["Stavan Shah", "Ahab Masud Siddiqui", "Syed Saad Ali"]) {
+      expect(teamMembers.find((m) => m.name === name)?.research?.supervisors).toEqual([
+        "Dr. Abdallah Mohamed",
+      ]);
+    }
+  });
 });
 
 describe("/team/development", () => {
@@ -113,7 +121,7 @@ describe("/team/research", () => {
     renderPage(researchRoute.default);
     expect(screen.getByRole("heading", { level: 1, name: "Research team" })).toBeInTheDocument();
     expect([...rosterNames()].sort()).toEqual([...RESEARCH].sort());
-    expect(screen.getAllByText("Supervised by Dr. Abdallah Mohamed")).toHaveLength(RESEARCH.length);
+    expect(screen.getAllByText(/^Supervised by /)).toHaveLength(RESEARCH.length);
     expect(screen.getByRole("link", { name: /Meet the development team/ })).toHaveAttribute(
       "href",
       "/team/development",
