@@ -358,7 +358,7 @@ export const teamMembers: TeamMember[] = [
     id: 18,
     role: "student",
     name: "Gwantana Kiboigo",
-    position: "Developer",
+    position: "Volunteer Developer",
     title: "Full-Stack Dev",
     image: "/gwan.jpg",
     biography:
@@ -380,7 +380,7 @@ export const teamMembers: TeamMember[] = [
     id: 19,
     role: "student",
     name: "Yibing Wang",
-    position: "Developer",
+    position: "Volunteer Developer",
     title: "Platform Chat & Reliability",
     image: "/yibing.jpg",
     biography:
@@ -395,7 +395,7 @@ export const teamMembers: TeamMember[] = [
     id: 20,
     role: "student",
     name: "Ehsan Babar",
-    position: "Developer",
+    position: "Volunteer Developer",
     title: "Frontend, Accessibility & QA",
     image: "",
     biography:
@@ -411,7 +411,7 @@ export const teamMembers: TeamMember[] = [
     id: 21,
     role: "student",
     name: "Kithe Kisia",
-    position: "Developer",
+    position: "Volunteer Developer",
     title: "UI/UX & Canvas Sync",
     image: "",
     biography:

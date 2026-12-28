@@ -70,7 +70,7 @@ describe("team data", () => {
         m.codeSnippet,
       ]);
     expect(createHash("sha256").update(JSON.stringify(rows)).digest("hex")).toBe(
-      "dcefa6a1d7dd2ec4d3f0807af98df564f69a2cba1692afde1ee73f66c09141aa",
+      "83adeac004a6d95b2e13888dc747d9b83b2445057c7526c25d9d84291c9ed67b",
     );
   });
 
