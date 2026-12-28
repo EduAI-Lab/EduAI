@@ -1,15 +1,27 @@
-import { PageHeading } from "@eduai/ui";
+import { Link } from "react-router";
+import { Card, CardContent, PageHeading } from "@eduai/ui";
+import { IconArrowRight } from "@tabler/icons-react";
 import { teamMembers } from "~/config/team";
 import { TeamMemberCard } from "~/components/team-member-card";
 
-// The roster is a module constant, so the split is done once at import rather
-// than refiltered on every render.
 const faculty = teamMembers.filter((member) => member.role === "professor");
-const students = teamMembers.filter((member) => member.role === "student");
+
+const teamPages = [
+  {
+    to: "/team/development",
+    title: "Development team",
+    description: "The students who build EduAI.",
+  },
+  {
+    to: "/team/research",
+    title: "Research team",
+    description: "Student research on EduAI and who supervises it.",
+  },
+];
 
 /**
- * The research team roster, formerly the standalone /team page. Now a section
- * of the single-scroll landing page, anchored by the header's "Team" link.
+ * The landing page's #team section, anchored by the header's "Team" link:
+ * faculty inline, students on their own two pages.
  */
 export function TeamSection() {
   return (
@@ -39,13 +51,27 @@ export function TeamSection() {
             </div>
           </div>
 
-          <div>
-            <h3 className="mb-5 text-xl font-semibold text-foreground">Students</h3>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {students.map((member) => (
-                <TeamMemberCard key={member.id} member={member} />
-              ))}
-            </div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            {teamPages.map((page) => (
+              <Link
+                key={page.to}
+                to={page.to}
+                className="group rounded-[var(--radius-lg)] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Card className="h-full transition-colors group-hover:border-primary-text">
+                  <CardContent className="flex items-center justify-between gap-4 p-6">
+                    <div>
+                      <h3 className="text-lg font-semibold text-foreground">{page.title}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{page.description}</p>
+                    </div>
+                    <IconArrowRight
+                      aria-hidden="true"
+                      className="h-5 w-5 shrink-0 text-primary-text transition-transform group-hover:translate-x-0.5"
+                    />
+                  </CardContent>
+                </Card>
+              </Link>
+            ))}
           </div>
         </div>
       </div>

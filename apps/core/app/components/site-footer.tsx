@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { projectInfo, siteConfig } from "~/config/site";
 import { scrollToSection } from "~/lib/scroll-to-section";
 
@@ -7,9 +7,8 @@ import { scrollToSection } from "~/lib/scroll-to-section";
  *
  * The link lists are explicit rather than derived from `siteConfig.navigation`,
  * whose camelCase keys made poor labels ("SignUp"). Only the auth entry points
- * are listed: the landing page's loader redirects anyone with a session to
- * /dashboard, so every reader of this footer is signed out and a /dashboard
- * link would only bounce them through /login.
+ * are listed. There is no /dashboard link: the landing page's readers are all
+ * signed out, and it would only bounce them through /login.
  */
 const sectionLinks = [
   { name: "About", href: "#about" },
@@ -19,16 +18,22 @@ const sectionLinks = [
   { name: "Our team", href: "#team" },
 ];
 
+const teamLinks = [
+  { name: "Development team", to: "/team/development" },
+  { name: "Research team", to: "/team/research" },
+];
+
 const productLinks = [
   { name: "Log in", to: siteConfig.navigation.login },
   { name: "Sign up", to: siteConfig.navigation.signUp },
 ];
 
 export function SiteFooter() {
+  const onLandingPage = useLocation().pathname === "/";
   return (
     <footer className="bg-background border-t border-border">
       <div className="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           <div>
             <h3 className="text-lg font-semibold text-foreground mb-4">About</h3>
             <p className="text-muted-foreground text-sm leading-relaxed">
@@ -36,17 +41,36 @@ export function SiteFooter() {
             </p>
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-foreground mb-4">On this page</h3>
+            <h3 className="text-lg font-semibold text-foreground mb-4">
+              {onLandingPage ? "On this page" : "Explore"}
+            </h3>
             <ul className="space-y-2">
               {sectionLinks.map((link) => (
                 <li key={link.name}>
                   <a
-                    href={link.href}
-                    onClick={(event) => scrollToSection(event, link.href)}
+                    href={onLandingPage ? link.href : `/${link.href}`}
+                    onClick={
+                      onLandingPage ? (event) => scrollToSection(event, link.href) : undefined
+                    }
                     className="text-muted-foreground text-sm hover:text-foreground transition-colors"
                   >
                     {link.name}
                   </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-foreground mb-4">Team</h3>
+            <ul className="space-y-2">
+              {teamLinks.map((link) => (
+                <li key={link.name}>
+                  <Link
+                    to={link.to}
+                    className="text-muted-foreground text-sm hover:text-foreground transition-colors"
+                  >
+                    {link.name}
+                  </Link>
                 </li>
               ))}
             </ul>

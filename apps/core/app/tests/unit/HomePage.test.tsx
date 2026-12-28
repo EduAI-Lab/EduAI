@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 // home.tsx imports its loader's server-only session helper at module scope.
@@ -11,8 +11,8 @@ import HomePage from "~/routes/home";
 import { teamMembers } from "~/config/team";
 
 /**
- * Regression guard for the landing-page merge: the standalone /team route was
- * deleted and its roster now lives on this one scrolling page.
+ * The landing page keeps faculty in its #team section; students live on
+ * /team/development and /team/research.
  */
 function renderHome() {
   return render(
@@ -32,11 +32,22 @@ describe("HomePage — single-scroll layout", () => {
     expect(screen.getByRole("heading", { name: "Meet our team" })).toBeInTheDocument();
   });
 
-  it("renders the full team roster inline", () => {
+  it("shows faculty inline and links to the two team pages instead of listing students", () => {
     renderHome();
     for (const member of teamMembers) {
-      expect(screen.getByRole("heading", { name: member.name })).toBeInTheDocument();
+      const heading = screen.queryByRole("heading", { name: member.name });
+      if (member.role === "professor") expect(heading).toBeInTheDocument();
+      else expect(heading).not.toBeInTheDocument();
     }
+    const team = within(document.querySelector<HTMLElement>("#team")!);
+    expect(team.getByRole("link", { name: /Development team/ })).toHaveAttribute(
+      "href",
+      "/team/development",
+    );
+    expect(team.getByRole("link", { name: /Research team/ })).toHaveAttribute(
+      "href",
+      "/team/research",
+    );
   });
 
   it("pairs a sign-up and a log-in CTA in the hero and the closing band", () => {
