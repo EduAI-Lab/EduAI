@@ -18,6 +18,7 @@ export type Team = "development" | "research";
 export type ResearchProgram =
   | "Honours"
   | "Directed Studies"
+  | "Undergraduate Research Award (URA)"
   | "Undergraduate Research Award (IURA)";
 
 export interface ResearchProfile {
@@ -254,7 +255,7 @@ export const teamMembers: TeamMember[] = [
     codeSnippet: "while laptop.status != 418: spawn(worktree(), agent())",
     teams: ["development", "research"],
     research: {
-      programs: ["Honours"],
+      programs: ["Undergraduate Research Award (URA)", "Honours"],
       topic: "Adaptive AI model routing",
       summary:
         "Researching how to route AI prompts to the most appropriate model, to optimize educational value and energy use.",

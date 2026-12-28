@@ -139,6 +139,14 @@ describe("/team/research", () => {
     );
   });
 
+  it("shows both of Saad's programs", () => {
+    renderPage(researchRoute.default);
+    fireEvent.click(screen.getByRole("button", { name: "View profile: Syed Saad Ali" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Undergraduate Research Award (URA)")).toBeInTheDocument();
+    expect(dialog.getByText("Honours")).toBeInTheDocument();
+  });
+
   it("opens a research profile with topic, program, summary and the cross link", () => {
     renderPage(researchRoute.default);
     fireEvent.click(screen.getByRole("button", { name: "View profile: Stavan Shah" }));

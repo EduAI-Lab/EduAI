@@ -23,7 +23,7 @@ form to the site, follow the comment at the top of
 - **Photo** (portrait, JPG or PNG; optional):
 - **Name:**
 - **Year:**
-- **Program** (Honours, Directed Studies, or Undergraduate Research Award (IURA)):
+- **Program** (Honours, Directed Studies, Undergraduate Research Award (URA) or (IURA)):
 - **Research topic:**
 - **Supervisor(s):**
 - **Bio:**
