@@ -16,8 +16,8 @@ import { teamMembers } from "~/config/team";
 
 // Display order: lead, assistant project manager, developers, volunteers.
 const DEVELOPMENT = [
-  "Ribhav Sharma",
   "Ariq Muldi",
+  "Ribhav Sharma",
   "Stavan Shah",
   "Mohamed Gamal Sakr",
   "Ronit Buti",
@@ -111,7 +111,7 @@ describe("/team/development", () => {
   it("filters the roster to one level and back", () => {
     renderPage(developmentRoute.default);
     fireEvent.click(screen.getByRole("radio", { name: "Project Leads" }));
-    expect(rosterNames()).toEqual(["Ribhav Sharma", "Ariq Muldi"]);
+    expect(rosterNames()).toEqual(["Ariq Muldi", "Ribhav Sharma"]);
     fireEvent.click(screen.getByRole("radio", { name: "Assistant Project Managers" }));
     expect(rosterNames()).toEqual(["Stavan Shah", "Mohamed Gamal Sakr"]);
     fireEvent.click(screen.getByRole("radio", { name: "All" }));

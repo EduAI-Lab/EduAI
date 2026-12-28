@@ -7,7 +7,8 @@ import { TeamPage } from "~/components/team-page";
 import { projectInfo } from "~/config/site";
 import { teamMembers } from "~/config/team";
 
-// Grouped by the card's position tag; roster order within a group.
+// Grouped by the card's position tag; roster order within a group, except that
+// Ariq (id 17) leads theirs.
 const POSITION_ORDER = [
   "Project Lead",
   "Assistant Project Manager",
@@ -17,7 +18,11 @@ const POSITION_ORDER = [
 
 const developers = teamMembers
   .filter((member) => member.teams?.includes("development"))
-  .sort((a, b) => POSITION_ORDER.indexOf(a.position) - POSITION_ORDER.indexOf(b.position));
+  .sort(
+    (a, b) =>
+      POSITION_ORDER.indexOf(a.position) - POSITION_ORDER.indexOf(b.position) ||
+      Number(b.id === 17) - Number(a.id === 17),
+  );
 
 const LEVELS = [
   { value: "All", label: "All" },
