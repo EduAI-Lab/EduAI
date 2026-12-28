@@ -21,7 +21,7 @@ const developers = teamMembers
 
 const LEVELS = [
   { value: "All", label: "All" },
-  { value: "Project Lead", label: "Project Lead" },
+  { value: "Project Lead", label: "Project Leads" },
   { value: "Assistant Project Manager", label: "Assistant Project Managers" },
   { value: "Developer", label: "Developers" },
   { value: "Volunteer Developer", label: "Volunteers" },
