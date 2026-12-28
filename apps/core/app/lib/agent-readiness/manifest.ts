@@ -461,6 +461,15 @@ export const CORE_API_ENDPOINTS: ApiEndpointEntry[] = [
     routeFile: "routes/api/courses.topic-material-context.ts",
   }),
   entry({
+    method: "POST",
+    path: "/api/courses/:courseId/material-passages",
+    readiness: "excluded",
+    reason:
+      "AI Tutor's server fetches a turn's course passages, solutions included, with the service key and the student's session (#2387).",
+    errorEnvelope: "standard",
+    routeFile: "routes/api/courses.material-passages.ts",
+  }),
+  entry({
     method: "GET",
     path: "/api/courses/:courseId/topics/:topicId",
     readiness: "ready",
