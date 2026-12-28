@@ -16,12 +16,12 @@ import { teamMembers } from "~/config/team";
 
 // Display order: lead, assistant project manager, developers, volunteers.
 const DEVELOPMENT = [
+  "Ahab Masud Siddiqui",
   "Ariq Muldi",
   "Ribhav Sharma",
   "Stavan Shah",
   "Mohamed Gamal Sakr",
   "Ye Thway Aung",
-  "Ahab Masud Siddiqui",
   "Syed Saad Ali",
   "Abdullah Mohsin Naqvi",
   "Evan Bowness",
@@ -70,7 +70,7 @@ describe("team data", () => {
         m.codeSnippet,
       ]);
     expect(createHash("sha256").update(JSON.stringify(rows)).digest("hex")).toBe(
-      "0877a447de9697e018ef3fe61cf5677304d04675d3bf500761e9dbf5fcfb2914",
+      "d992517edf22bee0054bf62a1721d0e838a3bcad064d21365934b6a094eb6c80",
     );
   });
 
@@ -111,7 +111,7 @@ describe("/team/development", () => {
   it("filters the roster to one level and back", () => {
     renderPage(developmentRoute.default);
     fireEvent.click(screen.getByRole("radio", { name: "Project Leads" }));
-    expect(rosterNames()).toEqual(["Ariq Muldi", "Ribhav Sharma"]);
+    expect(rosterNames()).toEqual(["Ahab Masud Siddiqui", "Ariq Muldi", "Ribhav Sharma"]);
     fireEvent.click(screen.getByRole("radio", { name: "Assistant Project Managers" }));
     expect(rosterNames()).toEqual(["Stavan Shah", "Mohamed Gamal Sakr"]);
     fireEvent.click(screen.getByRole("radio", { name: "All" }));

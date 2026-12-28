@@ -8,14 +8,14 @@ import { projectInfo } from "~/config/site";
 import { teamMembers } from "~/config/team";
 
 // Grouped by the card's position tag. Within a group, these ids come first in
-// this order (Ariq; then Ye, Ahab, Saad, Abdullah, Evan, Al-Ameen), then roster order.
+// this order (Ahab, Ariq; then Ye, Saad, Abdullah, Evan, Al-Ameen), then roster order.
 const POSITION_ORDER = [
   "Project Lead",
   "Assistant Project Manager",
   "Developer",
   "Volunteer Developer",
 ];
-const FIRST = [17, 15, 7, 12, 13, 14, 16];
+const FIRST = [7, 17, 15, 12, 13, 14, 16];
 const rank = (id: number) => (FIRST.includes(id) ? FIRST.indexOf(id) : FIRST.length);
 
 const developers = teamMembers
