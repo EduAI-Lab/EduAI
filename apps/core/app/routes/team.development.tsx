@@ -5,7 +5,12 @@ import { TeamPage } from "~/components/team-page";
 import { projectInfo } from "~/config/site";
 import { teamMembers } from "~/config/team";
 
-const developers = teamMembers.filter((member) => member.teams?.includes("development"));
+// Grouped by the card's position tag; roster order within a group.
+const POSITION_ORDER = ["Project Lead", "Project Manager", "Developer", "Volunteer Developer"];
+
+const developers = teamMembers
+  .filter((member) => member.teams?.includes("development"))
+  .sort((a, b) => POSITION_ORDER.indexOf(a.position) - POSITION_ORDER.indexOf(b.position));
 
 export function meta(_args: Route.MetaArgs) {
   return [

@@ -9,7 +9,7 @@
  *    which needs at least one supervisor, spelled as in the faculty records.
  * 3. Put the photo in apps/core/public/ and set `image: "/name.jpg"`. With
  *    `image: ""` the card shows /anonymous.jpg.
- * 4. Add the name to DEVELOPMENT (in id order) and/or RESEARCH in
+ * 4. Add the name to DEVELOPMENT (in display order) and/or RESEARCH in
  *    app/tests/unit/TeamPages.test.tsx, or the tests fail.
  */
 

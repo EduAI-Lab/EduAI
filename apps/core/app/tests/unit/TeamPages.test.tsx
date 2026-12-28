@@ -14,20 +14,21 @@ import * as developmentRoute from "~/routes/team.development";
 import * as researchRoute from "~/routes/team.research";
 import { teamMembers } from "~/config/team";
 
+// Display order: lead, project manager, developers, volunteers.
 const DEVELOPMENT = [
+  "Ariq Muldi",
+  "Mohamed Gamal Sakr",
   "Ronit Buti",
   "Stavan Shah",
   "Ahab Masud Siddiqui",
   "Necmi Kaan Sapoglu",
   "Ribhav Sharma",
   "Leila Saparbek",
-  "Mohamed Gamal Sakr",
   "Syed Saad Ali",
   "Abdullah Mohsin Naqvi",
   "Evan Bowness",
   "Ye Thway Aung",
   "Al-Ameen Oludare",
-  "Ariq Muldi",
   "Gwantana Kiboigo",
   "Yibing Wang",
   "Ehsan Babar",
