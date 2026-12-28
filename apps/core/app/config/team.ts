@@ -23,8 +23,9 @@ export type ResearchProgram =
 
 export interface ResearchProfile {
   programs: [ResearchProgram, ...ResearchProgram[]];
-  topic: string;
-  summary: string;
+  /** Left out until the student gives one; the card then shows no topic. */
+  topic?: string;
+  summary?: string;
   supervisors: [string, ...string[]];
   /** Papers or posters. */
   links?: { label: string; href: string }[];
@@ -353,7 +354,11 @@ export const teamMembers: TeamMember[] = [
       "Google Cloud Platform",
     ],
     codeSnippet: 'if (!issue) throw new Error("no record of this work");',
-    teams: ["development"],
+    teams: ["development", "research"],
+    research: {
+      programs: ["Honours"],
+      supervisors: ["Dr. Abdallah Mohamed"],
+    },
   },
   {
     id: 18,

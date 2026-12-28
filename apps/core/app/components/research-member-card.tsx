@@ -34,9 +34,11 @@ export function ResearchMemberCard({ member }: ResearchMemberCardProps) {
     >
       {programBadges}
 
-      <ProfileSection icon={<IconBulb className="h-4 w-4" />} title="Research topic">
-        <p className="text-sm leading-relaxed text-muted-foreground">{topic}</p>
-      </ProfileSection>
+      {topic ? (
+        <ProfileSection icon={<IconBulb className="h-4 w-4" />} title="Research topic">
+          <p className="text-sm leading-relaxed text-muted-foreground">{topic}</p>
+        </ProfileSection>
+      ) : null}
 
       <ProfileSection icon={<IconUsers className="h-4 w-4" />} title="Supervised by">
         <p className="text-sm leading-relaxed text-muted-foreground">{supervisors.join(", ")}</p>
@@ -44,9 +46,11 @@ export function ResearchMemberCard({ member }: ResearchMemberCardProps) {
 
       <p className="text-sm leading-relaxed text-muted-foreground">{member.biography}</p>
 
-      <ProfileSection icon={<IconBulb className="h-4 w-4" />} title="Research summary">
-        <p className="text-sm leading-relaxed text-muted-foreground">{summary}</p>
-      </ProfileSection>
+      {summary ? (
+        <ProfileSection icon={<IconBulb className="h-4 w-4" />} title="Research summary">
+          <p className="text-sm leading-relaxed text-muted-foreground">{summary}</p>
+        </ProfileSection>
+      ) : null}
 
       {links?.length ? (
         <ProfileSection icon={<IconLink className="h-4 w-4" />} title="Links">

@@ -36,7 +36,7 @@ const DEVELOPMENT = [
   "Hashir Naimat",
   "Carter Jeffries",
 ];
-const RESEARCH = ["Ahab Masud Siddiqui", "Syed Saad Ali", "Stavan Shah"];
+const RESEARCH = ["Ahab Masud Siddiqui", "Syed Saad Ali", "Stavan Shah", "Ariq Muldi"];
 
 function renderPage(Page: () => React.ReactNode) {
   return render(
@@ -145,6 +145,16 @@ describe("/team/research", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Undergraduate Research Award (URA)")).toBeInTheDocument();
     expect(dialog.getByText("Honours")).toBeInTheDocument();
+  });
+
+  it("shows no topic or summary for a researcher who has not given one", () => {
+    renderPage(researchRoute.default);
+    fireEvent.click(screen.getByRole("button", { name: "View profile: Ariq Muldi" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Honours")).toBeInTheDocument();
+    expect(dialog.getByText("Dr. Abdallah Mohamed")).toBeInTheDocument();
+    expect(dialog.queryByText("Research topic")).not.toBeInTheDocument();
+    expect(dialog.queryByText("Research summary")).not.toBeInTheDocument();
   });
 
   it("opens a research profile with topic, program, summary and the cross link", () => {

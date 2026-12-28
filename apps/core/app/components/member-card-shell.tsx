@@ -36,7 +36,7 @@ export interface MemberCardShellProps {
   /** Tag over the portrait's top-right corner. */
   tag?: string;
   /** Line under the name on the portrait. */
-  subtitle: string;
+  subtitle?: string;
   /** Extra card-face content between the portrait and "View profile". */
   details?: ReactNode;
   /** Lines under the name at the top of the dialog. */
@@ -91,7 +91,9 @@ export function MemberCardShell({
             <h3 className="text-[15.5px] font-bold leading-tight tracking-tight text-white drop-shadow-sm">
               {member.name}
             </h3>
-            <p className="mt-0.5 text-xs font-medium text-white/80">{subtitle}</p>
+            {subtitle ? (
+              <p className="mt-0.5 text-xs font-medium text-white/80">{subtitle}</p>
+            ) : null}
           </div>
         </div>
 
