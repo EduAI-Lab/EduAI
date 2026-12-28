@@ -35,7 +35,7 @@ const DEVELOPMENT = [
   "Hashir Naimat",
   "Carter Jeffries",
 ];
-const RESEARCH = ["Stavan Shah", "Ahab Masud Siddiqui", "Syed Saad Ali"];
+const RESEARCH = ["Ahab Masud Siddiqui", "Syed Saad Ali", "Stavan Shah"];
 
 function renderPage(Page: () => React.ReactNode) {
   return render(
@@ -120,7 +120,7 @@ describe("/team/research", () => {
   it("lists exactly the research team, each with a visible supervisor", () => {
     renderPage(researchRoute.default);
     expect(screen.getByRole("heading", { level: 1, name: "Research team" })).toBeInTheDocument();
-    expect([...rosterNames()].sort()).toEqual([...RESEARCH].sort());
+    expect(rosterNames()).toEqual(RESEARCH);
     expect(screen.getAllByText(/^Supervised by /)).toHaveLength(RESEARCH.length);
     expect(screen.getByRole("link", { name: /Meet the development team/ })).toHaveAttribute(
       "href",

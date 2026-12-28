@@ -5,9 +5,15 @@ import { TeamPage } from "~/components/team-page";
 import { projectInfo } from "~/config/site";
 import { teamMembers, type ResearchProfile, type TeamMember } from "~/config/team";
 
-const researchers = teamMembers.filter(
-  (member): member is TeamMember & { research: ResearchProfile } => Boolean(member.research),
-);
+// Display order by id (Ahab, Saad, Stavan); anyone not listed follows in roster order.
+const ORDER = [7, 12, 6];
+const rank = (id: number) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
+
+const researchers = teamMembers
+  .filter((member): member is TeamMember & { research: ResearchProfile } =>
+    Boolean(member.research),
+  )
+  .sort((a, b) => rank(a.id) - rank(b.id));
 
 export function meta(_args: Route.MetaArgs) {
   return [
