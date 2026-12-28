@@ -113,7 +113,7 @@ describe("/team/research", () => {
     renderPage(researchRoute.default);
     expect(screen.getByRole("heading", { level: 1, name: "Research team" })).toBeInTheDocument();
     expect([...rosterNames()].sort()).toEqual([...RESEARCH].sort());
-    expect(screen.getAllByText("Supervised by Dr. Abdallah Mohamed")).toHaveLength(3);
+    expect(screen.getAllByText("Supervised by Dr. Abdallah Mohamed")).toHaveLength(RESEARCH.length);
     expect(screen.getByRole("link", { name: /Meet the development team/ })).toHaveAttribute(
       "href",
       "/team/development",

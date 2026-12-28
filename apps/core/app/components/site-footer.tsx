@@ -7,8 +7,9 @@ import { scrollToSection } from "~/lib/scroll-to-section";
  *
  * The link lists are explicit rather than derived from `siteConfig.navigation`,
  * whose camelCase keys made poor labels ("SignUp"). Only the auth entry points
- * are listed. There is no /dashboard link: the landing page's readers are all
- * signed out, and it would only bounce them through /login.
+ * are listed, with no /dashboard link. Signed-in users can reach this footer on
+ * the team pages, where a "/#section" link sends them on to /dashboard because
+ * the landing page's loader redirects anyone with a session.
  */
 const sectionLinks = [
   { name: "About", href: "#about" },
