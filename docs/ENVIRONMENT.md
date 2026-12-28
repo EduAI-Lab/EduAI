@@ -256,6 +256,7 @@ Loaded on top of `.env` for local integration tests only (ignored in Docker CI).
 | `POLICY_CACHE_TTL_MS` | optional (default 30000) | TTL for cached Core RBAC policy flags |
 | `EDUAI_CALL_TIMEOUT_MS` | optional (default 45000) | Timeout for a single EduAI chat completion round-trip in `callEduAI()` |
 | `EDUAI_TURN_TIMEOUT_MS` | optional (default 50000) | Deadline for a whole study buddy turn (all tutor + supervisor calls); must stay below the client's 60s `CHAT_TIMEOUT_MS` |
+| `COURSE_PASSAGES_TIMEOUT_MS` | optional (default 5000) | How long a study buddy turn waits for the course's material passages from Core before going on without them (#2387) |
 
 Additional variables read by `server/src/**` but not all present in the example file:
 
