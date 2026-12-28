@@ -48,4 +48,14 @@ describe("AnswerOption", () => {
     fireEvent.click(screen.getByRole("radio"));
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  // --secondary has no dark value, so on its own it is about 2:1 on a dark card (#2299).
+  it("lightens the selected plain letter in dark mode", () => {
+    render(
+      <AnswerOption letter="A" letterVariant="plain" state="selected">
+        Amygdala
+      </AnswerOption>,
+    );
+    expect(screen.getByText("A")).toHaveClass("text-secondary", "dark:text-primary-text");
+  });
 });
