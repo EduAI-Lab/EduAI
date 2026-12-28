@@ -18,6 +18,7 @@ import { teamMembers } from "~/config/team";
 const DEVELOPMENT = [
   "Ariq Muldi",
   "Stavan Shah",
+  "Mohamed Gamal Sakr",
   "Ronit Buti",
   "Ahab Masud Siddiqui",
   "Necmi Kaan Sapoglu",
@@ -32,7 +33,6 @@ const DEVELOPMENT = [
   "Yibing Wang",
   "Ehsan Babar",
   "Kithe Kisia",
-  "Mohamed Gamal Sakr",
   "Hashir Naimat",
   "Carter Jeffries",
 ];
@@ -70,7 +70,7 @@ describe("team data", () => {
         m.codeSnippet,
       ]);
     expect(createHash("sha256").update(JSON.stringify(rows)).digest("hex")).toBe(
-      "7cd4351bc30ceb98c17d459ea4977577a951de10c6600131088dd5f3e44868dd",
+      "dcefa6a1d7dd2ec4d3f0807af98df564f69a2cba1692afde1ee73f66c09141aa",
     );
   });
 

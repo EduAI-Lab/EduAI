@@ -228,7 +228,7 @@ export const teamMembers: TeamMember[] = [
     id: 11,
     role: "student",
     name: "Mohamed Gamal Sakr",
-    position: "Volunteer Developer",
+    position: "Assistant Project Manager",
     title: "Lead AI Engineer & PM",
     image: "/sakr.jpg",
     biography:
