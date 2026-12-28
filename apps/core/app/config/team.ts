@@ -428,7 +428,7 @@ export const teamMembers: TeamMember[] = [
     name: "Hashir Naimat",
     position: "Volunteer Developer",
     title: "AI Visuals & Tutor UI",
-    image: "",
+    image: "/hashir.jpg",
     biography:
       "Hashir Naimat is a first-year computer science and mathematics student at UBC and a recipient of the university's International Impact Award. He represented Pakistan at the International Mathematical Olympiad (IMO), for three consecutive years (2023–2025) and remains active in the Olympiad community. He founded and runs educational programs such as MathJack, an Olympiad training platform, and the Olympiad Math for Girls (OMG).",
     contribution:
@@ -452,7 +452,7 @@ export const teamMembers: TeamMember[] = [
     name: "Carter Jeffries",
     position: "Volunteer Developer",
     title: "Docs & Developer Experience",
-    image: "",
+    image: "/carter.jpg",
     biography:
       "Carter Jeffries is a second-year Computer Science student at UBC Okanagan and an independent software developer. Over the past year, he’s built invoicing software that tracks documents from draft to completion and automated the extraction and rendering of 3D game assets for a client. With UBCO Aerospace, he develops route-planning software for competition drones and a live log viewer that helps teammates see what the aircraft software is doing. At EduAI, he reorganized guides for students, instructors, and developers across the core platform, AI Tutor, and Question Maker.",
     contribution:
