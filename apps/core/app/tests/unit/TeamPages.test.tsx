@@ -1,0 +1,155 @@
+// The team pages: who is listed on each, what a research card shows, and that
+// both are public. The lists are the confirmed rosters, so a change to either
+// page's membership has to be made here on purpose.
+import { createHash } from "node:crypto";
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+
+vi.mock("~/lib/auth/request-session.server", () => ({ getRequestSession: vi.fn() }));
+
+import routes from "~/routes";
+import * as teamIndex from "~/routes/team";
+import * as developmentRoute from "~/routes/team.development";
+import * as researchRoute from "~/routes/team.research";
+import { teamMembers } from "~/config/team";
+
+const DEVELOPMENT = [
+  "Ronit Buti",
+  "Stavan Shah",
+  "Ahab Masud Siddiqui",
+  "Necmi Kaan Sapoglu",
+  "Ribhav Sharma",
+  "Leila Saparbek",
+  "Mohamed Gamal Sakr",
+  "Syed Saad Ali",
+  "Abdullah Mohsin Naqvi",
+  "Evan Bowness",
+  "Ye Thway Aung",
+  "Al-Ameen Oludare",
+  "Ariq Muldi",
+  "Gwantana Kiboigo",
+  "Yibing Wang",
+  "Ehsan Babar",
+  "Kithe Kisia",
+  "Hashir Naimat",
+  "Carter Jeffries",
+];
+const RESEARCH = ["Stavan Shah", "Ahab Masud Siddiqui", "Syed Saad Ali"];
+
+function renderPage(Page: () => React.ReactNode) {
+  return render(
+    <MemoryRouter>
+      <Page />
+    </MemoryRouter>,
+  );
+}
+
+// Card names are the only level-3 headings on a team page's roster.
+function rosterNames() {
+  return within(screen.getByRole("main"))
+    .getAllByRole("heading", { level: 3 })
+    .map((h) => h.textContent);
+}
+
+describe("team data", () => {
+  it("leaves the 4 faculty and 17 original students' records unchanged", () => {
+    const rows = teamMembers
+      .filter((m) => m.id <= 21)
+      .map((m) => [
+        m.id,
+        m.role,
+        m.name,
+        m.position,
+        m.title,
+        m.image,
+        m.biography,
+        m.contribution,
+        m.techStack,
+        m.codeSnippet,
+      ]);
+    expect(createHash("sha256").update(JSON.stringify(rows)).digest("hex")).toBe(
+      "e28c5df0196de92841bc910ff5c660a9b2fb798368587d05407a328cb0c71d3d",
+    );
+  });
+
+  it("has unique ids and names, and no placeholder text", () => {
+    expect(new Set(teamMembers.map((m) => m.id)).size).toBe(teamMembers.length);
+    expect(new Set(teamMembers.map((m) => m.name)).size).toBe(teamMembers.length);
+    expect(JSON.stringify(teamMembers)).not.toMatch(/\bTBD\b|\bTODO\b|lorem ipsum|coming soon/i);
+  });
+
+  it("puts every student on a team, with research details exactly when on research", () => {
+    for (const member of teamMembers.filter((m) => m.role === "student")) {
+      expect(member.teams?.length, member.name).toBeGreaterThan(0);
+      expect(Boolean(member.research), member.name).toBe(member.teams?.includes("research"));
+      if (member.research) expect(member.research.supervisors.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("/team/development", () => {
+  it("lists exactly the development team", () => {
+    renderPage(developmentRoute.default);
+    expect(screen.getByRole("heading", { level: 1, name: "Development team" })).toBeInTheDocument();
+    expect(rosterNames()).toEqual(DEVELOPMENT);
+    expect(screen.getByRole("link", { name: /Meet the research team/ })).toHaveAttribute(
+      "href",
+      "/team/research",
+    );
+  });
+
+  it("links a dual member's profile to their research page", () => {
+    renderPage(developmentRoute.default);
+    fireEvent.click(screen.getByRole("button", { name: "View profile: Syed Saad Ali" }));
+    expect(
+      within(screen.getByRole("dialog")).getByRole("link", { name: "See their research profile" }),
+    ).toHaveAttribute("href", "/team/research");
+  });
+});
+
+describe("/team/research", () => {
+  it("lists exactly the research team, each with a visible supervisor", () => {
+    renderPage(researchRoute.default);
+    expect(screen.getByRole("heading", { level: 1, name: "Research team" })).toBeInTheDocument();
+    expect([...rosterNames()].sort()).toEqual([...RESEARCH].sort());
+    expect(screen.getAllByText("Supervised by Dr. Abdallah Mohamed")).toHaveLength(3);
+    expect(screen.getByRole("link", { name: /Meet the development team/ })).toHaveAttribute(
+      "href",
+      "/team/development",
+    );
+  });
+
+  it("opens a research profile with topic, program, summary and the cross link", () => {
+    renderPage(researchRoute.default);
+    fireEvent.click(screen.getByRole("button", { name: "View profile: Stavan Shah" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Supervisory AI")).toBeInTheDocument();
+    expect(dialog.getByText("Honours")).toBeInTheDocument();
+    expect(dialog.getByText(/Designing multi-agent systems where a second/)).toBeInTheDocument();
+    expect(dialog.getByRole("link", { name: "See their development profile" })).toHaveAttribute(
+      "href",
+      "/team/development",
+    );
+  });
+});
+
+describe("team routes", () => {
+  it("registers all three paths", () => {
+    const paths = routes.map((r) => r.path);
+    expect(paths).toEqual(expect.arrayContaining(["/team", "/team/development", "/team/research"]));
+  });
+
+  it("redirects /team to the development page", () => {
+    const res = teamIndex.loader();
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("/team/development");
+  });
+
+  // No loader means the session is never read, so signed-in and signed-out
+  // visitors get the same page.
+  it("does not gate either page on the session", () => {
+    expect("loader" in developmentRoute).toBe(false);
+    expect("loader" in researchRoute).toBe(false);
+  });
+});
