@@ -1,3 +1,32 @@
+/**
+ * The EduAI roster: the landing page's Faculty grid, /team/development and
+ * /team/research all read from this one list.
+ *
+ * How to add a person (forms to send them: docs/team-profile-templates.md):
+ * 1. Append one record with the next free id. One person is one record, even
+ *    when they are on both teams.
+ * 2. Students set `teams`. Add "research" together with a `research` object,
+ *    which needs at least one supervisor, spelled as in the faculty records.
+ * 3. Put the photo in apps/core/public/ and set `image: "/name.jpg"`. With
+ *    `image: ""` the card shows /anonymous.jpg.
+ */
+
+export type Team = "development" | "research";
+
+export type ResearchProgram =
+  | "Honours"
+  | "Directed Studies"
+  | "Undergraduate Research Award (IURA)";
+
+export interface ResearchProfile {
+  programs: [ResearchProgram, ...ResearchProgram[]];
+  topic: string;
+  summary: string;
+  supervisors: [string, ...string[]];
+  /** Papers or posters. */
+  links?: { label: string; href: string }[];
+}
+
 export interface TeamMember {
   id: number;
   role: "professor" | "student";
@@ -12,6 +41,10 @@ export interface TeamMember {
   techStack: string[];
   codeSnippet: string;
   imagePosition?: string;
+  /** Students only: which team pages list them. */
+  teams?: Team[];
+  /** Set exactly when `teams` includes "research". */
+  research?: ResearchProfile;
 }
 
 export const teamMembers: TeamMember[] = [
@@ -97,6 +130,7 @@ export const teamMembers: TeamMember[] = [
     techStack: ["React", "TypeScript", "Next.js", "Prisma", "AI SDK"],
     codeSnippet:
       "generateText({ model: 'openai/gpt-5.2', prompt: 'You are a helpful assistant.' })",
+    teams: ["development"],
   },
   {
     id: 6,
@@ -111,6 +145,14 @@ export const teamMembers: TeamMember[] = [
       "Manages the backend API and database architecture. He ensures that all server-side operations are secure, scalable, and properly integrated with the application's data models.",
     techStack: ["React", "TypeScript", "Go", "Django", "Angular", "PostgreSQL"],
     codeSnippet: "rm -rf node_modules && npm install && pray",
+    teams: ["development", "research"],
+    research: {
+      programs: ["Honours"],
+      topic: "Supervisory AI",
+      summary:
+        "Designing multi-agent systems where a second model validates pedagogical feedback, to ensure accuracy and educational value.",
+      supervisors: ["Dr. Abdallah Mohamed"],
+    },
   },
   {
     id: 7,
@@ -126,6 +168,13 @@ export const teamMembers: TeamMember[] = [
     techStack: ["RR7", "Node.js", "TypeScript", "PostgreSQL", "Prisma", "AWS Bedrock"],
     codeSnippet:
       "While(vibe=true) { clauding(); synthesizing();orchestrating();cultivating(); germinating(); }",
+    teams: ["development", "research"],
+    research: {
+      programs: ["Undergraduate Research Award (IURA)"],
+      topic: "ADHD-assistive tutoring",
+      summary: "Working on an ADHD-assistive tutoring platform for neurodivergent learners.",
+      supervisors: ["Dr. Abdallah Mohamed"],
+    },
   },
   {
     id: 8,
@@ -140,6 +189,7 @@ export const teamMembers: TeamMember[] = [
       "Developed backend infrastructure, managed databases, and implemented API integrations, while exploring applications of AI in education and maintaining a strong personal interest in video game development.",
     techStack: ["Backend Architecture", "Software Development", "APIs", "ReactRouter"],
     codeSnippet: "if (working == true){take a break;}else{take a break;}",
+    teams: ["development"],
   },
   {
     id: 9,
@@ -155,6 +205,7 @@ export const teamMembers: TeamMember[] = [
     techStack: ["Java", "Python", "Machine Learning", "React", "Node.js"],
     codeSnippet: "while( internship_game == up ) {chills}",
     imagePosition: "object-center",
+    teams: ["development"],
   },
   {
     id: 10,
@@ -169,6 +220,7 @@ export const teamMembers: TeamMember[] = [
       "Volunteer Research Assistant contributing to backend infrastructure development and data architecture design. Responsible for implementing API endpoints and database integration, with a focus on designing efficient data pipelines that ensure seamless information flow throughout the system using React Router 7 and PostgreSQL.",
     techStack: ["Python", "SQL", "Node.js", "APIs", "React Router 7", "PostgreSQL"],
     codeSnippet: "while self.at(UBC): self.study() self.code() self.drink(RedBull)",
+    teams: ["development"],
   },
   {
     id: 11,
@@ -183,6 +235,7 @@ export const teamMembers: TeamMember[] = [
       "Lead AI Engineer & Project Manager who integrated a Retrieval-Augmented Generation (RAG) engine and production-grade vector database into the core platform while also directing the project lifecycle — from planning and technical design to task management and team coordination — ensuring timely delivery and alignment between engineering, research, and product stakeholders.",
     techStack: ["Machine Learning", "Agentic AI", "LLMs"],
     codeSnippet: "if (hardwork) then dubs",
+    teams: ["development"],
   },
   {
     id: 12,
@@ -197,6 +250,14 @@ export const teamMembers: TeamMember[] = [
       "Full stack development on Question Maker (Deployment, apis, tests, database, UI, components).",
     techStack: ["Docker", "React", "PostgreSQL", "Typescript", "Vibe Coding"],
     codeSnippet: "while laptop.status != 418: spawn(worktree(), agent())",
+    teams: ["development", "research"],
+    research: {
+      programs: ["Honours"],
+      topic: "Adaptive AI model routing",
+      summary:
+        "Researching how to route AI prompts to the most appropriate model, to optimize educational value and energy use.",
+      supervisors: ["Dr. Abdallah Mohamed"],
+    },
   },
   {
     id: 13,
@@ -211,6 +272,7 @@ export const teamMembers: TeamMember[] = [
       "Worked on the core platform development and implemented backend architecture and system design features to enhance user experience on EduAI.",
     techStack: ["React", "TypeScript", "C", "Node.js", "Redis", "MongoDB"],
     codeSnippet: "if (living) { code(); } else { prompt(); }",
+    teams: ["development"],
   },
   {
     id: 14,
@@ -225,6 +287,7 @@ export const teamMembers: TeamMember[] = [
       "Worked on the monorepo migration, platform centralization, backend test suites, documentation, and bugfixes.",
     techStack: ["Java", "React", "C#", "Python", "C++", "Prisma"],
     codeSnippet: "if fps != 60 { fps = 60 }",
+    teams: ["development"],
   },
   {
     id: 15,
@@ -248,6 +311,7 @@ export const teamMembers: TeamMember[] = [
       "Docker",
     ],
     codeSnippet: 'if (reviewRequested) { return "LGTM" }',
+    teams: ["development"],
   },
   {
     id: 16,
@@ -262,6 +326,7 @@ export const teamMembers: TeamMember[] = [
       "Built and hardened features across EduAI, Question Maker, and AI Tutor, including Canvas and question-bank workflows, access-control and RBAC fixes, and AI Tutor admin/lesson flows. Strengthened platform reliability with pairwise (PICT) contract tests, end-to-end workflow coverage, and CI-facing quality work so cross-app changes stay secure and mergeable.",
     techStack: ["React", "Node.js", "Python", "Java", "PostgreSQL", "Playwright", "Docker"],
     codeSnippet: "while (otherPR.merged) { pray(noConflict); }",
+    teams: ["development"],
   },
   {
     id: 17,
@@ -285,6 +350,7 @@ export const teamMembers: TeamMember[] = [
       "Google Cloud Platform",
     ],
     codeSnippet: 'if (!issue) throw new Error("no record of this work");',
+    teams: ["development"],
   },
   {
     id: 18,
@@ -306,6 +372,7 @@ export const teamMembers: TeamMember[] = [
       "Software Development",
     ],
     codeSnippet: "if (bug) { fix(); } else { sleep(); }",
+    teams: ["development"],
   },
   {
     id: 19,
@@ -320,6 +387,7 @@ export const teamMembers: TeamMember[] = [
       "Yibing strengthened EduAI's core chat experience by building its conversation persistence and recovery flow, allowing users to return to saved conversations without losing context. She also developed the long-output handling and Continue workflow, including restoring continuation state after reloads and preventing repeated continuations. She added regression tests around these flows to improve the reliability of long-running AI conversations.",
     techStack: ["TypeScript", "React", "Node.js", "PostgreSQL", "Vitest"],
     codeSnippet: "if (stuck) { snack(); tryAgain(); }",
+    teams: ["development"],
   },
   {
     id: 20,
@@ -335,6 +403,7 @@ export const teamMembers: TeamMember[] = [
     techStack: ["TypeScript", "React", "Node.js", "PostgreSQL", "Vitest"],
     codeSnippet:
       'if (scopeEvaluation.decision === "refuse") return buildScopeRefusalMessage(courseScopeContext);',
+    teams: ["development"],
   },
   {
     id: 21,
@@ -349,5 +418,45 @@ export const teamMembers: TeamMember[] = [
       "Architected and executed the UI/UX overhaul for the EduAI core platform, mapping out modular component libraries to elevate user experience and platform navigation. Designed and contributed to the key interactions individuals have with the AI system on the frontend. Engineered automated Canvas LMS synchronization pipelines using TypeScript, Python, and PostgreSQL to integrate question banks into the core backend. Scoped and developed full-stack workflow mapping, bridging UI components, database architecture, and AI-driven capabilities for reliable delivery.",
     techStack: ["TypeScript", "React", "PostgreSQL", "Python", "Java", "Docker", "Canvas LMS API"],
     codeSnippet: "if (design.ships) { users.notice(); }",
+    teams: ["development"],
+  },
+  {
+    id: 22,
+    role: "student",
+    name: "Hashir Naimat",
+    position: "Volunteer Developer",
+    title: "AI Visuals & Tutor UI",
+    image: "",
+    biography:
+      "Hashir Naimat is a first-year computer science and mathematics student at UBC and a recipient of the university's International Impact Award. He represented Pakistan at the International Mathematical Olympiad (IMO), for three consecutive years (2023–2025) and remains active in the Olympiad community. He founded and runs educational programs such as MathJack, an Olympiad training platform, and the Olympiad Math for Girls (OMG).",
+    contribution:
+      "At EduAI, Hashir has developed student-facing features and fixes, including course switching with unsent-message protection and state-management fixes for assessment workflows. He redesigned the AI tutoring interface to improve readability, navigation, responsiveness, and accessibility. He developed an interactive AI visualization prototype for animated educational diagrams, mathematical simulations, and algorithm walkthroughs using SVG and structured LLM outputs. He also evaluated UBC-hosted Qwen models, reduced visualization response size by 93% in a tested animation scenario, and added automated regression tests.",
+    techStack: [
+      "Python",
+      "TypeScript",
+      "C++",
+      "React",
+      "React Router",
+      "Tailwind CSS",
+      "PostgreSQL",
+      "agentic AI workflows",
+    ],
+    codeSnippet: "while (alive) build(whatShouldExist());",
+    teams: ["development"],
+  },
+  {
+    id: 23,
+    role: "student",
+    name: "Carter Jeffries",
+    position: "Volunteer Developer",
+    title: "Docs & Developer Experience",
+    image: "",
+    biography:
+      "Carter Jeffries is a second-year Computer Science student at UBC Okanagan and an independent software developer. Over the past year, he’s built invoicing software that tracks documents from draft to completion and automated the extraction and rendering of 3D game assets for a client. With UBCO Aerospace, he develops route-planning software for competition drones and a live log viewer that helps teammates see what the aircraft software is doing. At EduAI, he reorganized guides for students, instructors, and developers across the core platform, AI Tutor, and Question Maker.",
+    contribution:
+      "Carter designed and implemented a comprehensive restructuring of EduAI’s technical documentation across the Core platform, AI Tutor, and Question Maker. He reorganized over 200 files into a centralized, audience-oriented structure, improved developer onboarding and deployment guidance, and maintained compatibility with existing in-app help systems. His work focused on improving maintainability, accessibility of technical knowledge, and the developer experience.",
+    techStack: ["TypeScript", "Node.js", "Markdown", "Mermaid", "Vitest", "Git"],
+    codeSnippet: "while (itWorks) {\n    optimizeItAnyway();\n}",
+    teams: ["development"],
   },
 ];
