@@ -108,6 +108,16 @@ describe("/team/development", () => {
     );
   });
 
+  it("filters the roster to one level and back", () => {
+    renderPage(developmentRoute.default);
+    fireEvent.click(screen.getByRole("radio", { name: "Project Lead" }));
+    expect(rosterNames()).toEqual(["Ariq Muldi"]);
+    fireEvent.click(screen.getByRole("radio", { name: "Assistant Project Managers" }));
+    expect(rosterNames()).toEqual(["Stavan Shah", "Mohamed Gamal Sakr"]);
+    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    expect(rosterNames()).toEqual(DEVELOPMENT);
+  });
+
   it("links a dual member's profile to their research page", () => {
     renderPage(developmentRoute.default);
     fireEvent.click(screen.getByRole("button", { name: "View profile: Syed Saad Ali" }));

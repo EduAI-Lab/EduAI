@@ -9,11 +9,13 @@ export function TeamPage({
   heading,
   intro,
   otherPage,
+  filter,
   children,
 }: {
   heading: string;
   intro: string;
   otherPage: { to: string; label: string };
+  filter?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -32,6 +34,8 @@ export function TeamPage({
           {otherPage.label}
           <IconArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
+
+        {filter ? <div className="mb-8">{filter}</div> : null}
 
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
       </main>

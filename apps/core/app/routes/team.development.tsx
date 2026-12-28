@@ -1,4 +1,6 @@
 /** Public development team page. No loader: signed-in visitors see it too. */
+import { useState } from "react";
+import { SegmentedControl } from "@eduai/ui";
 import type { Route } from "./+types/team.development";
 import { TeamMemberCard } from "~/components/team-member-card";
 import { TeamPage } from "~/components/team-page";
@@ -17,6 +19,14 @@ const developers = teamMembers
   .filter((member) => member.teams?.includes("development"))
   .sort((a, b) => POSITION_ORDER.indexOf(a.position) - POSITION_ORDER.indexOf(b.position));
 
+const LEVELS = [
+  { value: "All", label: "All" },
+  { value: "Project Lead", label: "Project Lead" },
+  { value: "Assistant Project Manager", label: "Assistant Project Managers" },
+  { value: "Developer", label: "Developers" },
+  { value: "Volunteer Developer", label: "Volunteers" },
+];
+
 export function meta(_args: Route.MetaArgs) {
   return [
     { title: `Development team: ${projectInfo.title}` },
@@ -28,13 +38,25 @@ export function meta(_args: Route.MetaArgs) {
 }
 
 export default function DevelopmentTeamPage() {
+  const [level, setLevel] = useState("All");
+  const shown = developers.filter((member) => level === "All" || member.position === level);
+
   return (
     <TeamPage
       heading="Development team"
       intro="The students who build EduAI. Open a profile to see what each person worked on."
       otherPage={{ to: "/team/research", label: "Meet the research team" }}
+      filter={
+        <SegmentedControl
+          ariaLabel="Filter by level"
+          options={LEVELS}
+          value={level}
+          onValueChange={setLevel}
+          className="max-w-full flex-wrap"
+        />
+      }
     >
-      {developers.map((member) => (
+      {shown.map((member) => (
         <TeamMemberCard key={member.id} member={member} />
       ))}
     </TeamPage>
