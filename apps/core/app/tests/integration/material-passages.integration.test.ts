@@ -5,6 +5,7 @@
 // fixed vector for every chunk and query, so visibility and category rules are
 // the only things deciding what comes back.
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { embed } from "ai";
 import prisma from "~/lib/prisma.server";
 
 const FIXED_EMBEDDING = vi.hoisted(() => Array.from({ length: 1024 }, (_, i) => (i + 1) * 0.0001));
@@ -126,6 +127,14 @@ describe("findTutorPassages (#2387)", () => {
     expect(all.map((p) => p.materialId)).not.toContain(ids.quiz);
     expect(all.map((p) => p.materialId)).not.toContain(ids.otherCourseSolution);
     expect(all.every((p) => p.category !== "QUIZ")).toBe(true);
+  });
+
+  it("embeds the turn's query once for both searches", async () => {
+    vi.mocked(embed).mockClear();
+
+    await findTutorPassages(courseId, "chunk of (one embedding)", true, 10);
+
+    expect(embed).toHaveBeenCalledTimes(1);
   });
 
   it("lets staff tutor passages include a hidden lecture", async () => {

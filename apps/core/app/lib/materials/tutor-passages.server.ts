@@ -19,7 +19,7 @@ const TUTOR_CATEGORIES = ["LECTURE", "ASSIGNMENT"] as const satisfies readonly M
 const SUPERVISOR_CATEGORIES = ["SOLUTION", "UNSURE"] as const satisfies readonly MaterialCategory[];
 
 /**
- * Two course-scoped searches for one AI Tutor turn (#2387), run in parallel.
+ * Two course-scoped searches for one AI Tutor turn (#2387), sharing one query embedding.
  *
  * - Tutor passages use the caller's own visibility rules, so a student never
  *   gets a lecture or assignment hidden from them.
@@ -38,14 +38,30 @@ export async function findTutorPassages(
   restrictToStudentVisible: boolean,
   limit: number,
 ): Promise<{ tutorPassages: TutorPassage[]; supervisorPassages: TutorPassage[] }> {
-  const [tutorHits, supervisorHits] = await Promise.all([
-    findRelevantContent(query, courseId, limit, undefined, restrictToStudentVisible, undefined, {
-      categories: TUTOR_CATEGORIES,
-    }),
-    findRelevantContent(query, courseId, limit, undefined, false, undefined, {
+  // One after the other, not in parallel: the query embedding cache only holds
+  // finished vectors, so parallel searches would embed the same query twice
+  // (doubling latency on a local embedder and eating the AI Tutor's fetch
+  // timeout). The second search reuses the first one's cached vector.
+  const tutorHits = await findRelevantContent(
+    query,
+    courseId,
+    limit,
+    undefined,
+    restrictToStudentVisible,
+    undefined,
+    { categories: TUTOR_CATEGORIES },
+  );
+  const supervisorHits = await findRelevantContent(
+    query,
+    courseId,
+    limit,
+    undefined,
+    false,
+    undefined,
+    {
       categories: SUPERVISOR_CATEGORIES,
-    }),
-  ]);
+    },
+  );
   return {
     tutorPassages: toPassages(tutorHits, TUTOR_CATEGORIES),
     supervisorPassages: toPassages(supervisorHits, SUPERVISOR_CATEGORIES),
