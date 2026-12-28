@@ -6,7 +6,12 @@ import { projectInfo } from "~/config/site";
 import { teamMembers } from "~/config/team";
 
 // Grouped by the card's position tag; roster order within a group.
-const POSITION_ORDER = ["Project Lead", "Project Manager", "Developer", "Volunteer Developer"];
+const POSITION_ORDER = [
+  "Project Lead",
+  "Assistant Project Manager",
+  "Developer",
+  "Volunteer Developer",
+];
 
 const developers = teamMembers
   .filter((member) => member.teams?.includes("development"))

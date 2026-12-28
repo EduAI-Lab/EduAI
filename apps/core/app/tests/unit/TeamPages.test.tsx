@@ -14,12 +14,11 @@ import * as developmentRoute from "~/routes/team.development";
 import * as researchRoute from "~/routes/team.research";
 import { teamMembers } from "~/config/team";
 
-// Display order: lead, project manager, developers, volunteers.
+// Display order: lead, assistant project manager, developers, volunteers.
 const DEVELOPMENT = [
   "Ariq Muldi",
-  "Mohamed Gamal Sakr",
-  "Ronit Buti",
   "Stavan Shah",
+  "Ronit Buti",
   "Ahab Masud Siddiqui",
   "Necmi Kaan Sapoglu",
   "Ribhav Sharma",
@@ -33,6 +32,7 @@ const DEVELOPMENT = [
   "Yibing Wang",
   "Ehsan Babar",
   "Kithe Kisia",
+  "Mohamed Gamal Sakr",
   "Hashir Naimat",
   "Carter Jeffries",
 ];
@@ -54,7 +54,7 @@ function rosterNames() {
 }
 
 describe("team data", () => {
-  it("leaves the 4 faculty and 17 original students' records unchanged", () => {
+  it("leaves the 4 faculty and 17 original students' records unchanged apart from agreed position changes", () => {
     const rows = teamMembers
       .filter((m) => m.id <= 21)
       .map((m) => [
@@ -70,7 +70,7 @@ describe("team data", () => {
         m.codeSnippet,
       ]);
     expect(createHash("sha256").update(JSON.stringify(rows)).digest("hex")).toBe(
-      "e28c5df0196de92841bc910ff5c660a9b2fb798368587d05407a328cb0c71d3d",
+      "7cd4351bc30ceb98c17d459ea4977577a951de10c6600131088dd5f3e44868dd",
     );
   });
 
