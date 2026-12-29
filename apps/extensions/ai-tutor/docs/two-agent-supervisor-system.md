@@ -148,8 +148,19 @@ The EduAI call is **not streaming** (`streaming: false` in the request body) —
 | `defaultSupervisorModelId` | falls back to the tutor default | Admin AI model policy | Model used for supervisor review calls. |
 | `EDUAI_CALL_TIMEOUT_MS` | `45000` | Server env var | Hard bound on one logical EduAI call, including its one permitted retry. |
 | `EDUAI_TURN_TIMEOUT_MS` | `50000` | Server env var | Deadline for a whole turn (all tutor + supervisor calls); each call gets the lesser of its own limit and the time left. At the deadline the turn returns the safe fallback if a draft was already reviewed, otherwise a 504. Keep below the client's 60s `CHAT_TIMEOUT_MS`. |
+| `COURSE_PASSAGES_TIMEOUT_MS` | `5000` | Server env var | How long a turn waits for the course's material passages before going on without them. |
 
 There is no `AI_SUPERVISOR_ENABLED` environment variable — the loop toggle is entirely the admin-configured `dualLoopEnabled` policy field, persisted as part of the `AI_MODEL_POLICY` `SystemSetting` row.
+
+## Course material (#2387)
+
+At the start of each turn the server asks Core once for passages from the activity's course (`POST /api/courses/:courseId/material-passages`, with the service key and the student's cookie), searching with the activity question (Teach me: the topic name) plus the student's message.
+
+- The tutor gets lecture-note and assignment passages the student can see, in a capped "Course material" block in its message.
+- The supervisor gets the same block plus the course's solution and unclassified passages, hidden or unreleased ones included, in its hidden section. Solutions come under a "reject any draft that reveals these" rule; unclassified files get their own header without it, since they are often just notes. Quizzes reach neither.
+- Passages go in rank order; one too big for the block's budget is skipped, and smaller ones after it still go in.
+- The blocks are built once per turn, so every draft and check sees the same material. They are passed beside `visibleContext`/`hiddenContext`, not inside them, so the stored trace never holds course material.
+- A failed, slow (`COURSE_PASSAGES_TIMEOUT_MS`) or empty search leaves the blocks out and the turn runs as before. If the supervisor's message would pass Core's per-message cap, the tutor's copy of the material is dropped first, then the solutions. If the tutor's message would pass it (a long student message, plus revision feedback on a retry), its material block is dropped.
 
 ## Interaction tracing
 

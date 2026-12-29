@@ -50,6 +50,8 @@ export default [
     "/api/courses/:courseId/topic-material-context",
     "routes/api/courses.topic-material-context.ts",
   ),
+  // #2387: the AI Tutor server's once-per-turn course passage fetch.
+  route("/api/courses/:courseId/material-passages", "routes/api/courses.material-passages.ts"),
   route(
     "/api/courses/:courseId/materials/:materialId/reprocess",
     "routes/api/courses.materials.$.ts",

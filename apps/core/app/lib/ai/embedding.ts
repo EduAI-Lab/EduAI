@@ -1252,6 +1252,11 @@ async function isCourseIndexProviderMismatched(courseId: string): Promise<boolea
  * are hidden from students or scheduled for a future reveal are excluded from
  * retrieval, so chat can't surface content the student isn't meant to see yet.
  * Staff callers pass false and get everything.
+ *
+ * `retrievalOptions.categories` (#2387): when non-empty, only chunks of materials
+ * in those categories are ranked, on both paths, so a search for solutions isn't
+ * crowded out by lecture hits. It filters before ranking, never after. Omitted
+ * or empty means no category filter, which is what every pre-#2387 caller gets.
  */
 export async function findRelevantContent(
   userQuery: string,
@@ -1260,6 +1265,7 @@ export async function findRelevantContent(
   similarityThreshold?: number,
   restrictToStudentVisible: boolean = false,
   requestOptions?: EmbeddingRequestOptions,
+  retrievalOptions?: { categories?: readonly MaterialCategory[] },
 ): Promise<
   // `materialId` is always set; it is typed optional so the many hand-built hits
   // that mock this function stay valid (#1963).
@@ -1321,6 +1327,15 @@ export async function findRelevantContent(
         )
       `
     : Prisma.empty;
+
+  // #2387: rank only the requested categories. Injected beside every
+  // visibilityFilter site; the enum is compared as text so the bound values
+  // need no cast.
+  const categories = retrievalOptions?.categories ?? [];
+  const categoryFilter =
+    categories.length > 0
+      ? Prisma.sql`AND cm.category::text IN (${Prisma.join([...categories])})`
+      : Prisma.empty;
 
   // #940: ivfflat.probes is a session/transaction-scoped GUC, not an index
   // property. Prisma's PrismaClient pools connections, so a bare
@@ -1390,6 +1405,7 @@ export async function findRelevantContent(
             AND cm."deletedAt" IS NULL
             ${canvasPublishFilter}
             ${visibilityFilter}
+            ${categoryFilter}
           ORDER BY me.embedding <=> ${queryEmbedding}::vector ASC
           LIMIT ${hybridCandidateLimit}
         ), lexical_candidates AS MATERIALIZED (
@@ -1407,6 +1423,7 @@ export async function findRelevantContent(
             AND cm."deletedAt" IS NULL
             ${canvasPublishFilter}
             ${visibilityFilter}
+            ${categoryFilter}
             AND mc.content_tsv @@ plainto_tsquery('english', ${userQuery})
           ORDER BY ts_rank(mc.content_tsv, plainto_tsquery('english', ${userQuery})) DESC
           LIMIT ${lexicalCandidateLimit}
@@ -1473,6 +1490,7 @@ export async function findRelevantContent(
           AND cm."deletedAt" IS NULL
           ${canvasPublishFilter}
           ${visibilityFilter}
+          ${categoryFilter}
         ORDER BY me.embedding <=> ${queryEmbedding}::vector ASC
         LIMIT ${Number(effectiveLimit)}
       )

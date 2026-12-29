@@ -137,6 +137,50 @@ describe("findRelevantContent and material categories (#1910)", () => {
   });
 });
 
+describe("findRelevantContent category allow-list (#2387)", () => {
+  // One course holding a lecture and a solution chunk with the same embedding,
+  // so only the category filter can separate them.
+  async function seedLectureAndSolution(tag: string) {
+    const { course, material: lecture } = await seedCourseWithChunk(`Lecture ${tag}`);
+    const solution = await seedMaterial({
+      courseId: course.id,
+      title: `Solution ${tag}`,
+      category: "SOLUTION",
+    });
+    await seedMaterialChunkWithEmbedding(solution.id, FIXED_EMBEDDING, `chunk of Solution ${tag}`);
+    return { course, lecture, solution };
+  }
+
+  it.each([
+    ["vector", ""],
+    ["hybrid BM25", "1"],
+  ])("ranks only the requested categories on the %s path", async (_path, hybrid) => {
+    process.env.RAG_HYBRID_BM25 = hybrid;
+    const { course, solution } = await seedLectureAndSolution(`only ${hybrid || "v"}`);
+
+    const hits = await findRelevantContent("chunk of", course.id, 6, undefined, false, undefined, {
+      categories: ["SOLUTION"],
+    });
+
+    expect(hits.map((hit) => hit.materialId)).toContain(solution.id);
+    expect(hits.every((hit) => hit.category === "SOLUTION")).toBe(true);
+  });
+
+  it.each([
+    ["vector", ""],
+    ["hybrid BM25", "1"],
+  ])("applies no category filter when none is given on the %s path", async (_path, hybrid) => {
+    process.env.RAG_HYBRID_BM25 = hybrid;
+    const { course, lecture, solution } = await seedLectureAndSolution(`all ${hybrid || "v"}`);
+
+    const hits = await findRelevantContent("chunk of", course.id, 6);
+
+    expect(hits.map((hit) => hit.materialId)).toEqual(
+      expect.arrayContaining([lecture.id, solution.id]),
+    );
+  });
+});
+
 describe("loadLearnerTopicsByMaterial against real rows (#1963)", () => {
   it("returns only accepted, live, non-fallback topics of this course", async () => {
     const { course, material } = await seedCourseWithChunk("Lab 14.pdf");

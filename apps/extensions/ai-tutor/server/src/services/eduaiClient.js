@@ -5,7 +5,9 @@ import {
   EduAiEnrollmentListSchema,
   EduAiQuestionListSchema,
   EduAiQuestionSchema,
+  EduAiCoursePassagesSchema,
 } from "../schemas/eduai.js";
+import { SUPERVISOR_PASSAGE_CATEGORIES, TUTOR_PASSAGE_CATEGORIES } from "./coursePassages.js";
 import { getEffectiveEduAiApiKey, serviceAuthHeader } from "./systemSettings.js";
 // TODO(#1647-followup): the inline `Bearer ${process.env.EDUAI_API_KEY}` reads
 // below predate `serviceAuthHeader()`/`getEffectiveEduAiApiKey` and still read
@@ -851,6 +853,59 @@ export async function listCourseTestableQuestions(
     err.status = 502;
     throw err;
   }
+}
+
+/**
+ * #2387: how long a turn waits for course passages before going on without
+ * them. Kept short because it runs before the turn deadline clock starts.
+ */
+const COURSE_PASSAGES_TIMEOUT_MS = 5_000;
+
+function coursePassagesTimeoutMs() {
+  return Number(process.env.COURSE_PASSAGES_TIMEOUT_MS) || COURSE_PASSAGES_TIMEOUT_MS;
+}
+
+/**
+ * #2387: fetch one turn's course passages from Core.
+ *
+ * POSTs with the student's forwarded cookie (Core applies that student's
+ * visibility to the tutor list) and the service key (`requestEduAi` adds it to
+ * every mutation; Core only returns solutions to a service-key caller).
+ *
+ * Returns `{ tutor, supervisor }`. Core's split is checked, not trusted: a
+ * passage whose category doesn't belong in its list is dropped, so a Core bug
+ * can't route a solution to the tutor. QUIZ belongs in neither.
+ *
+ * Throws on any failure (Core error status, timeout, malformed body); the turn
+ * handler swallows it and runs without passages.
+ */
+export async function fetchCoursePassages(coreOfferingId, query, { cookie, signal } = {}) {
+  const timeout = AbortSignal.timeout(coursePassagesTimeoutMs());
+  const data = await requestEduAi(
+    `/courses/${encodeURIComponent(coreOfferingId)}/material-passages`,
+    {
+      method: "POST",
+      cookie,
+      body: { query },
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    },
+  );
+
+  let parsed;
+  try {
+    parsed = EduAiCoursePassagesSchema.parse(data);
+  } catch (e) {
+    const err = new Error("Invalid response when fetching Core course passages");
+    err.cause = e;
+    err.status = 502;
+    throw err;
+  }
+  return {
+    tutor: parsed.tutorPassages.filter((p) => TUTOR_PASSAGE_CATEGORIES.includes(p.category)),
+    supervisor: parsed.supervisorPassages.filter((p) =>
+      SUPERVISOR_PASSAGE_CATEGORIES.includes(p.category),
+    ),
+  };
 }
 
 /** Core's `GET /questions/:id` returns the raw Question row; these are the fields the bank checks. */

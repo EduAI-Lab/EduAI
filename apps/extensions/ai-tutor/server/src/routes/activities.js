@@ -80,7 +80,12 @@ import {
   LIVE_ENROLLMENT_AUTH_UNAVAILABLE_CODE,
   LIVE_ENROLLMENT_AUTH_UNAVAILABLE_MESSAGE,
 } from "../services/enrollmentSync.js";
-import { getEduAiBaseUrl, listCourseTestableQuestions } from "../services/eduaiClient.js";
+import {
+  fetchCoursePassages,
+  getEduAiBaseUrl,
+  listCourseTestableQuestions,
+} from "../services/eduaiClient.js";
+import { buildPassageQuery, EMPTY_COURSE_PASSAGES } from "../services/coursePassages.js";
 import {
   isCoursePublishedLive,
   resolveCoreCourseById,
@@ -443,13 +448,35 @@ async function handleAiInteraction({
     const cookie = getEduAiCookieForRequest(req);
     const messageId = payload.messageId || randomUUID();
 
-    // Stage 4: fetch testable questions + the course code, both from the
-    // linked Core course (fail-soft — empty/[] on any Core hiccup).
-    const [testableQuestions, courseCode] = await Promise.all([
+    // Stage 4: fetch testable questions, the course code and this turn's
+    // course passages (#2387), all from the linked Core course and all
+    // fail-soft — a Core hiccup leaves that part out and the turn goes on.
+    // Passages are fetched once here so every draft and check in the
+    // supervisor loop sees the same material.
+    const [testableQuestions, courseCode, coursePassages] = await Promise.all([
       course.coreOfferingId
         ? listCourseTestableQuestions(course.coreOfferingId, { limit: 20 }).catch(() => [])
         : Promise.resolve([]),
       getCourseCode(course.coreOfferingId),
+      course.coreOfferingId
+        ? fetchCoursePassages(
+            course.coreOfferingId,
+            buildPassageQuery({
+              mode,
+              activity,
+              topicName: resolveTopicName(activity, payload.topicId),
+              message: payload.message,
+            }),
+            { cookie, signal: abortController.signal },
+          ).catch((error) => {
+            // Status and error name only: never the query or passage text.
+            logAiGuidanceEvent("warn", "course_passages_unavailable", {
+              status: error?.status ?? null,
+              name: error?.name ?? null,
+            });
+            return EMPTY_COURSE_PASSAGES;
+          })
+        : Promise.resolve(EMPTY_COURSE_PASSAGES),
     ]);
 
     // Stage 5: mode-specific EduAI call.
@@ -464,6 +491,7 @@ async function handleAiInteraction({
       courseCode,
       courseId: getCoreCourseId(course),
       testableQuestions,
+      coursePassages,
       signal: abortController.signal,
     });
 
