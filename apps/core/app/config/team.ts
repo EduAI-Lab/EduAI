@@ -172,7 +172,7 @@ export const teamMembers: TeamMember[] = [
     highlight:
       "Turns walls of AI text into bite-sized steps that students with ADHD can actually take in.",
     position: "Developer",
-    title: "System Design & UX",
+    title: "System Design & AI Researcher",
     image: "/ahab.jpg",
     biography:
       "Ahab is an International Undergraduate Research Award recipient for 2026, working on an ADHD-assistive tutoring platform for neurodivergent learners, and is a lead software developer for EduAi.",
