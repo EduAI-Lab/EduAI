@@ -665,11 +665,11 @@ function normalizeSupervisorVerdict(verdict) {
  * surface a 5xx to the student.
  */
 /**
- * #2387: largest supervisor message that may carry course material. Below
- * Core's `/api/completion` per-message cap (32,768 characters) with room for
- * the parse-retry suffix.
+ * #2387: largest tutor or supervisor message that may carry course material.
+ * Below Core's `/api/completion` per-message cap (32,768 characters) with room
+ * for the supervisor's parse-retry suffix.
  */
-const SUPERVISOR_MESSAGE_CHAR_LIMIT = 32_000;
+const MODEL_MESSAGE_CHAR_LIMIT = 32_000;
 
 async function callSupervisor({
   studentMessage,
@@ -716,9 +716,9 @@ ${tutorResponse}`;
     const withBoth = compose(tutorMaterialBlock, supervisorMaterialBlock);
     const withSolutions = compose("", supervisorMaterialBlock);
     const base =
-      withBoth.length <= SUPERVISOR_MESSAGE_CHAR_LIMIT
+      withBoth.length <= MODEL_MESSAGE_CHAR_LIMIT
         ? withBoth
-        : withSolutions.length <= SUPERVISOR_MESSAGE_CHAR_LIMIT
+        : withSolutions.length <= MODEL_MESSAGE_CHAR_LIMIT
           ? withSolutions
           : compose("", "");
 
@@ -1180,15 +1180,19 @@ async function generateWithSupervisor({
   };
 
   const generateFn = async (currentChatId, isRevision, lastFeedback) => {
-    let userMessage = tutorMaterialBlock
-      ? `${tutorMaterialBlock}\n\n${buildUserMessage()}`
-      : buildUserMessage();
-
     // On revision passes we inline the supervisor's feedback so the tutor
     // can self-correct without us mutating its system prompt.
-    if (isRevision && lastFeedback) {
-      userMessage = `[SUPERVISOR FEEDBACK: ${lastFeedback}]\n\n${userMessage}`;
-    }
+    const compose = (materialBlock) => {
+      const base = materialBlock ? `${materialBlock}\n\n${buildUserMessage()}` : buildUserMessage();
+      return isRevision && lastFeedback
+        ? `[SUPERVISOR FEEDBACK: ${lastFeedback}]\n\n${base}`
+        : base;
+    };
+    // #2387: the student's message has no length limit, so the material block
+    // is dropped when it would push this message over Core's per-message cap.
+    const withMaterial = compose(tutorMaterialBlock);
+    const userMessage =
+      withMaterial.length <= MODEL_MESSAGE_CHAR_LIMIT ? withMaterial : compose("");
 
     return callEduAI({
       systemPrompt,

@@ -145,4 +145,69 @@ describe("course passages in tutor turns (#2387)", () => {
     expect(supervisorMessage.length).toBeLessThanOrEqual(32_768);
     expect(supervisorMessage).toContain(SOLUTION_TEXT);
   });
+
+  // The student's message has no length limit, so a long paste plus the
+  // course-material block could pass Core's cap and fail the whole turn.
+  const bigLecture = {
+    tutor: [{ ...COURSE_PASSAGES.tutor[0], content: `${LECTURE_TEXT} ${"l".repeat(5_400)}` }],
+    supervisor: [],
+  };
+
+  it("drops the tutor's material block when it would push the message over Core's cap", async () => {
+    stubTutorAndSupervisor();
+    const { generateGuideResponse } = await import("../../src/services/aiGuidance.js");
+
+    await generateGuideResponse({
+      ...baseArgs,
+      message: "m".repeat(28_000),
+      coursePassages: bigLecture,
+    });
+
+    const [tutorMessage] = sentMessages();
+    expect(tutorMessage.length).toBeLessThanOrEqual(32_768);
+    expect(tutorMessage).toContain("m".repeat(28_000));
+    expect(tutorMessage).not.toContain(LECTURE_TEXT);
+  });
+
+  it("drops the block on a revision once the supervisor's feedback no longer fits", async () => {
+    const { generateGuideResponse } = await import("../../src/services/aiGuidance.js");
+    const { buildTutorMaterialBlock } = await import("../../src/services/coursePassages.js");
+    // Measure the tutor message's fixed overhead with no passages.
+    stubTutorAndSupervisor();
+    await generateGuideResponse({ ...baseArgs, message: "m" });
+    const overhead = sentMessages()[0].length - 1;
+    vi.unstubAllGlobals();
+
+    // A message that leaves 10 characters to spare under the 32,000 limit
+    // (Core's 32,768 cap less headroom) with the block on the first pass, so
+    // the revision's feedback line pushes it over.
+    const blockLength = buildTutorMaterialBlock(bigLecture.tutor).length;
+    const message = "m".repeat(32_000 - overhead - blockLength - 2 - 10);
+    const reject = { ok: true, json: async () => ({ content: '{"approved":false}' }) };
+    const approve = { ok: true, json: async () => ({ content: '{"approved":true}' }) };
+    const draft = { ok: true, json: async () => ({ content: "What happens per call?" }) };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(draft)
+        .mockResolvedValueOnce(reject)
+        .mockResolvedValueOnce(draft)
+        .mockResolvedValueOnce(approve),
+    );
+
+    await generateGuideResponse({
+      ...baseArgs,
+      message,
+      maxSupervisorIterations: 2,
+      coursePassages: bigLecture,
+    });
+
+    const [first, , revision] = sentMessages();
+    expect(first).toContain(LECTURE_TEXT);
+    expect(first.length).toBeLessThanOrEqual(32_768);
+    expect(revision).toContain("[SUPERVISOR FEEDBACK:");
+    expect(revision).not.toContain(LECTURE_TEXT);
+    expect(revision.length).toBeLessThanOrEqual(32_768);
+  });
 });
