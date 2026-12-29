@@ -174,7 +174,6 @@ export const teamMembers: TeamMember[] = [
     position: "Developer",
     title: "System Design & UX",
     image: "/ahab.jpg",
-    imagePosition: "object-bottom",
     biography:
       "Ahab is an International Undergraduate Research Award recipient for 2026, working on an ADHD-assistive tutoring platform for neurodivergent learners, and is a lead software developer for EduAi.",
     contribution:
