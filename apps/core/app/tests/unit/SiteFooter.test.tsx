@@ -27,6 +27,32 @@ describe("SiteFooter — rendering", () => {
     expect(screen.getByRole("link", { name: "Approach" })).toHaveAttribute("href", "#approach");
   });
 
+  it("links both team pages", () => {
+    render(
+      <MemoryRouter>
+        <SiteFooter />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "Development team" })).toHaveAttribute(
+      "href",
+      "/team/development",
+    );
+    expect(screen.getByRole("link", { name: "Research team" })).toHaveAttribute(
+      "href",
+      "/team/research",
+    );
+  });
+
+  it("points the section links back at the landing page from any other page", () => {
+    render(
+      <MemoryRouter initialEntries={["/team/development"]}>
+        <SiteFooter />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "Our team" })).toHaveAttribute("href", "/#team");
+    expect(screen.getByRole("link", { name: "About" })).toHaveAttribute("href", "/#about");
+  });
+
   it("renders the platform links", () => {
     render(
       <MemoryRouter>

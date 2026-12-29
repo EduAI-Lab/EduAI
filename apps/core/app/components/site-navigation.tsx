@@ -1,17 +1,16 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { Button, ThemeToggle } from "@eduai/ui";
 import { IconMenu2, IconX } from "@tabler/icons-react";
 import { siteConfig } from "~/config/site";
 import { scrollToSection } from "~/lib/scroll-to-section";
 
 /**
- * Marketing header for the single-scroll landing page.
+ * Marketing header for the landing page and the team pages.
  *
- * The nav items are in-page anchors, not routes — the landing page is one
- * document now, so there is nowhere to navigate to. The Dashboard entry point
- * moved into the page body (hero + closing CTA band); the header keeps only the
- * auth actions and the theme toggle.
+ * The nav items are landing page sections: in-page anchors there, and links
+ * back to "/#section" from any other page. The header keeps only the auth
+ * actions and the theme toggle.
  */
 const navigationItems = [
   { name: "About", href: "#about" },
@@ -27,6 +26,10 @@ export function SiteNavigation() {
   // anchors, but a mobile reader should not have to scroll the whole page to
   // reach the jump list at the top of it.
   const [menuOpen, setMenuOpen] = useState(false);
+  const onLandingPage = useLocation().pathname === "/";
+  const items = onLandingPage
+    ? navigationItems
+    : navigationItems.map((item) => ({ ...item, href: `/${item.href}` }));
 
   return (
     <nav className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/70">
@@ -46,7 +49,7 @@ export function SiteNavigation() {
             </Link>
 
             <div className="hidden items-center gap-6 md:flex">
-              {navigationItems.map((item) => (
+              {items.map((item) => (
                 <a
                   key={item.name}
                   href={item.href}
@@ -95,7 +98,7 @@ export function SiteNavigation() {
           className="border-t border-border py-2 md:hidden"
         >
           <ul className="flex flex-col">
-            {navigationItems.map((item) => (
+            {items.map((item) => (
               <li key={item.name}>
                 <a
                   href={item.href}

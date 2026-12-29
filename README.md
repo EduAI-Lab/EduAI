@@ -115,6 +115,7 @@ System-wide architecture and planning documents live in [`docs/`](docs/). App-sp
 
 | Document | Description |
 |----------|-------------|
+| [`team-profile-templates.md`](docs/team-profile-templates.md) | Fill-in forms for adding someone to the public team pages (`/team/development`, `/team/research`); the roster is `apps/core/app/config/team.ts` |
 | [`USER_GUIDE.md`](docs/USER_GUIDE.md) | User-facing guide to navigation, roles, and common workflows across Core, AI Tutor, and Question Maker |
 | [`STUDENT_API_GUIDE.md`](docs/STUDENT_API_GUIDE.md) | For students and researchers given API access (#2039): creating and protecting a key, request examples, the campus models' context windows, limits and token charging, errors and retries, and running batches |
 | [`PROVIDER_API_KEY_GUIDE.md`](docs/PROVIDER_API_KEY_GUIDE.md) | Half-page guide for anyone adding their own OpenAI, Gemini or OpenCode Go key (#2063): when you need one, making the provider account first, where to paste it in Core and the AI Tutor, and keeping it safe |

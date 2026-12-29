@@ -23,6 +23,17 @@ describe("SiteNavigation — rendering", () => {
     expect(screen.getByRole("link", { name: "Team" })).toHaveAttribute("href", "#team");
   });
 
+  it("points the section links back at the landing page from any other page", () => {
+    render(
+      <MemoryRouter initialEntries={["/team/research"]}>
+        <SiteNavigation />
+      </MemoryRouter>,
+    );
+    for (const name of ["About", "Approach", "Products", "Research", "Team"]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", `/#${name.toLowerCase()}`);
+    }
+  });
+
   it("renders the wordmark linking back to the top of the site", () => {
     render(
       <MemoryRouter>
