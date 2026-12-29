@@ -46,6 +46,18 @@ describe("buildTutorMaterialBlock", () => {
     expect(block).not.toContain("L3.pdf");
     expect(block.length).toBeLessThanOrEqual(6_000 + 300);
   });
+
+  it("skips a passage too big for the budget and keeps the smaller ones after it", () => {
+    const block = buildTutorMaterialBlock([
+      passage("LECTURE", "x".repeat(7_000), "Huge.pdf"),
+      passage("LECTURE", "frames are 8 bytes", "Week 3.pdf"),
+      passage("ASSIGNMENT", "Q1: write fact(n)", "A2.pdf"),
+    ]);
+
+    expect(block).not.toContain("Huge.pdf");
+    expect(block).toContain("[Week 3.pdf · Lecture notes]");
+    expect(block).toContain("[A2.pdf · Assignment: guide, don't solve]");
+  });
 });
 
 describe("buildSupervisorMaterialBlock", () => {
@@ -61,6 +73,30 @@ describe("buildSupervisorMaterialBlock", () => {
     expect(block).toContain("[scan.pdf · Unclassified]");
   });
 
+  // An unclassified file is often just lecture notes, so a draft that covers
+  // the same topic must not be rejected for "revealing" it.
+  it("gives unclassified files their own header, without the reveal rule", () => {
+    const block = buildSupervisorMaterialBlock([
+      passage("SOLUTION", "fact(3) = 6", "A2 Solutions.pdf"),
+      passage("UNSURE", "misc", "scan.pdf"),
+    ]);
+    const [solutions, unclassified] = block.split(/\n\n(?=SUPERVISOR ONLY — unclassified)/);
+
+    expect(solutions).toContain("reveals them");
+    expect(solutions).toContain("[A2 Solutions.pdf · Solution]");
+    expect(solutions).not.toContain("scan.pdf");
+    expect(unclassified).toMatch(/^SUPERVISOR ONLY — unclassified/);
+    expect(unclassified).toContain("[scan.pdf · Unclassified]");
+    expect(unclassified).not.toMatch(/reject[^.]*reveal/i);
+  });
+
+  it("uses only the unclassified header when there are no solutions", () => {
+    const block = buildSupervisorMaterialBlock([passage("UNSURE", "misc", "scan.pdf")]);
+
+    expect(block).toMatch(/^SUPERVISOR ONLY — unclassified/);
+    expect(block).not.toContain("reveals them");
+  });
+
   it("returns an empty string for no passages", () => {
     expect(buildSupervisorMaterialBlock([])).toBe("");
   });
@@ -71,6 +107,17 @@ describe("buildSupervisorMaterialBlock", () => {
     const block = buildSupervisorMaterialBlock([big(1), big(2), big(3)]);
 
     expect(block).not.toContain("S3.pdf");
+  });
+
+  it("shares one budget between solutions and unclassified files", () => {
+    const block = buildSupervisorMaterialBlock([
+      passage("SOLUTION", "x".repeat(2_500), "S1.pdf"),
+      passage("SOLUTION", "x".repeat(2_500), "S2.pdf"),
+      passage("UNSURE", "y".repeat(2_500), "U1.pdf"),
+    ]);
+
+    expect(block).not.toContain("U1.pdf");
+    expect(block.length).toBeLessThanOrEqual(6_000);
   });
 });
 
