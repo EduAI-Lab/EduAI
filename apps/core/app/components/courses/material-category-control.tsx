@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@eduai/ui";
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@eduai/ui";
 import type { MaterialCategory } from "~/lib/materials/material-category";
 
 /** Plain-language names for each category (#1910). UNSURE is never picked, only shown. */
@@ -58,6 +58,10 @@ export function MaterialCategoryControl({
   const handleChange = async (value: string) => {
     const next = PICKABLE.find((candidate) => candidate === value);
     if (!next) return;
+    await save(next);
+  };
+
+  const save = async (next: MaterialCategory) => {
     setSaving(true);
     setError(null);
     try {
@@ -88,6 +92,22 @@ export function MaterialCategoryControl({
         </SelectContent>
       </Select>
       {suggested}
+      {/* Radix Select fires no change when the already-selected item is picked,
+          so a correct suggestion is confirmed here instead. UNSURE has nothing
+          to confirm: the instructor must pick a category. */}
+      {!confirmed && category !== "UNSURE" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-xs"
+          disabled={saving}
+          aria-label={`Confirm ${CATEGORY_LABELS[category]}`}
+          onClick={() => void save(category)}
+        >
+          Confirm
+        </Button>
+      )}
       {error && (
         <span role="alert" className="text-[11px] text-destructive">
           {error}

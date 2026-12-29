@@ -17,13 +17,17 @@ ALTER TABLE "course_materials"
 -- rule for rule (title only; old rows have no separate filename), and
 -- material-category-backfill.integration.test.ts runs this exact statement
 -- against the TypeScript rules to keep the two in step. First match wins:
--- solution, practice exam (guided like an assignment), quiz/exam, assignment,
--- lecture, else UNSURE.
+-- solution, a weak solution word (key/keys/worked) with no lecture word,
+-- practice exam (guided like an assignment), quiz/exam, assignment, lecture,
+-- else UNSURE. The title is read as written and again split at camelCase and
+-- letter/digit boundaries (Assignment1Solutions), as normalize() does.
 -- backfill:start
 UPDATE "course_materials" AS cm
 SET "category" = (
   CASE
-    WHEN n.t ~ '\y(solutions?|soln|sol|answer key|answers?|keys?|worked|solved|completed|marked|marking scheme|rubric)\y' THEN 'SOLUTION'
+    WHEN n.t ~ '\y(solutions?|soln|sol|answer key|answers?|solved|completed|marked|marking scheme|rubric)\y' THEN 'SOLUTION'
+    WHEN n.t ~ '\y(keys?|worked)\y'
+      AND n.t !~ '\y(lecture\d*|lectures|slides?|notes|week\d*|chapter\d*|ch\d*|module\d*|unit\d*|intro|introduction|overview|syllabus|outline|l\d+)\y' THEN 'SOLUTION'
     WHEN n.t ~ '\y(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test ?\d+)\y'
       AND n.t ~ '\y(practice|sample|review|past|mock)\y' THEN 'ASSIGNMENT'
     WHEN n.t ~ '\y(quiz\d*|quizzes|midterm\d*|exam\d*|exams|final exam|test ?\d+)\y' THEN 'QUIZ'
@@ -33,7 +37,15 @@ SET "category" = (
   END
 )::"MaterialCategory"
 FROM (
-  SELECT "id", regexp_replace(lower("title"), '[_.-]+', ' ', 'g') AS t
+  SELECT
+    "id",
+    regexp_replace(lower("title"), '[_.-]+', ' ', 'g') || ' ' || regexp_replace(
+      lower(regexp_replace(regexp_replace(regexp_replace(
+        "title", '([a-z])([A-Z])', '\1 \2', 'g'),
+        '([A-Za-z])([0-9])', '\1 \2', 'g'),
+        '([0-9])([A-Za-z])', '\1 \2', 'g')),
+      '[_.-]+', ' ', 'g'
+    ) AS t
   FROM "course_materials"
 ) AS n
 WHERE n."id" = cm."id" AND cm."categoryConfirmedAt" IS NULL;

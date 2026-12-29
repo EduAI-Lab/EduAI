@@ -1,4 +1,5 @@
 import type { JsonObject } from "~/lib/json-value";
+import type { MaterialCategory } from "~/lib/materials/material-category";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { asText } from "~/lib/json-value";
 
@@ -43,6 +44,10 @@ export interface CourseMaterial {
   topics?: MaterialTopic[];
   /** Whether a person set the topics; auto-matching then leaves them alone (#1965). Staff-only. */
   topicsSetManually?: boolean;
+  /** The material's category (#1910). Staff-only. */
+  category?: MaterialCategory;
+  /** False while `category` is only the keyword rules' suggestion (#1910). Staff-only. */
+  categoryConfirmed?: boolean;
 }
 
 /** One of a material's topics (#1965). */

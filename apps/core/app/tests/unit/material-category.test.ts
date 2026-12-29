@@ -5,7 +5,10 @@
  * beat quiz/exam words, and anything unmatched is UNSURE.
  */
 import { describe, expect, it } from "vitest";
-import { suggestMaterialCategory } from "~/lib/materials/material-category";
+import {
+  resuggestCategoryOnRename,
+  suggestMaterialCategory,
+} from "~/lib/materials/material-category";
 
 describe("suggestMaterialCategory", () => {
   it.each([
@@ -23,6 +26,16 @@ describe("suggestMaterialCategory", () => {
     ["HW4 solved", "hw4.pdf", "SOLUTION"],
     ["Lab 4 completed", "lab4.pdf", "SOLUTION"],
     ["Midterm marked", "midterm.pdf", "SOLUTION"],
+    // #1910 review: joined names split at letter/digit and camelCase boundaries.
+    ["Untitled", "Assignment1Solutions.pdf", "SOLUTION"],
+    ["Untitled", "Quiz2Solutions.pdf", "SOLUTION"],
+    ["Untitled", "Lab3sol.pdf", "SOLUTION"],
+    ["Untitled", "Lecture6Slides.pptx", "LECTURE"],
+    // #1910 review: key, keys and worked yield to a lecture word.
+    ["Lecture 6 - Primary and Foreign Keys", "", "LECTURE"],
+    ["Week 4 worked examples", "", "LECTURE"],
+    ["Week 5 answer key", "", "SOLUTION"],
+    ["Worked examples", "", "SOLUTION"],
     // Practice material is guided on, not hidden.
     ["Practice Midterm", "practice_midterm.pdf", "ASSIGNMENT"],
     ["Sample Exam", "sample-exam.pdf", "ASSIGNMENT"],
@@ -75,5 +88,18 @@ describe("suggestMaterialCategory", () => {
   it("treats underscores, dashes and dots as word breaks", () => {
     expect(suggestMaterialCategory("x", "final_exam.pdf")).toBe("QUIZ");
     expect(suggestMaterialCategory("x", "lecture-01.pdf")).toBe("LECTURE");
+  });
+});
+
+describe("resuggestCategoryOnRename (#1910 review)", () => {
+  it.each([
+    ["LECTURE", "Week 3 answer key", "SOLUTION"],
+    ["UNSURE", "Lecture 4", "LECTURE"],
+    ["LECTURE", "Assignment 3", "ASSIGNMENT"],
+    ["SOLUTION", "Quiz 1", "QUIZ"],
+    ["SOLUTION", "Assignment 2 (Fall)", "SOLUTION"],
+    ["QUIZ", "Week 4 notes", "QUIZ"],
+  ] as const)("%s renamed to %s becomes %s", (current, title, expected) => {
+    expect(resuggestCategoryOnRename(current, title)).toBe(expected);
   });
 });

@@ -93,4 +93,11 @@ describe("toUploadMaterial (#1749)", () => {
       availableAt: null,
     });
   });
+
+  it("carries the category and whether it is confirmed, so the picker shows (#1910)", () => {
+    const mapped = toUploadMaterial(row({ category: "SOLUTION", categoryConfirmed: false }));
+
+    expect(mapped.category).toBe("SOLUTION");
+    expect(mapped.categoryConfirmed).toBe(false);
+  });
 });
