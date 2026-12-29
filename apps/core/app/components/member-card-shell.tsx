@@ -67,7 +67,7 @@ export function MemberCardShell({
   return (
     <>
       {compact ? (
-        <Card className="group relative flex flex-row flex-wrap overflow-visible items-start gap-4 p-4 transition-[border-color,box-shadow] hover:border-primary-text hover:shadow-lg focus-within:ring-2 focus-within:ring-ring">
+        <Card className="group relative flex flex-row items-start gap-4 p-4 transition-[border-color,box-shadow] hover:border-primary-text hover:shadow-lg focus-within:ring-2 focus-within:ring-ring">
           <MemberPortrait
             member={member}
             className="h-20 w-20 shrink-0 rounded-[var(--radius-md)] bg-muted object-cover"
@@ -76,17 +76,27 @@ export function MemberCardShell({
             <h3 className="text-[15px] font-semibold leading-snug text-foreground">
               {member.name}
             </h3>
-            {tag ? <p className="text-sm text-foreground">{tag}</p> : null}
-            {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
-            {details}
+            {/* The summary swaps in over the role lines on hover or focus. Both share one
+                grid cell, so the card already fits either. Touch screens show both. */}
+            <div className="grid">
+              <div
+                className={
+                  member.highlight
+                    ? "space-y-0.5 [@media(hover:hover)]:[grid-area:1/1] [@media(hover:hover)]:group-hover:invisible [@media(hover:hover)]:group-focus-within:invisible"
+                    : "space-y-0.5"
+                }
+              >
+                {tag ? <p className="text-sm text-foreground">{tag}</p> : null}
+                {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
+                {details}
+              </div>
+              {member.highlight ? (
+                <p className="mt-2 text-[13px] leading-5 text-foreground [@media(hover:hover)]:mt-0 [@media(hover:hover)]:[grid-area:1/1] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition-opacity [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
+                  {member.highlight}
+                </p>
+              ) : null}
+            </div>
           </div>
-          {/* Shown inline on touch screens. With a mouse or keyboard it drops over
-              the row below on hover or focus, so the grid does not jump. */}
-          {member.highlight ? (
-            <p className="w-full text-sm leading-relaxed text-foreground [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:absolute [@media(hover:hover)]:inset-x-[-1px] [@media(hover:hover)]:top-[calc(100%-6px)] [@media(hover:hover)]:z-20 [@media(hover:hover)]:w-auto [@media(hover:hover)]:rounded-b-[var(--radius-lg)] [@media(hover:hover)]:border [@media(hover:hover)]:border-t-0 [@media(hover:hover)]:border-primary-text [@media(hover:hover)]:bg-card [@media(hover:hover)]:px-4 [@media(hover:hover)]:pb-3 [@media(hover:hover)]:pt-2 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:shadow-lg [@media(hover:hover)]:transition-opacity [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
-              {member.highlight}
-            </p>
-          ) : null}
           {/* Covers the row, so the whole of it opens the profile. */}
           <button
             type="button"
