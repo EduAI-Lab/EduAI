@@ -1469,6 +1469,9 @@ describe("PATCH /api/courses/:courseId/materials/:materialId action", () => {
       id: "mat-1",
       uploadedBy: "other-user",
       title: "Old name",
+      // A confirmed category, so a rename here never re-suggests it (#1910).
+      category: "LECTURE",
+      categoryConfirmedAt: new Date("2026-12-26T00:00:00.000Z"),
     } as never);
     vi.mocked(prisma.courseMaterial.update).mockResolvedValue({
       id: "mat-1",
@@ -1721,6 +1724,9 @@ describe("PATCH materials — visibility scheduling (#839)", () => {
       title: "Slides",
       visibleToStudents: true,
       availableAt: null,
+      // A confirmed category, so a rename here never re-suggests it (#1910).
+      category: "LECTURE",
+      categoryConfirmedAt: new Date("2026-12-26T00:00:00.000Z"),
     } as never);
     vi.mocked(prisma.courseMaterial.update).mockResolvedValue({
       id: "mat-1",
@@ -1848,6 +1854,64 @@ describe("PATCH materials — category (#1910)", () => {
         entityId: "mat-1",
         details: { courseId: COURSE_ID, previousCategory: "UNSURE", newCategory: "QUIZ" },
       }),
+    );
+  });
+
+  // A rename re-runs the keyword rules on an unconfirmed guess, so "Week 3
+  // notes" renamed to an answer key stops being cited to students.
+  function existing(category: string, categoryConfirmedAt: Date | null, title = "Week 3 notes") {
+    vi.mocked(prisma.courseMaterial.findFirst).mockResolvedValue({
+      id: "mat-1",
+      uploadedBy: "ta-user",
+      title,
+      visibleToStudents: true,
+      availableAt: null,
+      category,
+      categoryConfirmedAt,
+    } as never);
+  }
+
+  it("re-suggests an unconfirmed category when the file is renamed", async () => {
+    existing("LECTURE", null);
+    vi.mocked(prisma.courseMaterial.update).mockResolvedValue({
+      id: "mat-1",
+      title: "Week 3 answer key",
+      visibleToStudents: true,
+      availableAt: null,
+      category: "SOLUTION",
+      categoryConfirmedAt: null,
+    } as never);
+
+    await action(makeRenameArgs("mat-1", { title: "Week 3 answer key" }));
+
+    expect(prisma.courseMaterial.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { title: "Week 3 answer key", category: "SOLUTION" } }),
+    );
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: expect.objectContaining({ previousCategory: "LECTURE", newCategory: "SOLUTION" }),
+      }),
+    );
+  });
+
+  it("keeps a confirmed category when the file is renamed", async () => {
+    existing("LECTURE", new Date("2026-12-26T00:00:00.000Z"));
+
+    await action(makeRenameArgs("mat-1", { title: "Week 3 answer key" }));
+
+    expect(prisma.courseMaterial.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { title: "Week 3 answer key" } }),
+    );
+  });
+
+  it("never loosens a solution or quiz guess on rename", async () => {
+    // The upload's guess may have come from a filename the rename can't see.
+    existing("SOLUTION", null, "Assignment 2");
+
+    await action(makeRenameArgs("mat-1", { title: "Assignment 2 (Fall)" }));
+
+    expect(prisma.courseMaterial.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { title: "Assignment 2 (Fall)" } }),
     );
   });
 

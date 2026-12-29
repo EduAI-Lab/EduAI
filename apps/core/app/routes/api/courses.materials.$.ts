@@ -47,7 +47,11 @@ import { removeOrphanedSuggestions } from "~/lib/topics/orphaned-suggestions.ser
 import { topicsForMaterials, type MaterialTopic } from "~/lib/topics/material-topics.server";
 import type { JsonResponseBody } from "~/lib/api/json-response.server";
 import { z } from "zod";
-import { suggestMaterialCategory, type MaterialCategory } from "~/lib/materials/material-category";
+import {
+  resuggestCategoryOnRename,
+  suggestMaterialCategory,
+  type MaterialCategory,
+} from "~/lib/materials/material-category";
 import { withErrorResponse } from "~/lib/errors.server";
 import {
   previewExcerpt,
@@ -231,6 +235,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
           // Only the fields the request actually carried are written, so this
           // starts empty and is filled key by key below.
           const data: Prisma.CourseMaterialUpdateInput = {};
+          // The validated new title, kept as a string for the rename re-suggest.
+          let newTitle: string | null = null;
 
           if (hasTitle) {
             const rawTitle = z.string().safeParse(body.title).data?.trim() ?? "";
@@ -241,6 +247,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
               return json(400, { error: "TITLE_TOO_LONG" });
             }
             data.title = rawTitle;
+            newTitle = rawTitle;
           }
 
           if (hasVisibility) {
@@ -291,11 +298,22 @@ export async function action({ request, params }: ActionFunctionArgs) {
               visibleToStudents: true,
               availableAt: true,
               category: true,
+              categoryConfirmedAt: true,
             },
           });
           if (!material) {
             return json(404, { error: "MATERIAL_NOT_FOUND" });
           }
+
+          // #1910 review: a rename re-runs the keyword rules on an unconfirmed
+          // guess (never loosening a solution or quiz guess). A confirmed
+          // category, or one set in this same request, is left alone.
+          const renamedCategory =
+            newTitle !== null && !hasCategory && !material.categoryConfirmedAt
+              ? resuggestCategoryOnRename(material.category, newTitle)
+              : material.category;
+          const categoryChanged = hasCategory || renamedCategory !== material.category;
+          if (!hasCategory && categoryChanged) data.category = renamedCategory;
 
           // §7: edit mirrors delete — ADMIN / UNIT_ADMIN(D) / INSTRUCTOR(C), plus
           // the TA own-only carve-out via uploadedBy. Null uploadedBy = no owner, TA denied.
@@ -350,7 +368,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
             details.previousAvailableAt = material.availableAt;
             details.newAvailableAt = updated.availableAt;
           }
-          if (hasCategory) {
+          if (categoryChanged) {
             details.previousCategory = material.category;
             details.newCategory = updated.category;
           }

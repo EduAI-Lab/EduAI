@@ -5,7 +5,10 @@
  * beat quiz/exam words, and anything unmatched is UNSURE.
  */
 import { describe, expect, it } from "vitest";
-import { suggestMaterialCategory } from "~/lib/materials/material-category";
+import {
+  resuggestCategoryOnRename,
+  suggestMaterialCategory,
+} from "~/lib/materials/material-category";
 
 describe("suggestMaterialCategory", () => {
   it.each([
@@ -75,5 +78,18 @@ describe("suggestMaterialCategory", () => {
   it("treats underscores, dashes and dots as word breaks", () => {
     expect(suggestMaterialCategory("x", "final_exam.pdf")).toBe("QUIZ");
     expect(suggestMaterialCategory("x", "lecture-01.pdf")).toBe("LECTURE");
+  });
+});
+
+describe("resuggestCategoryOnRename (#1910 review)", () => {
+  it.each([
+    ["LECTURE", "Week 3 answer key", "SOLUTION"],
+    ["UNSURE", "Lecture 4", "LECTURE"],
+    ["LECTURE", "Assignment 3", "ASSIGNMENT"],
+    ["SOLUTION", "Quiz 1", "QUIZ"],
+    ["SOLUTION", "Assignment 2 (Fall)", "SOLUTION"],
+    ["QUIZ", "Week 4 notes", "QUIZ"],
+  ] as const)("%s renamed to %s becomes %s", (current, title, expected) => {
+    expect(resuggestCategoryOnRename(current, title)).toBe(expected);
   });
 });

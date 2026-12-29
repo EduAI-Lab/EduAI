@@ -43,3 +43,24 @@ export function suggestMaterialCategory(title: string, filename: string): Materi
   if (LECTURE_WORDS.test(text)) return "LECTURE";
   return "UNSURE";
 }
+
+/** Categories students' chat and the AI Tutor's tutor never read freely. */
+const RESTRICTED: readonly MaterialCategory[] = ["SOLUTION", "QUIZ"];
+
+/**
+ * The category an unconfirmed material should have after it is renamed.
+ *
+ * Re-runs the keyword rules on the new title, so renaming "Week 3 notes" to
+ * "Week 3 answer key" stops it being cited. It never loosens a SOLUTION or
+ * QUIZ guess, though: that guess may have come from the upload's filename,
+ * which isn't stored, so the new title alone can't overrule it. Callers skip
+ * this for a confirmed category.
+ */
+export function resuggestCategoryOnRename(
+  current: MaterialCategory,
+  newTitle: string,
+): MaterialCategory {
+  const suggested = suggestMaterialCategory(newTitle, "");
+  if (RESTRICTED.includes(current) && !RESTRICTED.includes(suggested)) return current;
+  return suggested;
+}
