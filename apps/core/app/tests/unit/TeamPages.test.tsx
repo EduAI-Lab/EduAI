@@ -25,7 +25,7 @@ const TERMS = {
     "Carter Jeffries",
     "Mathijs Deelen",
   ],
-  "Winter Term 2 January – April 2027": ["Soumil Chhabra"],
+  "Winter Term 2 January – April 2027": ["Soumil Chhabra", "Ariq Muldi", "Ahab Masud Siddiqui"],
   "Summer Term May – August 2026": [
     "Ariq Muldi",
     "Ahab Masud Siddiqui",

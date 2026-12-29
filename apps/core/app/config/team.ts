@@ -556,7 +556,7 @@ export const TEAM_TERMS: {
     dates: "January – April 2027",
     leadRole: "Project Manager",
     leads: [24],
-    developers: [],
+    developers: [17, 7],
   },
   {
     name: "Summer Term",
