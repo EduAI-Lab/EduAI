@@ -87,4 +87,37 @@ describe("MaterialCategoryControl", () => {
     expect(screen.getByText("Assignment")).toBeInTheDocument();
     expect(screen.getByText("Suggested")).toBeInTheDocument();
   });
+
+  // Radix Select fires no change when the already-selected item is picked, so a
+  // correct suggestion needs its own way to be confirmed.
+  it("confirms a correct suggestion with one click", async () => {
+    const onChange = vi.fn().mockResolvedValue(undefined);
+    render(
+      <MaterialCategoryControl category="QUIZ" confirmed={false} onChange={onChange} canEdit />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Quiz" }));
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("QUIZ"));
+  });
+
+  it("offers no confirm button once confirmed, while unsure, or to a TA", () => {
+    const { rerender } = render(
+      <MaterialCategoryControl category="QUIZ" confirmed onChange={vi.fn()} canEdit />,
+    );
+    expect(screen.queryByRole("button", { name: /confirm/i })).not.toBeInTheDocument();
+    rerender(
+      <MaterialCategoryControl category="UNSURE" confirmed={false} onChange={vi.fn()} canEdit />,
+    );
+    expect(screen.queryByRole("button", { name: /confirm/i })).not.toBeInTheDocument();
+    rerender(
+      <MaterialCategoryControl
+        category="QUIZ"
+        confirmed={false}
+        onChange={vi.fn()}
+        canEdit={false}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /confirm/i })).not.toBeInTheDocument();
+  });
 });
