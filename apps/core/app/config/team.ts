@@ -46,6 +46,8 @@ export interface TeamMember {
   techStack: string[];
   codeSnippet: string;
   imagePosition?: string;
+  /** Hover line on the team pages, summarising their `contribution`. */
+  highlight?: string;
   /** Students only: which team pages list them. */
   teams?: Team[];
   /** Set exactly when `teams` includes "research". */
@@ -125,6 +127,8 @@ export const teamMembers: TeamMember[] = [
     id: 5,
     role: "student",
     name: "Ronit Buti",
+    highlight:
+      "Built EduAI from the ground up: sign-in, interface, backend and the pipeline that grounds answers in course files.",
     position: "Developer",
     title: "Founding Full-Stack Dev",
     image: "/ronit.jpg",
@@ -141,6 +145,7 @@ export const teamMembers: TeamMember[] = [
     id: 6,
     role: "student",
     name: "Stavan Shah",
+    highlight: "Runs the engine room: the secure, scalable API and database behind every request.",
     position: "Developer",
     title: "Backend & API",
     image: "/Stavan.jpeg",
@@ -164,6 +169,8 @@ export const teamMembers: TeamMember[] = [
     id: 7,
     role: "student",
     name: "Ahab Masud Siddiqui",
+    highlight:
+      "Turns walls of AI text into bite-sized steps that students with ADHD can actually take in.",
     position: "Developer",
     title: "System Design & UX",
     image: "/ahab.jpg",
@@ -187,6 +194,7 @@ export const teamMembers: TeamMember[] = [
     id: 8,
     role: "student",
     name: "Necmi Kaan Sapoglu",
+    highlight: "Laid the backend groundwork: the database and API calls that keep EduAI talking.",
     position: "Developer",
     title: "Backend & APIs",
     image: "/kaan.png",
@@ -202,6 +210,8 @@ export const teamMembers: TeamMember[] = [
     id: 9,
     role: "student",
     name: "Ribhav Sharma",
+    highlight:
+      "Sharpened how EduAI learns and responds, from its core algorithms to how you interact with it.",
     position: "Developer",
     title: "Learning Systems",
     image: "/rib.jpeg",
@@ -218,6 +228,7 @@ export const teamMembers: TeamMember[] = [
     id: 10,
     role: "student",
     name: "Leila Saparbek",
+    highlight: "Designs the data pipelines that keep information flowing through the whole system.",
     position: "Developer",
     title: "Backend & Data Pipelines",
     image: "/Leila.jpg",
@@ -233,6 +244,8 @@ export const teamMembers: TeamMember[] = [
     id: 11,
     role: "student",
     name: "Mohamed Gamal Sakr",
+    highlight:
+      "Gave EduAI its course-material memory with RAG, and steered the project to delivery.",
     position: "Project Manager",
     title: "Lead AI Engineer & PM",
     image: "/sakr.jpg",
@@ -248,6 +261,8 @@ export const teamMembers: TeamMember[] = [
     id: 12,
     role: "student",
     name: "Syed Saad Ali",
+    highlight:
+      "Created Question Maker, so professors can spin up fresh variations of their assessments.",
     position: "Developer",
     title: "Question Maker Lead",
     image: "/saad.jpeg",
@@ -271,6 +286,7 @@ export const teamMembers: TeamMember[] = [
     id: 13,
     role: "student",
     name: "Abdullah Mohsin Naqvi",
+    highlight: "Shapes the architecture under the hood that makes the core platform better to use.",
     position: "Developer",
     title: "Backend & Infra",
     image: "/abdu.png",
@@ -286,6 +302,7 @@ export const teamMembers: TeamMember[] = [
     id: 14,
     role: "student",
     name: "Evan Bowness",
+    highlight: "Pulled the whole platform into one monorepo, then backed it with tests.",
     position: "Developer",
     title: "Systems & Architecture",
     image: "/evan.jpg",
@@ -301,6 +318,8 @@ export const teamMembers: TeamMember[] = [
     id: 15,
     role: "student",
     name: "Ye Thway Aung",
+    highlight:
+      "Built the shared UI and testing backbone, then hunted down security bugs across the system.",
     position: "Developer",
     title: "Frontend, Security & Testing",
     image: "/ye.jpeg",
@@ -325,6 +344,7 @@ export const teamMembers: TeamMember[] = [
     id: 16,
     role: "student",
     name: "Al-Ameen Oludare",
+    highlight: "Stress-tests the tricky parts: Canvas, question banks and access control.",
     position: "Developer",
     title: "Full-Stack & QA",
     image: "",
@@ -340,6 +360,7 @@ export const teamMembers: TeamMember[] = [
     id: 17,
     role: "student",
     name: "Ariq Muldi",
+    highlight: "Built the machine behind the team: a workflow where nothing merges unchecked.",
     position: "Project Lead",
     title: "Engineering Standards & Review",
     image: "/ariq.jpg",
@@ -370,6 +391,7 @@ export const teamMembers: TeamMember[] = [
     id: 18,
     role: "student",
     name: "Gwantana Kiboigo",
+    highlight: "Squashes bugs across all three apps and keeps the backend and data trustworthy.",
     position: "Volunteer Developer",
     title: "Full-Stack Dev",
     image: "/gwan.jpg",
@@ -393,6 +415,8 @@ export const teamMembers: TeamMember[] = [
     id: 19,
     role: "student",
     name: "Yibing Wang",
+    highlight:
+      "Makes sure no conversation gets lost: chats save, recover and pick up where they left off.",
     position: "Volunteer Developer",
     title: "Platform Chat & Reliability",
     image: "/yibing.jpg",
@@ -408,6 +432,7 @@ export const teamMembers: TeamMember[] = [
     id: 20,
     role: "student",
     name: "Ehsan Babar",
+    highlight: "Built Assistive Mode, which makes EduAI easier to read and focus on.",
     position: "Volunteer Developer",
     title: "Frontend, Accessibility & QA",
     image: "",
@@ -424,6 +449,7 @@ export const teamMembers: TeamMember[] = [
     id: 21,
     role: "student",
     name: "Kithe Kisia",
+    highlight: "Redesigned how EduAI looks and feels, and piped Canvas content straight into it.",
     position: "Volunteer Developer",
     title: "UI/UX & Canvas Sync",
     image: "",
@@ -439,6 +465,8 @@ export const teamMembers: TeamMember[] = [
     id: 22,
     role: "student",
     name: "Hashir Naimat",
+    highlight:
+      "Brings ideas to life with animated diagrams and simulations inside a cleaner AI tutor.",
     position: "Volunteer Developer",
     title: "AI Visuals & Tutor UI",
     image: "/hashir.jpg",
@@ -463,6 +491,7 @@ export const teamMembers: TeamMember[] = [
     id: 23,
     role: "student",
     name: "Carter Jeffries",
+    highlight: "Tamed over 200 documents into one library people can actually navigate.",
     position: "Volunteer Developer",
     title: "Docs & Developer Experience",
     image: "/carter.jpg",

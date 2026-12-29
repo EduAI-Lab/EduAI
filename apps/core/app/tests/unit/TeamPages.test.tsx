@@ -126,6 +126,14 @@ describe("/team/development", () => {
     );
   });
 
+  it("gives everyone with a written profile a hover line, and nobody else", () => {
+    for (const m of teamMembers.filter((member) => member.role === "student")) {
+      expect(Boolean(m.highlight), m.name).toBe(Boolean(m.contribution));
+    }
+    renderPage(developmentRoute.default);
+    expect(screen.getByText(/^Built Assistive Mode/)).toBeInTheDocument();
+  });
+
   it("shows every dated role in a profile and links to the research page", () => {
     renderPage(developmentRoute.default);
     fireEvent.click(
