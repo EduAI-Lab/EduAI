@@ -634,6 +634,16 @@ model CourseMaterial {
   /// EduAI may file it automatically; once set, auto-matching leaves the
   /// material's topics alone, including after a re-sync changes its content.
   topicsSetManuallyAt DateTime?
+  /// What kind of material this is (#1910/#1914), which decides how a student's
+  /// course chat may use it: lecture notes are cited, assignments and solutions
+  /// guide without answering, quizzes are never searched. Suggested by keyword
+  /// rules (`suggestMaterialCategory`) on create; an instructor confirms it.
+  category            MaterialCategory @default(UNSURE)
+  /// When an instructor last set `category` by hand. Null means it is only the
+  /// rules' suggestion, which a Canvas re-sync may replace; once set, nothing
+  /// automatic changes the category again.
+  categoryConfirmedAt DateTime?
+  categoryConfirmedBy String?
   course            Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
   uploader          User?           @relation("MaterialUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
   duplicateOf       CourseMaterial? @relation("MaterialDuplicate", fields: [duplicateOfId], references: [id], onDelete: SetNull)
@@ -1266,6 +1276,17 @@ enum MaterialStatus {
   PROCESSING
   READY
   FAILED
+}
+
+/// Kind of course material (#1910/#1914). UNSURE means no keyword rule matched;
+/// course chat treats it like an assignment (guide, never cite) until an
+/// instructor picks a category.
+enum MaterialCategory {
+  LECTURE
+  ASSIGNMENT
+  SOLUTION
+  QUIZ
+  UNSURE
 }
 
 /// Why a material reached terminal FAILED (#1791). The row is the only thing the

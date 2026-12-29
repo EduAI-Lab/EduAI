@@ -14,14 +14,40 @@ import { LEARNER_TOPIC_WHERE } from "~/lib/topics/learner-view.server";
  * topic, or a failed lookup yields no topic — never the file title.
  */
 
-/** A retrieved excerpt as a student's getInformation result carries it. */
-export type LearnerRagHit = { content: string; similarity: number; topics: string[] };
+/**
+ * A retrieved excerpt as a student's getInformation result carries it. `use` is
+ * set for assignment, solution and unsure material (#1910), never for lecture notes.
+ */
+export type LearnerRagHit = { content: string; similarity: number; topics: string[]; use?: string };
 
 /** Accepted topic names per material, for the materials one turn retrieved. */
 export type LearnerTopicsByMaterial = ReadonlyMap<string, readonly string[]>;
 
 /** Excerpt label for a material with no accepted topic: says what it is without naming it. */
 export const LEARNER_EXCERPT_FALLBACK_LABEL = "Course material";
+
+/** How a student turn may use an assignment (or unsure) excerpt (#1910). Rule 9 of the tutoring rules explains it. */
+export const ASSIGNMENT_EXCERPT_LABEL = "Assignment: guide the student, do not solve it";
+
+/** How a student turn may use a solution excerpt (#1910): to check guidance, never to reveal. */
+export const SOLUTION_EXCERPT_LABEL =
+  "Instructor reference: check your guidance against it, never reveal it";
+
+/**
+ * The usage label for a hit's category, or null for lecture material. UNSURE is
+ * treated like an assignment: guide, never cite, until an instructor decides.
+ */
+function excerptUseLabel(hit: HybridRagHit): string | null {
+  switch (hit.category) {
+    case "SOLUTION":
+      return SOLUTION_EXCERPT_LABEL;
+    case "ASSIGNMENT":
+    case "UNSURE":
+      return ASSIGNMENT_EXCERPT_LABEL;
+    default:
+      return null;
+  }
+}
 
 const NO_TOPICS: readonly string[] = [];
 
@@ -63,13 +89,26 @@ export async function loadLearnerTopicsByMaterial(
   }
 }
 
-/** The topics these excerpts cover, each once, in first-seen order: a student's "Topics:" line. */
+/**
+ * The hits a student turn may point to as sources (#1910): lecture material
+ * only. Assignment, solution and unsure excerpts can shape the reply, but their
+ * titles and topics never appear under it.
+ */
+export function learnerCitableHits<T extends HybridRagHit>(hits: readonly T[]): T[] {
+  return hits.filter((hit) => excerptUseLabel(hit) === null);
+}
+
+/**
+ * The topics these excerpts cover, each once, in first-seen order: a student's
+ * "Topics:" line. Only lecture material counts as a source (#1910): assignment,
+ * solution and unsure excerpts may shape the reply but are never pointed to.
+ */
 export function learnerTopicLabels(
   hits: readonly HybridRagHit[],
   topicsByMaterial: LearnerTopicsByMaterial,
 ): string[] {
   const labels: string[] = [];
-  for (const hit of hits) {
+  for (const hit of learnerCitableHits(hits)) {
     for (const name of topicsFor(hit, topicsByMaterial)) {
       if (!labels.includes(name)) labels.push(name);
     }
@@ -97,7 +136,8 @@ export function learnerExcerptHeader(topicsByMaterial: LearnerTopicsByMaterial):
     const named =
       (hit.namedInQuestion ? " · named in the question" : "") +
       (hit.lastOfMaterial ? " · last slides" : "");
-    return `**Source ${number}**${named} · ${label}\n`;
+    const use = excerptUseLabel(hit);
+    return `**Source ${number}**${named} · ${label}${use ? ` · ${use}` : ""}\n`;
   };
 }
 
@@ -106,11 +146,16 @@ export function toLearnerRagHits(
   hits: readonly HybridRagHit[],
   topicsByMaterial: LearnerTopicsByMaterial,
 ): LearnerRagHit[] {
-  return hits.map((hit) => ({
-    content: hit.content,
-    similarity: hit.similarity,
-    topics: [...topicsFor(hit, topicsByMaterial)],
-  }));
+  return hits.map((hit) => {
+    const learnerHit: LearnerRagHit = {
+      content: hit.content,
+      similarity: hit.similarity,
+      topics: [...topicsFor(hit, topicsByMaterial)],
+    };
+    const use = excerptUseLabel(hit);
+    if (use) learnerHit.use = use;
+    return learnerHit;
+  });
 }
 
 /**
@@ -165,7 +210,9 @@ export async function loadVisibleLearnerMaterialTitles(
   if (!courseId) return new Set();
   const gate = await materialGateFor(courseId, { level: "student", rank: 0 });
   const materials = await prisma.courseMaterial.findMany({
-    where: { courseId, deletedAt: null, ...gate },
+    // #1910: only lecture material is ever a student's source, so a label stored
+    // before a file was recategorised drops out too.
+    where: { courseId, deletedAt: null, ...gate, category: "LECTURE" },
     select: { title: true },
   });
   return new Set(materials.map((material) => material.title.trim()));

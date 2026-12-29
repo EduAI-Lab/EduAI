@@ -15,7 +15,10 @@ vi.mock("~/lib/auth/course-access.server", () => ({
 import prisma from "~/lib/prisma.server";
 import { resolveCourseAccessGate } from "~/lib/auth/course-access.server";
 import {
+  ASSIGNMENT_EXCERPT_LABEL,
   LEARNER_EXCERPT_FALLBACK_LABEL,
+  SOLUTION_EXCERPT_LABEL,
+  learnerCitableHits,
   learnerExcerptHeader,
   learnerTopicLabels,
   loadLearnerTopicsByMaterial,
@@ -138,6 +141,76 @@ describe("learner labels (#1963)", () => {
   });
 });
 
+describe("material categories on a student turn (#1910)", () => {
+  const assignment = { ...HITS[0], category: "ASSIGNMENT" as const };
+  const solution = { ...HITS[0], category: "SOLUTION" as const };
+  const unsure = { ...HITS[0], category: "UNSURE" as const };
+  const lecture = { ...HITS[0], category: "LECTURE" as const };
+
+  it("labels an assignment excerpt so the model guides instead of solving", () => {
+    expect(learnerExcerptHeader(TOPICS)(assignment)).toBe(
+      `**Source 1** · **Topics**: Data cleaning, Labs · ${ASSIGNMENT_EXCERPT_LABEL}\n`,
+    );
+  });
+
+  it("labels a solution excerpt as an instructor reference never to reveal", () => {
+    expect(learnerExcerptHeader(TOPICS)(solution)).toBe(
+      `**Source 1** · **Topics**: Data cleaning, Labs · ${SOLUTION_EXCERPT_LABEL}\n`,
+    );
+    expect(SOLUTION_EXCERPT_LABEL).toMatch(/never reveal/i);
+  });
+
+  it("treats an unsure excerpt like an assignment", () => {
+    expect(learnerExcerptHeader(TOPICS)(unsure)).toBe(
+      `**Source 1** · **Topics**: Data cleaning, Labs · ${ASSIGNMENT_EXCERPT_LABEL}\n`,
+    );
+  });
+
+  it("leaves a lecture excerpt unlabelled", () => {
+    expect(learnerExcerptHeader(TOPICS)(lecture)).toBe(
+      "**Source 1** · **Topics**: Data cleaning, Labs\n",
+    );
+  });
+
+  it("shows topics only from lecture material as the student's sources", () => {
+    const lab = { ...HITS[0], category: "LECTURE" as const };
+    const week1 = { ...HITS[1], category: "LECTURE" as const };
+    const topics = new Map([
+      ["m14", ["Data cleaning"]],
+      ["m1", ["Labs"]],
+      ["m-a", ["Assignments"]],
+      ["m-s", ["Answer keys"]],
+      ["m-u", ["Unsorted"]],
+    ]);
+    const hits = [
+      { ...HITS[0], materialId: "m-a", category: "ASSIGNMENT" as const },
+      { ...HITS[0], materialId: "m-s", category: "SOLUTION" as const },
+      { ...HITS[0], materialId: "m-u", category: "UNSURE" as const },
+      lab,
+      week1,
+    ];
+
+    expect(learnerTopicLabels(hits, topics)).toEqual(["Data cleaning", "Labs"]);
+  });
+
+  it("keeps only lecture hits (and uncategorised hand-built ones) as citable", () => {
+    expect(learnerCitableHits([assignment, solution, unsure, lecture, HITS[2]])).toEqual([
+      lecture,
+      HITS[2],
+    ]);
+  });
+
+  it("carries the same guidance on a student's tool result", () => {
+    const [a, s, u, l] = toLearnerRagHits([assignment, solution, unsure, lecture], TOPICS);
+
+    expect(ASSIGNMENT_EXCERPT_LABEL).toMatch(/do not solve/i);
+    expect(a.use).toBe(ASSIGNMENT_EXCERPT_LABEL);
+    expect(s.use).toBe(SOLUTION_EXCERPT_LABEL);
+    expect(u.use).toBe(ASSIGNMENT_EXCERPT_LABEL);
+    expect(l).not.toHaveProperty("use");
+  });
+});
+
 describe("loadLearnerTopicsByMaterial (#1963)", () => {
   it("asks only for accepted topics of the hits' materials in this course", async () => {
     vi.mocked(prisma.courseTopicSource.findMany).mockResolvedValue([
@@ -252,7 +325,13 @@ describe("loadVisibleLearnerMaterialTitles (#2304)", () => {
 
     expect(await loadVisibleLearnerMaterialTitles("c1")).toEqual(new Set(["L14.pdf"]));
     expect(prisma.courseMaterial.findMany).toHaveBeenCalledWith({
-      where: expect.objectContaining({ courseId: "c1", deletedAt: null, visibleToStudents: true }),
+      where: expect.objectContaining({
+        courseId: "c1",
+        deletedAt: null,
+        visibleToStudents: true,
+        // #1910: a stored "Based on" label for a non-lecture file is never shown.
+        category: "LECTURE",
+      }),
       select: { title: true },
     });
   });

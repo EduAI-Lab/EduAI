@@ -16,6 +16,7 @@ import {
   getLocalSeedPassword,
 } from "../app/lib/deployment-safety.server";
 import { DIRECT_ADDRESSED_MODEL_IDS } from "~/lib/ai/campus-model-catalog";
+import { suggestMaterialCategory } from "~/lib/materials/material-category";
 import {
   VLLM_MODELS,
   VLLM_RETIRED_MODEL_IDS,
@@ -2173,6 +2174,7 @@ async function seedMaterials() {
       const data = {
         courseId: m.courseId,
         title: m.title,
+        category: suggestMaterialCategory(m.title, ""),
         mimeType: "text/plain",
         fileSize,
         checksum,

@@ -99,6 +99,7 @@ vi.mock("~/lib/policy.server", async (importOriginal) => {
 vi.mock("~/lib/logging.server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/lib/logging.server")>()),
   logSecurityEvent: vi.fn().mockResolvedValue(undefined),
+  logAuditAction: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { loader, action } from "~/routes/api/courses.materials.$";
@@ -115,7 +116,7 @@ import {
   validateUploadedFile,
 } from "~/lib/ai/file-processing";
 import { getPolicy, POLICY_FLAGS } from "~/lib/policy.server";
-import { logSecurityEvent } from "~/lib/logging.server";
+import { logAuditAction, logSecurityEvent } from "~/lib/logging.server";
 import type { CourseGateFixture, RouteRequestBody } from "../helpers/route-fixtures";
 
 const COURSE_ID = "course-1";
@@ -185,9 +186,9 @@ function mockSession(role: string, id = "user-1") {
 }
 
 /** Stub request whose formData() resolves to a file upload (jsdom-safe). */
-function stubUploadArgs() {
+function stubUploadArgs(fileName = "file.pdf") {
   const mockFormData = new FormData();
-  mockFormData.append("file", new File(["content"], "file.pdf", { type: "application/pdf" }));
+  mockFormData.append("file", new File(["content"], fileName, { type: "application/pdf" }));
   mockFormData.append("apiKeys", "{}");
   const stubRequest = {
     // The collection URL a real upload arrives on: the action reads the matched
@@ -717,6 +718,20 @@ describe("POST /api/courses/:courseId/materials action", () => {
     vi.mocked(prisma.courseMaterial.update).mockResolvedValue({ id: "mat-1" } as never);
     const res = await action(stubUploadArgs());
     expect(res.status).toBe(202);
+    await flushBackgroundWork();
+  });
+
+  it("suggests the new material's category from its file name (#1910)", async () => {
+    mockSession("STUDENT", "ta-user");
+    mockAccess({ level: "ta", rank: 1 });
+    vi.mocked(prisma.courseMaterial.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.courseMaterial.create).mockResolvedValue({ id: "mat-1" } as never);
+    vi.mocked(prisma.courseMaterial.update).mockResolvedValue({ id: "mat-1" } as never);
+    const res = await action(stubUploadArgs("Assignment 2 Solutions.pdf"));
+    expect(res.status).toBe(202);
+    expect(prisma.courseMaterial.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ category: "SOLUTION" }) }),
+    );
     await flushBackgroundWork();
   });
 
@@ -1454,6 +1469,9 @@ describe("PATCH /api/courses/:courseId/materials/:materialId action", () => {
       id: "mat-1",
       uploadedBy: "other-user",
       title: "Old name",
+      // A confirmed category, so a rename here never re-suggests it (#1910).
+      category: "LECTURE",
+      categoryConfirmedAt: new Date("2026-12-26T00:00:00.000Z"),
     } as never);
     vi.mocked(prisma.courseMaterial.update).mockResolvedValue({
       id: "mat-1",
@@ -1706,6 +1724,9 @@ describe("PATCH materials — visibility scheduling (#839)", () => {
       title: "Slides",
       visibleToStudents: true,
       availableAt: null,
+      // A confirmed category, so a rename here never re-suggests it (#1910).
+      category: "LECTURE",
+      categoryConfirmedAt: new Date("2026-12-26T00:00:00.000Z"),
     } as never);
     vi.mocked(prisma.courseMaterial.update).mockResolvedValue({
       id: "mat-1",
@@ -1779,6 +1800,155 @@ describe("PATCH materials — visibility scheduling (#839)", () => {
         data: { title: "New name", visibleToStudents: false },
       }),
     );
+  });
+});
+
+describe("PATCH materials — category (#1910)", () => {
+  beforeEach(() => {
+    mockSession("INSTRUCTOR", "instructor-1");
+    mockAccess({ level: "instructor", rank: 2 });
+    vi.mocked(prisma.courseMaterial.findFirst).mockResolvedValue({
+      id: "mat-1",
+      uploadedBy: "ta-user",
+      title: "Quiz 1",
+      visibleToStudents: true,
+      availableAt: null,
+      category: "UNSURE",
+    } as never);
+    vi.mocked(prisma.courseMaterial.update).mockResolvedValue({
+      id: "mat-1",
+      title: "Quiz 1",
+      visibleToStudents: true,
+      availableAt: null,
+      category: "QUIZ",
+      categoryConfirmedAt: new Date("2026-12-26T00:00:00.000Z"),
+    } as never);
+  });
+
+  it("sets and confirms the category for an instructor", async () => {
+    const res = await action(makeRenameArgs("mat-1", { category: "QUIZ" }));
+
+    expect(res.status).toBe(200);
+    expect(prisma.courseMaterial.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "mat-1" },
+        data: {
+          category: "QUIZ",
+          categoryConfirmedAt: expect.any(Date),
+          categoryConfirmedBy: "instructor-1",
+        },
+      }),
+    );
+    expect((await res.json()).material).toMatchObject({
+      category: "QUIZ",
+      categoryConfirmed: true,
+    });
+  });
+
+  it("audits the change with the old and new category", async () => {
+    await action(makeRenameArgs("mat-1", { category: "QUIZ" }));
+
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionCode: "MATERIAL_CATEGORY_CHANGED",
+        entityId: "mat-1",
+        details: { courseId: COURSE_ID, previousCategory: "UNSURE", newCategory: "QUIZ" },
+      }),
+    );
+  });
+
+  // A rename re-runs the keyword rules on an unconfirmed guess, so "Week 3
+  // notes" renamed to an answer key stops being cited to students.
+  function existing(category: string, categoryConfirmedAt: Date | null, title = "Week 3 notes") {
+    vi.mocked(prisma.courseMaterial.findFirst).mockResolvedValue({
+      id: "mat-1",
+      uploadedBy: "ta-user",
+      title,
+      visibleToStudents: true,
+      availableAt: null,
+      category,
+      categoryConfirmedAt,
+    } as never);
+  }
+
+  it("re-suggests an unconfirmed category when the file is renamed", async () => {
+    existing("LECTURE", null);
+    vi.mocked(prisma.courseMaterial.update).mockResolvedValue({
+      id: "mat-1",
+      title: "Week 3 answer key",
+      visibleToStudents: true,
+      availableAt: null,
+      category: "SOLUTION",
+      categoryConfirmedAt: null,
+    } as never);
+
+    await action(makeRenameArgs("mat-1", { title: "Week 3 answer key" }));
+
+    expect(prisma.courseMaterial.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { title: "Week 3 answer key", category: "SOLUTION" } }),
+    );
+    expect(logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: expect.objectContaining({ previousCategory: "LECTURE", newCategory: "SOLUTION" }),
+      }),
+    );
+  });
+
+  it("keeps a confirmed category when the file is renamed", async () => {
+    existing("LECTURE", new Date("2026-12-26T00:00:00.000Z"));
+
+    await action(makeRenameArgs("mat-1", { title: "Week 3 answer key" }));
+
+    expect(prisma.courseMaterial.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { title: "Week 3 answer key" } }),
+    );
+  });
+
+  it("never loosens a solution or quiz guess on rename", async () => {
+    // The upload's guess may have come from a filename the rename can't see.
+    existing("SOLUTION", null, "Assignment 2");
+
+    await action(makeRenameArgs("mat-1", { title: "Assignment 2 (Fall)" }));
+
+    expect(prisma.courseMaterial.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { title: "Assignment 2 (Fall)" } }),
+    );
+  });
+
+  it("refuses a TA, even on their own upload", async () => {
+    mockSession("STUDENT", "ta-user");
+    mockAccess({ level: "ta", rank: 1 });
+
+    const res = await action(makeRenameArgs("mat-1", { category: "LECTURE" }));
+
+    expect(res.status).toBe(403);
+    expect(prisma.courseMaterial.update).not.toHaveBeenCalled();
+  });
+
+  it.each(["UNSURE", "HOMEWORK", 3])("rejects %s as a category", async (category) => {
+    const res = await action(makeRenameArgs("mat-1", { category }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "INVALID_CATEGORY" });
+    expect(prisma.courseMaterial.update).not.toHaveBeenCalled();
+  });
+
+  it("shows staff each material's category and whether it was confirmed", async () => {
+    vi.mocked(prisma.courseMaterial.findMany).mockResolvedValue([
+      {
+        id: "mat-1",
+        title: "Quiz 1",
+        topicsSetManuallyAt: null,
+        category: "QUIZ",
+        categoryConfirmedAt: null,
+        _count: { chunks: 1 },
+      },
+    ] as never);
+
+    const body = await (await loader(makeArgs("GET"))).json();
+
+    expect(body.materials[0]).toMatchObject({ category: "QUIZ", categoryConfirmed: false });
+    expect(body.materials[0]).not.toHaveProperty("categoryConfirmedAt");
   });
 });
 

@@ -5,6 +5,7 @@ import {
   titleNamesCourseItem,
   titleNamesDeck,
 } from "~/lib/ai/course-grounding";
+import type { Prisma } from "@prisma/client";
 import type { AccessLevel } from "~/lib/auth/course-access.server";
 import type { HybridRagHit } from "~/lib/chat-rag";
 import { materialGateFor } from "~/lib/materials/viewable-material.server";
@@ -226,14 +227,17 @@ export async function withNamedMaterialHits(
   const nameWords = deckNameWords(question);
   if (items.length === 0 && decks.length === 0 && nameWords.length === 0) return hits;
 
+  const where: Prisma.CourseMaterialWhereInput = {
+    courseId,
+    deletedAt: null,
+    status: "READY",
+    ...(await materialGateFor(courseId, access)),
+  };
+  // #1910: a student turn never sees a quiz, even one the question names.
+  if (access.level === "student") where.category = { not: "QUIZ" };
   const materials = await prisma.courseMaterial.findMany({
-    where: {
-      courseId,
-      deletedAt: null,
-      status: "READY",
-      ...(await materialGateFor(courseId, access)),
-    },
-    select: { id: true, title: true },
+    where,
+    select: { id: true, title: true, category: true },
   });
   const named = materials.filter(
     (material) =>
@@ -278,6 +282,7 @@ export async function withNamedMaterialHits(
     : hits;
 
   const titleById = new Map(named.map((material) => [material.id, material.title]));
+  const categoryById = new Map(named.map((material) => [material.id, material.category]));
   // One scan per file: a shared `take` let the first-sorted files use up the scan (#2240, #2278).
   const chunks = (
     await Promise.all(
@@ -315,6 +320,7 @@ export async function withNamedMaterialHits(
     similarity: 1,
     materialTitle: titleById.get(chunk.materialId) ?? "",
     materialId: chunk.materialId,
+    category: categoryById.get(chunk.materialId),
     namedInQuestion: true,
     lastOfMaterial: endsKnown(chunk.materialId) && chunk.index === lastIndex.get(chunk.materialId),
   }));

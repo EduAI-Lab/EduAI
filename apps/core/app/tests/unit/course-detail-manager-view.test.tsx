@@ -300,6 +300,35 @@ describe("CourseDetailManagerView — materials tab", () => {
     expect(screen.getByTestId("canvas-sync-dialog")).toBeInTheDocument();
   });
 
+  it("lets an instructor set a material's category (#1910)", async () => {
+    const props = renderView({
+      access: "instructor",
+      materials: [{ ...MATERIAL, category: "LECTURE", categoryConfirmed: false }],
+    });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Material category" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Quiz" }));
+
+    await waitFor(() =>
+      expect(mockFetch).toHaveBeenCalledWith("/api/courses/c1/materials/m1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: "QUIZ" }),
+      }),
+    );
+    await waitFor(() => expect(props.onRefreshMaterials).toHaveBeenCalled());
+  });
+
+  it("shows a TA the category without letting them change it (#1910)", () => {
+    renderView({
+      access: "ta",
+      materials: [{ ...MATERIAL, category: "SOLUTION", categoryConfirmed: true }],
+    });
+
+    expect(screen.queryByRole("combobox", { name: "Material category" })).not.toBeInTheDocument();
+    expect(screen.getByText("Solution")).toBeInTheDocument();
+  });
+
   it("shows a hidden-from-students chip for a hidden material", () => {
     renderView({ materials: [{ ...MATERIAL, visibleToStudents: false }] });
     expect(screen.getByTitle("Hidden from students")).toBeInTheDocument();

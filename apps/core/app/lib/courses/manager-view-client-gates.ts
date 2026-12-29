@@ -7,6 +7,7 @@ import {
   canManageTopics,
   canManageInstructors,
   canManageStudents,
+  canSetMaterialCategory,
   courseChatViewPolicyKey,
   manageEnrollmentsPolicyKey,
   type ChatViewGate,
@@ -39,6 +40,8 @@ export type ManagerViewClientGates = {
    */
   canPublishCourse: boolean;
   canDeleteMaterial: (uploadedBy: string | null | undefined) => boolean;
+  /** #1910: instructors and above pick a material's category; TAs only see it. */
+  canSetMaterialCategory: boolean;
 };
 
 function gateAllows(gate: ChatViewGate, isEnabled: (key: PolicyKey) => boolean): boolean {
@@ -86,5 +89,6 @@ export function resolveManagerViewClientGates(
     canReviewTopicSuggestions,
     canPublishCourse,
     canDeleteMaterial,
+    canSetMaterialCategory: canSetMaterialCategory(access),
   };
 }

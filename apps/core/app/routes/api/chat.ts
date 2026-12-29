@@ -235,6 +235,7 @@ import {
   withRagTopicsMetadata,
 } from "~/lib/chat/chat-message-metadata";
 import {
+  learnerCitableHits,
   learnerExcerptHeader,
   learnerTopicLabels,
   loadLearnerTopicsByMaterial,
@@ -2690,7 +2691,11 @@ export async function action({ request }: ActionFunctionArgs) {
             onMaterialsRetrieved: async (hits) => {
               if (turnRagSources !== null) {
                 toolRetrievedHits.push(...hits);
-                turnRagSources = ragSourceLabels([...courseRagExcerpts, ...toolRetrievedHits]);
+                const turnHits = [...courseRagExcerpts, ...toolRetrievedHits];
+                // #1910: a student is only ever pointed to lecture material.
+                turnRagSources = ragSourceLabels(
+                  isLearnerTurn ? learnerCitableHits(turnHits) : turnHits,
+                );
               }
               if (!isLearnerTurn || !effectiveCourseId) return null;
               const topicsByMaterial = await loadLearnerTopicsByMaterial(effectiveCourseId, hits);
@@ -2879,7 +2884,9 @@ export async function action({ request }: ActionFunctionArgs) {
           }
 
           if (effectiveCourseId) {
-            turnRagSources = ragSourceLabels(courseRagExcerpts);
+            turnRagSources = ragSourceLabels(
+              isLearnerTurn ? learnerCitableHits(courseRagExcerpts) : courseRagExcerpts,
+            );
             turnRagTopics = isLearnerTurn
               ? learnerTopicLabels(courseRagExcerpts, learnerTopicsByMaterial)
               : null;

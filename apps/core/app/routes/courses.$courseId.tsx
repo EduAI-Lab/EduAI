@@ -211,6 +211,9 @@ export function toUploadMaterial(m: CourseMaterialRow): UploadMaterial {
     failureCode: m.failureCode ?? null,
     topics: m.topics,
     topicsSetManually: m.topicsSetManually,
+    // #1910: both views render the category picker only when these are set.
+    category: m.category,
+    categoryConfirmed: m.categoryConfirmed,
   };
 }
 

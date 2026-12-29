@@ -338,7 +338,7 @@ describe("syncSelectedCanvasMaterials", () => {
     expect(result.failed).toHaveLength(0);
     expect(prisma.courseMaterial.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ fileSize: 5, title: "Lecture 1" }),
+        data: expect.objectContaining({ fileSize: 5, title: "Lecture 1", category: "LECTURE" }),
       }),
     );
     expect(vi.mocked(processUploadedFile).mock.calls[0]?.[0].name).toBe("Lecture 1.txt");
@@ -369,6 +369,7 @@ describe("syncSelectedCanvasMaterials", () => {
         status: "PROCESSING",
         uploadedBy: "user-1",
         canvasUpdatedAt: expect.any(Date),
+        category: "LECTURE",
       },
     });
     expect(prisma.courseMaterial.update).toHaveBeenNthCalledWith(2, {
@@ -376,6 +377,29 @@ describe("syncSelectedCanvasMaterials", () => {
       data: { status: "FAILED" },
     });
     expect(processMaterialEmbeddings).not.toHaveBeenCalled();
+  });
+
+  it("keeps an instructor-confirmed category when Canvas re-syncs the file (#1910)", async () => {
+    vi.mocked(prisma.courseMaterial.findFirst).mockResolvedValue({
+      id: "mat-existing",
+      status: "READY",
+      canvasUpdatedAt: new Date("2025-01-09T00:00:00.000Z"),
+      deletedAt: null,
+      deletedBy: null,
+      unpublishedAt: null,
+      categoryConfirmedAt: new Date("2025-01-10T00:00:00.000Z"),
+    } as never);
+
+    await syncSelectedCanvasMaterials("user-1", "core-course-1", ["1001"]);
+
+    expect(prisma.courseMaterial.update).toHaveBeenNthCalledWith(1, {
+      where: { id: "mat-existing" },
+      data: {
+        status: "PROCESSING",
+        uploadedBy: "user-1",
+        canvasUpdatedAt: expect.any(Date),
+      },
+    });
   });
 
   it("restores a soft-deleted material when the instructor re-syncs it", async () => {
@@ -403,6 +427,7 @@ describe("syncSelectedCanvasMaterials", () => {
         status: "PROCESSING",
         uploadedBy: "user-1",
         canvasUpdatedAt: expect.any(Date),
+        category: "LECTURE",
       },
     });
     expect(prisma.courseMaterial.update).toHaveBeenLastCalledWith({

@@ -11,6 +11,7 @@ import {
   canViewMaterial,
   canDeleteMaterial,
   canRenameMaterial,
+  canSetMaterialCategory,
   canViewTopics,
   canManageTopics,
   isStudentAccess,
@@ -193,6 +194,20 @@ describe("canDeleteMaterial", () => {
       expect(canDeleteMaterial(access, ownerId, null)).toBe(expected);
     },
   );
+});
+
+describe("canSetMaterialCategory (#1910)", () => {
+  it.each([
+    ["admin", true],
+    ["unit", true],
+    ["instructor", true],
+    // A category decides what a student's chat may reveal, like visibility: no TA carve-out.
+    ["ta", false],
+    ["student", false],
+    [null, false],
+  ] as [CourseAccess, boolean][])("access=%s → %s", (access, expected) => {
+    expect(canSetMaterialCategory(access)).toBe(expected);
+  });
 });
 
 describe("canRenameMaterial", () => {

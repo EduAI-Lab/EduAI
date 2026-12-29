@@ -6,6 +6,7 @@ import { IconUpload, IconFile, IconAlertCircle, IconCircleCheck } from "@tabler/
 import { MATERIAL_INPUT_ACCEPT } from "~/lib/materials/accepted-types";
 import type { MaterialFailureCode, MaterialTopic } from "~/hooks/api/use-course-materials";
 import { MATERIALS_SCOPE_COPY } from "~/lib/courses/materials-scope";
+import type { MaterialCategory } from "~/lib/materials/material-category";
 
 export interface CourseMaterial {
   id: string;
@@ -44,6 +45,10 @@ export interface CourseMaterial {
   topics?: MaterialTopic[];
   /** Whether a person set or confirmed the topics; until then automatic ones are labelled (#1998). */
   topicsSetManually?: boolean;
+  /** How a student's course chat may use the file (#1910). Staff-only. */
+  category?: MaterialCategory;
+  /** False while `category` is only the keyword rules' suggestion (#1910). Staff-only. */
+  categoryConfirmed?: boolean;
 }
 
 /** Where one file of a batch upload (#1748) stands. */

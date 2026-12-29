@@ -1,5 +1,6 @@
 import { embed, embedMany, type EmbeddingModel } from "ai";
 import { Prisma } from "@prisma/client";
+import type { MaterialCategory } from "~/lib/materials/material-category";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOllama } from "ollama-ai-provider";
@@ -1262,7 +1263,14 @@ export async function findRelevantContent(
 ): Promise<
   // `materialId` is always set; it is typed optional so the many hand-built hits
   // that mock this function stay valid (#1963).
-  Array<{ content: string; similarity: number; materialTitle: string; materialId?: string }>
+  Array<{
+    content: string;
+    similarity: number;
+    materialTitle: string;
+    materialId?: string;
+    /** #1910: decides how a student turn may use the excerpt; always set, optional like `materialId`. */
+    category?: MaterialCategory;
+  }>
 > {
   // Fetch per-course RAG overrides; both fields are nullable — null means "use default".
   const courseSettings = await getCourseRagSettings(courseId);
@@ -1295,9 +1303,11 @@ export async function findRelevantContent(
 
   // §839 student-visibility gate, injected into both retrieval paths. Empty for
   // staff callers so their retrieval is unchanged. #2061: a file under a topic
-  // hidden from students is left out too — HIDDEN_TOPIC_WHERE in SQL.
+  // hidden from students is left out too — HIDDEN_TOPIC_WHERE in SQL. #1910:
+  // quizzes never reach a student turn at all, released or not.
   const visibilityFilter = restrictToStudentVisible
     ? Prisma.sql`
+        AND cm.category <> 'QUIZ'
         AND cm."visibleToStudents" = true
         AND (cm."availableAt" IS NULL OR cm."availableAt" <= NOW())
         AND NOT EXISTS (
@@ -1357,7 +1367,13 @@ export async function findRelevantContent(
     const [, hybridResults] = await prisma.$transaction([
       prisma.$executeRaw(applyIvfflatSettings),
       prisma.$queryRaw<
-        Array<{ content: string; score: number; material_title: string; material_id: string }>
+        Array<{
+          content: string;
+          score: number;
+          material_title: string;
+          material_id: string;
+          material_category: MaterialCategory;
+        }>
       >`
         WITH vector_candidates AS MATERIALIZED (
           SELECT
@@ -1365,6 +1381,7 @@ export async function findRelevantContent(
             mc.content_tsv,
             cm.title AS material_title,
             cm.id AS material_id,
+            cm.category AS material_category,
             me.embedding <=> ${queryEmbedding}::vector AS distance
           FROM material_embeddings me
           JOIN material_chunks mc ON me."chunkId" = mc.id
@@ -1381,6 +1398,7 @@ export async function findRelevantContent(
             mc.content_tsv,
             cm.title AS material_title,
             cm.id AS material_id,
+            cm.category AS material_category,
             me.embedding <=> ${queryEmbedding}::vector AS distance
           FROM material_chunks mc
           JOIN material_embeddings me ON me."chunkId" = mc.id
@@ -1393,17 +1411,18 @@ export async function findRelevantContent(
           ORDER BY ts_rank(mc.content_tsv, plainto_tsquery('english', ${userQuery})) DESC
           LIMIT ${lexicalCandidateLimit}
         ), candidate_chunks AS (
-          SELECT content, content_tsv, material_title, material_id, distance
+          SELECT content, content_tsv, material_title, material_id, material_category, distance
           FROM vector_candidates
           WHERE 1 - distance > ${threshold}
           UNION
-          SELECT content, content_tsv, material_title, material_id, distance
+          SELECT content, content_tsv, material_title, material_id, material_category, distance
           FROM lexical_candidates
         )
         SELECT
           content,
           material_title,
           material_id,
+          material_category,
           (1 - distance) * ${alpha} +
           COALESCE(
             ts_rank(
@@ -1425,6 +1444,7 @@ export async function findRelevantContent(
       similarity: Number(r.score),
       materialTitle: r.material_title,
       materialId: r.material_id,
+      category: r.material_category,
     }));
   }
 
@@ -1436,6 +1456,7 @@ export async function findRelevantContent(
         similarity: number;
         material_title: string;
         material_id: string;
+        material_category: MaterialCategory;
       }>
     >`
       WITH vector_candidates AS MATERIALIZED (
@@ -1443,6 +1464,7 @@ export async function findRelevantContent(
           mc.content,
           cm.title AS material_title,
           cm.id AS material_id,
+          cm.category AS material_category,
           me.embedding <=> ${queryEmbedding}::vector AS distance
         FROM material_embeddings me
         JOIN material_chunks mc ON me."chunkId" = mc.id
@@ -1458,7 +1480,8 @@ export async function findRelevantContent(
         content,
         1 - distance AS similarity,
         material_title,
-        material_id
+        material_id,
+        material_category
       FROM vector_candidates
       WHERE 1 - distance > ${threshold}
       ORDER BY distance ASC
@@ -1471,6 +1494,7 @@ export async function findRelevantContent(
     similarity: result.similarity,
     materialTitle: result.material_title,
     materialId: result.material_id,
+    category: result.material_category,
   }));
 }
 
