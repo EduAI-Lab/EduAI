@@ -147,14 +147,14 @@ describe("/team/research", () => {
     expect(dialog.getByText("Honours")).toBeInTheDocument();
   });
 
-  it("shows no topic or summary for a researcher who has not given one", () => {
+  it("shows a summary but no topic title for a researcher without one", () => {
     renderPage(researchRoute.default);
     fireEvent.click(screen.getByRole("button", { name: "View profile: Ariq Muldi" }));
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Honours")).toBeInTheDocument();
     expect(dialog.getByText("Dr. Abdallah Mohamed")).toBeInTheDocument();
     expect(dialog.queryByText("Research topic")).not.toBeInTheDocument();
-    expect(dialog.queryByText("Research summary")).not.toBeInTheDocument();
+    expect(dialog.getByText(/^My honours thesis tests whether/)).toBeInTheDocument();
   });
 
   it("opens a research profile with topic, program, summary and the cross link", () => {

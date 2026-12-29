@@ -357,6 +357,8 @@ export const teamMembers: TeamMember[] = [
     teams: ["development", "research"],
     research: {
       programs: ["Honours"],
+      summary:
+        "My honours thesis tests whether beginners learn programming concepts better by writing out an algorithm's steps in their own words, laid out like real code, than by using pseudocode, and how well this prepares them to understand, review and change code written by AI.",
       supervisors: ["Dr. Abdallah Mohamed"],
     },
   },
