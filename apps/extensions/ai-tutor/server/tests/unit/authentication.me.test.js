@@ -9,6 +9,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import request from "supertest";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
 
 vi.mock("../../src/services/eduaiClient.js", () => ({
   listEduAiCourses: vi.fn(),
@@ -63,6 +65,13 @@ describe("GET /api/me effective TA role", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.user.role).toBe("TA");
+    // The session response must retain the effective role and identity fields.
+    const spec = parse(
+      readFileSync(new URL("../../../openapi/openapi.yaml", import.meta.url), "utf8"),
+    );
+    const schema = spec.paths["/api/me"].get.responses["200"].content["application/json"].schema;
+    expect(schema.properties.user).toBeDefined();
+    expect(res.body.user).toMatchObject({ id: expect.any(String), role: expect.any(String) });
     expect(listEduAiCourses).toHaveBeenCalledOnce();
     expect(runCoreMirror).toHaveBeenCalledWith(student, "", { coreCourses });
     expect(userHasCoreTaEnrollment).toHaveBeenCalledWith("", coreCourses);

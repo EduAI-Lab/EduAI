@@ -1,5 +1,7 @@
 # EduAI
 
+Question Maker’s own HTTP contract is [OpenAPI 3.1](../openapi/openapi.yaml). The remaining material describes its Core integration and historical Core API background.
+
 A production-ready chat platform with Retrieval-Augmented Generation (RAG) capabilities designed for plug-and-play usage. Seamlessly integrate course-aware Q&A functionality with support for multiple AI providers including Ollama, Google Gemini, and OpenAI.
 
 > **Scope note:** this document describes EduAI Core's own API generally. It predates this

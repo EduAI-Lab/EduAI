@@ -1,0 +1,10 @@
+extends:
+  - minimal
+rules:
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-summary: error
+  no-unresolved-refs: error
+  path-parameters-defined: error
+  no-identical-paths: error
+  security-defined: error

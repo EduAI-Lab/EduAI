@@ -1,10 +1,12 @@
 # API Reference
 
+The machine-readable contract is [OpenAPI 3.1](../openapi/openapi.yaml). Route registrations and shared validators are checked against it by the OpenAPI tests.
+
 Complete endpoint reference for the AI Tutor backend API. All routes are mounted under `/api` (see `server/src/app.js`). This document was regenerated from the route handlers themselves (`server/src/routes/*.js`) rather than from design notes, so treat it as the source of truth over any older doc that disagrees with it.
 
 ## Authentication
 
-All endpoints require an authenticated session **except** `GET /api/health`, `POST /api/logout`, and the `POST /api/internal/*` service-to-service routes. There is no local login, JWT, or bearer-token flow — the browser sends its EduAI Core session cookie (`credentials: "include"`), and `middleware/auth.js`'s `requireAuth` forwards that cookie to Core's `POST /api/sessions/validate` on every request to populate `req.user`. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full request lifecycle.
+All endpoints require an authenticated session **except** `GET /api/health`, `POST /api/logout`, and the `DELETE /api/internal/*` service-to-service routes. There is no local login, JWT, or bearer-token flow — the browser sends its EduAI Core session cookie (`credentials: "include"`), and `middleware/auth.js`'s `requireAuth` forwards that cookie to Core's `POST /api/sessions/validate` on every request to populate `req.user`. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full request lifecycle.
 
 The five supported roles are `STUDENT`, `TA`, `INSTRUCTOR`, `UNIT_ADMIN`, `ADMIN`. `TA` is not a role Core issues directly for the platform account — `GET /api/me` promotes a `STUDENT` to the effective role `TA` when the enrollment sync finds them teaching a course as a TA (see [Identity](#identity) below). Any role value Core reports that isn't one of the five falls back to `STUDENT` (`normalizeRole` in `middleware/auth.js`).
 

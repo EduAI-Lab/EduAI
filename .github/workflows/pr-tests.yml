@@ -27,12 +27,20 @@ jobs:
   changes:
     name: Detect affected applications
     runs-on: ubuntu-latest
-    # The repo is private, so listing PR files and reading check runs need explicit scopes.
+    # Limit the changed-files lookup to reading PR files and check runs.
     permissions:
       contents: read
       pull-requests: read
       checks: read
     outputs:
+      # Only enable after the group explicitly admits this public repository.
+      # Never select shared infrastructure from PR input or merge-queue code.
+      node_runner: >-
+        ${{ github.repository == 'EduAI-Lab/EduAI' && github.event_name == 'push' &&
+            github.ref == 'refs/heads/development' && github.ref_protected &&
+            vars.EDUAI_SHARED_CI == 'enabled' &&
+            '{"group":"eduai-shared-ci","labels":["self-hosted","linux","x64","cmps03","ci"]}' ||
+            '"ubuntu-latest"' }}
       code: ${{ steps.filter.outputs.code }}
       core: ${{ steps.filter.outputs.core }}
       ai_tutor: ${{ steps.filter.outputs.ai_tutor }}
@@ -400,15 +408,28 @@ jobs:
 
   prisma-isolation:
     name: Prisma Client Isolation
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.node_runner) }}
+    permissions:
+      contents: read
+    # Separate checkouts even when a cancelled attempt leaves files behind.
+    defaults:
+      run:
+        working-directory: ci-${{ github.run_id }}-${{ github.run_attempt }}-prisma-isolation
     needs: changes
     if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.ai_tutor == 'true' || needs.changes.outputs.question_maker == 'true'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: ci-${{ github.run_id }}-${{ github.run_attempt }}-prisma-isolation
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache-dependency-path: ci-${{ github.run_id }}-${{ github.run_attempt }}-prisma-isolation/package-lock.json
+      - name: Isolate npm cache on shared hosts
+        if: runner.environment == 'self-hosted'
+        run: echo "NPM_CONFIG_CACHE=$RUNNER_TEMP/eduai-npm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-prisma-isolation" >> "$GITHUB_ENV"
       - name: Install dependencies
         env:
           SKIP_PRISMA_GENERATE: "1"
@@ -419,18 +440,37 @@ jobs:
           ( cd apps/extensions/ai-tutor/server && npx prisma generate )
           npm run db:generate -w question-maker-backend
       - run: npm run test:prisma-client-isolation
+      - name: Clean shared runner checkout and npm cache
+        if: always() && runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf -- "ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-prisma-isolation" \
+            "${RUNNER_TEMP:?}/eduai-npm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-prisma-isolation"
 
   lint:
     name: Lint & Typecheck
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.node_runner) }}
+    permissions:
+      contents: read
+    # Separate checkouts even when a cancelled attempt leaves files behind.
+    defaults:
+      run:
+        working-directory: ci-${{ github.run_id }}-${{ github.run_attempt }}-lint
     needs: changes
     if: needs.changes.outputs.code == 'true'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: ci-${{ github.run_id }}-${{ github.run_attempt }}-lint
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache-dependency-path: ci-${{ github.run_id }}-${{ github.run_attempt }}-lint/package-lock.json
+      - name: Isolate npm cache on shared hosts
+        if: runner.environment == 'self-hosted'
+        run: echo "NPM_CONFIG_CACHE=$RUNNER_TEMP/eduai-npm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-lint" >> "$GITHUB_ENV"
       - name: Install dependencies
         env:
           SKIP_PRISMA_GENERATE: "1"
@@ -478,6 +518,62 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Clean shared runner checkout and npm cache
+        if: always() && runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf -- "ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-lint" \
+            "${RUNNER_TEMP:?}/eduai-npm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-lint"
+
+  openapi:
+    name: OpenAPI Contracts
+    runs-on: ${{ fromJSON(needs.changes.outputs.node_runner) }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ci-${{ github.run_id }}-${{ github.run_attempt }}-openapi
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: ci-${{ github.run_id }}-${{ github.run_attempt }}-openapi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache-dependency-path: ci-${{ github.run_id }}-${{ github.run_attempt }}-openapi/package-lock.json
+      - name: Isolate npm cache on shared hosts
+        if: runner.environment == 'self-hosted'
+        run: echo "NPM_CONFIG_CACHE=$RUNNER_TEMP/eduai-npm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-openapi" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        env:
+          SKIP_PRISMA_GENERATE: "1"
+        run: npm ci
+      - name: Fetch contract comparison base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          # A new branch has no previous commit to compare against.
+          if [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+            git fetch --no-tags --depth=1 origin "$BASE"
+            echo "OPENAPI_BASE=$BASE" >> "$GITHUB_ENV"
+          fi
+      - name: Validate OpenAPI contracts
+        run: npm run openapi:validate
+      - name: Test OpenAPI contracts
+        run: npm run openapi:test
+      - name: Build OpenAPI documentation
+        run: npm run openapi:build
+      - name: Clean shared runner checkout and npm cache
+        if: always() && runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf -- "ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-openapi" \
+            "${RUNNER_TEMP:?}/eduai-npm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-openapi"
 
   test:
     name: Unit & Integration Tests
@@ -485,7 +581,7 @@ jobs:
     # The aggregate job must always run so required checks stay present on
     # docs-only pull requests and still propagate upstream failures.
     if: always()
-    needs: [changes, unit, prisma-isolation, lint]
+    needs: [changes, unit, prisma-isolation, lint, openapi]
     steps:
       - name: Preserve required-check result
         env:
@@ -494,6 +590,7 @@ jobs:
           UNIT_RESULT: ${{ needs.unit.result }}
           PRISMA_RESULT: ${{ needs.prisma-isolation.result }}
           LINT_RESULT: ${{ needs.lint.result }}
+          OPENAPI_RESULT: ${{ needs.openapi.result }}
         run: |
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "Affected-application detection failed or was cancelled."
@@ -506,6 +603,10 @@ jobs:
           if [ "$UNIT_RESULT" != "success" ] || \
              { [ "$PRISMA_RESULT" != "success" ] && [ "$PRISMA_RESULT" != "skipped" ]; }; then
             echo "One or more unit-test jobs failed or were cancelled."
+            exit 1
+          fi
+          if [ "$OPENAPI_RESULT" != "success" ]; then
+            echo "OpenAPI contracts failed or were cancelled."
             exit 1
           fi
           if [ "$LINT_RESULT" != "success" ] && [ "$LINT_RESULT" != "skipped" ]; then
@@ -755,7 +856,13 @@ jobs:
 
   syncpack:
     name: Syncpack Version Drift Check
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.node_runner) }}
+    permissions:
+      contents: read
+    # Separate checkouts even when a cancelled attempt leaves files behind.
+    defaults:
+      run:
+        working-directory: ci-${{ github.run_id }}-${{ github.run_attempt }}-syncpack
     needs: changes
     if: needs.changes.outputs.code == 'true'
     # Advisory only for now: land the check first and see how noisy it is against the
@@ -764,15 +871,28 @@ jobs:
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: ci-${{ github.run_id }}-${{ github.run_attempt }}-syncpack
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache-dependency-path: ci-${{ github.run_id }}-${{ github.run_attempt }}-syncpack/package-lock.json
 
+      - name: Isolate npm cache on shared hosts
+        if: runner.environment == 'self-hosted'
+        run: echo "NPM_CONFIG_CACHE=$RUNNER_TEMP/eduai-npm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-syncpack" >> "$GITHUB_ENV"
       - name: Install dependencies
         run: npm ci
 
       - name: Run syncpack lint
         run: npm run syncpack:check
+      - name: Clean shared runner checkout and npm cache
+        if: always() && runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf -- "ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-syncpack" \
+            "${RUNNER_TEMP:?}/eduai-npm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-syncpack"

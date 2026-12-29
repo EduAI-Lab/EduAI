@@ -1,5 +1,7 @@
 # Working memory
 
+- OpenAPI coverage compares unique source-discovered routes with each checked-in contract. The public projection is explicitly allowlisted; local application and internal bundles must stay out of the web root. See `docs/openapi/README.md` for regeneration and validation.
+
 - The Question Maker new-question URL uses `QuestionComposerPage` and `ComposerMetadataFields`; changes to the older add-question dialog do not affect that route.
 - Course topics created from AI Tutor and Question Maker authoring controls are written through the Core-backed topic API, then selected in the current form.
 - Student Preview has two enrollment contracts: full roster sync excludes the synthetic learner; exact-user lookup includes it for authorization. Apply the real-participant predicate before pagination and aggregation, not to the learner's own access checks.
