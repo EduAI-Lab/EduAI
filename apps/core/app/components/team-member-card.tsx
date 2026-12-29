@@ -9,6 +9,7 @@ import type { TeamMember } from "~/config/team";
 
 export interface TeamMemberCardProps {
   member: TeamMember;
+  compact?: boolean;
   /** Role for the term the card is listed under; defaults to the member's position. */
   role?: string;
   /** Dated roles for the profile, one line per term. */
@@ -17,12 +18,14 @@ export interface TeamMemberCardProps {
 
 export function TeamMemberCard({
   member,
+  compact,
   role = member.position,
   history = [role],
 }: TeamMemberCardProps) {
   return (
     <MemberCardShell
       member={member}
+      compact={compact}
       tag={role}
       subtitle={member.title}
       headings={[member.title, ...(history.length ? history : [role])].filter(Boolean)}

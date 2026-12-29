@@ -144,6 +144,7 @@ export const teamMembers: TeamMember[] = [
     position: "Developer",
     title: "Backend & API",
     image: "/Stavan.jpeg",
+    imagePosition: "object-bottom",
     biography:
       "Stavan is an Honours Computer Science student specializing in AI-driven software engineering and RAG systems. He previously worked on Courseplanner, a course advising chatbot for UBC, and an automated configuration agent. His current research focuses on 'Supervisory AI' architectures, designing multi-agent systems where a secondary model validates pedagogical feedback to ensure accuracy and educational value.",
     contribution:
@@ -166,6 +167,7 @@ export const teamMembers: TeamMember[] = [
     position: "Developer",
     title: "System Design & UX",
     image: "/ahab.jpg",
+    imagePosition: "object-bottom",
     biography:
       "Ahab is an International Undergraduate Research Award recipient for 2026, working on an ADHD-assistive tutoring platform for neurodivergent learners, and is a lead software developer for EduAi.",
     contribution:
@@ -249,6 +251,7 @@ export const teamMembers: TeamMember[] = [
     position: "Developer",
     title: "Question Maker Lead",
     image: "/saad.jpeg",
+    imagePosition: "object-bottom",
     biography:
       "Syed Saad Ali is a fourth year computer science student who created the question maker project, dedicated towards assisting professors in creating assessment variations to in their respective courses. He is currently working on a research project for adaptive AI model routing, dedicated towards routing AI prompts to appropriate AI models to optimize educational value and energy use. He is keen on exploring how computer science can improve sustainable impact through well designed systems.",
     contribution:
@@ -370,6 +373,7 @@ export const teamMembers: TeamMember[] = [
     position: "Volunteer Developer",
     title: "Full-Stack Dev",
     image: "/gwan.jpg",
+    imagePosition: "object-bottom",
     biography:
       "Gwantana Kiboigo is a Junior Computer Science student at UBC with experience in software engineering, full-stack development, and building reliable software systems. Through his work on EduAI, he has gained hands-on experience across frontend, backend, database, and infrastructure development, with a particular focus on security, system reliability, and maintainable application architecture.",
     contribution:

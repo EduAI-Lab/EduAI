@@ -23,13 +23,14 @@ export function ResearchMemberCard({ member }: ResearchMemberCardProps) {
   return (
     <MemberCardShell
       member={member}
+      compact
       subtitle={topic}
       headings={[]}
       details={
-        <div className="space-y-2 px-3.5 pt-3">
-          {programBadges}
-          <p className="text-xs text-muted-foreground">Supervised by {supervisors.join(", ")}</p>
-        </div>
+        <>
+          <p className="text-sm text-foreground">{programs.join(" · ")}</p>
+          <p className="text-sm text-muted-foreground">Supervised by {supervisors.join(", ")}</p>
+        </>
       }
     >
       {programBadges}

@@ -16,7 +16,7 @@ import { teamMembers } from "~/config/team";
 
 // Cards in page order, per group. Someone on two terms has a card in each.
 const TERMS = {
-  "Winter Term 1 (September – December 2026)": [
+  "Winter Term 1 September – December 2026": [
     "Ahab Masud Siddiqui",
     "Soumil Chhabra",
     "Al-Ameen Oludare",
@@ -25,8 +25,8 @@ const TERMS = {
     "Carter Jeffries",
     "Mathijs Deelen",
   ],
-  "Winter Term 2 (January – April 2027)": ["Soumil Chhabra"],
-  "Summer Term (May – August 2026)": [
+  "Winter Term 2 January – April 2027": ["Soumil Chhabra"],
+  "Summer Term May – August 2026": [
     "Ariq Muldi",
     "Ahab Masud Siddiqui",
     "Ye Thway Aung",
@@ -114,7 +114,7 @@ describe("/team/development", () => {
     renderPage(developmentRoute.default);
     expect(screen.getByRole("heading", { level: 1, name: "Development team" })).toBeInTheDocument();
     const groups = screen.getAllByRole("heading", { level: 2 }).map((h) => [
-      h.textContent,
+      h.textContent?.trim(),
       within(h.parentElement!)
         .getAllByRole("heading", { level: 3 })
         .map((n) => n.textContent),

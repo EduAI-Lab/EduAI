@@ -33,7 +33,9 @@ function MemberPortrait({ member, className }: { member: TeamMember; className: 
 
 export interface MemberCardShellProps {
   member: TeamMember;
-  /** Tag over the portrait's top-right corner. */
+  /** Directory row (team pages) in place of the portrait card (landing page). */
+  compact?: boolean;
+  /** Tag over the portrait's top-right corner; the role line in a row. */
   tag?: string;
   /** Line under the name on the portrait. */
   subtitle?: string;
@@ -53,6 +55,7 @@ export interface MemberCardShellProps {
  */
 export function MemberCardShell({
   member,
+  compact,
   tag,
   subtitle,
   details,
@@ -63,61 +66,90 @@ export function MemberCardShell({
 
   return (
     <>
-      {/* The card is NOT `role="button"`: that would make its subtree
+      {compact ? (
+        <Card className="relative flex flex-row items-start gap-4 p-4 transition-colors hover:border-primary-text focus-within:ring-2 focus-within:ring-ring">
+          <MemberPortrait
+            member={member}
+            className="h-20 w-20 shrink-0 rounded-[var(--radius-md)] bg-muted object-cover"
+          />
+          <div className="min-w-0 space-y-0.5">
+            <h3 className="text-[15px] font-semibold leading-snug text-foreground">
+              {member.name}
+            </h3>
+            {tag ? <p className="text-sm text-foreground">{tag}</p> : null}
+            {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
+            {details}
+          </div>
+          {/* Covers the row, so the whole of it opens the profile. */}
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label={`View profile: ${member.name}`}
+            className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none"
+          />
+        </Card>
+      ) : (
+        <>
+          {/* The card is NOT `role="button"`: that would make its subtree
           presentational, so the member's name would stop being reachable as a
           heading. The clickable surface is the real <button> at the bottom;
           the card only forwards a mouse click to it as a convenience. */}
-      <Card
-        onClick={() => setOpen(true)}
-        className="group flex cursor-pointer flex-col overflow-hidden transition-colors hover:border-primary-text focus-within:ring-2 focus-within:ring-ring"
-      >
-        <div className="relative aspect-[4/5] w-full bg-muted">
-          {/* Absolute, so a tall photo cannot stretch its box past 4:5. */}
-          <MemberPortrait member={member} className="absolute inset-0 h-full w-full object-cover" />
+          <Card
+            onClick={() => setOpen(true)}
+            className="group flex cursor-pointer flex-col overflow-hidden transition-colors hover:border-primary-text focus-within:ring-2 focus-within:ring-ring"
+          >
+            <div className="relative aspect-[4/5] w-full bg-muted">
+              {/* Absolute, so a tall photo cannot stretch its box past 4:5. */}
+              <MemberPortrait
+                member={member}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
 
-          {/* Scrim so the overlaid name stays legible over any portrait. */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent"
-          />
+              {/* Scrim so the overlaid name stays legible over any portrait. */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent"
+              />
 
-          {tag ? (
-            <span className="absolute right-2.5 top-2.5 inline-flex max-w-[70%] items-center rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white/85 backdrop-blur-sm">
-              {tag}
-            </span>
-          ) : null}
+              {tag ? (
+                <span className="absolute right-2.5 top-2.5 inline-flex max-w-[70%] items-center rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white/85 backdrop-blur-sm">
+                  {tag}
+                </span>
+              ) : null}
 
-          <div className="absolute inset-x-3 bottom-3">
-            <h3 className="text-[15.5px] font-bold leading-tight tracking-tight text-white drop-shadow-sm">
-              {member.name}
-            </h3>
-            {subtitle ? (
-              <p className="mt-0.5 text-xs font-medium text-white/80">{subtitle}</p>
-            ) : null}
-          </div>
-        </div>
+              <div className="absolute inset-x-3 bottom-3">
+                <h3 className="text-[15.5px] font-bold leading-tight tracking-tight text-white drop-shadow-sm">
+                  {member.name}
+                </h3>
+                {subtitle ? (
+                  <p className="mt-0.5 text-xs font-medium text-white/80">{subtitle}</p>
+                ) : null}
+              </div>
+            </div>
 
-        {details}
+            {details}
 
-        {/* Many of these buttons sit on a page, so the member's name goes
+            {/* Many of these buttons sit on a page, so the member's name goes
             into the accessible name to keep them distinguishable in a list of
             links and buttons, without changing the visible label. */}
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            setOpen(true);
-          }}
-          aria-label={`View profile: ${member.name}`}
-          className="mt-auto flex w-full items-center justify-between px-3.5 py-2.5 text-left text-[12px] font-medium text-muted-foreground outline-none transition-colors group-hover:text-primary-text"
-        >
-          <span>View profile</span>
-          <IconArrowRight
-            aria-hidden="true"
-            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-          />
-        </button>
-      </Card>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setOpen(true);
+              }}
+              aria-label={`View profile: ${member.name}`}
+              className="mt-auto flex w-full items-center justify-between px-3.5 py-2.5 text-left text-[12px] font-medium text-muted-foreground outline-none transition-colors group-hover:text-primary-text"
+            >
+              <span>View profile</span>
+              <IconArrowRight
+                aria-hidden="true"
+                className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+              />
+            </button>
+          </Card>
+        </>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85vh] gap-0 overflow-hidden p-0 sm:max-w-4xl">

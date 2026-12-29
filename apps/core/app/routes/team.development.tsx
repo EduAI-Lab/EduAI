@@ -23,7 +23,8 @@ const history = (member: TeamMember) =>
 
 const groups = [
   ...TEAM_TERMS.map((term) => ({
-    heading: `${term.name} (${term.dates})`,
+    heading: term.name,
+    dates: term.dates,
     cards: [...term.leads, ...term.developers].flatMap((id) => {
       const member = byId.get(id);
       return member ? [{ member, role: roleIn(term, member) }] : [];
@@ -31,6 +32,7 @@ const groups = [
   })),
   {
     heading: "Earlier team members",
+    dates: "",
     cards: developers
       .filter((member) => history(member).length === 0)
       .map((member) => ({ member, role: developerRole(member) })),
@@ -56,11 +58,15 @@ export default function DevelopmentTeamPage() {
     >
       {groups.map((group) => (
         <section key={group.heading} className="mb-12">
-          <h2 className="mb-5 text-xl font-semibold text-foreground">{group.heading}</h2>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <h2 className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 border-b border-border pb-2 text-lg font-semibold text-foreground">
+            <span>{group.heading}</span>{" "}
+            <span className="text-sm font-normal text-muted-foreground">{group.dates}</span>
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {group.cards.map(({ member, role }) => (
               <TeamMemberCard
                 key={member.id}
+                compact
                 member={member}
                 role={role}
                 history={history(member)}
