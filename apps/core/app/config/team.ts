@@ -508,28 +508,28 @@ export const TEAM_TERMS: {
   name: string;
   dates: string;
   leadRole: string;
-  lead: number;
+  leads: number[];
   developers: number[];
 }[] = [
   {
     name: "Winter Term 1",
     dates: "September – December 2026",
-    leadRole: "Project Manager",
-    lead: 7,
-    developers: [16, 14, 24, 22, 23, 25],
+    leadRole: "Co-Project Manager",
+    leads: [7, 24],
+    developers: [16, 14, 22, 23, 25],
   },
   {
     name: "Winter Term 2",
     dates: "January – April 2027",
     leadRole: "Project Manager",
-    lead: 24,
+    leads: [24],
     developers: [],
   },
   {
     name: "Summer Term",
     dates: "May – August 2026",
     leadRole: "Project Lead",
-    lead: 17,
+    leads: [17],
     developers: [7, 15, 12, 16, 14, 13, 6, 18, 19, 20],
   },
 ];

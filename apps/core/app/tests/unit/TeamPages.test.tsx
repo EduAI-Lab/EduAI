@@ -18,9 +18,9 @@ import { teamMembers } from "~/config/team";
 const TERMS = {
   "Winter Term 1 (September – December 2026)": [
     "Ahab Masud Siddiqui",
+    "Soumil Chhabra",
     "Al-Ameen Oludare",
     "Evan Bowness",
-    "Soumil Chhabra",
     "Hashir Naimat",
     "Carter Jeffries",
     "Mathijs Deelen",
@@ -132,7 +132,7 @@ describe("/team/development", () => {
       screen.getAllByRole("button", { name: "View profile: Ahab Masud Siddiqui" })[0],
     );
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByText("Project Manager, September – December 2026")).toBeInTheDocument();
+    expect(dialog.getByText("Co-Project Manager, September – December 2026")).toBeInTheDocument();
     expect(dialog.getByText("Developer, May – August 2026")).toBeInTheDocument();
     expect(dialog.getByRole("link", { name: "See their research profile" })).toHaveAttribute(
       "href",

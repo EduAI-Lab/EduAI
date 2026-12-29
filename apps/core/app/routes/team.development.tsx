@@ -13,18 +13,18 @@ const developerRole = (member: TeamMember) =>
   member.position === "Volunteer Developer" ? member.position : "Developer";
 
 const roleIn = (term: (typeof TEAM_TERMS)[number], member: TeamMember) =>
-  member.id === term.lead ? term.leadRole : developerRole(member);
+  term.leads.includes(member.id) ? term.leadRole : developerRole(member);
 
 /** One line per term the member was on, shown in their profile. */
 const history = (member: TeamMember) =>
-  TEAM_TERMS.filter((term) => [term.lead, ...term.developers].includes(member.id)).map(
+  TEAM_TERMS.filter((term) => [...term.leads, ...term.developers].includes(member.id)).map(
     (term) => `${roleIn(term, member)}, ${term.dates}`,
   );
 
 const groups = [
   ...TEAM_TERMS.map((term) => ({
     heading: `${term.name} (${term.dates})`,
-    cards: [term.lead, ...term.developers].flatMap((id) => {
+    cards: [...term.leads, ...term.developers].flatMap((id) => {
       const member = byId.get(id);
       return member ? [{ member, role: roleIn(term, member) }] : [];
     }),
