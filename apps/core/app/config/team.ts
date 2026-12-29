@@ -9,7 +9,8 @@
  *    which needs at least one supervisor, spelled as in the faculty records.
  * 3. Put the photo in apps/core/public/ and set `image: "/name.jpg"`. With
  *    `image: ""` the card shows /anonymous.jpg.
- * 4. Add the name to DEVELOPMENT (in display order) and/or RESEARCH in
+ * 4. Add their id to the right term in TEAM_TERMS at the bottom of this file.
+ * 5. Add the name to the lists (in display order) in
  *    app/tests/unit/TeamPages.test.tsx, or the tests fail.
  */
 
@@ -140,7 +141,7 @@ export const teamMembers: TeamMember[] = [
     id: 6,
     role: "student",
     name: "Stavan Shah",
-    position: "Assistant Project Manager",
+    position: "Developer",
     title: "Backend & API",
     image: "/Stavan.jpeg",
     biography:
@@ -162,7 +163,7 @@ export const teamMembers: TeamMember[] = [
     id: 7,
     role: "student",
     name: "Ahab Masud Siddiqui",
-    position: "Project Lead",
+    position: "Developer",
     title: "System Design & UX",
     image: "/ahab.jpg",
     biography:
@@ -199,7 +200,7 @@ export const teamMembers: TeamMember[] = [
     id: 9,
     role: "student",
     name: "Ribhav Sharma",
-    position: "Project Lead",
+    position: "Developer",
     title: "Learning Systems",
     image: "/rib.jpeg",
     biography:
@@ -230,7 +231,7 @@ export const teamMembers: TeamMember[] = [
     id: 11,
     role: "student",
     name: "Mohamed Gamal Sakr",
-    position: "Assistant Project Manager",
+    position: "Project Manager",
     title: "Lead AI Engineer & PM",
     image: "/sakr.jpg",
     biography:
@@ -468,5 +469,67 @@ export const teamMembers: TeamMember[] = [
     techStack: ["TypeScript", "Node.js", "Markdown", "Mermaid", "Vitest", "Git"],
     codeSnippet: "while (itWorks) {\n    optimizeItAnyway();\n}",
     teams: ["development"],
+  },
+  // No profile yet: the card shows the name and the dialog skips empty sections.
+  {
+    id: 24,
+    role: "student",
+    name: "Soumil Chhabra",
+    position: "Developer",
+    title: "",
+    image: "",
+    biography: "",
+    contribution: "",
+    techStack: [],
+    codeSnippet: "",
+    teams: ["development"],
+  },
+  {
+    id: 25,
+    role: "student",
+    name: "Mathijs Deelen",
+    position: "Volunteer Developer",
+    title: "",
+    image: "",
+    biography: "",
+    contribution: "",
+    techStack: [],
+    codeSnippet: "",
+    teams: ["development"],
+  },
+];
+
+/**
+ * Who was on the development team each term, by id, in display order: the lead
+ * first, then everyone else. Development members in no term are listed as
+ * earlier team members.
+ */
+export const TEAM_TERMS: {
+  name: string;
+  dates: string;
+  leadRole: string;
+  lead: number;
+  developers: number[];
+}[] = [
+  {
+    name: "Winter Term 1",
+    dates: "September – December 2026",
+    leadRole: "Project Manager",
+    lead: 7,
+    developers: [16, 14, 24, 22, 23, 25],
+  },
+  {
+    name: "Winter Term 2",
+    dates: "January – April 2027",
+    leadRole: "Project Manager",
+    lead: 24,
+    developers: [],
+  },
+  {
+    name: "Summer Term",
+    dates: "May – August 2026",
+    leadRole: "Project Lead",
+    lead: 17,
+    developers: [7, 15, 12, 16, 14, 13, 6, 18, 19, 20],
   },
 ];

@@ -1,37 +1,40 @@
-/** Public development team page. No loader: signed-in visitors see it too. */
-import { useState } from "react";
-import { SegmentedControl } from "@eduai/ui";
+/** Public development team page, grouped by term. No loader: signed-in visitors see it too. */
 import type { Route } from "./+types/team.development";
 import { TeamMemberCard } from "~/components/team-member-card";
 import { TeamPage } from "~/components/team-page";
 import { projectInfo } from "~/config/site";
-import { teamMembers } from "~/config/team";
+import { TEAM_TERMS, teamMembers, type TeamMember } from "~/config/team";
 
-// Grouped by the card's position tag. Within a group, these ids come first in
-// this order (Ahab, Ariq; then Ye, Saad, Abdullah, Evan, Al-Ameen), then roster order.
-const POSITION_ORDER = [
-  "Project Lead",
-  "Assistant Project Manager",
-  "Developer",
-  "Volunteer Developer",
-];
-const FIRST = [7, 17, 15, 12, 13, 14, 16];
-const rank = (id: number) => (FIRST.includes(id) ? FIRST.indexOf(id) : FIRST.length);
+const developers = teamMembers.filter((member) => member.teams?.includes("development"));
+const byId = new Map(developers.map((member) => [member.id, member]));
 
-const developers = teamMembers
-  .filter((member) => member.teams?.includes("development"))
-  .sort(
-    (a, b) =>
-      POSITION_ORDER.indexOf(a.position) - POSITION_ORDER.indexOf(b.position) ||
-      rank(a.id) - rank(b.id),
+// The tag follows the term: the same person can lead one and develop in another.
+const developerRole = (member: TeamMember) =>
+  member.position === "Volunteer Developer" ? member.position : "Developer";
+
+const roleIn = (term: (typeof TEAM_TERMS)[number], member: TeamMember) =>
+  member.id === term.lead ? term.leadRole : developerRole(member);
+
+/** One line per term the member was on, shown in their profile. */
+const history = (member: TeamMember) =>
+  TEAM_TERMS.filter((term) => [term.lead, ...term.developers].includes(member.id)).map(
+    (term) => `${roleIn(term, member)}, ${term.dates}`,
   );
 
-const LEVELS = [
-  { value: "All", label: "All" },
-  { value: "Project Lead", label: "Project Leads" },
-  { value: "Assistant Project Manager", label: "Assistant Project Managers" },
-  { value: "Developer", label: "Developers" },
-  { value: "Volunteer Developer", label: "Volunteers" },
+const groups = [
+  ...TEAM_TERMS.map((term) => ({
+    heading: `${term.name} (${term.dates})`,
+    cards: [term.lead, ...term.developers].flatMap((id) => {
+      const member = byId.get(id);
+      return member ? [{ member, role: roleIn(term, member) }] : [];
+    }),
+  })),
+  {
+    heading: "Earlier team members",
+    cards: developers
+      .filter((member) => history(member).length === 0)
+      .map((member) => ({ member, role: developerRole(member) })),
+  },
 ];
 
 export function meta(_args: Route.MetaArgs) {
@@ -39,32 +42,32 @@ export function meta(_args: Route.MetaArgs) {
     { title: `Development team: ${projectInfo.title}` },
     {
       name: "description",
-      content: "The students who build EduAI at UBC Okanagan, and what each of them works on.",
+      content: "The students who build EduAI at UBC Okanagan, term by term.",
     },
   ];
 }
 
 export default function DevelopmentTeamPage() {
-  const [level, setLevel] = useState("All");
-  const shown = developers.filter((member) => level === "All" || member.position === level);
-
   return (
     <TeamPage
       heading="Development team"
-      intro="The students who build EduAI. Open a profile to see what each person worked on."
+      intro="The students who build EduAI, term by term. Open a profile to see what each person worked on."
       otherPage={{ to: "/team/research", label: "Meet the research team" }}
-      filter={
-        <SegmentedControl
-          ariaLabel="Filter by level"
-          options={LEVELS}
-          value={level}
-          onValueChange={setLevel}
-          className="max-w-full flex-wrap"
-        />
-      }
     >
-      {shown.map((member) => (
-        <TeamMemberCard key={member.id} member={member} />
+      {groups.map((group) => (
+        <section key={group.heading} className="mb-12">
+          <h2 className="mb-5 text-xl font-semibold text-foreground">{group.heading}</h2>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {group.cards.map(({ member, role }) => (
+              <TeamMemberCard
+                key={member.id}
+                member={member}
+                role={role}
+                history={history(member)}
+              />
+            ))}
+          </div>
+        </section>
       ))}
     </TeamPage>
   );

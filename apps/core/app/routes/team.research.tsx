@@ -32,9 +32,11 @@ export default function ResearchTeamPage() {
       intro="Students doing research on EduAI, with their topics and faculty supervisors."
       otherPage={{ to: "/team/development", label: "Meet the development team" }}
     >
-      {researchers.map((member) => (
-        <ResearchMemberCard key={member.id} member={member} />
-      ))}
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {researchers.map((member) => (
+          <ResearchMemberCard key={member.id} member={member} />
+        ))}
+      </div>
     </TeamPage>
   );
 }

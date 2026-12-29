@@ -14,28 +14,40 @@ import * as developmentRoute from "~/routes/team.development";
 import * as researchRoute from "~/routes/team.research";
 import { teamMembers } from "~/config/team";
 
-// Display order: lead, assistant project manager, developers, volunteers.
-const DEVELOPMENT = [
-  "Ahab Masud Siddiqui",
-  "Ariq Muldi",
-  "Ribhav Sharma",
-  "Stavan Shah",
-  "Mohamed Gamal Sakr",
-  "Ye Thway Aung",
-  "Syed Saad Ali",
-  "Abdullah Mohsin Naqvi",
-  "Evan Bowness",
-  "Al-Ameen Oludare",
-  "Ronit Buti",
-  "Necmi Kaan Sapoglu",
-  "Leila Saparbek",
-  "Gwantana Kiboigo",
-  "Yibing Wang",
-  "Ehsan Babar",
-  "Kithe Kisia",
-  "Hashir Naimat",
-  "Carter Jeffries",
-];
+// Cards in page order, per group. Someone on two terms has a card in each.
+const TERMS = {
+  "Winter Term 1 (September – December 2026)": [
+    "Ahab Masud Siddiqui",
+    "Al-Ameen Oludare",
+    "Evan Bowness",
+    "Soumil Chhabra",
+    "Hashir Naimat",
+    "Carter Jeffries",
+    "Mathijs Deelen",
+  ],
+  "Winter Term 2 (January – April 2027)": ["Soumil Chhabra"],
+  "Summer Term (May – August 2026)": [
+    "Ariq Muldi",
+    "Ahab Masud Siddiqui",
+    "Ye Thway Aung",
+    "Syed Saad Ali",
+    "Al-Ameen Oludare",
+    "Evan Bowness",
+    "Abdullah Mohsin Naqvi",
+    "Stavan Shah",
+    "Gwantana Kiboigo",
+    "Yibing Wang",
+    "Ehsan Babar",
+  ],
+  "Earlier team members": [
+    "Ronit Buti",
+    "Necmi Kaan Sapoglu",
+    "Ribhav Sharma",
+    "Leila Saparbek",
+    "Mohamed Gamal Sakr",
+    "Kithe Kisia",
+  ],
+};
 const RESEARCH = ["Ahab Masud Siddiqui", "Syed Saad Ali", "Stavan Shah", "Ariq Muldi"];
 
 function renderPage(Page: () => React.ReactNode) {
@@ -70,7 +82,7 @@ describe("team data", () => {
         m.codeSnippet,
       ]);
     expect(createHash("sha256").update(JSON.stringify(rows)).digest("hex")).toBe(
-      "d992517edf22bee0054bf62a1721d0e838a3bcad064d21365934b6a094eb6c80",
+      "c53ff881e531d7671776a208648e863b48872b70bc86577ca2d8b7e6be7b0855",
     );
   });
 
@@ -98,32 +110,44 @@ describe("team data", () => {
 });
 
 describe("/team/development", () => {
-  it("lists exactly the development team", () => {
+  it("lists each term's lead first, then its developers, and nobody is dropped", () => {
     renderPage(developmentRoute.default);
     expect(screen.getByRole("heading", { level: 1, name: "Development team" })).toBeInTheDocument();
-    expect(rosterNames()).toEqual(DEVELOPMENT);
+    const groups = screen.getAllByRole("heading", { level: 2 }).map((h) => [
+      h.textContent,
+      within(h.parentElement!)
+        .getAllByRole("heading", { level: 3 })
+        .map((n) => n.textContent),
+    ]);
+    expect(groups).toEqual(Object.entries(TERMS));
     expect(screen.getByRole("link", { name: /Meet the research team/ })).toHaveAttribute(
       "href",
       "/team/research",
     );
   });
 
-  it("filters the roster to one level and back", () => {
+  it("shows every dated role in a profile and links to the research page", () => {
     renderPage(developmentRoute.default);
-    fireEvent.click(screen.getByRole("radio", { name: "Project Leads" }));
-    expect(rosterNames()).toEqual(["Ahab Masud Siddiqui", "Ariq Muldi", "Ribhav Sharma"]);
-    fireEvent.click(screen.getByRole("radio", { name: "Assistant Project Managers" }));
-    expect(rosterNames()).toEqual(["Stavan Shah", "Mohamed Gamal Sakr"]);
-    fireEvent.click(screen.getByRole("radio", { name: "All" }));
-    expect(rosterNames()).toEqual(DEVELOPMENT);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "View profile: Ahab Masud Siddiqui" })[0],
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Project Manager, September – December 2026")).toBeInTheDocument();
+    expect(dialog.getByText("Developer, May – August 2026")).toBeInTheDocument();
+    expect(dialog.getByRole("link", { name: "See their research profile" })).toHaveAttribute(
+      "href",
+      "/team/research",
+    );
   });
 
-  it("links a dual member's profile to their research page", () => {
+  it("leaves empty sections off a profile that has not been written yet", () => {
     renderPage(developmentRoute.default);
-    fireEvent.click(screen.getByRole("button", { name: "View profile: Syed Saad Ali" }));
-    expect(
-      within(screen.getByRole("dialog")).getByRole("link", { name: "See their research profile" }),
-    ).toHaveAttribute("href", "/team/research");
+    fireEvent.click(screen.getByRole("button", { name: "View profile: Mathijs Deelen" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Volunteer Developer, September – December 2026")).toBeInTheDocument();
+    for (const title of ["Contribution", "Tech stack", "Signature line"]) {
+      expect(dialog.queryByText(title)).not.toBeInTheDocument();
+    }
   });
 });
 

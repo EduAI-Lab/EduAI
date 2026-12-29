@@ -9,39 +9,55 @@ import type { TeamMember } from "~/config/team";
 
 export interface TeamMemberCardProps {
   member: TeamMember;
+  /** Role for the term the card is listed under; defaults to the member's position. */
+  role?: string;
+  /** Dated roles for the profile, one line per term. */
+  history?: string[];
 }
 
-export function TeamMemberCard({ member }: TeamMemberCardProps) {
+export function TeamMemberCard({
+  member,
+  role = member.position,
+  history = [role],
+}: TeamMemberCardProps) {
   return (
     <MemberCardShell
       member={member}
-      tag={member.position}
+      tag={role}
       subtitle={member.title}
-      headings={[member.title, member.position]}
+      headings={[member.title, ...(history.length ? history : [role])].filter(Boolean)}
     >
-      <p className="text-sm leading-relaxed text-muted-foreground">{member.biography}</p>
+      {member.biography ? (
+        <p className="text-sm leading-relaxed text-muted-foreground">{member.biography}</p>
+      ) : null}
 
-      <ProfileSection icon={<IconBriefcase className="h-4 w-4" />} title="Contribution">
-        <p className="text-sm leading-relaxed text-muted-foreground">{member.contribution}</p>
-      </ProfileSection>
+      {member.contribution ? (
+        <ProfileSection icon={<IconBriefcase className="h-4 w-4" />} title="Contribution">
+          <p className="text-sm leading-relaxed text-muted-foreground">{member.contribution}</p>
+        </ProfileSection>
+      ) : null}
 
-      <ProfileSection icon={<IconTools className="h-4 w-4" />} title="Tech stack">
-        <div className="flex flex-wrap gap-1.5">
-          {member.techStack.map((tech) => (
-            <Badge key={tech} variant="outline">
-              {tech}
-            </Badge>
-          ))}
-        </div>
-      </ProfileSection>
+      {member.techStack.length > 0 ? (
+        <ProfileSection icon={<IconTools className="h-4 w-4" />} title="Tech stack">
+          <div className="flex flex-wrap gap-1.5">
+            {member.techStack.map((tech) => (
+              <Badge key={tech} variant="outline">
+                {tech}
+              </Badge>
+            ))}
+          </div>
+        </ProfileSection>
+      ) : null}
 
-      <ProfileSection icon={<IconSparkles className="h-4 w-4" />} title="Signature line">
-        <pre className="overflow-x-auto rounded-[var(--radius-md)] border border-border bg-muted px-3 py-2">
-          <code className="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
-            {member.codeSnippet}
-          </code>
-        </pre>
-      </ProfileSection>
+      {member.codeSnippet ? (
+        <ProfileSection icon={<IconSparkles className="h-4 w-4" />} title="Signature line">
+          <pre className="overflow-x-auto rounded-[var(--radius-md)] border border-border bg-muted px-3 py-2">
+            <code className="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
+              {member.codeSnippet}
+            </code>
+          </pre>
+        </ProfileSection>
+      ) : null}
 
       {member.research ? (
         <OtherProfileLink to="/team/research" label="See their research profile" />
