@@ -117,6 +117,23 @@ test("phase two contracts constrain credentials and role drafts", () => {
     }),
     true,
   );
+  const directional = {
+    revision: 4,
+    scopes: ["openapi:read"],
+    identity_policy: "OPTIONAL",
+    privileged: false,
+    eduai_to_extension: "OPTIONAL",
+    extension_to_eduai: "PSEUDONYMOUS_ONLY",
+  };
+  assert.equal(check("RegistryRoleDraft", directional), true);
+  assert.equal(
+    check("RegistryRoleDraft", { ...directional, extension_to_eduai: "UNKNOWN" }),
+    false,
+  );
+  assert.equal(
+    check("RegistryRoleDraft", { ...directional, profile: { display_name: "private" } }),
+    false,
+  );
   assert.equal(check("RegistryRoleDraft", { revision: 2, scopes: [] }), false);
   for (const path of [
     "/registry/{extensionId}/roles/{roleId}",

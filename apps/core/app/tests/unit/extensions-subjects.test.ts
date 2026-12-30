@@ -22,7 +22,9 @@ vi.mock("~/lib/extensions-v1/registry/policy", () => ({
     login_mode: "BOTH",
     identity_policy: "OPTIONAL",
     issuer: "https://issuer.example",
-    roles: { student: { identity_policy: "OPTIONAL" } },
+    roles: {
+      student: { identity_policy: "OPTIONAL", resource_ids: ["resource"], scopes: ["scope"] },
+    },
   }),
 }));
 
@@ -70,13 +72,17 @@ function fixture() {
     createdAt: now,
   };
   const tx = {
+    $queryRaw: async () => [{ id: "locked" }],
     session: { findFirst: async () => session },
     extensionRegistryRevision: {
       findUnique: async () => ({
+        status: "APPROVED",
         policy: {
           login_mode: "BOTH",
           identity_policy: "OPTIONAL",
-          roles: { student: { identity_policy: "OPTIONAL" } },
+          roles: {
+            student: { identity_policy: "OPTIONAL", resource_ids: ["resource"], scopes: ["scope"] },
+          },
           issuer: "https://issuer.example",
         },
       }),
@@ -107,8 +113,11 @@ function fixture() {
         rows.push(row);
         return row;
       },
-      findUnique: async ({ where }: { where: { extensionId_coreUserId: Partial<Row> } }) =>
-        find(where.extensionId_coreUserId) ?? null,
+      findUnique: async ({
+        where,
+      }: {
+        where: { extensionId_coreUserId?: Partial<Row>; id?: string };
+      }) => find(where.extensionId_coreUserId ?? { id: where.id }) ?? null,
       findFirst: async ({ where }: { where: Partial<Row> }) => find(where) ?? null,
       delete: async ({ where }: { where: { id: string } }) => {
         rows.splice(

@@ -1628,6 +1628,8 @@ model ExtensionRegistryRevision {
   decidedAt   DateTime?
   createdAt   DateTime          @default(now())
   extension   ExtensionRegistry @relation(fields: [extensionId], references: [id], onDelete: Restrict)
+  consents ExtensionConsent[]
+  consentAudits ExtensionConsentAudit[]
   callbacks   ExtensionRegistryCallback[]
   keys        ExtensionKey[]
 
@@ -1684,6 +1686,9 @@ model ExtensionSubject {
   createdAt   DateTime @default(now())
 
   @@unique([extensionId, id])
+  consents ExtensionConsent[]
+  consentAudits ExtensionConsentAudit[]
+
   @@unique([extensionId, issuer, externalRef])
   @@unique([extensionId, coreUserId])
   @@map("extension_subject")
@@ -1726,4 +1731,43 @@ model ExtensionGrant {
   @@index([extensionId, sourceSession])
   @@index([expiresAt])
   @@map("extension_grant")
+}
+
+/// User disclosure choices are scoped to an approved policy, role and direction.
+model ExtensionConsent {
+  extensionId String
+  actorId     String
+  roleId      String
+  direction   String
+  revision    Int
+  /// Only optional field names are stored; an empty list withholds them.
+  fields      String[]
+  version     Int      @default(1)
+  withdrawnAt DateTime?
+  updatedAt   DateTime @updatedAt
+
+  subject ExtensionSubject @relation(fields: [extensionId, actorId], references: [extensionId, id], onDelete: Restrict)
+  policy ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict)
+
+  @@id([extensionId, actorId, roleId, direction, revision])
+  @@map("extension_consent")
+}
+
+/// Append-only consent decisions contain opaque references and no profile values.
+model ExtensionConsentAudit {
+  id          String   @id @default(cuid())
+  extensionId String
+  actorId     String
+  roleId      String
+  direction   String
+  revision    Int
+  version     Int
+  action      String
+  createdAt   DateTime @default(now())
+
+  subject ExtensionSubject @relation(fields: [extensionId, actorId], references: [extensionId, id], onDelete: Restrict)
+  policy ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict)
+
+  @@index([extensionId, actorId, createdAt])
+  @@map("extension_consent_audit")
 }

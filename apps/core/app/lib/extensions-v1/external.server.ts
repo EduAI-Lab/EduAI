@@ -6,6 +6,8 @@ import { createGrant } from "./login.server";
 import { resolveExternalSubject } from "./subjects.server";
 import type { verifyKey } from "./keys.server";
 import { validatePolicy } from "./registry/policy";
+import { projectProfile, disclosurePolicy, DisclosureError } from "./disclosure";
+import { editExtensionConsent, lockExtensionConsentSubject } from "./consent.server";
 
 type Key = NonNullable<Awaited<ReturnType<typeof verifyKey>>>;
 type Tx = Prisma.TransactionClient;
@@ -16,6 +18,8 @@ export type ExternalTrust = {
   issuer: string;
   audience: string;
   keys: Readonly<Record<string, { algorithm: "RS256" | "EdDSA"; publicKey: KeyObject }>>;
+  /** Receiver and purpose approval from server configuration. Missing approval denies sharing. */
+  inboundDisclosure?: { recipientFields: readonly string[]; purposeFields: readonly string[] };
 };
 
 /** Return trust only for currently approved external login modes. Authorization must recheck
@@ -64,6 +68,11 @@ function hash(...parts: string[]) {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
+/** Serialize logout with exchange for the same issuer session, including first use. */
+async function lockSourceSession(tx: Tx, sourceSession: string) {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${sourceSession}, 0))`;
+}
+
 const identifier = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
 const contextSchema = z
   .object({
@@ -86,6 +95,12 @@ const assertionSchema = z
     sub: identifier,
     nonce: identifier,
     auth_time: z.number().int().nonnegative(),
+    share_profile: z.boolean().optional(),
+    consent_version: z.number().int().nonnegative().optional(),
+    profile: z
+      .object({ display_name: z.string().trim().min(1).max(120).optional() })
+      .strict()
+      .optional(),
   })
   .strict();
 const logoutSchema = z.object(common).strict();
@@ -241,6 +256,13 @@ export function createExternalLoginService(
           const parsed = assertionSchema.safeParse(verified);
           if (!parsed.success || parsed.data.nonce !== nonce) return reject();
           const claims = parsed.data;
+          // A profile requires an explicit signed choice and a current consent fence.
+          if (
+            (claims.share_profile === undefined) !== (claims.consent_version === undefined) ||
+            (claims.profile !== undefined && !claims.share_profile) ||
+            (claims.share_profile === true && !claims.profile?.display_name)
+          )
+            return reject();
           const digest = hash("external-nonce", nonce);
           const proof = await tx.extensionProof.findUnique({ where: { digest } });
           if (
@@ -278,6 +300,7 @@ export function createExternalLoginService(
             trust.issuer,
             claims.sid,
           );
+          await lockSourceSession(tx, sourceSession);
           // A logout can precede exchange of an otherwise valid signed assertion.
           if (await tx.extensionProof.findUnique({ where: { digest: sourceSession } }))
             return reject();
@@ -305,6 +328,61 @@ export function createExternalLoginService(
           });
           if (subject.blocked) return reject();
           const context = { roleId, resourceId, scopes };
+          const revision = await tx.extensionRegistryRevision.findUnique({
+            where: {
+              extensionId_revision: { extensionId: key.extension_id, revision: key.revision },
+            },
+          });
+          if (!revision || revision.status !== "APPROVED") return reject();
+          const policy = validatePolicy(revision.policy);
+          const role = Object.hasOwn(policy.roles, roleId) ? policy.roles[roleId] : undefined;
+          if (!role || ((role.privileged || roleId === "admin") && !subject.coreUserId))
+            return reject("invalid_scope");
+          const locked = await lockExtensionConsentSubject(tx, {
+            extensionId: key.extension_id,
+            actorId: subject.id,
+          });
+          if (
+            !locked ||
+            (claims.consent_version !== undefined &&
+              claims.consent_version !== locked.consentVersion)
+          )
+            return reject();
+          const direction = "extension_to_eduai" as const;
+          const mode = disclosurePolicy(policy, roleId, direction);
+          const fields = claims.share_profile ? Object.keys(claims.profile ?? {}) : [];
+          if (mode === "PSEUDONYMOUS_ONLY" && (claims.share_profile || claims.profile))
+            throw new DisclosureError("disclosure_denied");
+          // Project before writing anything. Strict signed schemas reject nested or unsolicited fields.
+          const projected = projectProfile({
+            policy,
+            roleId,
+            direction,
+            subject: subject.id,
+            verified: true,
+            consentFields: fields,
+            recipientFields: trust.inboundDisclosure?.recipientFields ?? [],
+            purposeFields: trust.inboundDisclosure?.purposeFields ?? [],
+            profile: claims.profile ?? {},
+            requestedFields: fields,
+          });
+          if (fields.some((field) => field !== "display_name" || !projected.display_name))
+            throw new DisclosureError("disclosure_denied");
+          if (claims.share_profile !== undefined) {
+            await editExtensionConsent(tx, {
+              extensionId: key.extension_id,
+              actorId: subject.id,
+              roleId,
+              direction,
+              revision: key.revision,
+              expectedVersion: locked.consentVersion,
+              fields,
+            });
+          }
+          const current = await tx.extensionSubject.findFirst({
+            where: { id: subject.id, extensionId: key.extension_id, blocked: false },
+          });
+          if (!current) return reject();
           if (!(await deps.authorize(tx, key, subject.id, context))) return reject("invalid_scope");
           const grant = await createGrant(
             tx,
@@ -314,7 +392,7 @@ export function createExternalLoginService(
               keyId: key.key_id,
               revision: key.revision,
               credentialEpoch: key.credential_epoch,
-              consentVersion: subject.consentVersion,
+              consentVersion: current.consentVersion,
               ...context,
               sourceSession,
             },
@@ -339,6 +417,7 @@ export function createExternalLoginService(
       return authenticated(credentials, async (tx, key, trust, now) => {
         const claims = verifyExternalAssertion(assertion, trust, "logout", now);
         const sourceSession = hash("external-session", key.extension_id, trust.issuer, claims.sid);
+        await lockSourceSession(tx, sourceSession);
         // Keep a tombstone so an outstanding assertion cannot recreate a logged-out session.
         await tx.extensionProof.upsert({
           where: { digest: sourceSession },

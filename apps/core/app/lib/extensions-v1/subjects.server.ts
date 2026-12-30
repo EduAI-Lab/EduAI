@@ -6,6 +6,8 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { currentKey } from "./keys.server";
 import { validatePolicy } from "./registry/policy";
+import { disclosurePolicy } from "./disclosure";
+import { lockExtensionConsentSubject } from "./consent.server";
 
 type Tx = Prisma.TransactionClient;
 
@@ -83,7 +85,11 @@ async function linkEvidence(tx: Tx, input: VerifiedLink, now: Date) {
   if (!extensionId || !coreSessionId || !/^[a-f0-9]{64}$/.test(externalGrantDigest))
     fail("invalid_grant");
   const session = await tx.session.findFirst({
-    where: { id: coreSessionId, expiresAt: { gt: now }, user: { isActive: true } },
+    where: {
+      id: coreSessionId,
+      expiresAt: { gt: now },
+      user: { isActive: true, isTestStudent: false },
+    },
     select: { userId: true, createdAt: true },
   });
   const grant = await tx.extensionGrant.findUnique({ where: { digest: externalGrantDigest } });
@@ -111,18 +117,22 @@ async function linkEvidence(tx: Tx, input: VerifiedLink, now: Date) {
   const revision = await tx.extensionRegistryRevision.findUnique({
     where: { extensionId_revision: { extensionId, revision: grant.revision } },
   });
-  if (!revision) fail("invalid_grant");
+  if (!revision || revision.status !== "APPROVED") fail("invalid_grant");
   const policy = validatePolicy(revision.policy);
   const role = policy.roles[grant.roleId];
   if (
     policy.login_mode !== "BOTH" ||
     policy.identity_policy === "PSEUDONYMOUS_ONLY" ||
     !role ||
-    role.identity_policy === "PSEUDONYMOUS_ONLY"
+    disclosurePolicy(policy, grant.roleId, "eduai_to_extension") === "PSEUDONYMOUS_ONLY" ||
+    disclosurePolicy(policy, grant.roleId, "extension_to_eduai") === "PSEUDONYMOUS_ONLY"
   )
     fail("disclosure_denied");
   if (
     !key.resource_ids.includes(grant.resourceId) ||
+    !role.resource_ids.includes(grant.resourceId) ||
+    !grant.scopes.length ||
+    grant.scopes.some((scope) => !role.scopes.includes(scope)) ||
     grant.scopes.some((scope) => !key.scopes.includes(scope))
   )
     fail("invalid_grant");
@@ -131,6 +141,7 @@ async function linkEvidence(tx: Tx, input: VerifiedLink, now: Date) {
   });
   if (!subject?.issuer || !subject.externalRef || subject.consentVersion !== grant.consentVersion)
     fail("invalid_grant");
+  await lockExtensionConsentSubject(tx, { extensionId, actorId: grant.actorId });
   const binding = createHash("sha256")
     .update(
       JSON.stringify([extensionId, coreSessionId, externalGrantDigest, session.userId, subject.id]),

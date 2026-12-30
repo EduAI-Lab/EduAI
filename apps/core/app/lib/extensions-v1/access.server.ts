@@ -1,5 +1,7 @@
 /** Common server-side login gate. Neither a role name nor a verified identity alone grants access. */
 import type { Prisma } from "@prisma/client";
+import { disclosurePolicy } from "./disclosure";
+import { editExtensionConsent, readExtensionConsent } from "./consent.server";
 import type { CurrentKey } from "./keys.server";
 import type { ConsentGuard, GrantGuard } from "./login.server";
 import { validatePolicy, type RegistryPolicy } from "./registry/policy";
@@ -73,19 +75,37 @@ export function createLoginGuard(authorize: LoginAuthorization) {
       });
       if (!user?.isActive || user.isTestStudent) return false;
     }
-    if (
-      facts.shareProfile &&
-      (policy.identity_policy === "PSEUDONYMOUS_ONLY" ||
-        role.identity_policy === "PSEUDONYMOUS_ONLY")
-    )
-      return false;
-    if (facts.shareProfile === false && role.identity_policy === "REQUIRED") return false;
-    return authorize(tx, {
+    const direction = facts.provider === "EDUAI" ? "eduai_to_extension" : "extension_to_eduai";
+    const requirement = disclosurePolicy(policy, facts.roleId, direction);
+    const consentKey = {
+      extensionId: app.id,
+      actorId: facts.actorId,
+      roleId: facts.roleId,
+      revision: facts.revision,
+      direction,
+    } as const;
+    if (facts.shareProfile && requirement === "PSEUDONYMOUS_ONLY") return false;
+    if (facts.shareProfile === false && requirement === "REQUIRED") return false;
+    // Never persist a consent decision for a denied role or resource. Only
+    // Core confirmation carries an outbound choice. A token cannot grant one.
+    const authorized = await authorize(tx, {
       ...facts,
       accountId: subject.coreUserId,
       policy,
       currentConsentVersion: subject.consentVersion,
     });
+    if (!authorized) return false;
+    if (facts.provider === "EDUAI" && facts.shareProfile !== undefined) {
+      if (facts.consentVersion === undefined) return false;
+      await editExtensionConsent(tx, {
+        ...consentKey,
+        expectedVersion: facts.consentVersion,
+        fields: facts.shareProfile ? ["display_name"] : [],
+      });
+    }
+    if (requirement !== "REQUIRED") return true;
+    const current = await readExtensionConsent(tx, consentKey);
+    return current?.fields.includes("display_name") === true;
   }
   const consent: ConsentGuard = (tx, input) =>
     check(tx, {

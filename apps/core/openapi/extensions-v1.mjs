@@ -117,6 +117,23 @@ const keyViewFields = {
   previous_key_id: nullable(string),
   display_prefix: string,
 };
+// Legacy approved revisions can omit the directional overrides. The policy
+// service derives both values from the role default when reading them.
+const roleDisclosure = {
+  privileged: {
+    type: "boolean",
+    description:
+      "Privileged roles require identity in both directions. Admin is always privileged.",
+  },
+  eduai_to_extension: {
+    enum: vocabulary("identityPolicies"),
+    description: "Outbound disclosure within the application ceiling.",
+  },
+  extension_to_eduai: {
+    enum: vocabulary("identityPolicies"),
+    description: "Inbound disclosure within the application ceiling.",
+  },
+};
 const schemas = {
   RegistryQuota: object({
     requests_per_minute: quotaInteger,
@@ -168,13 +185,18 @@ const schemas = {
     owner_id: string,
     candidate_status: nullable({ enum: ["DRAFT", "PENDING", "REJECTED"] }),
   }),
-  RegistryRolePolicy: object({
-    scopes: { ...strings, items: { enum: vocabulary("extensionScopes") } },
-    resource_ids: strings,
-    identity_policy: { enum: vocabulary("identityPolicies") },
-  }),
+  RegistryRolePolicy: object(
+    {
+      ...roleDisclosure,
+      scopes: { ...strings, items: { enum: vocabulary("extensionScopes") } },
+      resource_ids: strings,
+      identity_policy: { enum: vocabulary("identityPolicies") },
+    },
+    ["scopes", "resource_ids", "identity_policy"],
+  ),
   RegistryRoleDraft: object(
     {
+      ...roleDisclosure,
       revision: integer,
       scopes: { ...strings, items: { enum: vocabulary("extensionScopes") } },
       resource_ids: strings,
@@ -396,7 +418,7 @@ export function privateSpec() {
   }
   return {
     openapi: "3.1.0",
-    info: { title: "EduAI extension management API", version: "1.0.0" },
+    info: { title: "EduAI extension management API", version: "1.1.0" },
     servers: [{ url: "/api/extensions/v1" }],
     paths,
     components: {

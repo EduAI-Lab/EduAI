@@ -15,6 +15,9 @@ export const rolePolicySchema = z
     scopes: roleValues,
     resource_ids: roleValues,
     identity_policy: z.enum(identityPolicies),
+    privileged: z.boolean().optional(),
+    eduai_to_extension: z.enum(identityPolicies).optional(),
+    extension_to_eduai: z.enum(identityPolicies).optional(),
   })
   .strict();
 

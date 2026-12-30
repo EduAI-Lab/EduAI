@@ -27,11 +27,15 @@ const claims = {
   auth_time: seconds,
 };
 
-type JwtFields = Record<string, string | number | undefined>;
+type JwtFields = Partial<typeof claims> & {
+  profile?: unknown;
+  share_profile?: boolean | string;
+  consent_version?: number;
+};
 
 function signed(
   payload: JwtFields,
-  header: JwtFields = { alg: "EdDSA", kid: "pinned", typ: "external-login+jwt" },
+  header: Record<string, string> = { alg: "EdDSA", kid: "pinned", typ: "external-login+jwt" },
   wrongKey = false,
 ) {
   const encoded = [header, payload]
@@ -82,5 +86,21 @@ describe("external assertion verification", () => {
     const token = signed(logout, { alg: "EdDSA", kid: "pinned", typ: "external-logout+jwt" });
     expect(verifyExternalAssertion(token, trust, "logout", now)).toEqual(logout);
     expect(() => verifyExternalAssertion(token, trust, "login", now)).toThrow("invalid_grant");
+  });
+
+  it("accepts typed signed profile claims and rejects nested or unexpected fields", () => {
+    const profile = { display_name: "Alex" };
+    const shared = { ...claims, share_profile: true, consent_version: 0, profile };
+    expect(verifyExternalAssertion(signed(shared), trust, "login", now)).toEqual(shared);
+    for (const invalid of [
+      { ...shared, profile: { ...profile, email: "alex@example.org" } },
+      { ...shared, profile: { display_name: { value: "Alex" } } },
+      { ...shared, share_profile: "true" },
+      { ...shared, consent_version: -1 },
+    ]) {
+      expect(() => verifyExternalAssertion(signed(invalid), trust, "login", now)).toThrow(
+        "invalid_grant",
+      );
+    }
   });
 });

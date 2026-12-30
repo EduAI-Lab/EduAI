@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "EduAI extension management API",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "servers": [
     {
@@ -3565,6 +3565,26 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "privileged": {
+            "type": "boolean",
+            "description": "Privileged roles require identity in both directions. Admin is always privileged."
+          },
+          "eduai_to_extension": {
+            "enum": [
+              "REQUIRED",
+              "OPTIONAL",
+              "PSEUDONYMOUS_ONLY"
+            ],
+            "description": "Outbound disclosure within the application ceiling."
+          },
+          "extension_to_eduai": {
+            "enum": [
+              "REQUIRED",
+              "OPTIONAL",
+              "PSEUDONYMOUS_ONLY"
+            ],
+            "description": "Inbound disclosure within the application ceiling."
+          },
           "scopes": {
             "type": "array",
             "items": {
@@ -3604,6 +3624,26 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "privileged": {
+            "type": "boolean",
+            "description": "Privileged roles require identity in both directions. Admin is always privileged."
+          },
+          "eduai_to_extension": {
+            "enum": [
+              "REQUIRED",
+              "OPTIONAL",
+              "PSEUDONYMOUS_ONLY"
+            ],
+            "description": "Outbound disclosure within the application ceiling."
+          },
+          "extension_to_eduai": {
+            "enum": [
+              "REQUIRED",
+              "OPTIONAL",
+              "PSEUDONYMOUS_ONLY"
+            ],
+            "description": "Inbound disclosure within the application ceiling."
+          },
           "revision": {
             "type": "integer",
             "minimum": 1,

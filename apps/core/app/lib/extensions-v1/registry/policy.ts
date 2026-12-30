@@ -77,13 +77,21 @@ export function validateRole(id: string, role: RolePolicy, policy: RegistryPolic
   if (!roleIdSchema.safeParse(id).success) throw new RegistryError("invalid_policy", 422);
   if (role.scopes.some((scope) => !extensionScopes.some((known) => known === scope)))
     throw new RegistryError("unknown_scope", 422);
+  const outbound = role.eduai_to_extension ?? role.identity_policy;
+  const inbound = role.extension_to_eduai ?? role.identity_policy;
+  const privileged = id === "admin" || role.privileged === true;
+  // Application policy bounds both directions, including roles with explicit overrides.
+  const withinCeiling = (value: RolePolicy["identity_policy"]) =>
+    policy.identity_policy === "OPTIONAL" || value === policy.identity_policy;
   if (
     new Set(role.scopes).size !== role.scopes.length ||
     new Set(role.resource_ids).size !== role.resource_ids.length ||
     role.scopes.some((scope) => !policy.scopes.some((allowed) => allowed === scope)) ||
     role.resource_ids.some((resource) => !policy.resource_ids.includes(resource)) ||
-    (id === "admin" && role.identity_policy !== "REQUIRED") ||
-    (policy.identity_policy === "PSEUDONYMOUS_ONLY" && role.identity_policy === "REQUIRED")
+    (id === "admin" && role.privileged === false) ||
+    (privileged &&
+      (role.identity_policy !== "REQUIRED" || outbound !== "REQUIRED" || inbound !== "REQUIRED")) ||
+    ![role.identity_policy, outbound, inbound].every(withinCeiling)
   )
     throw new RegistryError("invalid_policy", 422);
 }
@@ -129,6 +137,12 @@ export function validatePolicy(
   ) {
     throw new RegistryError("invalid_policy", 422);
   }
-  for (const [id, role] of Object.entries(policy.roles)) validateRole(id, role, policy);
+  for (const [id, role] of Object.entries(policy.roles)) {
+    validateRole(id, role, policy);
+    // Normalize old revisions without granting privilege to ordinary roles.
+    role.privileged = id === "admin" || role.privileged === true;
+    role.eduai_to_extension ??= role.identity_policy;
+    role.extension_to_eduai ??= role.identity_policy;
+  }
   return policy;
 }

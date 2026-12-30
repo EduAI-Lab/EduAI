@@ -7,6 +7,7 @@ import { auth } from "~/lib/auth/server";
 import { currentKey, verifyKey } from "./keys.server";
 import { matchesRegisteredUrl, validatePolicy } from "./registry/policy";
 import { resolveCoreSubject } from "./subjects.server";
+import { lockExtensionConsentSubject } from "./consent.server";
 
 type Tx = Prisma.TransactionClient;
 export class LoginError extends Error {
@@ -106,14 +107,17 @@ export async function validateGrant(
   guard: GrantGuard,
   db: PrismaClient = prisma,
 ) {
+  return db.$transaction((tx) => validateGrantInTx(tx, token, keyId, guard));
+}
+
+/** Validate and use a grant within the caller's transaction. */
+export async function validateGrantInTx(tx: Tx, token: string, keyId: string, guard: GrantGuard) {
   if (!opaque.test(token)) return null;
-  return db.$transaction(async (tx) => {
-    const row = await tx.extensionGrant.findUnique({ where: { digest: digest(token) } });
-    const now = new Date();
-    if (!row || row.keyId !== keyId || row.revokedAt || row.expiresAt <= now) return null;
-    if (!(await permitted(tx, row, guard, now))) return null;
-    return row;
-  });
+  const row = await tx.extensionGrant.findUnique({ where: { digest: digest(token) } });
+  const now = new Date();
+  if (!row || row.keyId !== keyId || row.revokedAt || row.expiresAt <= now) return null;
+  if (!(await permitted(tx, row, guard, now))) return null;
+  return row;
 }
 
 /** Revocation is idempotent and never reveals ownership of another key's token. */
@@ -142,10 +146,10 @@ const continuationSchema = authorizationSchema.extend({
 const consentSchema = continuationSchema.extend({
   sessionId: z.string(),
   coreUserId: z.string(),
+  consentVersion: z.number().int().nonnegative(),
 });
 const codeSchema = consentSchema.extend({
   actorId: z.string(),
-  consentVersion: z.number().int().nonnegative(),
   roleId: z.string().min(1).max(100),
   resourceId: z.string().min(1).max(200),
   shareProfile: z.boolean(),
@@ -286,7 +290,17 @@ export async function resumeAuthorization(
       coreUserId: session.coreUserId,
     });
     if (subject.blocked) return fail();
-    const consent = await proof(tx, data.extensionId, "consent", { ...data, ...session }, 300);
+    const consent = await proof(
+      tx,
+      data.extensionId,
+      "consent",
+      {
+        ...data,
+        ...session,
+        consentVersion: subject.consentVersion,
+      },
+      300,
+    );
     return { consent, extensionId: data.extensionId, scopes: data.scopes };
   });
 }
@@ -323,6 +337,11 @@ export async function confirmAuthorization(
       coreUserId: session.coreUserId,
     });
     if (subject.blocked) return fail();
+    const locked = await lockExtensionConsentSubject(tx, {
+      extensionId: data.extensionId,
+      actorId: subject.id,
+    });
+    if (!locked || locked.consentVersion !== data.consentVersion) return fail("consent_changed");
     const selection = parse(codeSchema, {
       ...data,
       actorId: subject.id,
