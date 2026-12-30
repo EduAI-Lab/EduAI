@@ -48,7 +48,31 @@ Static discovery covers the routing patterns currently used in the repository.
 New dynamic registrations require extractor changes and regression tests.
 Coverage verifies operation presence, not runtime authorization or every
 response field. Some service-returned DTOs and nonliteral response expressions
-have broad object schemas, across Core and extension contracts. Core has the largest number of broad schemas; review these against the source before relying on field-level guarantees. Review
-these against handler tests when changing them. The breaking comparison is
+have broad object schemas, across Core and extension contracts. Core has the largest number of broad schemas; review these against the source before relying on field-level guarantees and review them against handler tests when changing them. The breaking comparison is
 conservative and does not detect every JSON Schema incompatibility. Database
 and cross-service behavior still requires the hosted integration suites.
+
+## Ambiguous template warnings
+
+Redocly reports three overlapping template pairs. Their source dispatch and
+identifier roles distinguish the operations. The contract regression test
+checks the exact methods and required path parameter names.
+
+- Core: `GET /api/courses/{courseId}/banks/questions/{questionId}` looks up
+  bank memberships for an external question. The literal `questions` branch
+  precedes the bank lookup in [the router](../../apps/core/app/routes/api/courses.banks.$.ts).
+  `GET/POST /api/courses/{courseId}/banks/{bankId}/questions` lists or adds
+  questions in a bank. The router documents bank IDs as CUIDs.
+- Question Maker: `GET /api/course/{id}/banks/questions/{questionMetadataId}`
+  looks up banks holding a numeric QM question metadata ID.
+  `POST /api/course/{id}/banks/{bankId}/questions` adds the numeric
+  `questionMetadataId` from the body to the selected bank. See
+  [course routes](../../apps/extensions/question-maker/app/backend/src/routes/course.js).
+- Question Maker: `POST /api/questions/{id}/topic-check` checks a question's
+  proposed primary topic without writing. `PUT/DELETE /api/questions/variants/{variantId}`
+  updates or deletes a variant. The literal `variants` segment identifies
+  the variant route. See [questions](../../apps/extensions/question-maker/app/backend/src/routes/questions.js)
+  and [variants](../../apps/extensions/question-maker/app/backend/src/routes/variants.js).
+
+The warnings remain visible for review. Changing these paths would affect
+existing clients.

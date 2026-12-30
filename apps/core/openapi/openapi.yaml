@@ -1833,7 +1833,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/BankUpdate"
               }
             }
           }
@@ -2192,26 +2192,16 @@
       "delete": {
         "operationId": "deleteApiCoursesBycourseIdMaterialsBymaterialId",
         "summary": "Remove courses materials",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course material access is scoped to the signed-in user.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
-                }
-              }
-            }
+          "204": {
+            "description": "Material deleted"
           },
           "400": {
             "description": "Invalid request",
@@ -2306,14 +2296,11 @@
       "get": {
         "operationId": "getApiCoursesBycourseIdMaterialsBymaterialId",
         "summary": "Read courses materials",
-        "description": "Access is scoped to course membership, publication and role. Service access is available on supported routes.",
-        "x-audience": "student",
+        "description": "Course material access is scoped to the signed-in user.",
+        "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -2400,14 +2387,11 @@
       "patch": {
         "operationId": "patchApiCoursesBycourseIdMaterialsBymaterialId",
         "summary": "Update courses materials",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course material access is scoped to the signed-in user.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -2416,7 +2400,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "material": {
+                      "$ref": "#/components/schemas/JsonObject"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "material"
+                  ]
                 }
               }
             }
@@ -2515,7 +2511,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/MaterialUpdate"
               }
             }
           }
@@ -2524,14 +2520,11 @@
       "put": {
         "operationId": "putApiCoursesBycourseIdMaterialsBymaterialId",
         "summary": "Replace courses materials",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course material access is scoped to the signed-in user.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -2639,7 +2632,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/MaterialUpdate"
               }
             }
           }
@@ -2650,26 +2643,16 @@
       "delete": {
         "operationId": "deleteApiCoursesBycourseIdTas",
         "summary": "Remove courses tas",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Requires a course staff session and enrollment permissions.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
-                }
-              }
-            }
+          "204": {
+            "description": "TA removed"
           },
           "400": {
             "description": "Invalid request",
@@ -2766,14 +2749,11 @@
       "get": {
         "operationId": "getApiCoursesBycourseIdTas",
         "summary": "Read courses tas",
-        "description": "Access is scoped to course membership, publication and role. Service access is available on supported routes.",
-        "x-audience": "student",
+        "description": "Requires a course staff session and enrollment permissions.",
+        "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -2863,19 +2843,16 @@
       "post": {
         "operationId": "postApiCoursesBycourseIdTas",
         "summary": "Submit courses tas",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Requires a course staff session and enrollment permissions.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
+          "201": {
+            "description": "TA added",
             "content": {
               "application/json": {
                 "schema": {
@@ -4055,7 +4032,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
+                  "$ref": "#/components/schemas/Enrollment"
                 }
               }
             }
@@ -4154,7 +4131,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/EnrollmentUpdate"
               }
             }
           }
@@ -4490,7 +4467,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
+                  "type": "object",
+                  "properties": {
+                    "invitation": {
+                      "$ref": "#/components/schemas/JsonObject"
+                    }
+                  },
+                  "required": [
+                    "invitation"
+                  ]
                 }
               }
             }
@@ -7860,7 +7845,7 @@
       "get": {
         "operationId": "getApiBugreports",
         "summary": "Read bug reports",
-        "description": "Read own reports with mine=true.",
+        "description": "Read the signed-in user's reports. The mine=true query parameter is required.",
         "x-audience": "student",
         "security": [
           {
@@ -7878,10 +7863,67 @@
                     "reports": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/JsonObject"
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "enum": [
+                              "CORE",
+                              "AI_TUTOR",
+                              "QUESTION_MAKER"
+                            ]
+                          },
+                          "status": {
+                            "enum": [
+                              "UNHANDLED",
+                              "IN_PROGRESS",
+                              "RESOLVED"
+                            ]
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "bugType": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "isAnonymous": {
+                            "type": "boolean"
+                          },
+                          "pageUrl": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "source",
+                          "status",
+                          "description",
+                          "isAnonymous",
+                          "createdAt",
+                          "updatedAt"
+                        ]
                       }
                     }
-                  }
+                  },
+                  "required": [
+                    "reports"
+                  ]
                 }
               }
             }
@@ -7936,23 +7978,34 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "mine",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "true"
+            }
+          }
+        ]
       },
       "post": {
         "operationId": "postApiBugreports",
         "summary": "Submit bug reports",
-        "description": "Service or resource-scoped authorization applies.",
+        "description": "Browser reports use the session identity. AI_TUTOR and QUESTION_MAKER reports require the service bearer key.",
         "x-audience": "application",
         "security": [
           {
-            "service": []
+            "session": []
           },
           {
-            "session": []
+            "service": []
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful response",
             "content": {
               "application/json": {
@@ -7960,8 +8013,7 @@
                   "type": "object",
                   "properties": {
                     "id": {
-                      "type": "string",
-                      "minLength": 1
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -10012,7 +10064,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/BankInput"
               }
             }
           }
@@ -10148,7 +10200,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "questions": {
+                    "memberships": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/JsonObject"
@@ -10156,7 +10208,7 @@
                     }
                   },
                   "required": [
-                    "questions"
+                    "memberships"
                   ]
                 }
               }
@@ -10350,7 +10402,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/BankMembership"
               }
             }
           }
@@ -10857,14 +10909,11 @@
       "get": {
         "operationId": "getApiCoursesBycourseIdMaterials",
         "summary": "Read courses materials",
-        "description": "Access is scoped to course membership, publication and role. Service access is available on supported routes.",
-        "x-audience": "student",
+        "description": "Course material access is scoped to the signed-in user.",
+        "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -10880,10 +10929,21 @@
                       "items": {
                         "$ref": "#/components/schemas/JsonObject"
                       }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "materials"
+                    "materials",
+                    "nextCursor"
                   ]
                 }
               }
@@ -10954,23 +11014,33 @@
       "post": {
         "operationId": "postApiCoursesBycourseIdMaterials",
         "summary": "Submit courses materials",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course material access is scoped to the signed-in user.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
+          "202": {
+            "description": "Material processing started",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
+                  "type": "object",
+                  "properties": {
+                    "materialId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "status": {
+                      "const": "PROCESSING"
+                    }
+                  },
+                  "required": [
+                    "materialId",
+                    "status"
+                  ]
                 }
               }
             }
@@ -11081,14 +11151,11 @@
       "get": {
         "operationId": "getApiCoursesBycourseIdReembedByjobId",
         "summary": "Read courses re embed",
-        "description": "Access is scoped to course membership, publication and role. Service access is available on supported routes.",
-        "x-audience": "student",
+        "description": "Course material access is scoped to the signed-in user.",
+        "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -11284,14 +11351,11 @@
       "get": {
         "operationId": "getApiCoursesBycourseIdTopicanalysis",
         "summary": "Read courses topic analysis",
-        "description": "Access is scoped to course membership, publication and role. Service access is available on supported routes.",
-        "x-audience": "student",
+        "description": "Course staff session and course permissions required.",
+        "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -11370,14 +11434,11 @@
       "post": {
         "operationId": "postApiCoursesBycourseIdTopicanalysis",
         "summary": "Submit courses topic analysis",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course staff session and course permissions required.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -11386,10 +11447,60 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "jobId"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "succeeded": {
+                          "type": "number"
+                        },
+                        "failed": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "topic": {
+                          "$ref": "#/components/schemas/JsonObject"
+                        }
+                      },
+                      "required": [
+                        "topic"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Analysis started",
+            "content": {
+              "application/json": {
+                "schema": {
                   "type": "object",
                   "properties": {
                     "jobId": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "required": [
@@ -11485,7 +11596,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/TopicAnalysisAction"
               }
             }
           }
@@ -11512,17 +11623,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "enrollments": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/JsonObject"
-                      }
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "enrollments": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Enrollment"
+                          }
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "total": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "enrollments"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "enrollment": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Enrollment"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "enrollment"
+                      ]
                     }
-                  },
-                  "required": [
-                    "enrollments"
                   ]
                 }
               }
@@ -11604,8 +11750,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
+          "201": {
+            "description": "Enrollment created or reactivated",
             "content": {
               "application/json": {
                 "schema": {
@@ -11700,7 +11846,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/EnrollmentCreate"
               }
             }
           }
@@ -12901,7 +13047,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
+                  "type": "object",
+                  "properties": {
+                    "invitation": {
+                      "$ref": "#/components/schemas/JsonObject"
+                    },
+                    "acceptUrl": {
+                      "type": "string"
+                    },
+                    "emailDelivered": {
+                      "type": "boolean"
+                    },
+                    "emailStatus": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -12982,7 +13142,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/InvitationCreate"
               }
             }
           }
@@ -13201,7 +13361,42 @@
                     "models": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/JsonObject"
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "provider": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "supportsTools": {
+                            "type": "boolean"
+                          },
+                          "supportsImages": {
+                            "type": "boolean"
+                          },
+                          "maxTokens": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "requiresApiKey": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "supportsTools",
+                          "supportsImages",
+                          "maxTokens",
+                          "requiresApiKey"
+                        ]
                       }
                     }
                   },
@@ -13248,6 +13443,38 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "RATE_LIMITED"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the rate limit permits another request.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -18212,7 +18439,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "$ref": "#/components/schemas/BankMove"
               }
             }
           }
@@ -18223,23 +18450,33 @@
       "post": {
         "operationId": "postApiCoursesBycourseIdMaterialsBymaterialIdReprocess",
         "summary": "Submit courses materials reprocess",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course material access is scoped to the signed-in user.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
+          "202": {
+            "description": "Material processing started",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
+                  "type": "object",
+                  "properties": {
+                    "materialId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "status": {
+                      "const": "PROCESSING"
+                    }
+                  },
+                  "required": [
+                    "materialId",
+                    "status"
+                  ]
                 }
               }
             }
@@ -18339,14 +18576,11 @@
       "post": {
         "operationId": "postApiCoursesBycourseIdReembed",
         "summary": "Submit courses re embed",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course material access is scoped to the signed-in user.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -18457,14 +18691,11 @@
       "post": {
         "operationId": "postApiCoursesBycourseIdTopicmaterialcontext",
         "summary": "Submit courses topic material context",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course staff session and course permissions required.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -18575,14 +18806,11 @@
       "post": {
         "operationId": "postApiCoursesByidEnrollmentsCsv",
         "summary": "Submit courses enrollments csv",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Requires a course staff session and enrollment permissions.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -18591,7 +18819,31 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JsonObject"
+                  "type": "object",
+                  "properties": {
+                    "courseId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "totalRows": {
+                      "type": "number"
+                    },
+                    "imported": {
+                      "type": "number"
+                    },
+                    "alreadyEnrolled": {
+                      "type": "number"
+                    },
+                    "failed": {
+                      "type": "number"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/JsonObject"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -18680,9 +18932,23 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "text/csv": {
               "schema": {
-                "$ref": "#/components/schemas/JsonObject"
+                "type": "string"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
               }
             }
           }
@@ -19082,14 +19348,11 @@
       "put": {
         "operationId": "putApiCoursesBycourseIdMaterialsBymaterialIdTopics",
         "summary": "Replace courses materials topics",
-        "description": "Course staff or administrator permission is required for management. Self-enrollment follows course policy.",
+        "description": "Course material access is scoped to the signed-in user.",
         "x-audience": "application",
         "security": [
           {
             "session": []
-          },
-          {
-            "service": []
           }
         ],
         "responses": {
@@ -19293,7 +19556,6 @@
             "enum": [
               "STUDENT",
               "INSTRUCTOR",
-              "TA",
               "UNIT_ADMIN",
               "ADMIN"
             ]
@@ -20322,6 +20584,311 @@
         },
         "required": [
           "adhdAssist"
+        ]
+      },
+      "EnrollmentRole": {
+        "enum": [
+          "STUDENT",
+          "TA",
+          "INSTRUCTOR"
+        ]
+      },
+      "Enrollment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "studentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "studentEmail": {
+            "type": "string"
+          },
+          "studentName": {
+            "type": "string"
+          },
+          "studentNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enrolledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/EnrollmentRole"
+          }
+        }
+      },
+      "EnrollmentCreate": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "$ref": "#/components/schemas/EnrollmentRole"
+          }
+        },
+        "required": [
+          "userId",
+          "role"
+        ]
+      },
+      "TopicAnalysisAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "enum": [
+                  "approve",
+                  "dismiss"
+                ]
+              },
+              "topicId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "action",
+              "topicId"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "merge"
+              },
+              "topicId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "intoTopicId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "action",
+              "topicId",
+              "intoTopicId"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "enum": [
+                  "retry",
+                  "suggest"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "enum": [
+                  "approveMany",
+                  "dismissMany"
+                ]
+              },
+              "topicIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "maxItems": 200
+              }
+            },
+            "required": [
+              "action",
+              "topicIds"
+            ]
+          }
+        ]
+      },
+      "EnrollmentUpdate": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/EnrollmentRole"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "BankInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topicIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "BankUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topicIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxItems": 100
+          }
+        }
+      },
+      "BankMembership": {
+        "type": "object",
+        "properties": {
+          "externalQuestionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "externalQuestionId"
+        ]
+      },
+      "BankMove": {
+        "type": "object",
+        "properties": {
+          "targetBankId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "targetBankId"
+        ]
+      },
+      "MaterialUpdate": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "visibleToStudents": {
+            "type": "boolean"
+          },
+          "availableAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "InvitationCreate": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2
+          },
+          "role": {
+            "enum": [
+              "ADMIN",
+              "UNIT_ADMIN",
+              "INSTRUCTOR",
+              "STUDENT"
+            ]
+          },
+          "authorizedUnits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "email",
+          "role"
         ]
       },
       "AdminGrantLimits": {

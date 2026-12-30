@@ -6,7 +6,8 @@
 | --- | --- |
 | [authentication.me.test.js](apps/extensions/ai-tutor/server/tests/unit/authentication.me.test.js) | Checks the live session response against the Tutor contract. |
 | [internal.routes.test.js](apps/extensions/question-maker/app/backend/tests/unit/internal.routes.test.js) | Checks the service-key boundary and deletion receipt against the QM contract. |
-| [contracts.test.mjs](scripts/openapi/contracts.test.mjs) | Verifies public and local audience projections, credential boundaries, external reference rejection and breaking-change detection. |
+| [account-contracts.test.mjs](scripts/openapi/account-contracts.test.mjs) | Checks model authentication and retries, platform roles, and bug-report contracts. |
+| [contracts.test.mjs](scripts/openapi/contracts.test.mjs) | Verifies audience projections, credential boundaries, reference rejection, breaking changes and ambiguous bank/variant route method and parameter semantics. |
 
 ## Table of Contents
 
@@ -1034,6 +1035,7 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`api-disciplines.route.test.ts`](apps/core/app/tests/unit/api-disciplines.route.test.ts) | (#1213) `GET /api/disciplines` delegates entirely to `listDisciplines`. |
 | [`api-health.route.test.ts`](apps/core/app/tests/unit/api-health.route.test.ts) | (#1213) `GET /api/health` liveness probe. |
 | [`openapi-contract.test.ts`](apps/core/app/tests/unit/openapi-contract.test.ts) | Verifies health, profile denial and session validation against the Core OpenAPI contract. |
+| [`course-contracts.test.mjs`](scripts/openapi/course-contracts.test.mjs) | Checks course OpenAPI authentication, actions, statuses and CSV media types. |
 | [`api-chats.route.test.ts`](apps/core/app/tests/unit/api-chats.route.test.ts) | (#1213) `GET /api/chats`: 401 gate, `limit` clamp to 100, `scope` allow-listing, and the catch-all 500 mapping. |
 | [`api-courses-catchall.route.test.ts`](apps/core/app/tests/unit/api-courses-catchall.route.test.ts) | (#1213) `/api/courses/$`: loader delegates to `getCourses`; action rejects non-POST with 405 and logs `COURSE_CREATED` only on a real 201. |
 | [`api-dashboard-stats.route.test.ts`](apps/core/app/tests/unit/api-dashboard-stats.route.test.ts) | (#1213) `GET /api/dashboard/stats`: 401 gate and the ADMIN/UNIT_ADMIN/INSTRUCTOR/STUDENT per-role stat-aggregation branches (including the zero-courses UNIT_ADMIN short-circuit). |

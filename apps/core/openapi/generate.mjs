@@ -1,3 +1,5 @@
+import { applyCourseContracts, defineCourseSchemas } from "./course-contracts.mjs";
+import { applyAccountContracts } from "./account-contracts.mjs";
 import { applyAdminCanvas } from "./admin-canvas.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -247,6 +249,12 @@ function access(method, path) {
     return ["internal", [{ service: [] }], "Service key required."];
   if (path === "/api/bug-reports" && method === "GET")
     return ["student", session, "Read own reports with mine=true."];
+  if (path.endsWith("/topic-analysis") || path.endsWith("/topic-material-context"))
+    return ["application", session, "Course staff session and course permissions required."];
+  if (path.endsWith("/enrollments/csv") || path.endsWith("/tas"))
+    return ["application", session, "Requires a course staff session and enrollment permissions."];
+  if (path.startsWith("/api/courses/") && /\/(materials|re-embed)(\/|$)/.test(path))
+    return ["application", session, "Course material access is scoped to the signed-in user."];
   if (path === "/api/assistive-events" || path.endsWith("/self-enroll"))
     return [
       "student",
@@ -520,6 +528,18 @@ const errorDescriptions = {
   503: "Service unavailable",
   504: "Upstream timeout",
 };
+defineCourseSchemas(schemas, requestSchemas, successSchemas, {
+  obj,
+  ref,
+  arr,
+  nullable,
+  id,
+  str,
+  bool,
+  num,
+  date,
+  rows,
+});
 const paths = {};
 for (const operation of inventory()) {
   const space = operation.indexOf(" ");
@@ -697,7 +717,20 @@ for (const operation of inventory()) {
     };
   (paths[path] ??= {})[method.toLowerCase()] = item;
 }
+applyCourseContracts(paths, {
+  obj,
+  ref,
+  arr,
+  nullable,
+  id,
+  str,
+  bool,
+  num,
+  date,
+  rows,
+});
 applyAdminCanvas(paths, schemas);
+applyAccountContracts(paths, schemas);
 const spec = {
   openapi: "3.1.0",
   info: {

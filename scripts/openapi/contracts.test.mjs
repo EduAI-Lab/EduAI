@@ -116,3 +116,42 @@ test("public projection detects an audience change that removes a published oper
   );
   assert.ok(errors.some((error) => error.includes("GET /api/health: removed operation")));
 });
+
+test("ambiguous route templates retain their distinct methods and parameter roles", () => {
+  const cases = {
+    core: [
+      ["/api/courses/{courseId}/banks/questions/{questionId}", ["get"], ["courseId", "questionId"]],
+      ["/api/courses/{courseId}/banks/{bankId}/questions", ["get", "post"], ["courseId", "bankId"]],
+    ],
+    "question-maker": [
+      [
+        "/api/course/{id}/banks/questions/{questionMetadataId}",
+        ["get"],
+        ["id", "questionMetadataId"],
+      ],
+      ["/api/course/{id}/banks/{bankId}/questions", ["post"], ["id", "bankId"]],
+      ["/api/questions/{id}/topic-check", ["post"], ["id"]],
+      ["/api/questions/variants/{variantId}", ["put", "delete"], ["variantId"]],
+    ],
+  };
+  for (const [serviceId, entries] of Object.entries(cases)) {
+    const doc = readSpec(services.find((service) => service.id === serviceId));
+    for (const [path, methods, names] of entries) {
+      const item = doc.paths[path];
+      assert.ok(item, path);
+      assert.deepEqual(Object.keys(item).toSorted(), methods.toSorted(), path);
+      for (const operation of Object.values(item)) {
+        const params = operation.parameters.filter((p) => p.in === "path");
+        assert.deepEqual(
+          params.map((p) => p.name),
+          names,
+          path,
+        );
+        assert.ok(
+          params.every((p) => p.required && p.schema.type === "string"),
+          path,
+        );
+      }
+    }
+  }
+});
