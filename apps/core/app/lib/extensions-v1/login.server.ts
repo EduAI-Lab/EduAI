@@ -4,6 +4,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import prisma from "~/lib/prisma.server";
 import { auth } from "~/lib/auth/server";
+import { resolveExtensionAssignment } from "./assignment.server";
 import { currentKey, verifyKey } from "./keys.server";
 import { matchesRegisteredUrl, validatePolicy } from "./registry/policy";
 import { resolveCoreSubject } from "./subjects.server";
@@ -22,6 +23,8 @@ function fail(code = "invalid_grant"): never {
 }
 const digest = (value: string) =>
   createHash("sha256").update("extension-login-v1\0").update(value).digest("hex");
+// Internal ledger attribution may compare a revoked bearer without authorizing it.
+export { digest as grantDigest };
 const random = () => randomBytes(32).toString("base64url");
 const opaque = /^[A-Za-z0-9_-]{43}$/;
 const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
@@ -93,9 +96,25 @@ export async function createGrant(tx: Tx, input: GrantInput, guard: GrantGuard) 
   const now = new Date();
   if (!(await permitted(tx, input, guard, now))) return fail();
   const token = random();
+  // A later grant for the same role cannot revive a previously withdrawn bearer.
+  const assignment = await resolveExtensionAssignment(
+    tx,
+    input.extensionId,
+    input.actorId,
+    input.roleId,
+    input.resourceId,
+  );
+  if (!assignment) return fail();
   const expiresAt = new Date(now.getTime() + 300_000);
   await tx.extensionGrant.create({
-    data: { ...input, digest: digest(token), expiresAt, createdAt: now },
+    data: {
+      ...input,
+      assignmentId: assignment.id,
+      assignmentVersion: assignment.version,
+      digest: digest(token),
+      expiresAt,
+      createdAt: now,
+    },
   });
   return { token, expiresAt };
 }
@@ -117,6 +136,22 @@ export async function validateGrantInTx(tx: Tx, token: string, keyId: string, gu
   const now = new Date();
   if (!row || row.keyId !== keyId || row.revokedAt || row.expiresAt <= now) return null;
   if (!(await permitted(tx, row, guard, now))) return null;
+  const assignment = await resolveExtensionAssignment(
+    tx,
+    row.extensionId,
+    row.actorId,
+    row.roleId,
+    row.resourceId,
+  );
+  if (
+    !assignment ||
+    assignment.id !== row.assignmentId ||
+    assignment.version !== row.assignmentVersion
+  )
+    return null;
+  // Revocation can race the initial read while this request waits for the registry lock.
+  const live = await tx.extensionGrant.findUnique({ where: { digest: row.digest } });
+  if (!live || live.revokedAt || live.expiresAt <= new Date()) return null;
   return row;
 }
 

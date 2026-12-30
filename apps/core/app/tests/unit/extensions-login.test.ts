@@ -11,11 +11,13 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import type { RegistryPolicy } from "~/lib/extensions-v1/registry/policy";
 
 const mocks = vi.hoisted(() => ({
+  resolveExtensionAssignment: vi.fn(async () => ({ id: "binding", version: 1 })),
   currentKey: vi.fn(),
   verifyKey: vi.fn(),
 }));
 vi.mock("~/lib/prisma.server", () => ({ default: {} }));
 vi.mock("~/lib/auth/server", () => ({ auth: { api: { getSession: vi.fn() } } }));
+vi.mock("~/lib/extensions-v1/assignment.server", () => mocks);
 vi.mock("~/lib/extensions-v1/keys.server", () => mocks);
 vi.mock("~/lib/extensions-v1/subjects.server", () => ({ resolveCoreSubject: vi.fn() }));
 vi.mock("~/lib/extensions-v1/registry/policy", () => ({
@@ -81,7 +83,11 @@ describe("extension login and grants", () => {
     };
     const result = await createGrant(tx as unknown as Prisma.TransactionClient, grant, guard);
     expect(create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ digest: hash(result.token) }),
+      data: expect.objectContaining({
+        digest: hash(result.token),
+        assignmentId: "binding",
+        assignmentVersion: 1,
+      }),
     });
     expect(JSON.stringify(create.mock.calls)).not.toContain(result.token);
     tx.session.findFirst.mockResolvedValue(null);
@@ -91,7 +97,13 @@ describe("extension login and grants", () => {
   });
 
   it("rejects revoked keys, changed consent, foreign keys and expired sessions on use", async () => {
-    const row = { ...grant, expiresAt: new Date(Date.now() + 10000), revokedAt: null };
+    const row = {
+      ...grant,
+      assignmentId: "binding",
+      assignmentVersion: 1,
+      expiresAt: new Date(Date.now() + 10000),
+      revokedAt: null,
+    };
     const tx = {
       extensionGrant: { findUnique: vi.fn().mockResolvedValue(row) },
       extensionSubject: {
@@ -102,6 +114,10 @@ describe("extension login and grants", () => {
     const db = transactionDb(tx as unknown as Prisma.TransactionClient);
     const token = "x".repeat(43);
     expect(await validateGrant(token, "key", guard, db)).toEqual(row);
+    mocks.resolveExtensionAssignment.mockResolvedValueOnce({ id: "replacement", version: 1 });
+    expect(await validateGrant(token, "key", guard, db)).toBeNull();
+    mocks.resolveExtensionAssignment.mockResolvedValueOnce({ id: "binding", version: 2 });
+    expect(await validateGrant(token, "key", guard, db)).toBeNull();
     expect(await validateGrant(token, "other", guard, db)).toBeNull();
     mocks.currentKey.mockResolvedValueOnce(null);
     expect(await validateGrant(token, "key", guard, db)).toBeNull();
