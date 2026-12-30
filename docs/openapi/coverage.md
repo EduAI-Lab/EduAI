@@ -59,8 +59,9 @@ identifier roles distinguish the operations. The contract regression test
 checks the exact methods and required path parameter names.
 
 - Core: `GET /api/courses/{courseId}/banks/questions/{questionId}` looks up
-  bank memberships for an external question. The literal `questions` branch
-  precedes the bank lookup in [the router](../../apps/core/app/routes/api/courses.banks.$.ts).
+  bank memberships for an external question. [The router](../../apps/core/app/routes/api/courses.banks.$.ts) checks
+  the second segment for `questions` first, then the first segment. An external
+  question ID equal to `questions` would select the bank branch.
   `GET/POST /api/courses/{courseId}/banks/{bankId}/questions` lists or adds
   questions in a bank. The router documents bank IDs as CUIDs.
 - Question Maker: `GET /api/course/{id}/banks/questions/{questionMetadataId}`
