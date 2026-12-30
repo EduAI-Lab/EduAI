@@ -351,48 +351,70 @@ export function createKeyService(db: PrismaClient, clock = () => new Date()) {
     /** Internal exchange only. Return null for every invalid credential and recheck on each use. */
     async verifyKey(keyId: string, secret: string) {
       if (!credentialSchema.safeParse({ keyId, secret }).success) return null;
-      const initial = await db.extensionKey.findUnique({
-        where: { id: keyId },
-        select: { extensionId: true },
-      });
-      if (!initial) return null;
-      return db.$transaction(async (tx) => {
-        const app = await registry(tx, initial.extensionId);
-        const key = await findKey(tx, initial.extensionId, keyId);
-        const now = clock();
-        const state = status(
-          key,
-          now,
-          app.approvedRevision,
-          app.credentialEpoch,
-          app.status === "ACTIVE",
-        );
-        if (!matches(secret, key.verifier) || !["ACTIVE", "RETIRING"].includes(state)) return null;
-        const rev = await tx.extensionRegistryRevision.findUnique({
-          where: { extensionId_revision: { extensionId: app.id, revision: key.revision } },
-        });
-        if (!rev || rev.status !== "APPROVED") return null;
-        const policy = validatePolicy(rev.policy);
-        if (policy.expires_at && new Date(policy.expires_at) <= now) return null;
-        const restrictions = restrict(parse(restrictionsSchema, key.restrictions), policy);
-        return {
-          extension_id: app.id,
-          key_id: key.id,
-          revision: key.revision,
-          credential_epoch: app.credentialEpoch,
-          ...restrictions,
-          expires_at: new Date(
-            Math.min(
-              key.expiresAt.getTime(),
-              key.overlapUntil?.getTime() ?? Infinity,
-              policy.expires_at ? new Date(policy.expires_at).getTime() : Infinity,
-            ),
-          ).toISOString(),
-        };
-      });
+      return db.$transaction((tx) => resolveKey(tx, keyId, clock, secret));
     },
   };
 }
 
 const service = createKeyService(prisma);
 export const { issueKey, listKeys, rotateKey, revokeKey, verifyKey } = service;
+
+// Exchange authenticates the secret. An already authenticated grant rechecks
+// this same revocation fence without ever retaining that secret.
+async function resolveKey(
+  tx: Prisma.TransactionClient,
+  keyId: string,
+  clock: () => Date,
+  secret?: string,
+) {
+  const initial = await tx.extensionKey.findUnique({
+    where: { id: keyId },
+    select: { extensionId: true },
+  });
+  if (!initial) return null;
+
+  const app = await registry(tx, initial.extensionId);
+  const key = await findKey(tx, initial.extensionId, keyId);
+  const now = clock();
+  const state = status(
+    key,
+    now,
+    app.approvedRevision,
+    app.credentialEpoch,
+    app.status === "ACTIVE",
+  );
+  if (
+    (secret !== undefined && !matches(secret, key.verifier)) ||
+    !["ACTIVE", "RETIRING"].includes(state)
+  )
+    return null;
+  const rev = await tx.extensionRegistryRevision.findUnique({
+    where: { extensionId_revision: { extensionId: app.id, revision: key.revision } },
+  });
+  if (!rev || rev.status !== "APPROVED") return null;
+  const policy = validatePolicy(rev.policy);
+  if (policy.expires_at && new Date(policy.expires_at) <= now) return null;
+  const restrictions = restrict(parse(restrictionsSchema, key.restrictions), policy);
+  return {
+    extension_id: app.id,
+    key_id: key.id,
+    revision: key.revision,
+    credential_epoch: app.credentialEpoch,
+    ...restrictions,
+    expires_at: new Date(
+      Math.min(
+        key.expiresAt.getTime(),
+        key.overlapUntil?.getTime() ?? Infinity,
+        policy.expires_at ? new Date(policy.expires_at).getTime() : Infinity,
+      ),
+    ).toISOString(),
+  };
+}
+
+/** Resolve an existing grant's key under the registry lock. Never use this as caller proof. */
+export async function currentKey(tx: Prisma.TransactionClient, keyId: string) {
+  return resolveKey(tx, keyId, () => new Date());
+}
+
+/** Server-only restrictions resolved from the current approved revision. */
+export type CurrentKey = NonNullable<Awaited<ReturnType<typeof currentKey>>>;

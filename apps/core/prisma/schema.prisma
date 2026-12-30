@@ -1670,3 +1670,60 @@ model ExtensionKey {
   @@index([extensionId, expiresAt])
   @@map("extension_key")
 }
+
+/// Stable app-local subject. A removed Core account must remain restricted.
+model ExtensionSubject {
+  /// Changing disclosure invalidates every previous authorization.
+  consentVersion Int @default(0)
+  id          String   @id
+  extensionId String
+  coreUserId  String?
+  issuer      String?
+  externalRef String?
+  blocked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@unique([extensionId, id])
+  @@unique([extensionId, issuer, externalRef])
+  @@unique([extensionId, coreUserId])
+  @@map("extension_subject")
+}
+
+/// Single-use continuation, code or assertion fence, never a raw token.
+model ExtensionProof {
+  digest     String   @id
+  extensionId String
+  kind       String
+  data       Json
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("extension_proof")
+}
+
+/// Only the digest of a bearer grant is stored. Source sessions gate subsequent use.
+model ExtensionGrant {
+  /// Changing disclosure invalidates every previous authorization.
+  consentVersion Int @default(0)
+  digest          String   @id
+  extensionId     String
+  actorId         String
+  keyId           String
+  revision        Int
+  credentialEpoch Int
+  roleId          String
+  resourceId      String
+  scopes          String[]
+  sessionId       String?
+  sourceSession   String?
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([extensionId, actorId])
+  @@index([extensionId, sourceSession])
+  @@index([expiresAt])
+  @@map("extension_grant")
+}
