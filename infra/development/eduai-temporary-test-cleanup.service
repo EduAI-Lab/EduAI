@@ -1,0 +1,17 @@
+[Unit]
+Description=Remove expired EduAI developer test students
+After=postgresql.service
+ConditionPathExists=/srv/www/eduai-development/current/apps/core/app/lib/auth/temporary-test-users.server.ts
+
+[Service]
+Type=oneshot
+User=service_eduai
+Group=eduai
+WorkingDirectory=/srv/www/eduai-development/current/apps/core
+EnvironmentFile=/etc/eduai/eduai-core.env
+ExecStart=/usr/local/bin/node --import tsx /etc/eduai/temporary-test-cleanup.mjs
+TimeoutStartSec=90
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+NoNewPrivileges=true
