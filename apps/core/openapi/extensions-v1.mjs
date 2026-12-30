@@ -38,6 +38,15 @@ const policyFields = {
   identity_policy: { enum: vocabulary("identityPolicies") },
   scopes: { ...strings, items: { enum: vocabulary("extensionScopes") } },
   resource_ids: strings,
+  roles: {
+    type: "object",
+    propertyNames: {
+      type: "string",
+      pattern: "^[a-z][a-z0-9_-]{0,63}$",
+      not: { enum: ["constructor", "prototype"] },
+    },
+    additionalProperties: ref("RegistryRolePolicy"),
+  },
   quota: ref("RegistryQuota"),
   disclosure: ref("RegistryDisclosure"),
   issuer: secureUrl,
@@ -91,6 +100,23 @@ const mapping = object({
     ],
   },
 });
+// Key views never include the credential secret. Only issuance and rotation
+// return it once, through a private, non-cacheable management response.
+const keyViewFields = {
+  key_id: string,
+  extension_id: string,
+  revision: integer,
+  status: { enum: ["ACTIVE", "RETIRING", "REVOKED", "EXPIRED", "INVALIDATED"] },
+  scopes: { ...strings, items: { enum: vocabulary("extensionScopes") } },
+  resource_ids: strings,
+  allowed_origins: strings,
+  callback_urls: strings,
+  logout_urls: strings,
+  expires_at: { ...string, format: "date-time" },
+  overlap_until: nullable({ ...string, format: "date-time" }),
+  previous_key_id: nullable(string),
+  display_prefix: string,
+};
 const schemas = {
   RegistryQuota: object({
     requests_per_minute: quotaInteger,
@@ -142,6 +168,57 @@ const schemas = {
     owner_id: string,
     candidate_status: nullable({ enum: ["DRAFT", "PENDING", "REJECTED"] }),
   }),
+  RegistryRolePolicy: object({
+    scopes: { ...strings, items: { enum: vocabulary("extensionScopes") } },
+    resource_ids: strings,
+    identity_policy: { enum: vocabulary("identityPolicies") },
+  }),
+  RegistryRoleDraft: object(
+    {
+      revision: integer,
+      scopes: { ...strings, items: { enum: vocabulary("extensionScopes") } },
+      resource_ids: strings,
+      identity_policy: { enum: vocabulary("identityPolicies") },
+    },
+    ["revision", "scopes", "identity_policy"],
+  ),
+  RegistryRoleResult: object({
+    role_id: string,
+    revision: integer,
+    status: { const: "DRAFT" },
+  }),
+  RegistryKeyIssue: object(
+    {
+      revision: integer,
+      scopes: { ...strings, items: { enum: vocabulary("extensionScopes") } },
+      resource_ids: strings,
+      expires_at: { ...string, format: "date-time" },
+      allowed_origins: { ...strings, items: secureUrl },
+      callback_urls: { ...strings, items: secureUrl },
+      logout_urls: { ...strings, items: secureUrl },
+    },
+    ["revision", "scopes", "resource_ids", "expires_at"],
+  ),
+  RegistryKeyRotate: object(
+    {
+      revision: integer,
+      overlap_seconds: { type: "integer", minimum: 0, maximum: 300 },
+    },
+    ["revision"],
+  ),
+  RegistryKeyRevoke: object({
+    revision: integer,
+    reason: { type: "string", pattern: "^[a-zA-Z0-9_.:-]{1,100}$" },
+  }),
+  RegistryKeyView: object(keyViewFields),
+  RegistryKeyIssued: object({ ...keyViewFields, secret: string }),
+  RegistryKeyRotated: object({
+    ...keyViewFields,
+    secret: string,
+    overlap_seconds: { type: "integer", minimum: 0, maximum: 300 },
+  }),
+  RegistryKeyRevoked: object({ key_id: string, status: { const: "REVOKED" } }),
+  RegistryKeyList: object({ items: { type: "array", items: ref("RegistryKeyView") } }),
   RegistryError: object({ error: string, request_id: string }),
 };
 const example = {
@@ -185,6 +262,37 @@ const definitions = [
       ],
     },
   ],
+  [
+    "put",
+    detail + "/roles/{roleId}",
+    "defineExtensionRole",
+    "RegistryRoleDraft",
+    ref("RegistryRoleResult"),
+  ],
+  ["get", detail + "/keys", "listExtensionKeys", null, ref("RegistryKeyList")],
+  [
+    "post",
+    detail + "/keys",
+    "issueExtensionKey",
+    "RegistryKeyIssue",
+    ref("RegistryKeyIssued"),
+    201,
+  ],
+  [
+    "post",
+    detail + "/keys/{keyId}/rotate",
+    "rotateExtensionKey",
+    "RegistryKeyRotate",
+    ref("RegistryKeyRotated"),
+    201,
+  ],
+  [
+    "post",
+    detail + "/keys/{keyId}/revoke",
+    "revokeExtensionKey",
+    "RegistryKeyRevoke",
+    ref("RegistryKeyRevoked"),
+  ],
   ...["submit", "approve", "reject", "suspend", "resume", "revoke"].map((action) => [
     "post",
     detail + "/" + action,
@@ -225,6 +333,21 @@ export function privateSpec() {
       operation.parameters = [{ name: "status", in: "query", schema: status }];
     if (path.includes("{extensionId}"))
       operation.parameters = [{ name: "extensionId", in: "path", required: true, schema: string }];
+    for (const name of ["roleId", "keyId"])
+      if (path.includes("{" + name + "}"))
+        operation.parameters.push({
+          name,
+          in: "path",
+          required: true,
+          schema:
+            name === "roleId"
+              ? {
+                  type: "string",
+                  pattern: "^[a-z][a-z0-9_-]{0,63}$",
+                  not: { enum: ["constructor", "prototype"] },
+                }
+              : string,
+        });
     if (request) {
       operation.requestBody = {
         required: true,
@@ -251,6 +374,11 @@ export function privateSpec() {
     } else
       operation.description =
         "Requires a Core management session and scoped management authorization.";
+    if (["issueExtensionKey", "rotateExtensionKey"].includes(operationId))
+      operation.description +=
+        " The secret is returned once. Store it securely and revoke and reissue if delivery is uncertain.";
+    if (operationId === "defineExtensionRole")
+      operation.description += " The draft requires submission and approval before use.";
     for (const status of [400, 401, 403, 404, 409, 422, 503])
       operation.responses[status] = {
         description: "Management request failed",

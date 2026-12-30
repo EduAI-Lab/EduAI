@@ -1605,6 +1605,8 @@ model ExtensionRegistry {
   clientReference String?
   status            String
   version           Int                         @default(1)
+  /// Incremented on suspension and revocation to fence previously issued credentials.
+  credentialEpoch   Int                         @default(0)
   approvedRevision  Int?
   candidateRevision Int?
   createdAt         DateTime                    @default(now())
@@ -1627,6 +1629,7 @@ model ExtensionRegistryRevision {
   createdAt   DateTime          @default(now())
   extension   ExtensionRegistry @relation(fields: [extensionId], references: [id], onDelete: Restrict)
   callbacks   ExtensionRegistryCallback[]
+  keys        ExtensionKey[]
 
   @@id([extensionId, revision])
   @@map("extension_registry_revision")
@@ -1641,4 +1644,29 @@ model ExtensionRegistryCallback {
 
   @@id([extensionId, revision, url])
   @@map("extension_registry_callback")
+}
+
+/// Extension credentials retain only a verifier and immutable approval-bound restrictions.
+model ExtensionKey {
+  id             String   @id
+  extensionId    String
+  revision       Int
+  credentialEpoch Int
+  verifier       String
+  displayPrefix  String
+  restrictions   Json
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+  previousKeyId  String?
+  overlapUntil   DateTime?
+  revokedAt      DateTime?
+  revokedReason  String?
+  policy         ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict)
+  previous       ExtensionKey? @relation("KeyRotation", fields: [extensionId, previousKeyId], references: [extensionId, id], onDelete: Restrict)
+  successor      ExtensionKey? @relation("KeyRotation")
+
+  @@unique([extensionId, id])
+  @@unique([extensionId, previousKeyId])
+  @@index([extensionId, expiresAt])
+  @@map("extension_key")
 }

@@ -2,6 +2,16 @@ import { type RouteConfig, index, layout, route } from "@react-router/dev/routes
 
 export default [
   index("routes/home.tsx"),
+  route("/api/extensions/v1/registry/:extensionId/keys", "routes/api/registry.keys.ts"),
+  route("/api/extensions/v1/registry/:extensionId/roles/:roleId", "routes/api/registry.role.ts"),
+  route(
+    "/api/extensions/v1/registry/:extensionId/keys/:keyId/rotate",
+    "routes/api/registry.rotate.ts",
+  ),
+  route(
+    "/api/extensions/v1/registry/:extensionId/keys/:keyId/revoke",
+    "routes/api/registry.revokeKey.ts",
+  ),
   route("/api/extensions/v1/registry", "routes/api/registry.ts"),
   route("/api/extensions/v1/registry/preview", "routes/api/registry.preview.ts"),
   route("/api/extensions/v1/registry/:extensionId", "routes/api/registry.$extensionId.ts"),

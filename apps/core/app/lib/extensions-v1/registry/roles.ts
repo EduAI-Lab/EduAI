@@ -1,0 +1,26 @@
+/** Role schemas for registrar commands and immutable application policy revisions. */
+import { z } from "zod";
+import { identityPolicies } from "../catalog";
+
+const roleValues = z.array(z.string().min(1).max(2048)).max(100);
+
+/** Role IDs are application-local and cannot encode paths or reserved object properties. */
+export const roleIdSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_-]{0,63}$/)
+  .refine((id) => !["constructor", "prototype", "__proto__"].includes(id));
+
+export const rolePolicySchema = z
+  .object({
+    scopes: roleValues,
+    resource_ids: roleValues,
+    identity_policy: z.enum(identityPolicies),
+  })
+  .strict();
+
+/** Management input includes the revision fence and an explicit identity policy. */
+export const defineRoleSchema = rolePolicySchema.extend({
+  revision: z.number().int().positive(),
+  resource_ids: roleValues.default([]),
+});
+export type RolePolicy = z.infer<typeof rolePolicySchema>;

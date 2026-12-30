@@ -263,6 +263,11 @@ export function createPrismaRegistryRepository(prisma: PrismaClient): RegistryRe
         await tx.extensionRegistry.update({
           where: { id },
           data: {
+            // A suspension invalidates issued keys even if this approval resumes later.
+            credentialEpoch:
+              audit.action === "suspend" || audit.action === "revoke"
+                ? { increment: 1 }
+                : undefined,
             status: after.status,
             approvedRevision: after.approvedRevision,
             candidateRevision: after.candidateRevision,

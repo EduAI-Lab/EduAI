@@ -138,8 +138,12 @@ export function extensionInventory() {
     if (!loader && !action) throw new Error("Missing extension handler: " + file);
     if (loader) result.push("GET " + normalized);
     if (action) {
-      const methods =
-        normalized === "/api/extensions/v1/registry/{extensionId}" ? ["PATCH"] : ["POST"];
+      // These shared action exports dispatch by route and HTTP method.
+      const methods = {
+        "/api/extensions/v1/registry/{extensionId}": ["PATCH"],
+        "/api/extensions/v1/registry/{extensionId}/roles/{roleId}": ["PUT"],
+        "/api/extensions/v1/registry/{extensionId}/keys": ["POST"],
+      }[normalized] ?? ["POST"];
       for (const method of methods) result.push(method + " " + normalized);
     }
   }

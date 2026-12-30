@@ -1,6 +1,7 @@
 /** Validation for proposed registry policies. Approval must independently verify each origin. */
 import { z } from "zod";
 import { extensionScopes, identityPolicies, loginModes } from "../catalog";
+import { roleIdSchema, rolePolicySchema, type RolePolicy } from "./roles";
 
 export class RegistryError extends Error {
   constructor(
@@ -11,7 +12,7 @@ export class RegistryError extends Error {
   }
 }
 
-function secureUrl(value: string): URL | null {
+export function secureUrl(value: string): URL | null {
   // Reject normalization tricks before URL parsing can erase them.
   if (
     !value.startsWith("https://") ||
@@ -26,6 +27,11 @@ function secureUrl(value: string): URL | null {
   } catch {
     return null;
   }
+}
+
+/** Compare the complete registered string after validation. Never normalize a caller's URL. */
+export function matchesRegisteredUrl(value: string, registered: readonly string[]): boolean {
+  return secureUrl(value) !== null && registered.includes(value);
 }
 
 const strings = z.array(z.string().min(1).max(2048)).max(100);
@@ -48,6 +54,7 @@ export const policySchema = z
     identity_policy: z.enum(identityPolicies),
     scopes: z.array(z.enum(extensionScopes)).max(100),
     resource_ids: strings,
+    roles: z.record(roleIdSchema, rolePolicySchema).default({}),
     quota,
     disclosure: z
       .object({
@@ -64,6 +71,22 @@ export const policySchema = z
   .strict();
 
 export type RegistryPolicy = z.infer<typeof policySchema>;
+
+/** Validate role grants against the application ceiling before a revision is stored. */
+export function validateRole(id: string, role: RolePolicy, policy: RegistryPolicy): void {
+  if (!roleIdSchema.safeParse(id).success) throw new RegistryError("invalid_policy", 422);
+  if (role.scopes.some((scope) => !extensionScopes.some((known) => known === scope)))
+    throw new RegistryError("unknown_scope", 422);
+  if (
+    new Set(role.scopes).size !== role.scopes.length ||
+    new Set(role.resource_ids).size !== role.resource_ids.length ||
+    role.scopes.some((scope) => !policy.scopes.some((allowed) => allowed === scope)) ||
+    role.resource_ids.some((resource) => !policy.resource_ids.includes(resource)) ||
+    (id === "admin" && role.identity_policy !== "REQUIRED") ||
+    (policy.identity_policy === "PSEUDONYMOUS_ONLY" && role.identity_policy === "REQUIRED")
+  )
+    throw new RegistryError("invalid_policy", 422);
+}
 
 /** Parse the complete policy on every save and decision, including exact URL membership. */
 export function validatePolicy(
@@ -106,5 +129,6 @@ export function validatePolicy(
   ) {
     throw new RegistryError("invalid_policy", 422);
   }
+  for (const [id, role] of Object.entries(policy.roles)) validateRole(id, role, policy);
   return policy;
 }

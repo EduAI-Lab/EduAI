@@ -6,6 +6,7 @@ import {
 } from "../storage/registry-repository";
 import { isDeepStrictEqual } from "node:util";
 import { RegistryError, type RegistryPolicy, validatePolicy } from "./policy";
+import { defineRoleSchema, roleIdSchema } from "./roles";
 
 export type RegistryActor = { id: string; registrar: boolean; requestId: string };
 export type RegistryAction = "submit" | "approve" | "reject" | "suspend" | "resume" | "revoke";
@@ -55,6 +56,35 @@ export function createRegistryService(
   async function get(id: string, actor: RegistryActor) {
     return visible(await repo.get(id), actor);
   }
+  // Every policy change creates an immutable candidate, preserving the current approval.
+  async function saveDraft(
+    current: RegistryRecord,
+    policy: RegistryPolicy,
+    actor: RegistryActor,
+    action: string,
+  ) {
+    return repo.update(
+      current.id,
+      current.version,
+      (r) => {
+        const next = Math.max(...r.revisions.map((v) => v.revision)) + 1;
+        if (r.candidateRevision !== null) {
+          const old = candidate(r);
+          if (old) old.status = "SUPERSEDED";
+        }
+        r.revisions.push({
+          revision: next,
+          status: "DRAFT",
+          policy,
+          decidedBy: null,
+          decidedAt: null,
+        });
+        r.candidateRevision = next;
+        if (!r.approvedRevision) r.status = "DRAFT";
+      },
+      audit(actor, action),
+    );
+  }
   return {
     async list(actor: RegistryActor, status?: string) {
       return (await repo.list())
@@ -73,12 +103,14 @@ export function createRegistryService(
       clientReference?: string,
     ) {
       if (!actor.registrar) return fail("access_denied", 403);
+      // Role settings require their own registrar-only command, even during creation.
+      if (Object.hasOwn(input, "roles")) return fail("invalid_policy", 422);
       const policy = validatePolicy(input);
       const existing = async () => {
         if (!clientReference) return null;
         const found = await repo.getByClientReference(ownerId, clientReference);
         // PostgreSQL JSONB may reorder object keys when reading an earlier request.
-        if (found && !isDeepStrictEqual(found.revisions[0]?.policy, policy)) {
+        if (found && !isDeepStrictEqual(validatePolicy(found.revisions[0]?.policy), policy)) {
           return fail("revision_conflict", 409);
         }
         return found;
@@ -115,34 +147,39 @@ export function createRegistryService(
       revision: number,
       actor: RegistryActor,
     ) {
+      if (Object.hasOwn(input, "roles")) return fail("invalid_policy", 422);
       const current = await get(id, actor);
       if (current.status === "REVOKED") return fail("invalid_transition", 409);
       if ((current.candidateRevision ?? current.approvedRevision) !== revision)
         return fail("revision_conflict", 409);
       const base = candidate(current) ?? approved(current);
       if (!base) return fail("invalid_transition", 409);
-      const policy = validatePolicy({ ...(base.policy as RegistryPolicy), ...input });
-      return repo.update(
-        id,
-        current.version,
-        (r) => {
-          const next = Math.max(...r.revisions.map((v) => v.revision)) + 1;
-          if (r.candidateRevision !== null) {
-            const old = candidate(r);
-            if (old) old.status = "SUPERSEDED";
-          }
-          r.revisions.push({
-            revision: next,
-            status: "DRAFT",
-            policy,
-            decidedBy: null,
-            decidedAt: null,
-          });
-          r.candidateRevision = next;
-          if (!r.approvedRevision) r.status = "DRAFT";
-        },
-        audit(actor, "edit"),
-      );
+      const policy = validatePolicy({ ...validatePolicy(base.policy), ...input });
+      return saveDraft(current, policy, actor, "edit");
+    },
+    /** Define a role in a new draft. Only a verified registrar may change role grants. */
+    async defineRole(
+      id: string,
+      roleId: string,
+      input: Parameters<typeof defineRoleSchema.safeParse>[0],
+      actor: RegistryActor,
+    ) {
+      if (!actor.registrar) return fail("access_denied", 403);
+      const parsed = defineRoleSchema.safeParse(input);
+      if (!parsed.success || !roleIdSchema.safeParse(roleId).success)
+        return fail("invalid_policy", 422);
+      const { revision, ...role } = parsed.data;
+      const current = await get(id, actor);
+      if (current.status === "REVOKED") return fail("invalid_transition", 409);
+      if ((current.candidateRevision ?? current.approvedRevision) !== revision)
+        return fail("revision_conflict", 409);
+      const base = candidate(current) ?? approved(current);
+      if (!base) return fail("invalid_transition", 409);
+      const policy = validatePolicy(base.policy);
+      // Computed properties preserve role IDs without mutating the approved revision.
+      const updated = validatePolicy({ ...policy, roles: { ...policy.roles, [roleId]: role } });
+      const saved = await saveDraft(current, updated, actor, "define_role");
+      return { role_id: roleId, revision: saved.candidateRevision!, status: "DRAFT" as const };
     },
     async transition(
       id: string,

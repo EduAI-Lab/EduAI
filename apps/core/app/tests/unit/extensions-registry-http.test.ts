@@ -6,6 +6,16 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   admin: vi.fn(),
   user: vi.fn(),
+  issueKey: vi.fn(),
+  listKeys: vi.fn(),
+  rotateKey: vi.fn(),
+  revokeKey: vi.fn(),
+}));
+vi.mock("~/lib/extensions-v1/keys.server", () => ({
+  issueKey: mocks.issueKey,
+  listKeys: mocks.listKeys,
+  rotateKey: mocks.rotateKey,
+  revokeKey: mocks.revokeKey,
 }));
 vi.mock("~/lib/auth/request-session.server", () => ({ getRequestSession: mocks.session }));
 vi.mock("~/lib/api-keys/access.server", () => ({ isActiveAdminUser: mocks.admin }));
@@ -61,5 +71,51 @@ describe("registry management boundary", () => {
       (await handleRegistry(request({ "sec-fetch-site": "cross-site" }), undefined, "preview"))
         .status,
     ).toBe(403);
+  });
+});
+
+describe("Phase 2 management routes", () => {
+  it.each(["role", "keys", "rotate", "revokeKey"])(
+    "denies ordinary owners on %s",
+    async (operation) => {
+      const response = await handleRegistry(request(), "ext_demo", operation, "key_demo");
+      expect(response.status).toBe(403);
+      expect(mocks.issueKey).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends the one-time secret only in the private creation response", async () => {
+    mocks.admin.mockResolvedValue(true);
+    mocks.issueKey.mockResolvedValue({ key_id: "key_demo", secret: "once" });
+    mocks.listKeys.mockResolvedValue({ items: [{ key_id: "key_demo" }] });
+    const created = await handleRegistry(request(), "ext_demo", "keys");
+    expect(created.status).toBe(201);
+    expect(created.headers.get("Cache-Control")).toContain("no-store");
+    expect(await created.json()).toEqual({ key_id: "key_demo", secret: "once" });
+    const get = new Request("https://core.example/api/extensions/v1/registry/ext_demo/keys", {
+      headers: { cookie: "session=fixture" },
+    });
+    const listed = await handleRegistry(get, "ext_demo", "keys");
+    expect(await listed.json()).toEqual({ items: [{ key_id: "key_demo" }] });
+    expect(mocks.issueKey).toHaveBeenCalledOnce();
+  });
+
+  it("rejects wrong methods, cross-origin key rotation and credential fallback", async () => {
+    mocks.admin.mockResolvedValue(true);
+    expect((await handleRegistry(request(), "ext_demo", "role", "admin")).status).toBe(404);
+    expect(
+      (
+        await handleRegistry(
+          request({ origin: "https://other.example" }),
+          "ext_demo",
+          "rotate",
+          "key_demo",
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await handleRegistry(request({ "x-api-key": "not-a-session" }), "ext_demo", "keys")).status,
+    ).toBe(401);
+    expect(mocks.rotateKey).not.toHaveBeenCalled();
   });
 });

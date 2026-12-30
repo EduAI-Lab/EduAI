@@ -1,4 +1,5 @@
 /** Core cookie-session boundary for registry management routes. */
+import { issueKey, listKeys, rotateKey, revokeKey } from "../keys.server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getRequestSession } from "~/lib/auth/request-session.server";
@@ -132,10 +133,49 @@ function mutationView(record: ReturnType<typeof registryView>, status = record.s
 }
 
 /** Dispatch only the methods explicitly exported by the matching route module. */
-export async function handleRegistry(request: Request, id?: string, action?: string) {
+export async function handleRegistry(
+  request: Request,
+  id?: string,
+  action?: string,
+  childId?: string,
+) {
   const requestId = `req_${randomUUID()}`;
   try {
     const actor = await actorFor(request, requestId);
+    // Extension owners may maintain their own draft, never its privilege ceiling or secrets.
+    if (
+      id &&
+      (action === "keys" || action === "role" || action === "rotate" || action === "revokeKey")
+    ) {
+      if (!actor.registrar) throw new RegistryError("access_denied", 403);
+      const privateResponse = (
+        data: Awaited<
+          ReturnType<
+            | typeof issueKey
+            | typeof listKeys
+            | typeof rotateKey
+            | typeof revokeKey
+            | typeof service.defineRole
+          >
+        >,
+        status = 200,
+      ) =>
+        Response.json(data, {
+          status,
+          headers: { "Cache-Control": "private, no-store", Pragma: "no-cache" },
+        });
+      if (action === "keys" && request.method === "GET")
+        return privateResponse(await listKeys(id, actor));
+      if (action === "keys" && request.method === "POST")
+        return privateResponse(await issueKey(id, await bodyOf(request), actor), 201);
+      if (action === "role" && childId && request.method === "PUT")
+        return privateResponse(await service.defineRole(id, childId, await bodyOf(request), actor));
+      if (childId && request.method === "POST" && action === "rotate")
+        return privateResponse(await rotateKey(id, childId, await bodyOf(request), actor), 201);
+      if (childId && request.method === "POST" && action === "revokeKey")
+        return privateResponse(await revokeKey(id, childId, await bodyOf(request), actor));
+      throw new RegistryError("not_found", 404);
+    }
     if (action === "preview" && !id && request.method === "POST") {
       if (!actor.registrar) throw new RegistryError("access_denied", 403);
       const body = await bodyOf(request);
