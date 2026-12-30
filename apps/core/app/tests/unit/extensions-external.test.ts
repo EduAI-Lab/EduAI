@@ -27,7 +27,7 @@ const claims = {
   auth_time: seconds,
 };
 
-type JwtFields = Record<string, string | number>;
+type JwtFields = Record<string, string | number | undefined>;
 
 function signed(
   payload: JwtFields,

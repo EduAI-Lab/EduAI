@@ -1,6 +1,6 @@
 /** Protect scoped pseudonyms and the live two-session linking boundary. */
 import { describe, expect, it, vi } from "vitest";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import {
   beginSubjectLink,
   linkSubjects,
@@ -147,7 +147,7 @@ function fixture() {
     $transaction: async (
       fn: (tx: Prisma.TransactionClient) => Promise<{ linked: boolean; reauthenticate: boolean }>,
     ) => fn(tx),
-  } as unknown as Prisma.PrismaClient;
+  } as unknown as PrismaClient;
   return { tx, db, rows, revoke, grant, session };
 }
 
