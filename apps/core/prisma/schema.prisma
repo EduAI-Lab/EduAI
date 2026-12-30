@@ -1839,6 +1839,8 @@ model ExtensionTransactionAttempt {
   attempt Int
   status String
   reason String?
+  /// Opaque reference permits reconciliation without storing payloads.
+  providerReference String?
   /// Store sanitized numeric usage only, never provider payloads.
   usage Json?
   startedAt DateTime @default(now())

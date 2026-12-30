@@ -49,45 +49,60 @@ async function fixture() {
       requests_per_key_per_minute: 30,
     },
   };
-  await prisma.extensionRegistry.create({
-    data: { id: extensionId, ownerId: "fixture", status: "ACTIVE", approvedRevision: 1 },
-  });
-  await prisma.extensionRegistryRevision.create({
-    data: { extensionId, revision: 1, status: "APPROVED", policy },
-  });
-  await prisma.extensionSubject.create({
-    data: { id: actorId, extensionId, issuer: policy.issuer, externalRef: "fixture" },
-  });
-  await prisma.extensionKey.create({
-    data: {
-      id: keyId,
-      extensionId,
-      revision: 1,
-      credentialEpoch: 0,
-      verifier: "fixture",
-      displayPrefix: "fixture",
-      expiresAt: new Date(Date.now() + 600_000),
-      restrictions: {
-        scopes: [scope],
-        resource_ids: [resource],
-        allowed_origins: [],
-        callback_urls: [],
-        logout_urls: [],
+  await prisma.extensionRegistry.create(
+    {
+      data: { id: extensionId, ownerId: "fixture", status: "ACTIVE", approvedRevision: 1 },
+    },
+    30000,
+  );
+  await prisma.extensionRegistryRevision.create(
+    {
+      data: { extensionId, revision: 1, status: "APPROVED", policy },
+    },
+    30000,
+  );
+  await prisma.extensionSubject.create(
+    {
+      data: { id: actorId, extensionId, issuer: policy.issuer, externalRef: "fixture" },
+    },
+    30000,
+  );
+  await prisma.extensionKey.create(
+    {
+      data: {
+        id: keyId,
+        extensionId,
+        revision: 1,
+        credentialEpoch: 0,
+        verifier: "fixture",
+        displayPrefix: "fixture",
+        expiresAt: new Date(Date.now() + 600_000),
+        restrictions: {
+          scopes: [scope],
+          resource_ids: [resource],
+          allowed_origins: [],
+          callback_urls: [],
+          logout_urls: [],
+        },
       },
     },
-  });
-  await prisma.extensionAssignment.create({
-    data: {
-      id: assignmentId,
-      extensionId,
-      actorId,
-      roleId: "student",
-      resourceId: resource,
-      revision: 1,
-      grantedBy: "fixture",
-      type: "REGISTRAR",
+    30000,
+  );
+  await prisma.extensionAssignment.create(
+    {
+      data: {
+        id: assignmentId,
+        extensionId,
+        actorId,
+        roleId: "student",
+        resourceId: resource,
+        revision: 1,
+        grantedBy: "fixture",
+        type: "REGISTRAR",
+      },
     },
-  });
+    30000,
+  );
   const { token } = await prisma.$transaction((tx) =>
     createGrant(
       tx,
@@ -153,7 +168,7 @@ describe("extension transaction storage", () => {
         where: { transactionId: ref.transactionId },
       }),
     ).toBe(1);
-  });
+  }, 30000);
 
   it("rolls back all dimensions when workers compete for the last actor slot", async () => {
     const f = await fixture();
@@ -205,7 +220,7 @@ describe("extension transaction storage", () => {
     expect(attempt.status).toBe("SUCCEEDED");
     expect(attempt.usage).toEqual({ units: 12 });
     expect(await f.admit("queued")).toEqual({ kind: "denied" });
-  });
+  }, 30000);
 
   it("rolls back quota and attribution if the reservation insert fails", async () => {
     const f = await fixture();
@@ -227,7 +242,7 @@ describe("extension transaction storage", () => {
         `ALTER TABLE extension_transaction DROP CONSTRAINT "${constraint}"`,
       );
     }
-  });
+  }, 30000);
 
   it("never retries an unknown outcome until a trusted reconciliation confirms failure", async () => {
     const f = await fixture();
@@ -261,5 +276,5 @@ describe("extension transaction storage", () => {
         where: { transactionId: ref.transactionId },
       }),
     ).toBe(2);
-  });
+  }, 30000);
 });

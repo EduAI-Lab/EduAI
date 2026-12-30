@@ -91,7 +91,7 @@ function store() {
         findFirst: async ({ where }: { where: Partial<Attempt> }) =>
           state.attempts
             .filter((row) => matches(row, where))
-            .toSorted((a, b) => b.attempt - a.attempt)[0],
+            .sort((a, b) => b.attempt - a.attempt)[0],
         update: async ({ where, data }: { where: Partial<Attempt>; data: Partial<Attempt> }) =>
           Object.assign(
             state.attempts.find((row) => matches(row, where))!,
@@ -171,7 +171,7 @@ describe("completion transaction ledger", () => {
   it("reserves once for concurrent identical requests and rejects changed input", async () => {
     const { db, state } = store();
     const results = await Promise.all([admit(db), admit(db)]);
-    expect(results.map((r) => r.kind).toSorted()).toEqual(["accepted", "replayed"]);
+    expect(results.map((r) => r.kind).sort()).toEqual(["accepted", "replayed"]);
     expect(await admit(db, "key_1", "changed")).toEqual({ kind: "conflict" });
     expect(state().transactions).toHaveLength(1);
     expect(state().buckets.map((b) => b.count)).toEqual([1, 1, 1]);
