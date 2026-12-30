@@ -7,6 +7,7 @@ import { ensureCourseTestStudent } from "~/lib/courses/test-student.server";
 import { lockCourseEnrollmentMutations, type TxClient } from "~/lib/courses/enrollments.server";
 import { passwordExpiryCutoff } from "~/lib/auth/password-expiry.server";
 import { redactErrorForConsole } from "~/lib/redact.server";
+import { liveTemporaryTestUser } from "./temporary-test-users.server";
 
 const MAX_AGE_MS = 120 * 60 * 1000;
 
@@ -134,6 +135,22 @@ export function writeWithPreviewSession<T>(
   write: (tx: TxClient) => Promise<T>,
 ): Promise<T> {
   return prisma.$transaction(async (tx) => {
+    // Temporary identities are never shared. Lock the user through the write so the
+    // expiry reaper cannot delete it between authorization and persistence.
+    const temporary = await tx.user.findFirst({
+      where: { id: writer.testUserId, isTemporaryTestUser: true },
+      select: { id: true },
+    });
+    if (temporary) {
+      await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${writer.testUserId} FOR UPDATE`;
+      const session = await tx.session.findFirst({
+        where: { id: writer.sessionId, userId: writer.testUserId, expiresAt: { gt: new Date() } },
+        select: { id: true },
+      });
+      if (!session || !(await liveTemporaryTestUser(writer.testUserId, tx)))
+        throw new ForbiddenError("Temporary test user expired");
+      return write(tx);
+    }
     const lease = await tx.studentPreviewSession.findUnique({
       where: { testSessionId: writer.sessionId },
       select: { courseId: true },

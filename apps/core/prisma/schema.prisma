@@ -13,6 +13,12 @@ datasource db {
 }
 
 model User {
+  /// Explicit administrator grant for the development test-user API.
+  hasDeveloperAccess        Boolean                @default(false)
+  /// Ephemeral credential identity, separate from course-owned preview learners.
+  isTemporaryTestUser       Boolean                @default(false)
+  /// Absolute deadline; sessions cannot extend it.
+  temporaryTestUserExpiresAt DateTime?
   /// Synthetic learner; ordinary user/roster reports must not include this account.
   isTestStudent             Boolean                @default(false)
   /// Owning course, unique so co-instructors share one account. Null for ordinary users.
@@ -66,6 +72,7 @@ model User {
   apiAccessGrantsIssued     ApiAccessGrant[]       @relation("ApiAccessGrantor")
   apiRequestLogs            ApiRequestLog[]
 
+  @@index([isTemporaryTestUser, temporaryTestUserExpiresAt])
   @@map("user")
 }
 

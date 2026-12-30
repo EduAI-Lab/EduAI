@@ -208,6 +208,14 @@ export const KNOWN_CRON_JOBS: KnownCronJob[] = [
     ],
   },
   {
+    name: "temporary-test-user-cleanup",
+    description: "Delete expired development test identities in bounded batches",
+    schedule: "*/5 * * * *",
+    scheduleLabel: "Every five minutes",
+    script: "Core handler",
+    execution: "CORE",
+  },
+  {
     name: "student-preview-cleanup",
     description: "Revoke invalid preview sessions and erase Core learner activity",
     schedule: "*/5 * * * *",
@@ -710,6 +718,13 @@ const CORE_JOB_HANDLERS = {
       await import("~/lib/cron-purge-deleted-materials.server");
     return async (signal) => ({
       message: formatPurgeMessage(await purgeDeletedMaterials(new Date(), signal)),
+    });
+  },
+  "temporary-test-user-cleanup": async () => {
+    const { reapExpiredTemporaryTestUsers } =
+      await import("~/lib/auth/temporary-test-users.server");
+    return async (signal) => ({
+      message: `Deleted ${await reapExpiredTemporaryTestUsers(new Date(), signal)} expired test user(s)`,
     });
   },
   "student-preview-cleanup": async () => {

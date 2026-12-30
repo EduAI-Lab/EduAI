@@ -7,6 +7,7 @@ import prisma from "~/lib/prisma.server";
 import { fireAndForget, logSecurityEvent } from "~/lib/logging.server";
 import { getActorContext, getRequestContext } from "~/lib/request-context.server";
 import { getRequestSession } from "~/lib/auth/request-session.server";
+import { liveTemporaryTestUser } from "~/lib/auth/temporary-test-users.server";
 import { livePreviewLease } from "~/lib/auth/student-preview-lease.server";
 import { withErrorResponse } from "~/lib/errors.server";
 
@@ -115,7 +116,7 @@ export async function action({ request }: ActionFunctionArgs) {
       const preview = session.user.isTestStudent
         ? await livePreviewLease(session.session.id, id)
         : null;
-      if (session.user.isTestStudent && !preview)
+      if (session.user.isTestStudent && !preview && !(await liveTemporaryTestUser(id)))
         return Response.json({ error: "Preview ended" }, { status: 401 });
 
       // Better Auth sessions don't reliably hydrate custom array fields, so read
@@ -132,7 +133,13 @@ export async function action({ request }: ActionFunctionArgs) {
 
       const user = { id, email, name, image, role: role ?? "STUDENT", authorizedUnits };
       // Keep the existing extension response unchanged for ordinary sessions.
-      return Response.json({ user: preview ? { ...user, isTestStudent: true, preview } : user });
+      return Response.json({
+        user: preview
+          ? { ...user, isTestStudent: true, preview }
+          : session.user.isTestStudent
+            ? { ...user, isTestStudent: true }
+            : user,
+      });
     },
     { request },
   );

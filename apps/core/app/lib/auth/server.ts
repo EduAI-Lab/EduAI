@@ -27,6 +27,7 @@ import { asJsonObject, asText } from "~/lib/json-value";
 import { fireAndForget } from "~/lib/logging.server";
 import { lastSignInSessionHooks } from "./last-sign-in.server";
 import { livePreviewLease, revokePreviewLease } from "./student-preview-lease.server";
+import { liveTemporaryTestUser } from "./temporary-test-users.server";
 import { studentPreviewPlugin } from "./student-preview-plugin.server";
 import { PREVIEW_ACCOUNT_DENIED } from "./student-preview-restrictions.server";
 import { recordAuthEvent } from "./auth-events.server";
@@ -601,7 +602,11 @@ export const auth = betterAuth({
       if (returned.data.user.isTestStudent) {
         const id = returned.data.session?.id;
         const userId = returned.data.user.id;
-        if (!id || !userId || !(await livePreviewLease(id, userId))) {
+        if (
+          !id ||
+          !userId ||
+          (!(await liveTemporaryTestUser(userId)) && !(await livePreviewLease(id, userId)))
+        ) {
           return ctx.json(null);
         }
       }

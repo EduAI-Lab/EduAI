@@ -33,6 +33,34 @@ function args(path: string, method = "GET") {
 }
 
 describe("Core OpenAPI handler contracts", () => {
+  it("keeps developer and administrator operations session-only and internal", () => {
+    for (const [path, method] of [
+      ["/api/developer/me", "get"],
+      ["/api/developer/test-users", "post"],
+      ["/api/admin/developer-access", "get"],
+      ["/api/admin/developer-access", "patch"],
+    ]) {
+      const operation = spec.paths[path][method];
+      expect(operation["x-audience"]).toBe("internal");
+      expect(operation.security).toEqual([{ session: [] }]);
+      expect(operation.responses["403"]).toBeDefined();
+    }
+    const create = spec.paths["/api/developer/test-users"].post;
+    expect(create.responses["201"]).toBeDefined();
+    expect(create.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Origin", in: "header", required: true }),
+      ]),
+    );
+    expect(spec.components.schemas.DeveloperAccessChange.required).toEqual(["userId", "enabled"]);
+    expect(
+      spec.components.schemas.TemporaryTestUserCreate.properties.lifetimeMinutes,
+    ).toMatchObject({
+      minimum: 5,
+      maximum: 120,
+    });
+  });
+
   it("documents the public health response returned by the handler", async () => {
     const response = await health();
     expect(response.status).toBe(200);

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, redirect, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs } from "react-router";
 
+import { DeveloperAccessPanel } from "~/components/admin/developer-access-panel";
 import { ApiAccessAdminView } from "~/components/admin/api-access-admin-view";
 import type { GrantPerson } from "~/components/admin/grant-api-access-dialog";
 import { CoreAppShell } from "~/components/layout/core-app-shell";
@@ -79,6 +80,9 @@ export default function AdminApiAccessRoute() {
         </Breadcrumb>
       }
     >
+      <div className="px-4 pt-4 md:pt-6 lg:px-6">
+        <DeveloperAccessPanel />
+      </div>
       {initialPerson !== undefined && (
         <ApiAccessAdminView
           grants={access.grants}

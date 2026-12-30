@@ -189,6 +189,14 @@ const session = [{ session: [] }],
   admin = [{ session: [] }, { apiKey: [] }];
 const delegated = [{ session: [] }, { apiKey: [] }, { service: [] }];
 function access(method, path) {
+  if (path === "/api/developer/me" || path === "/api/developer/test-users")
+    return [
+      "internal",
+      session,
+      "Requires an active, verified developer session. Temporary account creation also requires a matching Origin.",
+    ];
+  if (path === "/api/admin/developer-access")
+    return ["internal", session, "Requires an active administrator session."];
   if (path.startsWith("/api/e2e/"))
     return ["test", [], "Test environment only. Disabled in production."];
   if (path === "/api/health") return ["public", [], "Liveness check."];
@@ -298,6 +306,17 @@ function access(method, path) {
   ];
 }
 Object.assign(schemas, {
+  DeveloperAccessChange: {
+    ...obj({ userId: id, enabled: bool }, ["userId", "enabled"]),
+    additionalProperties: false,
+  },
+  TemporaryTestUserCreate: {
+    ...obj({
+      courseId: { type: "string", minLength: 1, maxLength: 128 },
+      lifetimeMinutes: { type: "integer", minimum: 5, maximum: 120, default: 60 },
+    }),
+    additionalProperties: false,
+  },
   Page: obj({ data: arr(ref("JsonObject")), total: num, page: num, pageSize: num }, [
     "data",
     "total",
@@ -408,6 +427,8 @@ Object.assign(schemas, {
   AssistVariant: obj({ adhdAssist: bool }, ["adhdAssist"]),
 });
 const requestSchemas = {
+  "PATCH /api/admin/developer-access": "DeveloperAccessChange",
+  "POST /api/developer/test-users": "TemporaryTestUserCreate",
   "PATCH /api/questions/{id}": "QuestionTestable",
   "POST /api/assistant/settings/models": "ProviderName",
   "POST /api/assistant/ask": "AssistantAsk",
@@ -437,6 +458,24 @@ const requestSchemas = {
   "DELETE /api/courses/{courseId}/tas": "TaInput",
 };
 const successSchemas = {
+  "GET /api/developer/me": obj({ id, name: str }, ["id", "name"]),
+  "GET /api/admin/developer-access": obj(
+    {
+      users: arr(
+        obj({ id, name: nullable(str), email: { ...str, format: "email" } }, [
+          "id",
+          "name",
+          "email",
+        ]),
+      ),
+    },
+    ["users"],
+  ),
+  "PATCH /api/admin/developer-access": obj({ userId: id, enabled: bool }, ["userId", "enabled"]),
+  "POST /api/developer/test-users": obj(
+    { userId: id, email: { ...str, format: "email" }, password: str, expiresAt: date },
+    ["userId", "email", "password", "expiresAt"],
+  ),
   "PATCH /api/chats/{chatId}": obj({ chat: ref("JsonObject") }, ["chat"]),
   "PATCH /api/chats/{chatId}/messages": obj({ applied: bool }, ["applied"]),
   "GET /api/users": ref("Page"),
@@ -554,6 +593,14 @@ for (const operation of inventory()) {
   }));
   const query = (name, schema, queryDescription, required = false) =>
     parameters.push({ name, in: "query", schema, description: queryDescription, required });
+  if (operation === "POST /api/developer/test-users")
+    parameters.push({
+      name: "Origin",
+      in: "header",
+      required: true,
+      schema: { type: "string", format: "uri" },
+      description: "Must match the configured application origin for cookie authentication.",
+    });
   if (
     method === "GET" &&
     ["/api/courses", "/api/users", "/api/ai-models", "/api/ai-providers"].includes(path)
@@ -608,6 +655,10 @@ for (const operation of inventory()) {
   if (method !== "GET") statuses.push(409, 422);
   if (["/api/completion", "/api/chat"].includes(path)) statuses.push(413, 429, 502, 503, 504);
   if (path === "/api/sessions/validate") statuses = [401, 403, 429, 500];
+  if (path === "/api/developer/me") statuses = [403, 500];
+  if (path === "/api/admin/developer-access") statuses = [403, 500];
+  if (operation === "PATCH /api/admin/developer-access") statuses.push(400, 404);
+  if (operation === "POST /api/developer/test-users") statuses = [400, 403, 404, 500];
   for (const status of new Set(statuses)) {
     responses[status] = {
       description: errorDescriptions[status],
@@ -623,6 +674,10 @@ for (const operation of inventory()) {
   }
   if (operation === "POST /api/courses")
     responses["201"] = { description: "Course created", content };
+  if (operation === "POST /api/developer/test-users") {
+    delete responses["200"];
+    responses["201"] = { description: "Temporary credentials returned once", content };
+  }
   if (path === "/api/assistive-events") {
     delete responses["200"];
     responses["201"] = { description: "Event recorded" };

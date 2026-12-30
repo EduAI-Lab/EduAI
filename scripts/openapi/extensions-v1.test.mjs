@@ -15,7 +15,7 @@ test("private management operations exactly cover the registered routes", () => 
   delete doc.paths["/registry"].post;
   assert.ok(extensionCoverage(doc, routes).some((e) => e.includes("undocumented POST")));
   assert.ok(inventory().every((route) => !route.includes("/api/extensions/v1")));
-  assert.equal(inventory().length, 187);
+  assert.equal(inventory().length, 191);
 });
 
 test("management schemas and examples validate with JSON Schema 2020-12", () => {

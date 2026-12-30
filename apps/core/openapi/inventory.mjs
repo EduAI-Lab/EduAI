@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 // React Router declares API paths centrally. Dispatchers need explicit verbs and
 // subpaths because their loader/action exports alone do not describe the API.
 const verbs = {
+  "admin.developer-access.ts": "GET PATCH",
+  "developer.me.ts": "GET",
+  "developer.test-users.ts": "POST",
   "admin.api-access.ts": "GET POST PATCH DELETE",
   "admin.assistant-settings.ts": "GET PATCH",
   "admin.bedrock-settings.ts": "GET PATCH PUT",

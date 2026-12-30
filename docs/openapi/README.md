@@ -5,7 +5,8 @@ The checked-in files describe HTTP routes and their authorization boundaries.
 
 | Service | Contract | Unique operations |
 | --- | --- | ---: |
-| Core | [OpenAPI](../../apps/core/openapi/openapi.yaml) | 187 |
+| Core | [OpenAPI](../../apps/core/openapi/openapi.yaml) | 191 |
+| Extension management | [OpenAPI](../../apps/core/openapi/extensions-v1.yaml) | 16 |
 | AI Tutor | [OpenAPI](../../apps/extensions/ai-tutor/openapi/openapi.yaml) | 99 |
 | Question Maker | [OpenAPI](../../apps/extensions/question-maker/openapi/openapi.yaml) | 99 |
 
@@ -37,6 +38,9 @@ application or internal documentation, run `npm run openapi:preview -- applicati
 or `npm run openapi:preview -- internal` after building. Set `OPENAPI_PORT` to
 change the port. Public files are under `artifacts/openapi/public/api-docs/`;
 local application and internal files are under `artifacts/openapi/local/api-docs/`.
+Developer identity, temporary test-user creation and developer-access management
+are internal Core operations requiring a session. Test-user creation also checks
+the application origin and returns credentials once.
 Only publish the public directory at `/api-docs/`. The local views are intended
 for authorized developer use and the preview does not implement authentication.
 
