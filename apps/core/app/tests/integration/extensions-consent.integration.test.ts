@@ -128,7 +128,7 @@ describe("extension consent", () => {
       ).revokedAt,
     ).not.toBeNull();
     const audits = await prisma.extensionConsentAudit.findMany({ where: { extensionId } });
-    expect(audits.map((audit) => audit.action).toSorted()).toEqual(["edit", "withdraw"]);
+    expect(audits.map((audit) => audit.action).sort()).toEqual(["edit", "withdraw"]);
     expect(JSON.stringify(audits)).not.toContain("display_name");
   });
 
