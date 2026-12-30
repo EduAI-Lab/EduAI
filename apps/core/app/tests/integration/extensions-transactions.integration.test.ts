@@ -8,6 +8,8 @@ import {
   admitCompletion,
   finishCompletion,
   reconcileCompletion,
+  readCompletion,
+  purgeExpiredCompletionResults,
   retryCompletion,
   startCompletion,
 } from "~/lib/extensions-v1/transactions.server";
@@ -20,6 +22,84 @@ const resource = "external:demo";
 beforeAll(() => {
   // A fixture-only secret keeps the real HMAC path active without storing request text.
   process.env.EXTENSION_IDEMPOTENCY_SECRET = "isolated-test-secret-0123456789abcdef";
+});
+
+describe("completion recovery and replay", () => {
+  it("serializes the last daily slot and replays without another debit", async () => {
+    const f = await fixture();
+    const admit = (idempotencyKey: string) =>
+      admitCompletion({
+        ...f.auth,
+        idempotencyKey,
+        dailyLimit: 1,
+        request: { resource_id: resource, prompt: "private prompt" },
+      });
+    const results = await Promise.all([admit("daily_a"), admit("daily_b")]);
+    expect(results.map((r) => r.kind).sort()).toEqual(["accepted", "quota"]);
+    const winner = results[0].kind === "accepted" ? "daily_a" : "daily_b";
+    expect(await admit(winner)).toMatchObject({ kind: "replayed" });
+    expect(await prisma.extensionTransaction.count({ where: { extensionId: f.extensionId } })).toBe(
+      1,
+    );
+    const buckets = await prisma.extensionQuotaBucket.findMany({
+      where: { extensionId: f.extensionId },
+    });
+    expect(buckets.map((b) => b.dimension).sort()).toEqual([
+      "actor",
+      "campus_day",
+      "extension",
+      "key",
+    ]);
+    expect(buckets.every((b) => b.count === 1)).toBe(true);
+  }, 30000);
+
+  it("never redispatches an interrupted attempt and expires encrypted replay independently", async () => {
+    const f = await fixture();
+    const admitted = await f.admit("interrupted");
+    if (admitted.kind !== "accepted") throw new Error("missing reservation");
+    const ref = { ...f.auth, transactionId: admitted.transactionId };
+    const running = await startCompletion(ref);
+    if (running.kind !== "running") throw new Error("missing claim");
+    await prisma.extensionTransactionAttempt.update({
+      where: { id: running.attemptId },
+      data: { startedAt: new Date(Date.now() - 301_000) },
+    });
+    expect(await readCompletion(ref)).toMatchObject({ kind: "status", status: "UNKNOWN" });
+    expect(await startCompletion(ref)).toMatchObject({ kind: "replayed", status: "UNKNOWN" });
+    expect((await f.admit("interrupted")).kind).toBe("replayed");
+    expect(
+      await finishCompletion({
+        ...ref,
+        attemptId: running.attemptId,
+        outcome: { status: "SUCCEEDED", usage: 7 },
+        text: "private result",
+      }),
+    ).toMatchObject({ kind: "succeeded" });
+    expect(await readCompletion(ref, true)).toMatchObject({
+      kind: "succeeded",
+      text: "private result",
+    });
+    const stored = await prisma.extensionTransactionResult.findUnique({
+      where: { transactionId: ref.transactionId },
+    });
+    expect(stored?.ciphertext).not.toContain("private result");
+    await prisma.extensionTransactionResult.update({
+      where: { transactionId: ref.transactionId },
+      data: { expiresAt: new Date(0) },
+    });
+    await purgeExpiredCompletionResults();
+    expect(await readCompletion(ref, true)).toEqual({ kind: "unavailable" });
+    expect((await f.admit("interrupted")).kind).toBe("replayed");
+    expect(
+      await prisma.extensionTransactionAttempt.count({
+        where: { transactionId: ref.transactionId },
+      }),
+    ).toBe(1);
+    const buckets = await prisma.extensionQuotaBucket.findMany({
+      where: { extensionId: f.extensionId },
+    });
+    expect(buckets.map((b) => b.count)).toEqual([1, 1, 1]);
+  }, 30000);
 });
 
 async function fixture() {

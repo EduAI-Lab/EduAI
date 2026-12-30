@@ -2,6 +2,17 @@ import { type RouteConfig, index, layout, route } from "@react-router/dev/routes
 
 export default [
   index("routes/home.tsx"),
+  route("/api/extensions/v1/oauth/authorize", "routes/api/consumer.oauth.authorize.ts"),
+  route("/api/extensions/v1/oauth/consent", "routes/api/consumer.oauth.consent.ts"),
+  route("/api/extensions/v1/oauth/token", "routes/api/consumer.oauth.token.ts"),
+  route("/api/extensions/v1/oauth/revoke", "routes/api/consumer.oauth.revoke.ts"),
+  route("/api/extensions/v1/oauth/external", "routes/api/consumer.oauth.external.ts"),
+  route("/api/extensions/v1/oauth/link", "routes/api/consumer.oauth.link.ts"),
+  route("/api/extensions/v1/roles/activate", "routes/api/consumer.roles.activate.ts"),
+  route("/api/extensions/v1/completion", "routes/api/consumer.completion.ts"),
+  route("/api/extensions/v1/transactions/:transactionId", "routes/api/consumer.transactions.ts"),
+  route("/api/extensions/v1/openapi.json", "routes/api/consumer.openapi.json.ts"),
+  route("/api/extensions/v1/openapi.yaml", "routes/api/consumer.openapi.yaml.ts"),
   route("/api/extensions/v1/registry/:extensionId/keys", "routes/api/registry.keys.ts"),
   route("/api/extensions/v1/registry/:extensionId/roles/:roleId", "routes/api/registry.role.ts"),
   route(

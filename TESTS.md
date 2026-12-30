@@ -2575,3 +2575,16 @@ The default configuration starts readiness checks for all extension services. Us
 | Test | Coverage |
 |---|---|
 | [core-admin-unitadmin-instructor-ui.spec.ts](tests/e2e/tests/core/core-admin-unitadmin-instructor-ui.spec.ts) | Writes a policy's existing value to produce an audit event without disabling permissions used by parallel tests. Filters security logs by the test request's IP and checks its unique request ID; retries reads until the asynchronous audit write is visible. |
+
+## New extension consumer API
+
+| Test | Coverage |
+| --- | --- |
+| [extensions-consumer-http.test.ts](apps/core/app/tests/unit/extensions-consumer-http.test.ts) | Rejects disabled, insecure, over-limit and oversized calls before the service boundary. |
+| [extensions-consumer-identity.test.ts](apps/core/app/tests/unit/extensions-consumer-identity.test.ts) | Checks login and account-linking proof boundaries and rejects malformed requests. |
+| [extensions-consumer-docs.test.ts](apps/core/app/tests/unit/extensions-consumer-docs.test.ts) | Verifies permission filtering, reference isolation and fresh download decisions. |
+| [extensions-consumer-execution.test.ts](apps/core/app/tests/unit/extensions-consumer-execution.test.ts) | Checks identity overrides, idempotency and uncertain provider outcomes. |
+| [extensions-consumer-provider.test.ts](apps/core/app/tests/unit/extensions-consumer-provider.test.ts) | Ensures campus model configuration, inference admission and slot release. |
+| [extensions-consumer-docs.integration.test.ts](apps/core/app/tests/integration/extensions-consumer-docs.integration.test.ts) | Checks real grant enforcement and equivalent filtered JSON and YAML against PostgreSQL. |
+| [extensions-transactions.integration.test.ts](apps/core/app/tests/integration/extensions-transactions.integration.test.ts) | Exercises concurrent daily budgets, replay expiry and interrupted settlement in PostgreSQL. |
+| [consumer.test.mjs](scripts/openapi/consumer.test.mjs) | Checks that private consumer operations stay out of public and registry contracts. |

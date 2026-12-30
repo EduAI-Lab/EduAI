@@ -128,12 +128,16 @@ const dispatch = {
 /** Discover registry operations independently of their OpenAPI definitions.
  * Shared action handlers dispatch only the explicitly registered action paths.
  */
-export function extensionInventory() {
+export function extensionInventory(audience = "management") {
   const app = new URL("../app/", import.meta.url);
   const config = readFileSync(new URL("routes.ts", app), "utf8");
   const result = [];
   for (const [, path, file] of config.matchAll(/route\(\s*"([^"]+)"\s*,\s*"([^"]+)"/g)) {
     if (path !== "/api/extensions/v1" && !path.startsWith("/api/extensions/v1/")) continue;
+    // Consumer endpoints have a separate runtime projection and must never
+    // appear in the static management specification.
+    const consumer = file.startsWith("routes/api/consumer.");
+    if (consumer !== (audience === "consumer")) continue;
     const source = readFileSync(new URL(file, app), "utf8");
     const normalized = path.replace(/:([\w]+)/g, "{$1}");
     const loader = /export\s+(?:async\s+)?(?:function|const)\s+loader\b/.test(source);

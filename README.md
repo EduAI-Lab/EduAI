@@ -578,3 +578,7 @@ git commit --no-verify        # bypass it for one commit
 ```
 
 > The legacy per-app hooks in `apps/extensions/ai-tutor/.githooks/` are superseded by the root lefthook config and are not installed by anything.
+
+## New extension API pilot
+
+The private API under `/api/extensions/v1` is for newly registered extensions. [Pilot setup and request examples](docs/extension-consumer-api.md) describe HTTPS, scoped grants and filtered OpenAPI downloads. Existing Tutor, Question Maker and Chat integrations keep their current authentication and routes.

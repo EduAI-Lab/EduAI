@@ -6,6 +6,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
 import { grantDigest, validateGrantInTx, type GrantGuard } from "./login.server";
+import { openReplay, replayLifetimeMs, sealReplay } from "./consumer-replay.server";
 
 type Tx = Prisma.TransactionClient;
 type Auth = { token: string; keyId: string; guard: GrantGuard };
@@ -146,7 +147,12 @@ async function reserveQuota(
 
 /** Reserve quota and immutable attribution once. Replays are authorized on every call. */
 export async function admitCompletion(
-  input: Auth & { idempotencyKey: string; request: { resource_id: string; prompt: string } },
+  input: Auth & {
+    idempotencyKey: string;
+    request: { resource_id: string; prompt: string };
+    allowCreate?: boolean;
+    dailyLimit?: number;
+  },
   db: PrismaClient = prisma,
 ) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(input.idempotencyKey)) return denied;
@@ -174,7 +180,33 @@ export async function admitCompletion(
         if (!owns(previous, grant)) return denied;
         return { kind: "replayed", transactionId: previous.id, status: previous.status } as const;
       }
-      await reserveQuota(tx, grant, new Date());
+      // An unavailable provider may still serve an existing authorized replay,
+      // but must never reserve quota for work it cannot dispatch.
+      if (input.allowCreate === false) return { kind: "provider_unavailable" } as const;
+      const now = new Date();
+      await reserveQuota(tx, grant, now);
+      // Reserve inside the same transaction as attribution. Key rotation cannot
+      // refresh this UTC allowance, and retries never consume a second slot.
+      if (input.dailyLimit !== undefined) {
+        if (!Number.isSafeInteger(input.dailyLimit) || input.dailyLimit < 1)
+          throw Error("invalid_budget");
+        const windowStart = new Date(Math.floor(now.getTime() / 86400000) * 86400000);
+        const budget = {
+          extensionId: grant.extensionId,
+          dimension: "campus_day",
+          subject: grant.extensionId,
+          windowStart,
+        };
+        const reservation = await tx.extensionQuotaBucket.upsert({
+          where: { extensionId_dimension_subject_windowStart: budget },
+          create: { ...budget, count: 1 },
+          update: { count: { increment: 1 } },
+        });
+        if (reservation.count > input.dailyLimit)
+          throw new QuotaExceeded(
+            Math.ceil((windowStart.getTime() + 86400000 - now.getTime()) / 1000),
+          );
+      }
       const row = await tx.extensionTransaction.create({
         data: {
           id: randomUUID(),
@@ -271,21 +303,88 @@ async function settle(
 
 /** Record provider outcome even after withdrawal, then gate release on current authorization. */
 export async function finishCompletion(
-  input: Ref & { attemptId: string; outcome: Outcome },
+  input: Ref & { attemptId: string; outcome: Outcome; text?: string },
   db: PrismaClient = prisma,
 ) {
   return atomic(db, async (tx) => {
     const row = await tx.extensionTransaction.findUnique({ where: { id: input.transactionId } });
     if (!row || row.keyId !== input.keyId) return denied;
-    if (!(await settle(tx, row.id, input.attemptId, input.outcome, "RUNNING"))) return denied;
+    // A slow provider may return after a status poll marked the attempt unknown.
+    // Only the original attempt may settle that uncertainty.
+    const attempt = await tx.extensionTransactionAttempt.findUnique({
+      where: { id: input.attemptId },
+    });
+    const from = attempt?.status === "UNKNOWN" ? "UNKNOWN" : "RUNNING";
+    if (!(await settle(tx, row.id, input.attemptId, input.outcome, from))) return denied;
     const grant = await authorize(tx, input, row.resourceId);
     if (!grant || !owns(row, grant)) return denied;
-    if (input.outcome.status === "SUCCEEDED")
+    if (input.outcome.status === "SUCCEEDED") {
+      if (input.text !== undefined) {
+        // Purge expired ciphertext opportunistically on new successful writes.
+        // A maintenance job can also call purgeExpiredCompletionResults while idle.
+        await tx.extensionTransactionResult.deleteMany({
+          where: { expiresAt: { lte: new Date() } },
+        });
+        await tx.extensionTransactionResult.upsert({
+          where: { transactionId: row.id },
+          create: {
+            transactionId: row.id,
+            ciphertext: sealReplay(row.id, input.text),
+            expiresAt: new Date(Date.now() + replayLifetimeMs),
+          },
+          update: {},
+        });
+      }
       return { kind: "succeeded", transactionId: row.id } as const;
+    }
     if (input.outcome.status === "FAILED")
       return { kind: "failed", transactionId: row.id } as const;
     return { kind: "unknown", transactionId: row.id } as const;
   });
+}
+
+// A crashed process cannot prove whether dispatch occurred. Never release its
+// reservation or retry it. A provider-confirmed reconciliation can settle it.
+async function recoverInterrupted(tx: Tx, transactionId: string) {
+  const attempt = await tx.extensionTransactionAttempt.findFirst({
+    where: { transactionId, status: "RUNNING", startedAt: { lt: new Date(Date.now() - 300_000) } },
+    orderBy: { attempt: "desc" },
+  });
+  if (attempt) await settle(tx, transactionId, attempt.id, { status: "UNKNOWN" }, "RUNNING");
+}
+
+/** Read only the current owner's status. Successful replay text is returned only
+ * to an authorized POST caller, and never through polling.
+ */
+export async function readCompletion(input: Ref, replay = false, db: PrismaClient = prisma) {
+  return atomic(db, async (tx) => {
+    const row = await tx.extensionTransaction.findUnique({ where: { id: input.transactionId } });
+    const grant = await authorize(tx, input, row?.resourceId);
+    if (!row || !grant || !owns(row, grant)) return denied;
+    if (row.status === "RUNNING") await recoverInterrupted(tx, row.id);
+    const current = await tx.extensionTransaction.findUnique({ where: { id: row.id } });
+    if (!current) return denied;
+    if (replay && current.status === "SUCCEEDED") {
+      const result = await tx.extensionTransactionResult.findUnique({
+        where: { transactionId: row.id },
+      });
+      if (!result || result.expiresAt <= new Date()) {
+        if (result)
+          await tx.extensionTransactionResult.deleteMany({ where: { transactionId: row.id } });
+        return { kind: "unavailable" } as const;
+      }
+      const text = openReplay(row.id, result.ciphertext);
+      return text === null
+        ? ({ kind: "unavailable" } as const)
+        : ({ kind: "succeeded", transactionId: row.id, text } as const);
+    }
+    return { kind: "status", transactionId: row.id, status: current.status } as const;
+  });
+}
+
+/** Delete expired replay ciphertext without deleting durable reservations. */
+export async function purgeExpiredCompletionResults(db: PrismaClient = prisma) {
+  return db.extensionTransactionResult.deleteMany({ where: { expiresAt: { lte: new Date() } } });
 }
 
 /** Cancel only queued work. A running provider must be settled separately. */

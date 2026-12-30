@@ -1833,10 +1833,21 @@ model ExtensionTransaction {
   assignment ExtensionAssignment @relation(fields: [extensionId, assignmentId, actorId, roleId, resourceId], references: [extensionId, id, actorId, roleId, resourceId], onDelete: Restrict, map: "extension_transaction_assignment_fkey")
   key ExtensionKey @relation(fields: [extensionId, keyId], references: [extensionId, id], onDelete: Restrict, map: "extension_transaction_key_fkey")
   attempts ExtensionTransactionAttempt[]
+  result ExtensionTransactionResult?
 
   @@unique([extensionId, actorId, operation, idempotencyKey], map: "extension_transaction_idempotency_key")
   @@index([extensionId, actorId, createdAt], map: "extension_transaction_actor_idx")
   @@map("extension_transaction")
+}
+
+/// Short-lived encrypted replay data is separate from the durable attribution ledger.
+model ExtensionTransactionResult {
+  transactionId String @id
+  ciphertext String
+  expiresAt DateTime
+  transaction ExtensionTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  @@index([expiresAt])
+  @@map("extension_transaction_result")
 }
 
 /// Separate attempts preserve dispatch history when a transaction is reconciled.
