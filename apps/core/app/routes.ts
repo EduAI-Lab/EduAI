@@ -2,6 +2,40 @@ import { type RouteConfig, index, layout, route } from "@react-router/dev/routes
 
 export default [
   index("routes/home.tsx"),
+  route("/admin/extension-rehearsal", "routes/extension-rehearsal.tsx"),
+  route("/api/extensions/v1/registry", "routes/api/registry.ts"),
+  route("/api/extensions/v1/registry/preview", "routes/api/registry.preview.ts"),
+  route("/api/extensions/v1/registry/:extensionId", "routes/api/registry.$extensionId.ts"),
+  route(
+    "/api/extensions/v1/registry/:extensionId/submit",
+    "routes/api/registry.$extensionId.$action.ts",
+    { id: "registry-submit" },
+  ),
+  route(
+    "/api/extensions/v1/registry/:extensionId/approve",
+    "routes/api/registry.$extensionId.$action.ts",
+    { id: "registry-approve" },
+  ),
+  route(
+    "/api/extensions/v1/registry/:extensionId/reject",
+    "routes/api/registry.$extensionId.$action.ts",
+    { id: "registry-reject" },
+  ),
+  route(
+    "/api/extensions/v1/registry/:extensionId/suspend",
+    "routes/api/registry.$extensionId.$action.ts",
+    { id: "registry-suspend" },
+  ),
+  route(
+    "/api/extensions/v1/registry/:extensionId/resume",
+    "routes/api/registry.$extensionId.$action.ts",
+    { id: "registry-resume" },
+  ),
+  route(
+    "/api/extensions/v1/registry/:extensionId/revoke",
+    "routes/api/registry.$extensionId.$action.ts",
+    { id: "registry-revoke" },
+  ),
   route("/api/health", "routes/api/health.ts"),
   route("/api/ai-status", "routes/api/ai-status.ts"),
   route("/api/ai-status/history", "routes/api/ai-status.history.ts"),

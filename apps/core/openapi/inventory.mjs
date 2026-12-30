@@ -122,6 +122,31 @@ const dispatch = {
   ],
 };
 
+/** Discover registry operations independently of their OpenAPI definitions.
+ * Shared action handlers dispatch only the explicitly registered action paths.
+ */
+export function extensionInventory() {
+  const app = new URL("../app/", import.meta.url);
+  const config = readFileSync(new URL("routes.ts", app), "utf8");
+  const result = [];
+  for (const [, path, file] of config.matchAll(/route\(\s*"([^"]+)"\s*,\s*"([^"]+)"/g)) {
+    if (path !== "/api/extensions/v1" && !path.startsWith("/api/extensions/v1/")) continue;
+    const source = readFileSync(new URL(file, app), "utf8");
+    const normalized = path.replace(/:([\w]+)/g, "{$1}");
+    const loader = /export\s+(?:async\s+)?(?:function|const)\s+loader\b/.test(source);
+    const action = /export\s+(?:async\s+)?(?:function|const)\s+action\b/.test(source);
+    if (!loader && !action) throw new Error("Missing extension handler: " + file);
+    if (loader) result.push("GET " + normalized);
+    if (action) {
+      const methods =
+        normalized === "/api/extensions/v1/registry/{extensionId}" ? ["PATCH"] : ["POST"];
+      for (const method of methods) result.push(method + " " + normalized);
+    }
+  }
+  if (new Set(result).size !== result.length) throw new Error("Duplicate extension route");
+  return result.toSorted();
+}
+
 /** Discover concrete API operations from the route config and handler exports.
  * Dispatcher entries describe branches that cannot be inferred from exports.
  * Fail on an unclassified handler so new routes cannot silently disappear.
@@ -133,7 +158,12 @@ export function inventory() {
   const operations = [];
   const handlers = new Map();
   for (const [, path, file] of routes) {
-    if (!path.startsWith("/api/")) continue;
+    if (
+      !path.startsWith("/api/") ||
+      path === "/api/extensions/v1" ||
+      path.startsWith("/api/extensions/v1/")
+    )
+      continue;
     const source = readFileSync(new URL(file, app), "utf8");
     const name = file.split("/").at(-1);
     const handler = handlers.get(file) ?? { source, methods: new Set() };

@@ -116,8 +116,11 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       stdio: "pipe",
     });
     const errors = [];
-    for (const service of services) {
-      const path = service.dir + "/openapi.yaml";
+    for (const service of [
+      ...services,
+      { id: "extensions-v1", dir: "apps/core/openapi", file: "extensions-v1.yaml" },
+    ]) {
+      const path = service.dir + "/" + (service.file ?? "openapi.yaml");
       // New services have no previous contract to break.
       const tracked = execFileSync("git", ["ls-tree", "-r", "--name-only", base, "--", path], {
         cwd: root,
@@ -131,12 +134,13 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       const before = parse(raw);
       const after = readSpec(service);
       errors.push(...breakingChanges(before, after).map((e) => service.id + ": " + e));
-      errors.push(
-        ...breakingChanges(
-          projectSpec(before, service, "public"),
-          projectSpec(after, service, "public"),
-        ).map((e) => service.id + " public: " + e),
-      );
+      if (!service.file)
+        errors.push(
+          ...breakingChanges(
+            projectSpec(before, service, "public"),
+            projectSpec(after, service, "public"),
+          ).map((e) => service.id + " public: " + e),
+        );
     }
     if (errors.length) throw new Error(errors.join("\n"));
     console.log("No breaking changes against " + base);

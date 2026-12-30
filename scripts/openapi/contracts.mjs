@@ -36,7 +36,10 @@ const publicRoutes = {
 /** Read a service contract without resolving external references. */
 export function readSpec(service) {
   return parse(
-    readFileSync(new URL("../../" + service.dir + "/openapi.yaml", import.meta.url), "utf8"),
+    readFileSync(
+      new URL("../../" + service.dir + "/" + (service.file ?? "openapi.yaml"), import.meta.url),
+      "utf8",
+    ),
   );
 }
 

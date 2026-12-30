@@ -1596,3 +1596,49 @@ model IdempotencyRecord {
   @@index([expiresAt])
   @@map("idempotency_records")
 }
+
+/// An extension's lifecycle fence and pointers to its immutable policy revisions.
+model ExtensionRegistry {
+  id                String                      @id @default(cuid())
+  ownerId           String
+  /// Optional caller reference makes draft creation safe to retry for this owner.
+  clientReference String?
+  status            String
+  version           Int                         @default(1)
+  approvedRevision  Int?
+  candidateRevision Int?
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+  revisions         ExtensionRegistryRevision[]
+
+  @@unique([ownerId, clientReference])
+  @@index([ownerId, status])
+  @@map("extension_registry")
+}
+
+/// Policy JSON is an exact review snapshot. Decisions change only revision metadata.
+model ExtensionRegistryRevision {
+  extensionId String
+  revision    Int
+  status      String
+  policy      Json
+  decidedBy   String?
+  decidedAt   DateTime?
+  createdAt   DateTime          @default(now())
+  extension   ExtensionRegistry @relation(fields: [extensionId], references: [id], onDelete: Restrict)
+  callbacks   ExtensionRegistryCallback[]
+
+  @@id([extensionId, revision])
+  @@map("extension_registry_revision")
+}
+
+/// Exact callback values are unique within a reviewed revision.
+model ExtensionRegistryCallback {
+  extensionId String
+  revision    Int
+  url         String
+  policy      ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict)
+
+  @@id([extensionId, revision, url])
+  @@map("extension_registry_callback")
+}

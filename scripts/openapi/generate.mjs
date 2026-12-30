@@ -7,9 +7,14 @@ import { fileURLToPath } from "node:url";
 // Run generators in separate processes because each owns its source discovery.
 // Checks stage outputs outside the worktree and never replace developer changes.
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const generators = ["apps/core/openapi/generate.mjs", "scripts/openapi/build-extensions.mjs"];
+const generators = [
+  "apps/core/openapi/generate.mjs",
+  "apps/core/openapi/extensions-v1.mjs",
+  "scripts/openapi/build-extensions.mjs",
+];
 const contracts = [
   ["core.yaml", "apps/core/openapi/openapi.yaml"],
+  ["extensions-v1.yaml", "apps/core/openapi/extensions-v1.yaml"],
   ["tutor.yaml", "apps/extensions/ai-tutor/openapi/openapi.yaml"],
   ["question-maker.yaml", "apps/extensions/question-maker/openapi/openapi.yaml"],
 ];

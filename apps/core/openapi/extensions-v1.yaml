@@ -1,0 +1,2750 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "EduAI extension management API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api/extensions/v1"
+    }
+  ],
+  "paths": {
+    "/registry": {
+      "get": {
+        "operationId": "listExtensionRegistrations",
+        "summary": "list Extension Registrations",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RegistryView"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "PENDING",
+                "ACTIVE",
+                "REJECTED",
+                "SUSPENDED",
+                "REVOKED"
+              ]
+            }
+          }
+        ],
+        "description": "Requires a Core management session and scoped management authorization."
+      },
+      "post": {
+        "operationId": "createExtensionRegistration",
+        "summary": "create Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                },
+                "example": {
+                  "extension_id": "ext_demo",
+                  "status": "DRAFT",
+                  "revision": 1,
+                  "version": 1
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryCreate"
+              },
+              "example": {
+                "name": "Demo Learning",
+                "app_url": "https://demo.example.org",
+                "allowed_origins": [
+                  "https://demo.example.org"
+                ],
+                "callback_urls": [
+                  "https://demo.example.org/callback"
+                ],
+                "logout_urls": [
+                  "https://demo.example.org/logout"
+                ],
+                "login_mode": "EDUAI",
+                "identity_policy": "OPTIONAL",
+                "scopes": [
+                  "completion:execute",
+                  "openapi:read"
+                ],
+                "resource_ids": [
+                  "course_demo"
+                ],
+                "quota": {
+                  "requests_per_minute": 60,
+                  "requests_per_actor_per_minute": 5,
+                  "requests_per_key_per_minute": 30
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    },
+    "/registry/{extensionId}": {
+      "get": {
+        "operationId": "getExtensionRegistration",
+        "summary": "get Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryView"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "extensionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ],
+        "description": "Requires a Core management session and scoped management authorization."
+      },
+      "patch": {
+        "operationId": "updateExtensionRegistration",
+        "summary": "update Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "extensionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryPatch"
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    },
+    "/registry/preview": {
+      "post": {
+        "operationId": "previewExtensionRegistration",
+        "summary": "preview Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "policy": {
+                          "$ref": "#/components/schemas/RegistryPolicy"
+                        },
+                        "simulation": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "policy",
+                        "simulation"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "result": {
+                          "$ref": "#/components/schemas/RegistryPreviewResult"
+                        },
+                        "simulation": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "result",
+                        "simulation"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryPreviewRequest"
+              },
+              "example": {
+                "name": "Demo Learning",
+                "app_url": "https://demo.example.org",
+                "allowed_origins": [
+                  "https://demo.example.org"
+                ],
+                "callback_urls": [
+                  "https://demo.example.org/callback"
+                ],
+                "logout_urls": [
+                  "https://demo.example.org/logout"
+                ],
+                "login_mode": "EDUAI",
+                "identity_policy": "OPTIONAL",
+                "scopes": [
+                  "completion:execute",
+                  "openapi:read"
+                ],
+                "resource_ids": [
+                  "course_demo"
+                ],
+                "quota": {
+                  "requests_per_minute": 60,
+                  "requests_per_actor_per_minute": 5,
+                  "requests_per_key_per_minute": 30
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    },
+    "/registry/{extensionId}/submit": {
+      "post": {
+        "operationId": "submitExtensionRegistration",
+        "summary": "submit Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "extensionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryDecision"
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    },
+    "/registry/{extensionId}/approve": {
+      "post": {
+        "operationId": "approveExtensionRegistration",
+        "summary": "approve Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "extensionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryApproval"
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    },
+    "/registry/{extensionId}/reject": {
+      "post": {
+        "operationId": "rejectExtensionRegistration",
+        "summary": "reject Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "extensionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "reason": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_.:-]{1,100}$"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "version",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    },
+    "/registry/{extensionId}/suspend": {
+      "post": {
+        "operationId": "suspendExtensionRegistration",
+        "summary": "suspend Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "extensionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "reason": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_.:-]{1,100}$"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "version",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    },
+    "/registry/{extensionId}/resume": {
+      "post": {
+        "operationId": "resumeExtensionRegistration",
+        "summary": "resume Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "extensionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryDecision"
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    },
+    "/registry/{extensionId}/revoke": {
+      "post": {
+        "operationId": "revokeExtensionRegistration",
+        "summary": "revoke Extension Registration",
+        "x-audience": "internal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Management responses are never stored.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "invalid_policy",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Management request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryError"
+                },
+                "example": {
+                  "error": "access_denied",
+                  "request_id": "req_demo"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "extensionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "reason": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_.:-]{1,100}$"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "version",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Requires a Core management session, registrar or owner authorization as applicable, and same-origin JSON for mutations."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token"
+      }
+    },
+    "schemas": {
+      "RegistryQuota": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requests_per_minute": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "requests_per_actor_per_minute": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "requests_per_key_per_minute": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "requests_per_minute",
+          "requests_per_actor_per_minute",
+          "requests_per_key_per_minute"
+        ]
+      },
+      "RegistryDisclosure": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "core_to_extension": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "extension_to_core": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "core_to_extension",
+          "extension_to_core"
+        ]
+      },
+      "RegistryPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "app_url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "uri",
+            "pattern": "^https://[^\\s%*#]+$"
+          },
+          "allowed_origins": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "callback_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "logout_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "login_mode": {
+            "enum": [
+              "EDUAI",
+              "EXTENSION",
+              "BOTH"
+            ]
+          },
+          "identity_policy": {
+            "enum": [
+              "REQUIRED",
+              "OPTIONAL",
+              "PSEUDONYMOUS_ONLY"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "completion:execute",
+                "openapi:read"
+              ]
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "resource_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "quota": {
+            "$ref": "#/components/schemas/RegistryQuota"
+          },
+          "disclosure": {
+            "$ref": "#/components/schemas/RegistryDisclosure"
+          },
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "uri",
+            "pattern": "^https://[^\\s%*#]+$"
+          },
+          "audience": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "verifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "expires_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "name",
+          "app_url",
+          "allowed_origins",
+          "callback_urls",
+          "logout_urls",
+          "login_mode",
+          "identity_policy",
+          "scopes",
+          "resource_ids",
+          "quota"
+        ]
+      },
+      "RegistryCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "app_url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "uri",
+            "pattern": "^https://[^\\s%*#]+$"
+          },
+          "allowed_origins": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "callback_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "logout_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "login_mode": {
+            "enum": [
+              "EDUAI",
+              "EXTENSION",
+              "BOTH"
+            ]
+          },
+          "identity_policy": {
+            "enum": [
+              "REQUIRED",
+              "OPTIONAL",
+              "PSEUDONYMOUS_ONLY"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "completion:execute",
+                "openapi:read"
+              ]
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "resource_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "quota": {
+            "$ref": "#/components/schemas/RegistryQuota"
+          },
+          "disclosure": {
+            "$ref": "#/components/schemas/RegistryDisclosure"
+          },
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "uri",
+            "pattern": "^https://[^\\s%*#]+$"
+          },
+          "audience": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "verifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "expires_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "date-time"
+          },
+          "owner_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "client_reference": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_.:-]{1,100}$"
+          }
+        },
+        "required": [
+          "name",
+          "app_url",
+          "allowed_origins",
+          "callback_urls",
+          "logout_urls",
+          "login_mode",
+          "identity_policy",
+          "scopes",
+          "resource_ids",
+          "quota"
+        ]
+      },
+      "RegistryPreviewMapping": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "mapping"
+          },
+          "mapping": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "loginMode": {
+                "enum": [
+                  "EDUAI",
+                  "EXTENSION",
+                  "BOTH"
+                ]
+              },
+              "identityPolicy": {
+                "enum": [
+                  "REQUIRED",
+                  "OPTIONAL",
+                  "PSEUDONYMOUS_ONLY"
+                ]
+              },
+              "privileged": {
+                "type": "boolean"
+              },
+              "provider": {
+                "enum": [
+                  "EDUAI",
+                  "EXTENSION"
+                ]
+              },
+              "verifiedIdentity": {
+                "type": "boolean"
+              },
+              "consent": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "toEduAI": {
+                    "type": "boolean"
+                  },
+                  "toExtension": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "toEduAI",
+                  "toExtension"
+                ]
+              },
+              "actorRef": {
+                "const": "actor_demo"
+              },
+              "extensionId": {
+                "const": "ext_demo"
+              },
+              "assignmentExtensionId": {
+                "const": "ext_demo"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "approvedRevision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "requestedScope": {
+                "enum": [
+                  "completion:execute",
+                  "openapi:read"
+                ]
+              },
+              "application": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "completion:execute",
+                    "openapi:read"
+                  ]
+                }
+              },
+              "key": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "completion:execute",
+                    "openapi:read"
+                  ]
+                }
+              },
+              "role": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "completion:execute",
+                    "openapi:read"
+                  ]
+                }
+              },
+              "resource": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "completion:execute",
+                    "openapi:read"
+                  ]
+                }
+              },
+              "account": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "linked": {
+                        "const": true
+                      },
+                      "grants": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "completion:execute",
+                            "openapi:read"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "linked",
+                      "grants"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "linked": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "linked"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "loginMode",
+              "identityPolicy",
+              "privileged",
+              "provider",
+              "verifiedIdentity",
+              "consent",
+              "actorRef",
+              "extensionId",
+              "assignmentExtensionId",
+              "revision",
+              "approvedRevision",
+              "requestedScope",
+              "application",
+              "key",
+              "role",
+              "resource",
+              "account"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "mapping"
+        ]
+      },
+      "RegistryPreviewRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RegistryPolicy"
+          },
+          {
+            "$ref": "#/components/schemas/RegistryPreviewMapping"
+          }
+        ]
+      },
+      "RegistryPreviewResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "result": {
+                "const": "blocked"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              }
+            },
+            "required": [
+              "result",
+              "reason"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "result": {
+                "const": "eligible_in_preview"
+              },
+              "toEduAI": {
+                "enum": [
+                  "identified",
+                  "pseudonym"
+                ]
+              },
+              "toExtension": {
+                "enum": [
+                  "identified",
+                  "pseudonym"
+                ]
+              }
+            },
+            "required": [
+              "result",
+              "toEduAI",
+              "toExtension"
+            ]
+          }
+        ]
+      },
+      "RegistryPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "app_url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "uri",
+            "pattern": "^https://[^\\s%*#]+$"
+          },
+          "allowed_origins": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "callback_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "logout_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^https://[^\\s%*#]+$"
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "login_mode": {
+            "enum": [
+              "EDUAI",
+              "EXTENSION",
+              "BOTH"
+            ]
+          },
+          "identity_policy": {
+            "enum": [
+              "REQUIRED",
+              "OPTIONAL",
+              "PSEUDONYMOUS_ONLY"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "completion:execute",
+                "openapi:read"
+              ]
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "resource_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "quota": {
+            "$ref": "#/components/schemas/RegistryQuota"
+          },
+          "disclosure": {
+            "$ref": "#/components/schemas/RegistryDisclosure"
+          },
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "uri",
+            "pattern": "^https://[^\\s%*#]+$"
+          },
+          "audience": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "verifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "expires_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "revision"
+        ]
+      },
+      "RegistryDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_.:-]{1,100}$"
+          }
+        },
+        "required": [
+          "revision",
+          "version"
+        ]
+      },
+      "RegistryApproval": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "verified_origins": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "revision",
+          "version",
+          "verified_origins"
+        ]
+      },
+      "RegistryState": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "extension_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PENDING",
+              "ACTIVE",
+              "REJECTED",
+              "SUSPENDED",
+              "REVOKED"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "approved_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "extension_id",
+          "status",
+          "revision",
+          "version"
+        ]
+      },
+      "RegistryView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "extension_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PENDING",
+              "ACTIVE",
+              "REJECTED",
+              "SUSPENDED",
+              "REVOKED"
+            ]
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "approved_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegistryPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approved_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegistryPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "candidate_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DRAFT",
+                  "PENDING",
+                  "REJECTED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "extension_id",
+          "status",
+          "revision",
+          "version",
+          "approved_revision",
+          "policy",
+          "approved_policy",
+          "owner_id",
+          "candidate_status"
+        ]
+      },
+      "RegistryError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "error",
+          "request_id"
+        ]
+      }
+    }
+  }
+}
