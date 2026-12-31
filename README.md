@@ -586,3 +586,7 @@ The private API under `/api/extensions/v1` is for newly registered extensions. [
 ### Extension management
 
 Registrars can open Extensions in Admin. Owners can go directly to `/extensions` to see their registrations. See the [workspace walkthrough](docs/extension-consumer-api.md#extension-workspace) for permissions, credentials and API previews.
+
+### Core behind a local HTTPS proxy
+
+For a TLS terminator on the same host, set `CORE_TRUST_LOOPBACK_PROXY=1` only with an explicit `HOST=127.0.0.1` or `HOST=::1` and an HTTPS `BETTER_AUTH_URL`. Restrict the public host and overwrite the forwarded protocol and client address at the proxy. Core ignores forwarded host overrides in this mode. Keep the flag off for direct connections.

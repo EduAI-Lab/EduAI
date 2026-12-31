@@ -26,3 +26,7 @@ Keep consumer routes behind the shared transport boundary and out of static Open
 ### Phase 7 extension workspace
 
 Core serves `/extensions` through the existing registry service. Keep owner access scoped on the server and credential controls registrar-only. The reports tab simulates the approved policy intersection without issuing an access token. Admin links to the separate API Studio at `/eduai-api-studio/`. Hosting Studio is a separate deployment after the pilot.
+
+### HTTPS deployment on edu-dev1
+
+The Core server's proxy opt-in is independent of extension consumer activation. Preserve the loopback bind, canonical HTTPS login origin and sanitized forwarding headers when updating the managed vhost. Keep internal service URLs on loopback. Existing HTTPS paths for OCR, Prefect and Bubble must precede the Core fallback.
