@@ -34,6 +34,9 @@ function audit(actor: RegistryActor, action: string, reason?: string) {
 
 /** Return only management data. No credential material is stored in policy revisions. */
 export function registryView(record: RegistryRecord) {
+  // Validate stored JSON before exposing either revision to the editor.
+  const draft = candidate(record);
+  const active = approved(record);
   return {
     extension_id: record.id,
     owner_id: record.ownerId,
@@ -42,8 +45,8 @@ export function registryView(record: RegistryRecord) {
     version: record.version,
     approved_revision: record.approvedRevision,
     candidate_status: candidate(record)?.status ?? null,
-    policy: candidate(record)?.policy ?? null,
-    approved_policy: approved(record)?.policy ?? null,
+    policy: draft ? validatePolicy(draft.policy) : null,
+    approved_policy: active ? validatePolicy(active.policy) : null,
   };
 }
 

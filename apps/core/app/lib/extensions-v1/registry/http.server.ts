@@ -114,6 +114,9 @@ async function actorFor(request: Request, requestId: string): Promise<RegistryAc
   return { id: session.user.id, registrar: await isActiveAdminUser(session.user.id), requestId };
 }
 
+/** Workspace loaders must authenticate first, then use the scoped service with that actor. */
+export { actorFor as registryActorFor, service as registryService };
+
 // Retain fields for the strict policy or action parser selected by the route.
 const requestBody = z.object({}).passthrough();
 async function bodyOf(request: Request) {

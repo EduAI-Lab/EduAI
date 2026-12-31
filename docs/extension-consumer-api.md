@@ -37,3 +37,13 @@ Keep the server-generated `X-Request-ID` when reporting a rejected call. The sec
 ## Rollback
 
 Disable the consumer flag and restart Core. Preserve the ledger and encryption secret for reconciliation. The replay migration adds one table with no account or enrollment conversion. Keep existing registration and legacy extension configuration intact.
+
+## Extension workspace
+
+1. Sign in as a registrar and open **Admin → Extensions**. Choose **Register extension**. Enter the owner, URLs, identity mode, resources, quotas and role grants. Save the draft. Check the registration ID and revision before submitting it for review.
+2. As the assigned owner, visit `/extensions` and open the registration. Review the candidate policy. A pending revision leaves the approved policy in place until a registrar approves the change. Another owner's registration should be unavailable.
+3. As a registrar, open **Credentials** for the approved extension. Use HTTPS to issue a key with a subset of the approved permissions. Save the one-time secret in the extension backend. Use zero seconds of overlap for immediate rotation. Revoke a compromised key immediately.
+4. Open reports and select a key, role and resource. For example, a developer granted only `openapi:read` can preview the JSON and YAML download operations. A student granted only `completion:execute` can see whether completions are possible without seeing a private schema. Actual API requests also require a valid actor and authorization. Filtering by transaction ID narrows the transaction list. Quota totals cover the extension across keys and actors.
+5. **Admin → API Access → Open API Studio** points to a separate application. Start with sandbox examples. Hosting at `/eduai-api-studio/` is planned after Phase 8. No credentials are passed in the link.
+
+The disabled development release keeps private consumer routes closed. Use simulated previews until the HTTPS pilot.

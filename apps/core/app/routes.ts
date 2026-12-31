@@ -152,6 +152,7 @@ export default [
   route("/api/courses/:id/student-visibility", "routes/api/courses.id.student-visibility.ts"),
   route("/api/questions", "routes/api/questions.ts"),
   route("/api/questions/:id", "routes/api/questions.$id.ts"),
+  route("/extensions", "routes/extensions.tsx"),
   route("/admin/extension-rehearsal", "routes/extension-rehearsal.tsx"),
   route("/admin/ai-models", "routes/admin.ai-models.tsx"),
   route("/admin/users", "routes/admin.users.tsx"),

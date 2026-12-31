@@ -22,3 +22,7 @@
 ## Extension consumer API isolation
 
 Keep consumer routes behind the shared transport boundary and out of static OpenAPI. The management catalog, Core Developer permission, and an extension-local role with `openapi:read` serve distinct audiences. Changes require checking all three. Only the trusted new extension adapter supplies a transaction UUID for provider correlation and disables SDK retries. Preserve the existing behavior for all other callers. Keep anonymous admission ahead of rejection audit writes, including invalid queries. Throttle samples have a separate one-per-minute limit per operation. Keep the deployment secret stable across restarts for idempotency and encrypted replay. See [pilot setup](docs/extension-consumer-api.md).
+
+### Phase 7 extension workspace
+
+Core serves `/extensions` through the existing registry service. Keep owner access scoped on the server and credential controls registrar-only. The reports tab simulates the approved policy intersection without issuing an access token. Admin links to the separate API Studio at `/eduai-api-studio/`. Hosting Studio is a separate deployment after the pilot.

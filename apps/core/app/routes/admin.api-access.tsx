@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, redirect, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs } from "react-router";
 
+import { StudioCard } from "~/components/admin/studio-card";
 import { DeveloperAccessPanel } from "~/components/admin/developer-access-panel";
 import { ApiAccessAdminView } from "~/components/admin/api-access-admin-view";
 import type { GrantPerson } from "~/components/admin/grant-api-access-dialog";
@@ -81,7 +82,10 @@ export default function AdminApiAccessRoute() {
       }
     >
       <div className="px-4 pt-4 md:pt-6 lg:px-6">
-        <DeveloperAccessPanel />
+        <StudioCard />
+        <div className="mt-4">
+          <DeveloperAccessPanel />
+        </div>
       </div>
       {initialPerson !== undefined && (
         <ApiAccessAdminView

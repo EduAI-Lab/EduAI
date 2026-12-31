@@ -2590,3 +2590,7 @@ The default configuration starts readiness checks for all extension services. Us
 | [extensions-provider-sdk.test.ts](apps/core/app/tests/unit/extensions-provider-sdk.test.ts) | Checks transaction references and retry behavior for extension requests, leaving legacy callers unchanged. |
 | [consumer-contract.test.mjs](scripts/openapi/consumer-contract.test.mjs) | Validates both permission projections, examples and compatibility against synthetic baselines. |
 | [consumer.test.mjs](scripts/openapi/consumer.test.mjs) | Checks that private consumer operations stay out of public and registry contracts. |
+| [extensions-credentials-panel.test.tsx](apps/core/app/tests/unit/extensions-credentials-panel.test.tsx) | Registrar actions and secure credential handling. |
+| [extensions-registration-editor.test.tsx](apps/core/app/tests/unit/extensions-registration-editor.test.tsx) | Role grants and registration decisions. |
+| [extensions-reports.test.ts](apps/core/app/tests/unit/extensions-reports.test.ts) | Ownership, redaction and scoped OpenAPI previews. |
+| [extensions-workspace.test.tsx](apps/core/app/tests/unit/extensions-workspace.test.tsx) | Workspace permissions and Admin links. |
