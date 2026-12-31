@@ -56,9 +56,29 @@ import {
   handleConsumerIdentity,
   linkConfirmationLabels,
 } from "~/lib/extensions-v1/consumer-identity.server";
+import { RegistryError } from "~/lib/extensions-v1/registry/policy";
+import { switchExtensionRole } from "~/lib/extensions-v1/authorization.server";
 import { startAuthorization } from "~/lib/extensions-v1/login.server";
 
 describe("extension identity HTTP boundary", () => {
+  it("returns a permission denial for an unassigned role", async () => {
+    vi.mocked(switchExtensionRole).mockRejectedValueOnce(new RegistryError("role_denied", 403));
+    const response = await handleConsumerIdentity(
+      new Request("https://core.example.org/api/extensions/v1/roles/activate", {
+        method: "POST",
+        headers: { authorization: "Bearer " + "a".repeat(43), "content-type": "application/json" },
+        body: JSON.stringify({
+          role_id: "admin",
+          resource_id: "external:demo",
+          proof_token: "proof",
+        }),
+      }),
+      "req",
+      "roles/activate",
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "access_denied", request_id: "req" });
+  });
   it("delivers only consented display fields and rejects a revoked grant before delivery", async () => {
     const token = "a".repeat(43);
     const request = () =>

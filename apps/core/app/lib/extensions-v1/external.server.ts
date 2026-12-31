@@ -74,10 +74,16 @@ async function lockSourceSession(tx: Tx, sourceSession: string) {
 }
 
 const identifier = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
+// Only resource identifiers may carry the external namespace. Both challenge
+// creation and proof consumption must match the authorization boundary.
+const resourceIdentifier = z
+  .string()
+  .max(200)
+  .regex(/^(?:external:)?[A-Za-z0-9_-]+$/);
 const contextSchema = z
   .object({
     roleId: identifier,
-    resourceId: identifier,
+    resourceId: resourceIdentifier,
     scopes: z.array(z.string().min(1).max(100)).min(1).max(50),
   })
   .strict();
@@ -276,7 +282,7 @@ export function createExternalLoginService(
           const data = z
             .object({
               roleId: identifier,
-              resourceId: identifier,
+              resourceId: resourceIdentifier,
               scopes: z.array(z.string()),
               keyId: z.string(),
               revision: z.number(),

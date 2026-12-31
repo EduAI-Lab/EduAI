@@ -34,7 +34,7 @@ import {
   ExternalLoginError,
   type ExternalTrust,
 } from "./external.server";
-import { validatePolicy } from "./registry/policy";
+import { RegistryError, validatePolicy } from "./registry/policy";
 import { disclosurePolicy } from "./disclosure";
 import { resolveExtensionAssignment } from "./assignment.server";
 import { ConsentError } from "./consent.server";
@@ -616,6 +616,13 @@ export async function handleConsumerIdentity(
     }
     return bad("not_found", 404);
   } catch (error) {
+    // A missing role assignment is a permission denial, not an infrastructure failure.
+    if (
+      operation === "roles/activate" &&
+      error instanceof RegistryError &&
+      error.code === "role_denied"
+    )
+      return response({ error: "access_denied", request_id: requestId }, 403);
     if (
       error instanceof LoginError ||
       error instanceof ExternalLoginError ||
