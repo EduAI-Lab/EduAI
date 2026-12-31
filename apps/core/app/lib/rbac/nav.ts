@@ -15,11 +15,6 @@ const ADMIN_NAV: NavItem[] = [
   { key: "admin-cron", title: "Cron Jobs", url: "/admin/cron-jobs" },
   { key: "admin-logs", title: "Logs", url: "/admin/logs" },
   { key: "admin-extensions", title: "Extensions", url: "/extensions" },
-  {
-    key: "admin-extension-rehearsal",
-    title: "Registration rehearsal",
-    url: "/admin/extension-rehearsal",
-  },
   { key: "admin-api-access", title: "API Access", url: "/admin/api-access" },
   { key: "admin-settings", title: "Settings", url: "/admin/settings" },
 ];

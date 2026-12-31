@@ -10,7 +10,7 @@ vi.mock("~/components/layout/core-app-shell", () => ({
 vi.mock("~/lib/auth/request-session.server", () => ({ getRequestSession: vi.fn() }));
 vi.mock("~/lib/api-keys/access.server", () => ({ isActiveAdminUser: vi.fn() }));
 
-import ExtensionRehearsal from "~/routes/extension-rehearsal";
+import { ExtensionRehearsalAdminView as ExtensionRehearsal } from "~/components/admin/extension-rehearsal-admin-view";
 
 function renderPage() {
   const router = createMemoryRouter(

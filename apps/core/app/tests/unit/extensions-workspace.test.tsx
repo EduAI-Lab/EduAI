@@ -33,7 +33,7 @@ it("requires a login and keeps an unassigned user outside the queue", async () =
   await expect(visit()).rejects.toMatchObject({ status: 404 });
 });
 it("rejects direct credential and creation links before any delegated read", async () => {
-  for (const q of ["?id=test&tab=credentials", "?tab=new"])
+  for (const q of ["?id=test&tab=credentials", "?tab=new", "?tab=rehearsal"])
     await expect(visit(q)).rejects.toMatchObject({ status: 404 });
   expect(f.get).not.toHaveBeenCalled();
   expect(f.reports).not.toHaveBeenCalled();

@@ -33,7 +33,6 @@ export type NavItemKey =
   | "unitadmin-invites"
   | "admin-cron"
   | "admin-extensions"
-  | "admin-extension-rehearsal"
   | "admin-api-access"
   | "settings"
   | "help"

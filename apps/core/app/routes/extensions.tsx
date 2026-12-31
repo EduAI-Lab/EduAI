@@ -13,6 +13,7 @@ import {
   Button,
 } from "@eduai/ui";
 import { CoreAppShell } from "~/components/layout/core-app-shell";
+import { ExtensionRehearsalAdminView } from "~/components/admin/extension-rehearsal-admin-view";
 import { StudioCard } from "~/components/admin/studio-card";
 import { RegistrationEditor } from "~/components/extensions-v1/registration-editor";
 import { CredentialsPanel } from "~/components/extensions-v1/credentials-panel";
@@ -108,7 +109,7 @@ export default function Extensions() {
             )
           )}
         </div>
-        {!record && tab !== "new" && (
+        {!record && !["new", "rehearsal"].includes(tab) && (
           <>
             <div className="rounded-xl border bg-card shadow-sm">
               <div className="flex flex-wrap gap-3 border-b p-4">
@@ -166,8 +167,8 @@ export default function Extensions() {
             {registrar && (
               <>
                 <StudioCard />
-                <Link className="inline-block text-sm underline" to="/admin/extension-rehearsal">
-                  Open the registration rehearsal
+                <Link className="inline-block text-sm underline" to="/extensions?tab=rehearsal">
+                  Open registration rehearsal
                 </Link>
               </>
             )}
@@ -212,6 +213,14 @@ export default function Extensions() {
                 ? "Manage backend credentials for the approved revision."
                 : "Review redacted activity, quota usage and the role-specific documentation preview."}
           </p>
+        )}
+        {registrar && tab === "rehearsal" && (
+          <>
+            <Link className="text-sm underline" to="/extensions">
+              Back to extensions
+            </Link>
+            <ExtensionRehearsalAdminView />
+          </>
         )}
         {(tab === "new" || (record && tab === "registration")) && (
           <RegistrationEditor
