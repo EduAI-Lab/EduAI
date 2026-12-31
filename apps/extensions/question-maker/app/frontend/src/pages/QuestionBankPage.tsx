@@ -9,6 +9,7 @@
  * The bank facet is enabled once a course is picked, since bank ids are course-scoped (#1762).
  */
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
 import { PageHeading, Badge, QuestionStatusBadge, EmptyState, Button } from "@eduai/ui";
 import {
   IconStack2,
@@ -228,7 +229,7 @@ export default function QuestionBankPage() {
           bare={false}
           action={
             <Button asChild>
-              <a href="/courses">Browse courses</a>
+              <Link to="/courses">Browse courses</Link>
             </Button>
           }
         />

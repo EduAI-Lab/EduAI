@@ -71,6 +71,16 @@ export function projectSpec(doc, service, view) {
           ? ["public", "student", "application"].includes(audience)
           : audience === "internal";
     if (!include) continue;
+    // Application contracts are for extension consumers. Management routes
+    // remain available only in the separately maintained internal inventory.
+    if (
+      view !== "internal" &&
+      (/(?:^|\/)admin(?:\/|$)/i.test(path) ||
+        /^\/api\/extensions\/v1\/registry(?:\/|$)/i.test(path) ||
+        /^\/api\/(?:developer|admin)(?:\/|$)/i.test(path) ||
+        operation["x-audience"] === "internal")
+    )
+      continue;
     const op = structuredClone(operation);
     if (view === "public") {
       // Server credentials must never appear in a browser-facing contract.

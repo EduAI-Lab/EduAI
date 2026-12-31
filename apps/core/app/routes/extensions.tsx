@@ -174,6 +174,19 @@ export default function Extensions() {
           </>
         )}
         {record && (
+          <div className="rounded-xl border bg-card p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium">Registration overview</span>
+              <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium">
+                {record.status}
+              </span>
+            </div>
+            <p className="mt-2 break-all text-sm text-muted-foreground">
+              Owner {record.owner_id} · Version {record.version}
+            </p>
+          </div>
+        )}
+        {record && (
           <nav aria-label="Extension sections" className="flex flex-wrap gap-x-5 border-b">
             {tabs.map(([value, label]) => (
               <Link
@@ -190,6 +203,15 @@ export default function Extensions() {
               </Link>
             ))}
           </nav>
+        )}
+        {record && (
+          <p className="text-sm text-muted-foreground">
+            {tab === "registration"
+              ? "Review the application policy and submit changes for approval."
+              : tab === "credentials"
+                ? "Manage backend credentials for the approved revision."
+                : "Review redacted activity, quota usage and the role-specific documentation preview."}
+          </p>
         )}
         {(tab === "new" || (record && tab === "registration")) && (
           <RegistrationEditor

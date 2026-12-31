@@ -61,10 +61,10 @@ export function CourseCanvasTab({ courseId, canWrite, onImportFromCanvas }: Cour
         bare={false}
         action={
           <Button asChild>
-            <a href="/settings">
+            <Link to="/settings">
               <IconPlugConnected className="size-4" />
               Connect Canvas in Settings
-            </a>
+            </Link>
           </Button>
         }
       />

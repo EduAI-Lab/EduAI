@@ -44,6 +44,19 @@ test("local views exclude test routes and keep audiences separate", () => {
   }
 });
 
+test("consumer views exclude management operations across all services", () => {
+  for (const service of services) {
+    for (const view of ["public", "application"]) {
+      for (const { path } of operations(projectSpec(readSpec(service), service, view))) {
+        assert.doesNotMatch(
+          path,
+          /(?:^|\/)admin(?:\/|$)|^\/api\/(?:developer|extensions\/v1\/registry)(?:\/|$)/i,
+        );
+      }
+    }
+  }
+});
+
 test("public projection rejects missing user authentication and external references", () => {
   const service = services[0];
   const doc = structuredClone(readSpec(service));
