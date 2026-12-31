@@ -152,5 +152,5 @@ each session request do not depend on the cleanup schedule. Leave cleanup
 running after disabling new account creation until no test students remain.
 
 Administrators grant Developer access separately under Admin → API Access.
-Use the [standalone tester](https://github.com/EduAI-Lab/eduai-extension-demo-tester)
+Use the [standalone API Studio](https://github.com/EduAI-Lab/eduai-api-studio)
 with a real verified account. Public demo passwords work only in its sandbox.
