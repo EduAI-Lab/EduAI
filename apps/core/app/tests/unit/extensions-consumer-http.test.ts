@@ -64,6 +64,37 @@ it("rejects query credentials, invalid verbs, unbounded bodies and over-limit ca
   expect(response.headers.get("retry-after")).toBe("9");
   expect(dispatch).not.toHaveBeenCalled();
 });
+it("bounds early denial writes and records one correlated throttle sample during a burst", async () => {
+  const counts = new Map<string, number>();
+  limit.mockImplementation(async (key: string, maximum: number, windowMs: number) => {
+    expect(windowMs).toBe(60000);
+    const count = (counts.get(key) ?? 0) + 1;
+    counts.set(key, count);
+    return { limited: count > maximum, retryAfter: 10 };
+  });
+  const responses = await Promise.all(
+    Array.from({ length: 350 }, (_, n) =>
+      handleConsumer(new Request(origin + "?unexpected=" + n), "transactions", "fixture"),
+    ),
+  );
+  expect(responses.filter((r) => r.status === 400)).toHaveLength(300);
+  const throttled = responses.filter((r) => r.status === 429);
+  expect(throttled).toHaveLength(50);
+  expect(throttled.every((r) => r.headers.get("Retry-After") === "10")).toBe(true);
+  expect(new Set(responses.map((r) => r.headers.get("X-Request-ID"))).size).toBe(350);
+  expect(audit).toHaveBeenCalledTimes(301);
+  const samples = audit.mock.calls.filter(([entry]) => entry.data.details.status === 429);
+  expect(samples).toHaveLength(1);
+  expect(samples[0][0].data.requestId).toBe(throttled[0].headers.get("X-Request-ID"));
+  expect(dispatch).not.toHaveBeenCalled();
+});
+it("fails closed without writing when admission is unavailable", async () => {
+  limit.mockRejectedValueOnce(Error("internal"));
+  const result = await handleConsumer(new Request(origin), "openapi.json");
+  expect(result.status).toBe(503);
+  expect(audit).not.toHaveBeenCalled();
+  expect(dispatch).not.toHaveBeenCalled();
+});
 it.each(["oauth/token", "completion", "transactions"] as const)(
   "correlates rejected %s attempts without storing credentials or inventing a user",
   async (operation) => {

@@ -32,11 +32,11 @@ export async function handleConsumer(
   transactionId?: string,
 ) {
   const id = randomUUID();
-  let enabled = false;
+  let auditRejection = false;
   const protect = async (response: Response, downloadAudited = false) => {
     // Record a rejected attempt without trusting an asserted identity or
     // persisting input. The ledger separately attributes verified transactions.
-    if (enabled && response.status >= 400 && !downloadAudited) {
+    if (auditRejection && response.status >= 400 && !downloadAudited) {
       try {
         await prisma.auditLog.create({
           data: {
@@ -75,7 +75,20 @@ export async function handleConsumer(
       url.origin !== new URL(process.env.BETTER_AUTH_URL).origin
     )
       return deny(404, "not_found");
-    enabled = true;
+    // Admission must precede *every* database write, including malformed
+    // requests. Fixed route names prevent a caller from creating new buckets.
+    const limit = await checkRateLimit("extension-v1:" + operation, 300, 60000);
+    if (limit.limited) {
+      // Keep one correlated example per operation per minute during overload.
+      // Further transport rejections still receive distinct request IDs but
+      // cannot turn the rate limiter into an unbounded stream of audit writes.
+      const sample = await checkRateLimit("extension-v1:throttle:" + operation, 1, 60000);
+      auditRejection = !sample.limited;
+      return deny(429, "quota_exceeded", {
+        "Retry-After": String(limit.retryAfter),
+      });
+    }
+    auditRejection = true;
     const allowed: readonly string[] = methods[operation];
     if (!allowed.includes(request.method))
       return deny(405, "method_not_allowed", { Allow: allowed.join(", ") });
@@ -87,13 +100,6 @@ export async function handleConsumer(
       !(operation === "oauth/link" && request.method === "GET")
     )
       return deny(400, "invalid_request");
-    // Bound anonymous work before parsing or database access. Account and actor
-    // quotas are enforced separately after authentication inside the adapters.
-    const limit = await checkRateLimit("extension-v1:" + operation, 300, 60000);
-    if (limit.limited)
-      return deny(429, "quota_exceeded", {
-        "Retry-After": String(limit.retryAfter),
-      });
     if (request.body) {
       const reader = request.body.getReader(),
         chunks: Uint8Array[] = [];

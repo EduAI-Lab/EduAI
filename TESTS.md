@@ -2580,7 +2580,7 @@ The default configuration starts readiness checks for all extension services. Us
 
 | Test | Coverage |
 | --- | --- |
-| [extensions-consumer-http.test.ts](apps/core/app/tests/unit/extensions-consumer-http.test.ts) | Rejects disabled, insecure, over-limit and oversized calls before the service boundary. |
+| [extensions-consumer-http.test.ts](apps/core/app/tests/unit/extensions-consumer-http.test.ts) | Rejects disabled, insecure, over-limit and oversized calls before the service boundary. Exercises audit write bounds and limiter outages. |
 | [extensions-consumer-identity.test.ts](apps/core/app/tests/unit/extensions-consumer-identity.test.ts) | Checks login and account-linking proof boundaries and rejects malformed requests. |
 | [extensions-consumer-docs.test.ts](apps/core/app/tests/unit/extensions-consumer-docs.test.ts) | Verifies permission filtering, reference isolation and fresh download decisions. |
 | [extensions-consumer-execution.test.ts](apps/core/app/tests/unit/extensions-consumer-execution.test.ts) | Checks identity overrides, idempotency and uncertain provider outcomes. |

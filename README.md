@@ -581,4 +581,4 @@ git commit --no-verify        # bypass it for one commit
 
 ## New extension API pilot
 
-The private API under `/api/extensions/v1` is for newly registered extensions. [Pilot setup and request examples](docs/extension-consumer-api.md) describe HTTPS, scoped grants and filtered OpenAPI downloads. Existing Tutor, Question Maker and Chat integrations keep their current authentication and routes. Run `npm run openapi:consumer-check` to check both filtered contracts and the private route inventory without publishing them.
+The private API under `/api/extensions/v1` is for newly registered extensions. [Pilot setup and request examples](docs/extension-consumer-api.md) describe HTTPS, scoped grants and filtered OpenAPI downloads. Existing Tutor, Question Maker and Chat integrations keep their current authentication and routes. Run `npm run openapi:consumer-check` to check both filtered contracts and the private route inventory without publishing them. The pilot guide also covers rate limits and rejected-request diagnostics.

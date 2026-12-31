@@ -32,7 +32,7 @@ A 200 response includes `transaction_id` and `text`. A 202 returns a status and 
 
 ## Troubleshooting
 
-Keep the server-generated `X-Request-ID` when reporting a rejected call. The security event for an unverified attempt includes the operation and status. It omits tokens, request bodies, query values and unverified identities. Never attach the original request or user profile to a ticket.
+Keep the server-generated `X-Request-ID` when reporting a rejected call. The security event for an unverified attempt includes the operation and status. It omits tokens, request bodies, query values and unverified identities. The shared admission limit is 300 requests per operation in a rolling minute. During throttling, Core records at most one transport rejection per operation per minute in the shared limiter. If Redis fails, each process enforces its own limit. Every response retains a unique request ID. This sampling does not affect the authenticated transaction ledger. Never attach the original request or user profile to a ticket.
 
 ## Rollback
 
