@@ -188,6 +188,31 @@ function escape(value: string) {
   );
 }
 
+// The user can compare the same account label on the extension and Core.
+// A label never authorizes a link or substitutes for the two live proofs.
+function externalLinkLabel(extensionId: string, actorId: string) {
+  const suffix = createHash("sha256")
+    .update(JSON.stringify(["link-label-v1", extensionId, actorId]))
+    .digest("hex")
+    .slice(0, 8);
+  return "External account · " + suffix;
+}
+
+/** Local confirmation labels never disclose provider claims or raw subject references.
+ * The external label is scoped to this application and stable across sessions.
+ */
+export function linkConfirmationLabels(
+  appName: string,
+  coreName: string,
+  extensionId: string,
+  actorId: string,
+) {
+  return {
+    app: appName,
+    core: coreName || "Your EduAI account",
+    external: externalLinkLabel(extensionId, actorId),
+  };
+}
 /** Render only currently eligible role/resource pairs for the authenticated Core
  * session. Confirmation rechecks the same policy and consumes the consent proof.
  */
@@ -443,7 +468,7 @@ export async function handleConsumerIdentity(
           .parse(await request.json());
         if (key.extension_id !== input.extension_id) return bad("invalid_client", 401);
         const linkRequest = randomBytes(32).toString("base64url");
-        await prisma.$transaction(async (tx) => {
+        const accountLabel = await prisma.$transaction(async (tx) => {
           const grant = await validateGrantInTx(tx, input.token, key.key_id, guards.grant);
           if (!grant || !grant.sourceSession || grant.extensionId !== input.extension_id)
             throw new LoginError("invalid_grant");
@@ -456,8 +481,9 @@ export async function handleConsumerIdentity(
               expiresAt: new Date(Date.now() + 60_000),
             },
           });
+          return externalLinkLabel(grant.extensionId, grant.actorId);
         });
-        return response({ link_request: linkRequest });
+        return response({ link_request: linkRequest, account_label: accountLabel });
       }
       if (request.method === "GET" || request.method === "POST") {
         if (request.method === "POST" && request.headers.get("origin") !== origin)
@@ -532,8 +558,28 @@ export async function handleConsumerIdentity(
               coreSessionId: session.session.id,
               externalGrantDigest: grant.digest,
             };
-            if (request.method === "GET")
-              return { proof: (await beginSubjectLink(tx, evidence)).proof };
+            if (request.method === "GET") {
+              const proof = (await beginSubjectLink(tx, evidence)).proof;
+              const app = await tx.extensionRegistry.findUniqueOrThrow({
+                where: { id: intent.extensionId },
+              });
+              if (app.approvedRevision === null) throw new LoginError("invalid_grant");
+              const rev = await tx.extensionRegistryRevision.findUniqueOrThrow({
+                where: {
+                  extensionId_revision: { extensionId: app.id, revision: app.approvedRevision },
+                },
+              });
+              const policy = validatePolicy(rev.policy);
+              return {
+                proof,
+                labels: linkConfirmationLabels(
+                  policy.name,
+                  session.user.name,
+                  app.id,
+                  grant.actorId,
+                ),
+              };
+            }
             if (!["allow", "deny"].includes(input.decision) || !input.proof)
               throw new LoginError("invalid_request");
             const linked = await confirmSubjectLink(tx, {
@@ -550,9 +596,9 @@ export async function handleConsumerIdentity(
           { isolationLevel: "Serializable" },
         );
         if (request.method === "POST") return response(result);
-        if (!("proof" in result)) return bad("invalid_grant");
+        if (!("proof" in result) || !result.labels) return bad("invalid_grant");
         const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Link accounts</title>
-          <h1>Link extension account</h1><p>Confirm linking your verified accounts.</p>
+          <h1>Link ${escape(result.labels.app)}</h1><p>EduAI account: ${escape(result.labels.core)}</p><p>${escape(result.labels.app)}: ${escape(result.labels.external)}</p><p>Compare the account label with the one shown in the extension. Only link the accounts if the labels match and both accounts belong to you.</p>
           <form method="post" action="${base}/oauth/link">
           <input type="hidden" name="link_request" value="${escape(input.link_request)}">
           <input type="hidden" name="proof" value="${escape(result.proof)}">

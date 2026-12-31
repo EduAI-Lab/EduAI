@@ -10,11 +10,13 @@ The pilot is off by default. An operator must verify the TLS origin matches `BET
 
 Use the approved login mode. For EduAI, start `GET /api/extensions/v1/oauth/authorize` with a registered client, exact redirect URI, state, approved scopes and S256 code challenge. The user authenticates and confirms the requested role and resource in Core. Exchange the resulting single-use code and verifier on the backend at `POST /api/extensions/v1/oauth/token`. Keep the resulting bearer server-side. End the session with `POST /api/extensions/v1/oauth/revoke`.
 
-For extension-managed login, the operator must configure pinned issuer, audience and public keys in `EXTENSION_EXTERNAL_TRUST_JSON`. A backend requests a challenge at `POST /api/extensions/v1/oauth/external` and exchanges the signed assertion for a grant. Never accept an unverified user ID. Link accounts only with proof of both sessions and explicit Core confirmation at `/oauth/link`. To change roles, submit the new role and resource with a fresh target-role `proof_token` at `POST /api/extensions/v1/roles/activate`. The server checks both sessions and consumes the proof. Use the new token after switching.
+For extension-managed login, the operator must configure pinned issuer, audience and public keys in `EXTENSION_EXTERNAL_TRUST_JSON`. A backend requests a challenge at `POST /api/extensions/v1/oauth/external` and exchanges the signed assertion for a grant. Never accept an unverified user ID. Link accounts only with proof of both sessions and explicit Core confirmation at `/oauth/link`. The authenticated backend starts a link by sending `{"intent":"link","extension_id":"ext_demo","token":"<external-grant>"}` to `POST /api/extensions/v1/oauth/link`. Display the returned `account_label` in the signed-in extension. Send the browser to Core with the one-time `link_request` only. The Core confirmation displays the approved app, the local account and the same external label. Cancel if the labels differ. A label alone cannot authorize a link.
+
+To change roles, submit the new role and resource with a fresh target-role `proof_token` at `POST /api/extensions/v1/roles/activate`. The server checks both sessions and consumes the proof. Use the new token after switching.
 
 ## Fetch a reference for the active role
 
-From the extension backend, request `GET /api/extensions/v1/openapi.json` or `GET /api/extensions/v1/openapi.yaml` with `Authorization: Bearer <actor_token>`. Both formats require `openapi:read`. The response is private and must not be published or cached. A documentation-only role sees the download operations. Execution alone does not grant a download. Neither format contains registration, approval or administrator operations.
+From the extension backend, request `GET /api/extensions/v1/openapi.json` or `GET /api/extensions/v1/openapi.yaml` with `Authorization: Bearer <actor_token>`. Both formats require `openapi:read`. The response is private and must not be published or cached. To check contract changes locally, run `npm run openapi:consumer-check`. This generates both synthetic views in memory and checks them against the operation inventory and saved baselines. A documentation-only role sees the download operations. Execution alone does not grant a download. Neither format contains registration, approval or administrator operations.
 
 ## Run and follow a request
 
@@ -26,7 +28,11 @@ For a role with `completion:execute`, send `POST /api/extensions/v1/completion` 
 {"resource_id":"course_demo","prompt":"Explain inertia."}
 ```
 
-A 200 response includes `transaction_id` and `text`. A 202 returns a status and a Location for `GET /api/extensions/v1/transactions/{transactionId}`. Poll with the same authorized actor and resource. Never redispatch an UNKNOWN result. Reconciliation requires trusted evidence of the original provider outcome. Identical retries can retrieve a successful result for five minutes. The API denies expired results immediately. Keep the Core scheduler and its five-minute extension-replay-cleanup job running to delete expired ciphertext even when there are no new requests. Reusing the key with a different request returns 409. Respect Retry-After on 429 responses.
+A 200 response includes `transaction_id` and `text`. A 202 returns a status and a Location for `GET /api/extensions/v1/transactions/{transactionId}`. Poll with the same authorized actor and resource. Never redispatch an UNKNOWN result. The new adapter disables SDK retries and forwards the transaction UUID as `x-request-id`. Reconciliation requires trusted evidence of the original provider outcome. Before enabling inference, verify that the approved provider preserves this identifier and that an ambiguous failure causes only one dispatch and one debit. A mocked SDK cannot establish provider-side behavior. Identical retries can retrieve a successful result for five minutes. The API denies expired results immediately. Keep the Core scheduler and its five-minute extension-replay-cleanup job running to delete expired ciphertext even when there are no new requests. Reusing the key with a different request returns 409. Respect Retry-After on 429 responses.
+
+## Troubleshooting
+
+Keep the server-generated `X-Request-ID` when reporting a rejected call. The security event for an unverified attempt includes the operation and status. It omits tokens, request bodies, query values and unverified identities. Never attach the original request or user profile to a ticket.
 
 ## Rollback
 

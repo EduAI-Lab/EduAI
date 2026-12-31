@@ -19,6 +19,7 @@ const resourceId = "external:demo";
 const scopes = ["openapi:read", "completion:execute"];
 const guard = createExtensionAuthorization().grant;
 let docsToken: string;
+let executionToken: string;
 let fullToken: string;
 
 beforeAll(async () => {
@@ -111,6 +112,7 @@ beforeAll(async () => {
       ),
     );
   docsToken = (await issue(["openapi:read"])).token;
+  executionToken = (await issue(["completion:execute"])).token;
   fullToken = (await issue(scopes)).token;
 }, 30000);
 
@@ -142,6 +144,12 @@ function download(token: string, format: "json" | "yaml") {
 describe("consumer documents with live PostgreSQL authorization", () => {
   it("filters by current grants, serializes identically and rejects withdrawn access", async () => {
     expect((await download("", "json")).status).toBe(401);
+    // A working execution grant is insufficient for either reference format.
+    for (const format of ["json", "yaml"] as const) {
+      const blocked = await download(executionToken, format);
+      expect(blocked.status).toBe(403);
+      expect(await blocked.json()).toEqual({ error: "insufficient_scope", request_id: requestId });
+    }
     const limited = await download(docsToken, "json");
     expect(limited.status).toBe(200);
     const limitedDoc = await limited.json();
@@ -167,6 +175,7 @@ describe("consumer documents with live PostgreSQL authorization", () => {
     const events = await prisma.auditLog.findMany({
       where: { entityId: extensionId, actionCode: "extension.openapi.download" },
     });
+    expect(events.filter((event) => event.outcome === "DENIED")).toHaveLength(2);
     expect(events.filter((event) => event.outcome === "SUCCESS")).toHaveLength(3);
     expect(events.every((event) => !JSON.stringify(event).includes(fullToken))).toBe(true);
   }, 30000);

@@ -44,6 +44,9 @@ it("uses Core admission with fixed output and conservatively reports uncertain r
   });
   expect(run).toHaveBeenCalledWith({
     model: "vllm:test",
+    apiKeys: {},
+    extensionRequestId: "tx",
+    systemPrompt: expect.any(String),
     messages: [{ role: "user", content: "demo" }],
     streaming: false,
     maxTokens: 512,
@@ -51,5 +54,6 @@ it("uses Core admission with fixed output and conservatively reports uncertain r
   });
   run.mockResolvedValueOnce({ ok: false, status: 504 });
   await expect(provider.execute(input, "tx2")).rejects.toThrow("unconfirmed_completion");
+  expect(run).toHaveBeenCalledTimes(2);
   expect(release).toHaveBeenCalledTimes(2);
 });

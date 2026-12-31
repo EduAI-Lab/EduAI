@@ -4,6 +4,8 @@ import { handleConsumer } from "~/lib/extensions-v1/consumer-http.server";
 vi.mock("~/lib/extensions-v1/consumer-provider.server", () => ({
   consumerProvider: () => undefined,
 }));
+const audit = vi.hoisted(() => vi.fn());
+vi.mock("~/lib/prisma.server", () => ({ default: { auditLog: { create: audit } } }));
 const { limit, dispatch } = vi.hoisted(() => ({
   limit: vi.fn(),
   dispatch: vi.fn(),
@@ -23,6 +25,7 @@ const origin = "https://core.example";
 beforeEach(() => {
   vi.stubEnv("BETTER_AUTH_URL", origin);
   vi.stubEnv("EXTENSION_CONSUMER_ENABLED", "1");
+  audit.mockReset().mockResolvedValue({});
   limit.mockReset().mockResolvedValue({ limited: false });
   dispatch.mockReset().mockImplementation(() => Response.json({ ok: true }));
 });
@@ -60,6 +63,40 @@ it("rejects query credentials, invalid verbs, unbounded bodies and over-limit ca
   expect(response.status).toBe(429);
   expect(response.headers.get("retry-after")).toBe("9");
   expect(dispatch).not.toHaveBeenCalled();
+});
+it.each(["oauth/token", "completion", "transactions"] as const)(
+  "correlates rejected %s attempts without storing credentials or inventing a user",
+  async (operation) => {
+    const req = new Request(origin, {
+      method: operation === "transactions" ? "GET" : "POST",
+      headers: { Authorization: "Bearer private-token", "X-Request-ID": "injected" },
+    });
+    dispatch.mockResolvedValueOnce(Response.json({ error: "denied" }, { status: 401 }));
+    const res = await handleConsumer(req, operation, "txn");
+    expect(res.status).toBe(401);
+    expect(audit).toHaveBeenCalledExactlyOnceWith({
+      data: {
+        category: "SECURITY",
+        outcome: "DENIED",
+        actionCode: "extension.consumer.rejected",
+        actorType: "UNKNOWN",
+        entityType: "EXTENSION_REGISTRY",
+        requestId: res.headers.get("X-Request-ID"),
+        details: { operation, status: 401 },
+      },
+    });
+    expect(JSON.stringify(audit.mock.calls)).not.toMatch(/private-token|injected/);
+  },
+);
+it("keeps a disabled pilot independent of audit storage and fails closed during outages", async () => {
+  audit.mockRejectedValue(Error("audit credentials"));
+  vi.stubEnv("EXTENSION_CONSUMER_ENABLED", "0");
+  expect((await handleConsumer(new Request(origin), "completion")).status).toBe(404);
+  expect(audit).not.toHaveBeenCalled();
+  vi.stubEnv("EXTENSION_CONSUMER_ENABLED", "1");
+  const res = await handleConsumer(new Request(origin), "completion");
+  expect(res.status).toBe(503);
+  expect(await res.text()).not.toContain("credentials");
 });
 it("uses fresh IDs, private responses and opaque failure messages", async () => {
   const req = new Request(origin, { headers: { "X-Request-ID": "chosen" } });

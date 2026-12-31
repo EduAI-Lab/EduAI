@@ -20,15 +20,19 @@ export function consumerProvider() {
     dailyLimit > 86400
   )
     return;
-  const execute: ConsumerProvider = async ({ prompt }) => {
+  const execute: ConsumerProvider = async ({ prompt }, transactionId) => {
     const signal = AbortSignal.timeout(Math.min(120000, aiRequestTimeoutMs()));
     const admission = await acquireAiAdmission(signal, "extension");
     try {
       const result = await runCompletion({
         model,
         signal,
+        apiKeys: {},
         streaming: false,
         maxTokens: 512,
+        extensionRequestId: transactionId,
+        // Extension prompts are user input and cannot supply the required system message.
+        systemPrompt: "You are a helpful assistant. Respond to the user's request.",
         messages: [{ role: "user", content: prompt }],
       });
       if (!result.ok || result.streaming || result.body.model !== model)

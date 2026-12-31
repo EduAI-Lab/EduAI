@@ -2,6 +2,7 @@
  * headers or caller IDs as evidence of TLS, identity or transaction ownership.
  */
 import { consumerProvider } from "./consumer-provider.server";
+import prisma from "~/lib/prisma.server";
 import { randomUUID } from "node:crypto";
 import { checkRateLimit } from "~/lib/auth/rate-limit.server";
 import { handleConsumerDocs } from "./consumer-docs.server";
@@ -31,7 +32,30 @@ export async function handleConsumer(
   transactionId?: string,
 ) {
   const id = randomUUID();
-  const protect = (response: Response) => {
+  let enabled = false;
+  const protect = async (response: Response, downloadAudited = false) => {
+    // Record a rejected attempt without trusting an asserted identity or
+    // persisting input. The ledger separately attributes verified transactions.
+    if (enabled && response.status >= 400 && !downloadAudited) {
+      try {
+        await prisma.auditLog.create({
+          data: {
+            category: "SECURITY",
+            outcome: response.status >= 500 ? "FAILURE" : "DENIED",
+            actionCode: "extension.consumer.rejected",
+            actorType: "UNKNOWN",
+            entityType: "EXTENSION_REGISTRY",
+            requestId: id,
+            details: { operation, status: response.status },
+          },
+        });
+      } catch {
+        response = Response.json(
+          { error: "temporarily_unavailable", request_id: id },
+          { status: 503 },
+        );
+      }
+    }
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "private, no-store");
     headers.set("X-Request-ID", id);
@@ -51,6 +75,7 @@ export async function handleConsumer(
       url.origin !== new URL(process.env.BETTER_AUTH_URL).origin
     )
       return deny(404, "not_found");
+    enabled = true;
     const allowed: readonly string[] = methods[operation];
     if (!allowed.includes(request.method))
       return deny(405, "method_not_allowed", { Allow: allowed.join(", ") });
@@ -100,6 +125,7 @@ export async function handleConsumer(
             id,
             Boolean(provider),
           ),
+          true,
         );
       case "completion":
         return protect(

@@ -2585,6 +2585,8 @@ The default configuration starts readiness checks for all extension services. Us
 | [extensions-consumer-docs.test.ts](apps/core/app/tests/unit/extensions-consumer-docs.test.ts) | Verifies permission filtering, reference isolation and fresh download decisions. |
 | [extensions-consumer-execution.test.ts](apps/core/app/tests/unit/extensions-consumer-execution.test.ts) | Checks identity overrides, idempotency and uncertain provider outcomes. |
 | [extensions-consumer-provider.test.ts](apps/core/app/tests/unit/extensions-consumer-provider.test.ts) | Ensures campus model configuration, inference admission and slot release. |
-| [extensions-consumer-docs.integration.test.ts](apps/core/app/tests/integration/extensions-consumer-docs.integration.test.ts) | Checks real grant enforcement and equivalent filtered JSON and YAML against PostgreSQL. |
+| [extensions-consumer-docs.integration.test.ts](apps/core/app/tests/integration/extensions-consumer-docs.integration.test.ts) | Checks real grant enforcement, execution-only denial, equivalent JSON and YAML and immediate revocation against PostgreSQL. |
 | [extensions-transactions.integration.test.ts](apps/core/app/tests/integration/extensions-transactions.integration.test.ts) | Exercises concurrent daily budgets, replay expiry and interrupted settlement in PostgreSQL. |
+| [extensions-provider-sdk.test.ts](apps/core/app/tests/unit/extensions-provider-sdk.test.ts) | Checks transaction references and retry behavior for extension requests, leaving legacy callers unchanged. |
+| [consumer-contract.test.mjs](scripts/openapi/consumer-contract.test.mjs) | Validates both permission projections, examples and compatibility against synthetic baselines. |
 | [consumer.test.mjs](scripts/openapi/consumer.test.mjs) | Checks that private consumer operations stay out of public and registry contracts. |

@@ -2,12 +2,24 @@
 /** Protect the HTTP boundary for extension sign-in without exposing credentials. */
 import { describe, expect, it, vi } from "vitest";
 
-type GrantLookup = { extensionGrant: { findUnique: () => Promise<{ keyId: string }> } };
-const fixture = vi.hoisted(() => ({ validate: vi.fn(), project: vi.fn(), exchange: vi.fn() }));
+type GrantLookup = {
+  extensionProof: { create: () => Promise<void> };
+  extensionGrant: { findUnique: () => Promise<{ keyId: string }> };
+};
+const fixture = vi.hoisted(() => ({
+  validate: vi.fn(),
+  project: vi.fn(),
+  verify: vi.fn(),
+  exchange: vi.fn(),
+}));
+vi.mock("~/lib/extensions-v1/keys.server", () => ({ verifyKey: fixture.verify }));
 vi.mock("~/lib/prisma.server", () => ({
   default: {
     $transaction: async (work: (tx: GrantLookup) => Promise<{ access_token: string }>) =>
-      work({ extensionGrant: { findUnique: async () => ({ keyId: "key" }) } }),
+      work({
+        extensionProof: { create: vi.fn() },
+        extensionGrant: { findUnique: async () => ({ keyId: "key" }) },
+      }),
   },
 }));
 vi.mock("~/lib/extensions-v1/profile.server", () => ({ projectCoreProfile: fixture.project }));
@@ -40,7 +52,10 @@ vi.mock("~/lib/extensions-v1/external.server", () => ({
   ExternalLoginError: class extends Error {},
 }));
 
-import { handleConsumerIdentity } from "~/lib/extensions-v1/consumer-identity.server";
+import {
+  handleConsumerIdentity,
+  linkConfirmationLabels,
+} from "~/lib/extensions-v1/consumer-identity.server";
 import { startAuthorization } from "~/lib/extensions-v1/login.server";
 
 describe("extension identity HTTP boundary", () => {
@@ -127,5 +142,57 @@ describe("extension identity HTTP boundary", () => {
       "roles/activate",
     );
     expect(response.status).toBe(400);
+  });
+});
+
+describe("link confirmation labels", () => {
+  it("identifies the approved app and locally verified accounts without raw references", () => {
+    const labels = linkConfirmationLabels("Demo", "Alex", "extension", "private-actor-id");
+    expect(labels.app).toBe("Demo");
+    expect(labels.core).toBe("Alex");
+    expect(labels.external).not.toContain("private-actor-id");
+    expect(labels.external).toBe(
+      linkConfirmationLabels("Demo", "Alex", "extension", "private-actor-id").external,
+    );
+    expect(labels.external).not.toBe(
+      linkConfirmationLabels("Other", "Alex", "other", "private-actor-id").external,
+    );
+  });
+
+  it("returns a matching comparison label only for a verified external session", async () => {
+    fixture.verify.mockResolvedValue({ extension_id: "demo", key_id: "key" });
+    const start = () =>
+      handleConsumerIdentity(
+        new Request("https://core.example.org/api/extensions/v1/oauth/link", {
+          method: "POST",
+          headers: {
+            authorization: "Basic " + Buffer.from("key:test").toString("base64"),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ intent: "link", extension_id: "demo", token: "token" }),
+        }),
+        "req",
+        "oauth/link",
+      );
+    fixture.validate.mockResolvedValueOnce({
+      sourceSession: "source",
+      extensionId: "demo",
+      actorId: "private-actor",
+    });
+    const res = await start();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      link_request: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      account_label: linkConfirmationLabels("Demo", "Alex", "demo", "private-actor").external,
+    });
+    fixture.validate.mockResolvedValueOnce(null);
+    const denied = await start();
+    expect(denied.status).toBe(400);
+    expect(await denied.text()).not.toContain("account_label");
+  });
+  it("does not show an external profile name when one is unavailable", () => {
+    const labels = linkConfirmationLabels("Demo", "", "extension", "opaque-subject");
+    expect(labels.core).toBe("Your EduAI account");
+    expect(labels.external).toMatch(/^External account · [a-f0-9]{8}$/);
   });
 });

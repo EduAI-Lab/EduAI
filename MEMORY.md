@@ -21,4 +21,4 @@
 
 ## Extension consumer API isolation
 
-Keep consumer routes behind the shared transport boundary and out of static OpenAPI. The management catalog, Core Developer permission, and an extension-local role with `openapi:read` serve distinct audiences. Changes require checking all three. Keep the deployment secret stable across restarts for idempotency and encrypted replay. See [pilot setup](docs/extension-consumer-api.md).
+Keep consumer routes behind the shared transport boundary and out of static OpenAPI. The management catalog, Core Developer permission, and an extension-local role with `openapi:read` serve distinct audiences. Changes require checking all three. Only the trusted new extension adapter supplies a transaction UUID for provider correlation and disables SDK retries. Preserve the existing behavior for all other callers. Keep the deployment secret stable across restarts for idempotency and encrypted replay. See [pilot setup](docs/extension-consumer-api.md).
