@@ -4,6 +4,16 @@ This runbook applies to the HTTPS development host only. It does not authorize
 a live registration, flag change or deployment. The registrar and deployment
 operator must approve the target, owner, pilot account, quota and expiry.
 
+## Deployment handoff
+
+Core release `studio-integration-a728d13a7` is active on edu-dev1. Health passed, the documentation pilot is enabled, and unauthenticated OpenAPI requests return 401. No live extension keys existed when the flag was enabled. Execution remains unconfigured. The previous release and Apache configuration are recorded in `/var/backups/eduai/studio-integration-a728d13a7/rollback.txt`.
+
+The development Apache virtual host excludes OAuth query strings from access logs. The host configuration is Ansible managed, so carry the equivalent change into its configuration source before a future rerun.
+
+Studio commit `4087f75` is on [PR 1](https://github.com/EduAI-Lab/eduai-api-studio/pull/1). Clean install, typecheck, tests, build and smoke passed. Automatic approval review rejected a direct default-branch push. Merge the PR through the normal review workflow after explicit approval, then verify the self-hosted deployment. Do not deploy the feature branch around this gate.
+
+Registration and pilot assignment remain pending. An authenticated registrar must approve the proposed policy, issue the dedicated key, place its secret in the protected Studio environment and assign a selected eligible Developer. Enable Studio OAuth only after that configuration is complete. Do not grant access to all developers. Verify live consent and revocation after activation. Execution requires the separate provider and budget checks below.
+
 ## Before staging
 
 - Verify the reviewed Core and standalone Studio commits, passing CI, migration
