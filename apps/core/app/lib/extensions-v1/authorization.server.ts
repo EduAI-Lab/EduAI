@@ -90,7 +90,7 @@ async function eligible(tx: Tx, key: AssignmentKey, policy: ReturnType<typeof va
         role: true,
       },
     });
-    if (!user?.isActive || user.isTestStudent) return false;
+    if (!user?.isActive || user.isTestStudent || user.isTemporaryTestUser) return false;
     if (!satisfiesCorePermissions(role, user)) return false;
   }
   return resourceAccess(tx, subject.coreUserId, key.resourceId);
@@ -110,6 +110,31 @@ function satisfiesCorePermissions(
     if (user.isTemporaryTestUser || !user.emailVerified) return false;
     return permission === "developer" ? user.hasDeveloperAccess : user.role === "ADMIN";
   });
+}
+
+/** Explain current account eligibility for the registrar picker. Writes and login
+ * still recheck the same live conditions, since permissions can change after search.
+ */
+export async function accountEligibility(
+  tx: Tx,
+  user: {
+    id: string;
+    isActive: boolean;
+    isTestStudent: boolean;
+    isTemporaryTestUser: boolean;
+    emailVerified: boolean;
+    hasDeveloperAccess: boolean;
+    role: string;
+  },
+  role?: RolePolicy,
+  resourceId?: string,
+) {
+  if (!user.isActive) return "inactive_account";
+  if (user.isTestStudent || user.isTemporaryTestUser) return "test_account";
+  if (role && !satisfiesCorePermissions(role, user)) return "missing_core_permission";
+  if (resourceId && !(await resourceAccess(tx, user.id, resourceId)))
+    return "resource_access_required";
+  return null;
 }
 
 /** Login callback checks the live assignment and resource. The login guard adds

@@ -593,3 +593,7 @@ For a TLS terminator on the same host, set `CORE_TRUST_LOOPBACK_PROXY=1` only wi
 # Extension role eligibility
 
 Registrar-defined extension roles may require live Core permissions through `core_permissions` (`developer`, `admin`). Every configured permission must be held by the linked, active, verified non-test Core account. An explicit current assignment and resource access remain required. Roles without this setting retain their existing behavior. See [the integration plan](docs/api-studio-extension-integration-plan.md).
+
+### Guided extension registration
+
+The Extensions workspace provides a guided registration flow, searchable account selection and a one-time API Studio configuration handoff. See the [manifest guide](docs/extension-manifest.md) and [design plan](docs/guided-extension-registration-plan.md).

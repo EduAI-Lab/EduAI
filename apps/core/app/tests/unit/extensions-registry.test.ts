@@ -55,6 +55,29 @@ describe("registry policy validation", () => {
 });
 
 describe("registry lifecycle", () => {
+  it("preserves omitted expiry and clears it only on an explicit null draft edit", async () => {
+    const { service } = fixture();
+    const expiry = "2028-01-01T00:00:00.000Z";
+    await service.create({ ...policy, expires_at: expiry }, registrar, owner.id);
+    await service.transition("ext_demo", "submit", { revision: 1, version: 1 }, owner);
+    await service.transition(
+      "ext_demo",
+      "approve",
+      { revision: 1, version: 2, verified_origins: origins },
+      registrar,
+    );
+    await service.edit("ext_demo", { name: "Updated" }, 1, owner);
+    expect((await service.get("ext_demo", owner)).policy?.expires_at).toBe(expiry);
+    await service.edit("ext_demo", { expires_at: null }, 2, owner);
+    expect((await service.get("ext_demo", owner)).policy?.expires_at).toBeUndefined();
+    expect((await service.approvedPolicy("ext_demo"))?.expires_at).toBe(expiry);
+    await expect(
+      service.edit("ext_demo", { expires_at: "invalid" }, 3, owner),
+    ).rejects.toMatchObject({
+      code: "invalid_policy",
+    });
+  });
+
   it("deduplicates draft references and rejects conflicting retries", async () => {
     const { service, repo } = fixture();
     const first = await service.create(policy, registrar, owner.id, "client_1");

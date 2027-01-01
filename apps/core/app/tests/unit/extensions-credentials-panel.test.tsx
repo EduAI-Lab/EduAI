@@ -1,7 +1,10 @@
 /** Protect registrar credential disclosure and lifecycle controls against accidental HTTP issuance. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CredentialsPanel } from "~/components/extensions-v1/credentials-panel";
+import {
+  CredentialsPanel,
+  supportsHostedStudio,
+} from "~/components/extensions-v1/credentials-panel";
 import type { registryView } from "~/lib/extensions-v1/registry/service";
 
 const record = {
@@ -33,6 +36,24 @@ const key = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("registrar credentials", () => {
+  it("requires the trusted hosted callback and all issued Studio restrictions", () => {
+    const restrictions = {
+      callback_urls: ["https://edu-dev1.ok.ubc.ca/eduai-api-studio/oauth/callback"],
+      allowed_origins: ["https://edu-dev1.ok.ubc.ca"],
+      scopes: ["openapi:read"],
+      resource_ids: ["external:api-studio"],
+    };
+    expect(supportsHostedStudio(restrictions)).toBe(true);
+    expect(
+      supportsHostedStudio({
+        ...restrictions,
+        callback_urls: ["https://other.example/eduai-api-studio/oauth/callback"],
+      }),
+    ).toBe(false);
+    expect(supportsHostedStudio({ ...restrictions, scopes: [] })).toBe(false);
+    expect(supportsHostedStudio({ ...restrictions, resource_ids: [] })).toBe(false);
+    expect(supportsHostedStudio({ ...restrictions, allowed_origins: [] })).toBe(false);
+  });
   it("lists metadata and permits confirmed revocation without issuing on HTTP", async () => {
     const fetchMock = vi
       .fn()

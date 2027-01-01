@@ -10,7 +10,7 @@ import { extensionCoverage } from "./coverage.mjs";
 test("private management operations exactly cover the registered routes", () => {
   const doc = privateSpec();
   const routes = extensionInventory();
-  assert.equal(routes.length, 16);
+  assert.equal(routes.length, 21);
   assert.deepEqual(extensionCoverage(doc, routes), []);
   delete doc.paths["/registry"].post;
   assert.ok(extensionCoverage(doc, routes).some((e) => e.includes("undocumented POST")));

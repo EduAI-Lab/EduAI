@@ -162,7 +162,10 @@ const schemas = {
       }),
     ],
   },
-  RegistryPatch: object({ ...policyFields, revision: integer }, ["revision"]),
+  RegistryPatch: object(
+    { ...policyFields, expires_at: nullable(policyFields.expires_at), revision: integer },
+    ["revision"],
+  ),
   RegistryDecision: object(
     {
       revision: integer,
@@ -241,6 +244,30 @@ const schemas = {
   }),
   RegistryKeyRevoked: object({ key_id: string, status: { const: "REVOKED" } }),
   RegistryKeyList: object({ items: { type: "array", items: ref("RegistryKeyView") } }),
+  RegistryAssignmentGrant: {
+    oneOf: [
+      object(
+        {
+          kind: { const: "eduai" },
+          user_id: string,
+          role_id: string,
+          resource_id: string,
+          expires_at: { ...string, format: "date-time" },
+        },
+        ["kind", "user_id", "role_id", "resource_id"],
+      ),
+      object(
+        {
+          kind: { const: "extension" },
+          subject_ref: string,
+          role_id: string,
+          resource_id: string,
+          expires_at: { ...string, format: "date-time" },
+        },
+        ["kind", "subject_ref", "role_id", "resource_id"],
+      ),
+    ],
+  },
   RegistryError: object({ error: string, request_id: string }),
 };
 const example = {
@@ -262,6 +289,33 @@ const example = {
 const base = "/registry";
 const detail = base + "/{extensionId}";
 const definitions = [
+  [
+    "get",
+    base + "/accounts",
+    "searchRegistrationAccounts",
+    null,
+    object({
+      items: {
+        type: "array",
+        items: object({
+          id: string,
+          name: string,
+          email: string,
+          eligible: { type: "boolean" },
+          reason: nullable(string),
+        }),
+      },
+      page: integer,
+      hasMore: { type: "boolean" },
+    }),
+  ],
+  [
+    "post",
+    base + "/manifest/validate",
+    "validateRegistrationManifest",
+    null,
+    object({ manifest: object({ version: { const: 1 }, policy: ref("RegistryPolicy") }) }),
+  ],
   [
     "get",
     base,
@@ -290,6 +344,41 @@ const definitions = [
     "defineExtensionRole",
     "RegistryRoleDraft",
     ref("RegistryRoleResult"),
+  ],
+  [
+    "get",
+    detail + "/assignments",
+    "listExtensionAssignments",
+    null,
+    object({
+      items: {
+        type: "array",
+        items: object({
+          id: string,
+          actorId: string,
+          roleId: string,
+          resourceId: string,
+          revision: integer,
+          expiresAt: nullable({ ...string, format: "date-time" }),
+          revokedAt: nullable({ ...string, format: "date-time" }),
+        }),
+      },
+    }),
+  ],
+  [
+    "post",
+    detail + "/assignments",
+    "grantExtensionAssignment",
+    "RegistryAssignmentGrant",
+    object({ assignment_id: string, role_id: string, resource_id: string }),
+    201,
+  ],
+  [
+    "post",
+    detail + "/assignments/{assignmentId}/revoke",
+    "revokeExtensionAssignment",
+    null,
+    object({ revoked: { const: true } }),
   ],
   ["get", detail + "/keys", "listExtensionKeys", null, ref("RegistryKeyList")],
   [
@@ -351,11 +440,48 @@ export function privateSpec() {
         revision: 1,
         version: 1,
       };
+    if (operationId === "searchRegistrationAccounts") {
+      operation.description =
+        "Registrar-only directory search. Assignment searches require extensionId, roleId and resourceId. Results are advisory and never cached.";
+      operation.parameters = [
+        {
+          name: "q",
+          in: "query",
+          required: true,
+          schema: { type: "string", minLength: 2, maxLength: 100 },
+        },
+        {
+          name: "page",
+          in: "query",
+          schema: { type: "integer", minimum: 1, maximum: 50, default: 1 },
+        },
+        { name: "purpose", in: "query", required: true, schema: { enum: ["owner", "assignment"] } },
+        ...["extensionId", "roleId", "resourceId"].map((name) => ({
+          name,
+          in: "query",
+          schema: string,
+        })),
+      ];
+    }
+    if (operationId === "validateRegistrationManifest") {
+      operation.description =
+        "Validate a versioned manifest without saving or issuing credentials.";
+      operation.requestBody = {
+        required: true,
+        content: {
+          "application/json": {
+            schema: object({
+              manifest: object({ version: { const: 1 }, policy: ref("RegistryPolicy") }),
+            }),
+          },
+        },
+      };
+    }
     if (path === base && method === "get")
       operation.parameters = [{ name: "status", in: "query", schema: status }];
     if (path.includes("{extensionId}"))
       operation.parameters = [{ name: "extensionId", in: "path", required: true, schema: string }];
-    for (const name of ["roleId", "keyId"])
+    for (const name of ["roleId", "keyId", "assignmentId"])
       if (path.includes("{" + name + "}"))
         operation.parameters.push({
           name,

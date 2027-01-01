@@ -151,7 +151,12 @@ export function createRegistryService(
     },
     async edit(
       id: string,
-      input: Partial<Record<keyof RegistryPolicy, RegistryPolicy[keyof RegistryPolicy] | string>>,
+      input: Partial<
+        Record<
+          Exclude<keyof RegistryPolicy, "expires_at">,
+          RegistryPolicy[keyof RegistryPolicy] | string
+        >
+      > & { expires_at?: string | null },
       revision: number,
       actor: RegistryActor,
     ) {
@@ -162,7 +167,13 @@ export function createRegistryService(
         return fail("revision_conflict", 409);
       const base = candidate(current) ?? approved(current);
       if (!base) return fail("invalid_transition", 409);
-      const policy = validatePolicy({ ...validatePolicy(base.policy), ...input });
+      const { expires_at: expiryChange, ...changes } = input;
+      const proposed = { ...validatePolicy(base.policy), ...changes };
+      // An explicit null clears the optional expiry. Omission keeps the
+      // previous value, preserving existing partial-edit callers.
+      if (expiryChange === null) delete proposed.expires_at;
+      else if (expiryChange !== undefined) proposed.expires_at = expiryChange;
+      const policy = validatePolicy(proposed);
       return saveDraft(current, policy, actor, "edit");
     },
     /** Define a role in a new draft. Only a verified registrar may change role grants. */

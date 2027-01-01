@@ -134,6 +134,13 @@ export function extensionInventory(audience = "management") {
   const result = [];
   for (const [, path, file] of config.matchAll(/route\(\s*"([^"]+)"\s*,\s*"([^"]+)"/g)) {
     if (path !== "/api/extensions/v1" && !path.startsWith("/api/extensions/v1/")) continue;
+    if (
+      ["routes/api/extension-manifest.ts", "routes/api/extension-manifest.openapi.ts"].includes(
+        file,
+      )
+    )
+      continue;
+    // Public manifest metadata has its own OpenAPI document.
     // Consumer endpoints have a separate runtime projection and must never
     // appear in the static management specification.
     const consumer = file.startsWith("routes/api/consumer.");

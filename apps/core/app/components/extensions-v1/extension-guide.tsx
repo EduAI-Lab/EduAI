@@ -27,8 +27,8 @@ const guidance = {
   assignments: {
     title: "Assign roles to users",
     steps: [
-      "Choose the identity provider and enter the EduAI user ID or the extension’s verified subject reference.",
-      "Select an approved role and resource, then grant the role. Privileged roles require a linked EduAI identity.",
+      "Choose the identity provider, approved role and resource. Search for an eligible EduAI account by name or email, or enter the extension’s verified subject reference.",
+      "Grant the role after confirming the account. Privileged roles require a linked EduAI identity.",
       "Revoke assignments when access ends. Existing grants are invalidated when assignments change.",
     ],
   },

@@ -9,6 +9,16 @@
 | [account-contracts.test.mjs](scripts/openapi/account-contracts.test.mjs) | Checks model authentication and retries, platform roles, and bug-report contracts. |
 | [contracts.test.mjs](scripts/openapi/contracts.test.mjs) | Verifies audience projections, credential boundaries, reference rejection, breaking changes and ambiguous bank/variant route method and parameter semantics. |
 
+## Guided extension registration tests
+
+| Test file | Coverage |
+| --- | --- |
+| [extensions-credentials-panel.test.tsx](apps/core/app/tests/unit/extensions-credentials-panel.test.tsx) | Checks one-time credential handoff and trusted Studio configuration. |
+| [extension-manifest-openapi.test.ts](apps/core/app/tests/unit/extension-manifest-openapi.test.ts) | Public OpenAPI metadata and example validation. |
+| [extensions-registration-accounts.test.ts](apps/core/app/tests/unit/extensions-registration-accounts.test.ts) | Registrar directory access and account eligibility. |
+| [extensions-registration-manifest.test.ts](apps/core/app/tests/unit/extensions-registration-manifest.test.ts) | Manifest validation and policy boundaries. |
+| [extensions-guided-registration.test.tsx](apps/core/app/tests/unit/extensions-guided-registration.test.tsx) | Guided workflow and account selection. |
+
 ## Table of Contents
 
 1. [Purpose](#purpose)

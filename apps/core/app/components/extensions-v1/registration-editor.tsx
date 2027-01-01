@@ -1,5 +1,8 @@
 /** Human-facing registry editor. The server independently checks ownership and authority. */
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { AccountPicker, type RegistryAccount } from "./account-picker";
+import { ManifestImport } from "./manifest-import";
+import { NewRoleEditor } from "./new-role-editor";
 import type { registryView } from "~/lib/extensions-v1/registry/service";
 import type { RegistryPolicy } from "~/lib/extensions-v1/registry/policy";
 import { identityPolicies, loginModes } from "~/lib/extensions-v1/catalog";
@@ -11,7 +14,7 @@ import {
   policyChanges,
   policyPayload,
 } from "./registration-policy";
-import { registryWrite, type RegistryWriteBody } from "./registration-http";
+import { registryWrite, RegistryWriteError, type RegistryWriteBody } from "./registration-http";
 
 type RecordView = ReturnType<typeof registryView>;
 type Props = { record: RecordView | null; registrar: boolean; onSaved: (id: string) => void };
@@ -72,7 +75,23 @@ function Editor({ record, registrar, onSaved }: Props) {
   const [policy, setPolicy] = useState<RegistryPolicy>(() =>
     structuredClone(record?.policy ?? record?.approved_policy ?? emptyPolicy()),
   );
-  const [owner, setOwner] = useState("");
+  const [owner, setOwner] = useState<RegistryAccount | null>(null);
+  const [step, setStep] = useState(
+    record?.candidate_status === "PENDING"
+      ? 3
+      : record?.candidate_status === "DRAFT"
+        ? Object.keys(record.policy?.roles ?? {}).length
+          ? 3
+          : 2
+        : 0,
+  );
+  const [formVersion, setFormVersion] = useState(0);
+  const createRef = useRef(crypto.randomUUID());
+  const created = useRef<{ id: string; revision: number; remaining: string[] } | null>(null);
+  const snapshot = useRef<{ policy: RegistryPolicy; owner: RegistryAccount | null } | null>(null);
+  const [frozen, setFrozen] = useState(false);
+  const saving = useRef(false);
+  const attemptedCreate = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reason, setReason] = useState("");
@@ -106,16 +125,100 @@ function Editor({ record, registrar, onSaved }: Props) {
       setBusy(false);
     }
   }
-  function save(e: FormEvent) {
+  async function save(e: FormEvent) {
     e.preventDefault();
     if (!policy.name.trim() || !policy.app_url || !policy.allowed_origins.length) {
       setError("Enter an application name, URL and at least one allowed origin.");
       return;
     }
-    void send(base, record ? "PATCH" : "POST", {
-      ...policyPayload(policy),
-      ...(record ? { revision: record.revision } : owner.trim() ? { owner_id: owner.trim() } : {}),
-    });
+    if (record) {
+      const body: RegistryWriteBody = {
+        ...policyPayload(policy),
+        revision: record.revision,
+      };
+      if (!policy.expires_at && (record.policy ?? record.approved_policy)?.expires_at) {
+        body.expires_at = null;
+      }
+      void send(base, "PATCH", body);
+      return;
+    }
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      if (!snapshot.current) {
+        const proposal = structuredClone(policy);
+        // Validate roles and their application ceilings before creating any record.
+        const validation = await fetch("/api/extensions/v1/registry/manifest/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ manifest: { version: 1, policy: proposal } }),
+          cache: "no-store",
+        });
+        if (!validation.ok)
+          throw Error("Policy validation failed. Review application settings and role limits.");
+        if (proposal.expires_at && Date.parse(proposal.expires_at) <= Date.now())
+          throw Error("Choose a future policy expiry or clear it.");
+        snapshot.current = { policy: proposal, owner };
+        setFrozen(true);
+      }
+      const frozen = snapshot.current;
+      if (!created.current) {
+        const previousAttempt = attemptedCreate.current;
+        attemptedCreate.current = true;
+        let result: Awaited<ReturnType<typeof registryWrite>>;
+        try {
+          const body: RegistryWriteBody = {
+            ...policyPayload(frozen.policy),
+            client_reference: createRef.current,
+          };
+          if (frozen.owner) body.owner_id = frozen.owner.id;
+          result = await registryWrite("", "POST", body);
+        } catch (error) {
+          // A first definitive rejection created nothing. A lost response may have committed.
+          if (
+            !previousAttempt &&
+            error instanceof RegistryWriteError &&
+            [401, 403, 422, 429].includes(error.status)
+          ) {
+            snapshot.current = null;
+            setFrozen(false);
+            attemptedCreate.current = false;
+          }
+          throw error;
+        }
+        if (!result.extension_id || !result.revision)
+          throw Error("Incomplete response. Retry with the same settings.");
+        created.current = {
+          id: result.extension_id,
+          revision: result.revision,
+          remaining: Object.keys(frozen.policy.roles),
+        };
+      }
+      const pending = created.current;
+      // A role write advances the revision. Retain progress if a later write fails.
+      while (pending.remaining.length) {
+        const id = pending.remaining[0];
+        const result = await registryWrite(
+          "/" + encodeURIComponent(pending.id) + "/roles/" + encodeURIComponent(id),
+          "PUT",
+          {
+            ...frozen.policy.roles[id],
+            revision: pending.revision,
+          },
+        );
+        if (!result.revision) throw Error("Inspect the saved draft before retrying.");
+        pending.revision = result.revision;
+        pending.remaining.shift();
+      }
+      onSaved(pending.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Request failed.");
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
   }
   function action(name: string) {
     if (!record) return;
@@ -161,178 +264,357 @@ function Editor({ record, registrar, onSaved }: Props) {
           className="rounded-md border border-destructive p-3 text-sm text-destructive"
         >
           {error}
+          {created.current && (
+            <p>
+              <a
+                className="underline"
+                href={
+                  "/extensions?id=" + encodeURIComponent(created.current.id) + "&tab=registration"
+                }
+              >
+                Open the saved draft to inspect its roles
+              </a>
+            </p>
+          )}
         </div>
+      )}
+      <nav aria-label="Registration steps" className="flex flex-wrap gap-2">
+        {["Application", "Login and privacy", "Access and roles", "Review"].map((name, index) => (
+          <button
+            key={name}
+            type="button"
+            aria-current={step === index ? "step" : undefined}
+            disabled={busy}
+            className={buttonClass + (step === index ? " bg-muted" : "")}
+            onClick={() => setStep(index)}
+          >
+            {index + 1}. {name}
+          </button>
+        ))}
+        {record && (
+          <button type="button" className={buttonClass} onClick={() => setStep(-1)}>
+            All settings
+          </button>
+        )}
+      </nav>
+      {!record && !frozen && step === 0 && (
+        <ManifestImport
+          onApply={(proposal) => {
+            setPolicy(structuredClone(proposal));
+            setFormVersion((v) => v + 1);
+            setDirty(true);
+          }}
+        />
       )}
       <form onSubmit={save} className="space-y-4 rounded-lg border border-border p-4">
         <h3 className="font-semibold">Application policy</h3>
-        <fieldset disabled={!editable || busy} className="grid gap-4 md:grid-cols-2">
-          <Field label="Application name">
-            <input
-              className={inputClass}
-              required
-              value={policy.name}
-              onChange={(e) => update("name", e.target.value)}
-            />
-          </Field>
-          <Field label="Application URL">
-            <input
-              className={inputClass}
-              type="url"
-              required
-              value={policy.app_url}
-              onChange={(e) => update("app_url", e.target.value)}
-            />
-          </Field>
-          {!record && (
-            <Field label="Owner user ID" hint="Leave blank to use your own account.">
-              <input
-                className={inputClass}
-                value={owner}
-                onChange={(e) => setOwner(e.target.value)}
-              />
-            </Field>
-          )}
-          <LinesField
-            label="Allowed origins"
-            initial={policy.allowed_origins}
-            disabled={!editable || busy}
-            onChange={(v) => update("allowed_origins", v)}
-            hint="Exact HTTPS origins, one per line."
-          />
-          <LinesField
-            label="Callback URLs"
-            initial={policy.callback_urls}
-            disabled={!editable || busy}
-            onChange={(v) => update("callback_urls", v)}
-          />
-          <LinesField
-            label="Logout URLs"
-            initial={policy.logout_urls}
-            disabled={!editable || busy}
-            onChange={(v) => update("logout_urls", v)}
-          />
-          <Field label="Login mode">
-            <select
-              className={inputClass}
-              value={policy.login_mode}
-              onChange={(e) => update("login_mode", e.target.value as RegistryPolicy["login_mode"])}
-            >
-              {loginModes.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Identity policy" hint="Required identity needs verified proof and consent.">
-            <select
-              className={inputClass}
-              value={policy.identity_policy}
-              onChange={(e) =>
-                update("identity_policy", e.target.value as RegistryPolicy["identity_policy"])
-              }
-            >
-              {identityPolicies.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </Field>
-          {policy.login_mode !== "EDUAI" && (
+        <fieldset
+          key={formVersion}
+          disabled={!editable || busy || frozen}
+          className="grid gap-4 md:grid-cols-2"
+        >
+          {(step === -1 || step === 0) && (
             <>
-              {(["issuer", "audience", "verifier"] as const).map((field) => (
-                <Field key={field} label={field}>
+              <Field label="Application name">
+                <input
+                  className={inputClass}
+                  required
+                  value={policy.name}
+                  onChange={(e) => update("name", e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Application URL"
+                hint="Public HTTPS base URL, such as https://edu-dev1.ok.ubc.ca/eduai-api-studio/."
+              >
+                <input
+                  className={inputClass}
+                  type="url"
+                  required
+                  value={policy.app_url}
+                  onChange={(e) => update("app_url", e.target.value)}
+                />
+              </Field>
+              {!record && (
+                <div>
+                  <AccountPicker
+                    label="Owner account"
+                    context={{ purpose: "owner" }}
+                    value={owner}
+                    onChange={setOwner}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Leave empty to use your own account.
+                  </p>
+                  <button
+                    type="button"
+                    className="underline text-sm"
+                    onClick={() => setOwner(null)}
+                  >
+                    My account
+                  </button>
+                </div>
+              )}
+              <LinesField
+                label="Allowed origins"
+                initial={policy.allowed_origins}
+                disabled={!editable || busy}
+                onChange={(v) => update("allowed_origins", v)}
+                hint="Copy the scheme and host from the app URL, e.g. https://edu-dev1.ok.ubc.ca. One per line."
+              />
+              <LinesField
+                label="Callback URLs"
+                hint="Exact OAuth return URLs, such as https://edu-dev1.ok.ubc.ca/eduai-api-studio/oauth/callback."
+                initial={policy.callback_urls}
+                disabled={!editable || busy}
+                onChange={(v) => update("callback_urls", v)}
+              />
+              <LinesField
+                label="Logout URLs"
+                hint="Exact post-logout destinations. Leave empty for local logout."
+                initial={policy.logout_urls}
+                disabled={!editable || busy}
+                onChange={(v) => update("logout_urls", v)}
+              />
+            </>
+          )}
+          {(step === -1 || step === 1) && (
+            <>
+              <Field
+                label="Login mode"
+                hint="EDUAI uses Core login. EXTENSION uses a verified external issuer. BOTH permits either."
+              >
+                <select
+                  className={inputClass}
+                  value={policy.login_mode}
+                  onChange={(e) =>
+                    update("login_mode", e.target.value as RegistryPolicy["login_mode"])
+                  }
+                >
+                  {loginModes.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="Identity policy"
+                hint="OPTIONAL permits pseudonymous IDs and consent for display name. REQUIRED needs verified identity and consent."
+              >
+                <select
+                  className={inputClass}
+                  value={policy.identity_policy}
+                  onChange={(e) =>
+                    update("identity_policy", e.target.value as RegistryPolicy["identity_policy"])
+                  }
+                >
+                  {identityPolicies.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </Field>
+              {policy.login_mode !== "EDUAI" && (
+                <>
+                  {(["issuer", "audience", "verifier"] as const).map((field) => (
+                    <Field
+                      key={field}
+                      label={field}
+                      hint={
+                        {
+                          issuer: "Trusted HTTPS issuer URL from the external identity operator.",
+                          audience: "Expected audience from the issuer configuration.",
+                          verifier:
+                            "Verifier identifier from the trusted issuer configuration. Never enter a secret.",
+                        }[field]
+                      }
+                    >
+                      <input
+                        className={inputClass}
+                        required
+                        value={policy[field] ?? ""}
+                        onChange={(e) => update(field, e.target.value)}
+                      />
+                    </Field>
+                  ))}
+                  <p className="text-sm text-muted-foreground">
+                    {policy.login_mode === "BOTH"
+                      ? "Account linking requires fresh proof from both systems."
+                      : "External login requires reviewed issuer configuration."}
+                  </p>
+                </>
+              )}
+            </>
+          )}
+          {(step === -1 || step === 2) && (
+            <>
+              <Field
+                label="Policy expiry (optional)"
+                hint="Choose a local date and time to end the policy. Leave empty for no expiry."
+              >
+                <input
+                  className={inputClass}
+                  type="datetime-local"
+                  value={
+                    policy.expires_at && Number.isFinite(Date.parse(policy.expires_at))
+                      ? new Date(
+                          Date.parse(policy.expires_at) -
+                            new Date(policy.expires_at).getTimezoneOffset() * 60000,
+                        )
+                          .toISOString()
+                          .slice(0, 16)
+                      : ""
+                  }
+                  onChange={(e) => {
+                    const date = new Date(e.target.value);
+                    update(
+                      "expires_at",
+                      e.target.value && Number.isFinite(date.getTime())
+                        ? date.toISOString()
+                        : undefined,
+                    );
+                  }}
+                />
+              </Field>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">Application scopes</legend>
+                <p className="text-xs text-muted-foreground">
+                  openapi:read downloads private documentation. completion:execute permits inference
+                  and needs budget controls.
+                </p>
+                {knownScopes.map((scope) => (
+                  <label key={scope} className="flex gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={policy.scopes.includes(scope)}
+                      onChange={(e) =>
+                        update(
+                          "scopes",
+                          e.target.checked
+                            ? [...policy.scopes, scope]
+                            : policy.scopes.filter((s) => s !== scope),
+                        )
+                      }
+                    />
+                    {scope}
+                  </label>
+                ))}
+              </fieldset>
+              <LinesField
+                label="Resource IDs"
+                initial={policy.resource_ids}
+                disabled={!editable || busy}
+                onChange={(v) => update("resource_ids", v)}
+                hint="App-defined IDs such as external:api-studio, or Core course IDs. Empty grants allow no resources."
+              />
+              <LinesField
+                label="Core → extension fields"
+                hint="Core supplies these fields to the extension, for example display_name with consent."
+                initial={policy.disclosure.core_to_extension}
+                disabled={!editable || busy}
+                onChange={(v) =>
+                  update("disclosure", { ...policy.disclosure, core_to_extension: v })
+                }
+              />
+              <LinesField
+                label="Extension → Core fields"
+                hint="The extension supplies these fields to Core, for example display_name with consent."
+                initial={policy.disclosure.extension_to_core}
+                disabled={!editable || busy}
+                onChange={(v) =>
+                  update("disclosure", { ...policy.disclosure, extension_to_core: v })
+                }
+              />
+              {(
+                [
+                  "requests_per_minute",
+                  "requests_per_key_per_minute",
+                  "requests_per_actor_per_minute",
+                ] as const
+              ).map((field, i) => (
+                <Field
+                  key={field}
+                  hint="Maximum requests per minute at this level. Studio examples are 60 application, 60 key and 10 actor."
+                  label={
+                    [
+                      "Application requests / minute",
+                      "Key requests / minute",
+                      "Actor requests / minute",
+                    ][i]
+                  }
+                >
                   <input
                     className={inputClass}
+                    type="number"
+                    min={1}
+                    max={100000}
                     required
-                    value={policy[field] ?? ""}
-                    onChange={(e) => update(field, e.target.value)}
+                    value={policy.quota[field]}
+                    onChange={(e) =>
+                      update("quota", { ...policy.quota, [field]: Number(e.target.value) })
+                    }
                   />
                 </Field>
               ))}
-              <p className="text-sm text-muted-foreground">
-                {policy.login_mode === "BOTH"
-                  ? "Account linking requires fresh proof from both systems."
-                  : "External login requires reviewed issuer configuration."}
-              </p>
             </>
           )}
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Application scopes</legend>
-            {knownScopes.map((scope) => (
-              <label key={scope} className="flex gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={policy.scopes.includes(scope)}
-                  onChange={(e) =>
-                    update(
-                      "scopes",
-                      e.target.checked
-                        ? [...policy.scopes, scope]
-                        : policy.scopes.filter((s) => s !== scope),
-                    )
-                  }
-                />
-                {scope}
-              </label>
-            ))}
-          </fieldset>
-          <LinesField
-            label="Resource IDs"
-            initial={policy.resource_ids}
-            disabled={!editable || busy}
-            onChange={(v) => update("resource_ids", v)}
-            hint="One exact ID per line. Empty grants allow no resources."
-          />
-          <LinesField
-            label="Core → extension fields"
-            initial={policy.disclosure.core_to_extension}
-            disabled={!editable || busy}
-            onChange={(v) => update("disclosure", { ...policy.disclosure, core_to_extension: v })}
-          />
-          <LinesField
-            label="Extension → Core fields"
-            initial={policy.disclosure.extension_to_core}
-            disabled={!editable || busy}
-            onChange={(v) => update("disclosure", { ...policy.disclosure, extension_to_core: v })}
-          />
-          {(
-            [
-              "requests_per_minute",
-              "requests_per_key_per_minute",
-              "requests_per_actor_per_minute",
-            ] as const
-          ).map((field, i) => (
-            <Field
-              key={field}
-              label={
-                [
-                  "Application requests / minute",
-                  "Key requests / minute",
-                  "Actor requests / minute",
-                ][i]
-              }
-            >
-              <input
-                className={inputClass}
-                type="number"
-                min={1}
-                max={100000}
-                required
-                value={policy.quota[field]}
-                onChange={(e) =>
-                  update("quota", { ...policy.quota, [field]: Number(e.target.value) })
-                }
-              />
-            </Field>
-          ))}
         </fieldset>
-        {editable && (
+        {editable && (step === -1 || step === 3) && (
           <button className={primaryClass} disabled={busy || (!!record && !dirty)} type="submit">
             {record ? "Save draft" : "Create draft"}
           </button>
         )}
+        {editable && step >= 0 && step < 3 && (
+          <button className={primaryClass} disabled={busy || (!!record && !dirty)} type="submit">
+            Save draft
+          </button>
+        )}
+        {step >= 0 && (
+          <div className="flex gap-2">
+            {step > 0 && (
+              <button type="button" className={buttonClass} onClick={() => setStep(step - 1)}>
+                Back
+              </button>
+            )}
+            {step < 3 && (
+              <button type="button" className={buttonClass} onClick={() => setStep(step + 1)}>
+                Next
+              </button>
+            )}
+          </div>
+        )}
       </form>
+      {!record && step === 2 && !frozen && (
+        <NewRoleEditor
+          policy={policy}
+          onChange={(roles) => {
+            setPolicy((p) => ({ ...p, roles }));
+            setDirty(true);
+          }}
+        />
+      )}
+      {step === 3 && (
+        <section className="space-y-2 rounded-lg border p-4">
+          <h3 className="font-semibold">Review proposed policy</h3>
+          <p>Check all settings before saving. Approval and key issuance are separate actions.</p>
+          <dl>
+            {Object.entries(policy).map(([key, value]) => (
+              <div key={key} className="border-t py-1">
+                <dt className="font-medium">{key.replaceAll("_", " ")}</dt>
+                <dd className="whitespace-pre-wrap break-all text-sm">
+                  {JSON.stringify(value, null, 2)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       {record && (
         <>
-          <section className="space-y-2 rounded-lg border border-border p-4">
+          <section
+            className={
+              "space-y-2 rounded-lg border border-border p-4 " +
+              (step !== -1 && step !== 3 ? "hidden" : "")
+            }
+          >
             <h3 className="font-semibold">Proposed changes</h3>
             <p className="text-sm text-muted-foreground">
               Compare the saved approval with the proposed settings. Potential risk increases
@@ -368,7 +650,12 @@ function Editor({ record, registrar, onSaved }: Props) {
               <p>No changes.</p>
             )}
           </section>
-          <section className="space-y-3 rounded-lg border border-border p-4">
+          <section
+            className={
+              "space-y-3 rounded-lg border border-border p-4 " +
+              (step !== -1 && step !== 3 ? "hidden" : "")
+            }
+          >
             <h3 className="font-semibold">Review and lifecycle</h3>
             {dirty && (
               <p className="text-sm">
@@ -450,7 +737,12 @@ function Editor({ record, registrar, onSaved }: Props) {
             </fieldset>
           </section>
           {registrar && record.status !== "REVOKED" && (
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section
+              className={
+                "space-y-3 rounded-lg border border-border p-4 " +
+                (step !== -1 && step !== 2 ? "hidden" : "")
+              }
+            >
               <h3 className="font-semibold">Role grants</h3>
               <p className="text-sm text-muted-foreground">
                 Defining a role creates a draft. It assigns no users.

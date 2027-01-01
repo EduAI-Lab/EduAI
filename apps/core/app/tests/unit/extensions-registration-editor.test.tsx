@@ -71,6 +71,7 @@ describe("registration editor", () => {
       vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({}) }),
     );
     render(<RegistrationEditor record={fixture()} registrar onSaved={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "All settings" }));
     fireEvent.change(screen.getByLabelText("Application name"), { target: { value: "Changed" } });
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("changed in another session");

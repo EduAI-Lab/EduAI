@@ -1,6 +1,13 @@
 import { type RouteConfig, index, layout, route } from "@react-router/dev/routes";
 
 export default [
+  route("/api/extensions/v1/manifest", "routes/api/extension-manifest.ts"),
+  route("/api/extensions/v1/manifest/openapi.json", "routes/api/extension-manifest.openapi.ts"),
+  route("/api/extensions/v1/registry/accounts", "routes/api/registry.accounts.ts"),
+  route(
+    "/api/extensions/v1/registry/manifest/validate",
+    "routes/api/registry.manifest-validate.ts",
+  ),
   index("routes/home.tsx"),
   route("/api/extensions/v1/oauth/authorize", "routes/api/consumer.oauth.authorize.ts"),
   route("/api/extensions/v1/oauth/consent", "routes/api/consumer.oauth.consent.ts"),

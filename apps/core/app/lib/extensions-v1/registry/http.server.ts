@@ -98,9 +98,10 @@ async function actorFor(request: Request, requestId: string): Promise<RegistryAc
   if (!session?.user || session.user.isTestStudent) throw new RegistryError("unauthenticated", 401);
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { isActive: true },
+    select: { isActive: true, isTestStudent: true, isTemporaryTestUser: true },
   });
-  if (!user?.isActive) throw new RegistryError("unauthenticated", 401);
+  if (!user?.isActive || user.isTestStudent || user.isTemporaryTestUser)
+    throw new RegistryError("unauthenticated", 401);
   if (request.method !== "GET") {
     if (
       request.headers.get("origin") !== new URL(request.url).origin ||
@@ -216,9 +217,10 @@ export async function handleRegistry(
       const ownerId = options.data.owner_id ?? actor.id;
       const owner = await prisma.user.findUnique({
         where: { id: ownerId },
-        select: { isActive: true, isTestStudent: true },
+        select: { isActive: true, isTestStudent: true, isTemporaryTestUser: true },
       });
-      if (!owner?.isActive || owner.isTestStudent) throw new RegistryError("invalid_policy", 422);
+      if (!owner?.isActive || owner.isTestStudent || owner.isTemporaryTestUser)
+        throw new RegistryError("invalid_policy", 422);
       const record = await service.create(policy, actor, ownerId, options.data.client_reference);
       return response(mutationView(registryView(record)), 201);
     }

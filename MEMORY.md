@@ -33,3 +33,7 @@ The Core server's proxy opt-in is independent of extension consumer activation. 
 
 - Extension management lives at `/extensions`. Registrar role assignments are explicit and invalidate existing grants when changed. Consumer documentation and completion use separate approved-policy quota buckets. API Studio is a separate repository and its Admin link opens the development deployment.
 - Extension role `core_permissions` are additional live ceilings. `developer` checks Developer access and `admin` checks Core ADMIN on a verified non-test account. Keep assignment, consent and grant checks on the same eligibility path.
+
+## Guided extension registration
+
+Public manifest metadata is separate from private registrar search and validation. Search results are advisory, and grants recheck live account eligibility. Studio secrets are returned once and must never be persisted in browser storage. See [the manifest guide](docs/extension-manifest.md).

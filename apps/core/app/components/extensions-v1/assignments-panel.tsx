@@ -4,6 +4,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import type { registryView } from "~/lib/extensions-v1/registry/service";
+import { AccountPicker, type RegistryAccount } from "./account-picker";
 
 const rowsSchema = z.object({
   items: z.array(
@@ -41,6 +42,7 @@ export function AssignmentsPanel({ record }: { record: ReturnType<typeof registr
   );
   const [role, setRole] = useState("");
   const [resource, setResource] = useState("");
+  const [account, setAccount] = useState<RegistryAccount | null>(null);
   async function refresh() {
     const res = await fetch(base, { cache: "no-store" });
     if (!res.ok) throw Error("Unable to load assignments.");
@@ -88,7 +90,7 @@ export function AssignmentsPanel({ record }: { record: ReturnType<typeof registr
     const subject = String(form.get("subject") ?? "").trim();
     void write(base, {
       kind,
-      ...(kind === "eduai" ? { user_id: subject } : { subject_ref: subject }),
+      ...(kind === "eduai" ? { user_id: account?.id } : { subject_ref: subject }),
       role_id: role,
       resource_id: resource,
     });
@@ -116,16 +118,30 @@ export function AssignmentsPanel({ record }: { record: ReturnType<typeof registr
               )}
             </select>
           </label>
-          <label>
-            {kind === "eduai" ? "EduAI user ID" : "Extension subject reference"}
-            <input
-              className={fieldClass}
-              name="subject"
-              required
-              maxLength={200}
-              autoComplete="off"
+          {kind === "eduai" ? (
+            <AccountPicker
+              label="EduAI account"
+              value={account}
+              onChange={setAccount}
+              context={{
+                purpose: "assignment",
+                extensionId: record.extension_id,
+                roleId: role,
+                resourceId: resource,
+              }}
             />
-          </label>
+          ) : (
+            <label>
+              Extension subject reference
+              <input
+                className={fieldClass}
+                name="subject"
+                required
+                maxLength={200}
+                autoComplete="off"
+              />
+            </label>
+          )}
           <label>
             Role
             <select
@@ -135,6 +151,7 @@ export function AssignmentsPanel({ record }: { record: ReturnType<typeof registr
               onChange={(e) => {
                 setRole(e.target.value);
                 setResource("");
+                setAccount(null);
               }}
             >
               <option value="">Select role</option>
@@ -151,7 +168,10 @@ export function AssignmentsPanel({ record }: { record: ReturnType<typeof registr
               className={fieldClass}
               required
               value={resource}
-              onChange={(e) => setResource(e.target.value)}
+              onChange={(e) => {
+                setResource(e.target.value);
+                setAccount(null);
+              }}
             >
               <option value="">Select resource</option>
               {(policy.roles[role]?.resource_ids ?? []).map((id) => (
@@ -163,7 +183,7 @@ export function AssignmentsPanel({ record }: { record: ReturnType<typeof registr
           </label>
           <button
             className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
-            disabled={busy}
+            disabled={busy || (kind === "eduai" && !account)}
           >
             Grant role
           </button>
