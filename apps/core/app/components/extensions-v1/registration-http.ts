@@ -30,6 +30,7 @@ export type RegistryWriteBody = {
   verified_origins?: string[];
   reason?: string;
   privileged?: boolean;
+  core_permissions?: string[];
   eduai_to_extension?: string;
   extension_to_eduai?: string;
 };

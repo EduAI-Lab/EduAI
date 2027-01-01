@@ -1,6 +1,10 @@
 /** Protect registrar-only role revisions and exact registered URL matching. */
 import { describe, expect, it } from "vitest";
-import { matchesRegisteredUrl } from "~/lib/extensions-v1/registry/policy";
+import {
+  matchesRegisteredUrl,
+  validatePolicy,
+  validateDisclosureApproval,
+} from "~/lib/extensions-v1/registry/policy";
 import { createRegistryService } from "~/lib/extensions-v1/registry/service";
 import { createMemoryRegistryRepository } from "~/lib/extensions-v1/storage/registry-repository";
 
@@ -35,6 +39,37 @@ function fixture() {
 }
 
 describe("registry role settings", () => {
+  it("validates Core permission names and required disclosure before approval", () => {
+    const { revision: _revision, ...policyRole } = role;
+    const base = {
+      ...policy,
+      roles: { developer: { ...policyRole, core_permissions: ["developer"] } },
+    };
+    expect(validatePolicy(base).roles.developer.core_permissions).toEqual(["developer"]);
+    expect(() =>
+      validatePolicy({
+        ...base,
+        roles: { developer: { ...policyRole, core_permissions: ["superuser"] } },
+      }),
+    ).toThrow();
+    const required = validatePolicy({
+      ...policy,
+      roles: { admin: { ...policyRole, identity_policy: "REQUIRED" } },
+    });
+    expect(() => validateDisclosureApproval(required)).toThrow("invalid_policy");
+    expect(() =>
+      validateDisclosureApproval({
+        ...required,
+        disclosure: { ...required.disclosure, core_to_extension: ["display_name", "email"] },
+      }),
+    ).toThrow("invalid_policy");
+    expect(() =>
+      validateDisclosureApproval({
+        ...required,
+        disclosure: { ...required.disclosure, core_to_extension: ["display_name"] },
+      }),
+    ).not.toThrow();
+  });
   it("compares complete URLs without normalization", () => {
     const registered = policy.callback_urls;
     expect(matchesRegisteredUrl(registered[0], registered)).toBe(true);
@@ -44,6 +79,8 @@ describe("registry role settings", () => {
       "https://demo.example.org:444/callback",
       "https://demo.example.org:443/callback",
       "https://demo.example.org/%63allback",
+      "https://demo.example.org;evil/callback",
+      "https://demo.example.org'evil/callback",
     ])
       expect(matchesRegisteredUrl(url, registered)).toBe(false);
   });

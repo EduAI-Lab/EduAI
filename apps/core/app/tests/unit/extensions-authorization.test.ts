@@ -11,6 +11,7 @@ import {
 } from "~/lib/extensions-v1/authorization.server";
 import { resolveExtensionAssignment } from "~/lib/extensions-v1/assignment.server";
 import type { LoginAuthorization } from "~/lib/extensions-v1/access.server";
+import { validatePolicy } from "~/lib/extensions-v1/registry/policy";
 
 const mocks = vi.hoisted(() => ({ gate: vi.fn(), validate: vi.fn(), create: vi.fn() }));
 vi.mock("~/lib/auth/course-access.server", () => ({ resolveCourseAccessGate: mocks.gate }));
@@ -119,6 +120,92 @@ beforeEach(() => {
 });
 
 describe("live extension assignments", () => {
+  it("requires the configured live Core permissions even for external resources", async () => {
+    const { tx, db } = fixture();
+    const restricted = {
+      ...policy,
+      roles: {
+        ...policy.roles,
+        student: {
+          ...policy.roles.student,
+          core_permissions: ["developer"],
+        },
+      },
+    };
+    const request = {
+      ...facts,
+      resourceId: "external:sandbox",
+      policy: validatePolicy(restricted),
+    } satisfies Parameters<LoginAuthorization>[1];
+    tx.extensionAssignment.findFirst.mockResolvedValue({
+      ...assignment,
+      resourceId: "external:sandbox",
+    });
+    tx.user.findUnique.mockResolvedValue({
+      ...user,
+      emailVerified: true,
+      hasDeveloperAccess: true,
+      isTemporaryTestUser: false,
+    });
+    expect(await authorizeExtensionLogin(db, request)).toBe(true);
+    for (const change of [
+      { hasDeveloperAccess: false },
+      { isActive: false },
+      { isTestStudent: true },
+      { isTemporaryTestUser: true },
+      { emailVerified: false },
+    ]) {
+      tx.user.findUnique.mockResolvedValue({
+        ...user,
+        emailVerified: true,
+        hasDeveloperAccess: true,
+        isTemporaryTestUser: false,
+        ...change,
+      });
+      expect(await authorizeExtensionLogin(db, request)).toBe(false);
+    }
+    expect(mocks.gate).not.toHaveBeenCalled();
+    tx.extensionSubject.findFirst.mockResolvedValue({ ...subject, coreUserId: null });
+    expect(await authorizeExtensionLogin(db, { ...request, accountId: null })).toBe(false);
+  });
+
+  it("requires every configured Core permission without inferring it from role names", async () => {
+    const { tx, db } = fixture();
+    const restricted = {
+      ...policy,
+      roles: {
+        ...policy.roles,
+        student: {
+          ...policy.roles.student,
+          core_permissions: ["developer", "admin"],
+        },
+      },
+    };
+    const request = {
+      ...facts,
+      resourceId: "external:sandbox",
+      policy: validatePolicy(restricted),
+    } satisfies Parameters<LoginAuthorization>[1];
+    tx.extensionAssignment.findFirst.mockResolvedValue({
+      ...assignment,
+      resourceId: "external:sandbox",
+    });
+    tx.user.findUnique.mockResolvedValue({
+      ...user,
+      emailVerified: true,
+      hasDeveloperAccess: true,
+      isTemporaryTestUser: false,
+    });
+    expect(await authorizeExtensionLogin(db, request)).toBe(false);
+    tx.user.findUnique.mockResolvedValue({
+      ...user,
+      role: "ADMIN",
+      emailVerified: true,
+      hasDeveloperAccess: true,
+      isTemporaryTestUser: false,
+    });
+    expect(await authorizeExtensionLogin(db, request)).toBe(true);
+  });
   it("limits lookup to the approved revision, registrar type and validity window", async () => {
     const { tx, db } = fixture();
     expect(await resolveExtensionAssignment(db, "app", "actor", "student", "course")).toEqual(

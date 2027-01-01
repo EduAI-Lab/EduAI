@@ -71,9 +71,15 @@ export function createLoginGuard(authorize: LoginAuthorization) {
     if (subject.coreUserId) {
       const user = await tx.user.findUnique({
         where: { id: subject.coreUserId },
-        select: { isActive: true, isTestStudent: true },
+        select: { isActive: true, isTestStudent: true, name: true },
       });
       if (!user?.isActive || user.isTestStudent) return false;
+      if (
+        facts.provider === "EDUAI" &&
+        disclosurePolicy(policy, facts.roleId, "eduai_to_extension") === "REQUIRED" &&
+        !user.name?.trim()
+      )
+        return false;
     }
     const direction = facts.provider === "EDUAI" ? "eduai_to_extension" : "extension_to_eduai";
     const requirement = disclosurePolicy(policy, facts.roleId, direction);
@@ -85,6 +91,8 @@ export function createLoginGuard(authorize: LoginAuthorization) {
       direction,
     } as const;
     if (facts.shareProfile && requirement === "PSEUDONYMOUS_ONLY") return false;
+    if (facts.shareProfile && !policy.disclosure.core_to_extension.includes("display_name"))
+      return false;
     if (facts.shareProfile === false && requirement === "REQUIRED") return false;
     // Never persist a consent decision for a denied role or resource. Only
     // Core confirmation carries an outbound choice. A token cannot grant one.

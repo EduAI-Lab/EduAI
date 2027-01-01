@@ -2597,3 +2597,10 @@ The default configuration starts readiness checks for all extension services. Us
 | [core-loopback-proxy.test.mjs](scripts/tests/core-loopback-proxy.test.mjs) | Verifies the explicit loopback proxy boundary, HTTPS scheme and host handling. |
 | [extension-guide.test.tsx](apps/core/app/tests/unit/extension-guide.test.tsx) | Checks accessible, contextual extension instructions. |
 | [extensions-assignment-http.test.ts](apps/core/app/tests/unit/extensions-assignment-http.test.ts) | Checks registrar-only assignment management and identity boundaries. |
+### Extension eligibility
+
+| Test | Coverage |
+| --- | --- |
+| [extensions-authorization.test.ts](apps/core/app/tests/unit/extensions-authorization.test.ts) | Live Core permission revocation, account state, assignments and resource gates. |
+| [extensions-registry-roles.test.ts](apps/core/app/tests/unit/extensions-registry-roles.test.ts) | Role permission names, required disclosures and exact callback matching. |
+| [extensions-consumer-http.test.ts](apps/core/app/tests/unit/extensions-consumer-http.test.ts) | Transport protections and form-compatible referrer policy for consent HTML. |

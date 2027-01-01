@@ -14,7 +14,7 @@ import { resolveExtensionAssignment } from "./assignment.server";
 export { resolveExtensionAssignment } from "./assignment.server";
 import type { RegistryActor } from "./registry/service";
 import { RegistryError, validatePolicy } from "./registry/policy";
-import { roleIdSchema } from "./registry/roles";
+import { roleIdSchema, type RolePolicy } from "./registry/roles";
 
 type Tx = Prisma.TransactionClient;
 type AssignmentKey = { extensionId: string; actorId: string; roleId: string; resourceId: string };
@@ -73,15 +73,43 @@ async function eligible(tx: Tx, key: AssignmentKey, policy: ReturnType<typeof va
   if (!role.resource_ids.includes(key.resourceId)) return false;
   if ("type" in key && key.type !== "REGISTRAR") return false;
   // Privileged roles require a linked, live identity even for external login.
-  if ((role.privileged || role.identity_policy === "REQUIRED") && !subject.coreUserId) return false;
+  if (
+    (role.privileged || role.identity_policy === "REQUIRED" || role.core_permissions?.length) &&
+    !subject.coreUserId
+  )
+    return false;
   if (subject.coreUserId) {
     const user = await tx.user.findUnique({
       where: { id: subject.coreUserId },
-      select: { isActive: true, isTestStudent: true },
+      select: {
+        isActive: true,
+        isTestStudent: true,
+        isTemporaryTestUser: true,
+        emailVerified: true,
+        hasDeveloperAccess: true,
+        role: true,
+      },
     });
     if (!user?.isActive || user.isTestStudent) return false;
+    if (!satisfiesCorePermissions(role, user)) return false;
   }
   return resourceAccess(tx, subject.coreUserId, key.resourceId);
+}
+
+/** Additional live ceilings apply only when explicitly configured on the role. */
+function satisfiesCorePermissions(
+  role: RolePolicy,
+  user: {
+    isTemporaryTestUser: boolean;
+    emailVerified: boolean;
+    hasDeveloperAccess: boolean;
+    role: string;
+  },
+) {
+  return (role.core_permissions ?? []).every((permission) => {
+    if (user.isTemporaryTestUser || !user.emailVerified) return false;
+    return permission === "developer" ? user.hasDeveloperAccess : user.role === "ADMIN";
+  });
 }
 
 /** Login callback checks the live assignment and resource. The login guard adds

@@ -5,7 +5,12 @@ import {
   type RegistryRepository,
 } from "../storage/registry-repository";
 import { isDeepStrictEqual } from "node:util";
-import { RegistryError, type RegistryPolicy, validatePolicy } from "./policy";
+import {
+  RegistryError,
+  type RegistryPolicy,
+  validatePolicy,
+  validateDisclosureApproval,
+} from "./policy";
 import { defineRoleSchema, roleIdSchema } from "./roles";
 
 export type RegistryActor = { id: string; registrar: boolean; requestId: string };
@@ -213,6 +218,7 @@ export function createRegistryService(
       }
       if (action === "approve" || action === "resume" || action === "submit") {
         const policy = validatePolicy(target.policy);
+        if (action === "approve") validateDisclosureApproval(policy);
         if (policy.expires_at && new Date(policy.expires_at) <= now())
           return fail("access_denied", 403);
         // Registrar attestation covers each exact origin independently of the homepage.

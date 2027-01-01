@@ -336,7 +336,13 @@ export async function resumeAuthorization(
       },
       300,
     );
-    return { consent, extensionId: data.extensionId, scopes: data.scopes };
+    // approved() rechecks the exact callback against the current revision.
+    return {
+      consent,
+      extensionId: data.extensionId,
+      scopes: data.scopes,
+      callbackOrigin: new URL(data.redirectUri).origin,
+    };
   });
 }
 

@@ -590,3 +590,6 @@ Registrars can open Extensions in Admin. Owners can go directly to `/extensions`
 ### Core behind a local HTTPS proxy
 
 For a TLS terminator on the same host, set `CORE_TRUST_LOOPBACK_PROXY=1` only with an explicit `HOST=127.0.0.1` or `HOST=::1` and an HTTPS `BETTER_AUTH_URL`. Restrict the public host and overwrite the forwarded protocol and client address at the proxy. Core ignores forwarded host overrides in this mode. Keep the flag off for direct connections.
+# Extension role eligibility
+
+Registrar-defined extension roles may require live Core permissions through `core_permissions` (`developer`, `admin`). Every configured permission must be held by the linked, active, verified non-test Core account. An explicit current assignment and resource access remain required. Roles without this setting retain their existing behavior. See [the integration plan](docs/api-studio-extension-integration-plan.md).

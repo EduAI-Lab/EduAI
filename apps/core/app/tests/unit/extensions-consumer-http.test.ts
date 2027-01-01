@@ -30,6 +30,16 @@ beforeEach(() => {
   dispatch.mockReset().mockImplementation(() => Response.json({ ok: true }));
 });
 afterEach(() => vi.unstubAllEnvs());
+it("preserves a form-compatible policy only for consent HTML", async () => {
+  dispatch.mockImplementation(
+    () => new Response("<form></form>", { headers: { "Content-Type": "text/html" } }),
+  );
+  const consent = await handleConsumer(new Request(origin), "oauth/authorize");
+  expect(consent.headers.get("Referrer-Policy")).toBe("strict-origin");
+  dispatch.mockImplementation(() => Response.redirect("https://client.example/callback"));
+  const redirect = await handleConsumer(new Request(origin), "oauth/authorize");
+  expect(redirect.headers.get("Referrer-Policy")).toBe("no-referrer");
+});
 it("denies inactive or mismatched origins even with forwarded headers", async () => {
   for (const url of ["http://core.example", "https://other.example"]) {
     expect(

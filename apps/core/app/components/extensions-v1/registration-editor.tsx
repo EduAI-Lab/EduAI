@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import type { registryView } from "~/lib/extensions-v1/registry/service";
 import type { RegistryPolicy } from "~/lib/extensions-v1/registry/policy";
 import { identityPolicies, loginModes } from "~/lib/extensions-v1/catalog";
+import { corePermissions } from "~/lib/extensions-v1/registry/roles";
 import {
   emptyPolicy,
   knownScopes,
@@ -83,6 +84,7 @@ function Editor({ record, registrar, onSaved }: Props) {
   const [roleResources, setRoleResources] = useState("");
   const [roleIdentity, setRoleIdentity] = useState<RegistryPolicy["identity_policy"]>("OPTIONAL");
   const [rolePrivileged, setRolePrivileged] = useState(false);
+  const [roleCorePermissions, setRoleCorePermissions] = useState<string[]>([]);
   const [roleOutbound, setRoleOutbound] = useState<RegistryPolicy["identity_policy"]>("OPTIONAL");
   const [roleInbound, setRoleInbound] = useState<RegistryPolicy["identity_policy"]>("OPTIONAL");
   const editable = (!record && registrar) || !!(record && record.status !== "REVOKED");
@@ -468,6 +470,7 @@ function Editor({ record, registrar, onSaved }: Props) {
                         setRoleResources(role.resource_ids.join("\n"));
                         setRoleIdentity(role.identity_policy);
                         setRolePrivileged(role.privileged ?? id === "admin");
+                        setRoleCorePermissions(role.core_permissions ?? []);
                         setRoleOutbound(role.eduai_to_extension ?? role.identity_policy);
                         setRoleInbound(role.extension_to_eduai ?? role.identity_policy);
                       }}
@@ -541,6 +544,28 @@ function Editor({ record, registrar, onSaved }: Props) {
                   />
                   Privileged role
                 </label>
+                <fieldset>
+                  <legend>Required live Core permissions</legend>
+                  <p className="text-xs text-muted-foreground">
+                    All selected permissions must be held by the linked Core account.
+                  </p>
+                  {corePermissions.map((permission) => (
+                    <label key={permission} className="flex gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={roleCorePermissions.includes(permission)}
+                        onChange={(e) =>
+                          setRoleCorePermissions(
+                            e.target.checked
+                              ? [...roleCorePermissions, permission]
+                              : roleCorePermissions.filter((p) => p !== permission),
+                          )
+                        }
+                      />
+                      {permission === "developer" ? "Developer access" : "Core administrator"}
+                    </label>
+                  ))}
+                </fieldset>
                 <button
                   className={buttonClass}
                   type="button"
@@ -551,6 +576,7 @@ function Editor({ record, registrar, onSaved }: Props) {
                       resource_ids: lines(roleResources),
                       identity_policy: roleIdentity,
                       privileged: rolePrivileged,
+                      core_permissions: roleCorePermissions,
                       eduai_to_extension: roleOutbound,
                       extension_to_eduai: roleInbound,
                     })

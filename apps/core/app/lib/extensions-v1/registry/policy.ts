@@ -22,7 +22,16 @@ export function secureUrl(value: string): URL | null {
     return null;
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || url.username || url.password || url.hash) return null;
+    // Origins are also inserted into CSP source lists. Exclude delimiters even
+    // when the URL parser accepts them as hostname characters.
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.hash ||
+      !/^[a-z0-9.:[\]-]+$/i.test(url.hostname)
+    )
+      return null;
     return url;
   } catch {
     return null;
@@ -86,6 +95,7 @@ export function validateRole(id: string, role: RolePolicy, policy: RegistryPolic
   if (
     new Set(role.scopes).size !== role.scopes.length ||
     new Set(role.resource_ids).size !== role.resource_ids.length ||
+    new Set(role.core_permissions ?? []).size !== (role.core_permissions ?? []).length ||
     role.scopes.some((scope) => !policy.scopes.some((allowed) => allowed === scope)) ||
     role.resource_ids.some((resource) => !policy.resource_ids.includes(resource)) ||
     (id === "admin" && role.privileged === false) ||
@@ -94,6 +104,23 @@ export function validateRole(id: string, role: RolePolicy, policy: RegistryPolic
     ![role.identity_policy, outbound, inbound].every(withinCeiling)
   )
     throw new RegistryError("invalid_policy", 422);
+}
+
+/** Approval must not promise required fields the profile adapter cannot deliver. */
+export function validateDisclosureApproval(policy: RegistryPolicy): void {
+  for (const role of Object.values(policy.roles)) {
+    if (
+      (policy.login_mode !== "EXTENSION" &&
+        (role.eduai_to_extension ?? role.identity_policy) === "REQUIRED" &&
+        (policy.disclosure.core_to_extension.length !== 1 ||
+          !policy.disclosure.core_to_extension.includes("display_name"))) ||
+      (policy.login_mode !== "EDUAI" &&
+        (role.extension_to_eduai ?? role.identity_policy) === "REQUIRED" &&
+        (policy.disclosure.extension_to_core.length !== 1 ||
+          !policy.disclosure.extension_to_core.includes("display_name")))
+    )
+      throw new RegistryError("invalid_policy", 422);
+  }
 }
 
 /** Parse the complete policy on every save and decision, including exact URL membership. */

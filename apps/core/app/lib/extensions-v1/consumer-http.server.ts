@@ -59,7 +59,16 @@ export async function handleConsumer(
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "private, no-store");
     headers.set("X-Request-ID", id);
-    headers.set("Referrer-Policy", "no-referrer");
+    // Consent form navigation requires a non-null Origin for the CSRF check.
+    // All other responses retain the stricter policy, including redirects.
+    headers.set(
+      "Referrer-Policy",
+      operation === "oauth/authorize" &&
+        response.status === 200 &&
+        headers.get("Content-Type")?.startsWith("text/html")
+        ? "strict-origin"
+        : "no-referrer",
+    );
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("X-Robots-Tag", "noindex, nofollow");
     return new Response(response.body, { status: response.status, headers });

@@ -1,0 +1,20 @@
+{
+  "name": "EduAI API Studio",
+  "app_url": "https://edu-dev1.ok.ubc.ca/eduai-api-studio/",
+  "allowed_origins": ["https://edu-dev1.ok.ubc.ca"],
+  "callback_urls": ["https://edu-dev1.ok.ubc.ca/eduai-api-studio/oauth/callback"],
+  "logout_urls": [],
+  "login_mode": "EDUAI",
+  "identity_policy": "PSEUDONYMOUS_ONLY",
+  "scopes": ["openapi:read"],
+  "resource_ids": ["external:api-studio"],
+  "quota": {
+    "requests_per_minute": 60,
+    "requests_per_actor_per_minute": 10,
+    "requests_per_key_per_minute": 60
+  },
+  "disclosure": {
+    "core_to_extension": [],
+    "extension_to_core": []
+  }
+}

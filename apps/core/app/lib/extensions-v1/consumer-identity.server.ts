@@ -246,6 +246,14 @@ async function consentPage(request: Request, continuation: string) {
     });
     const choices: { role: string; resource: string; mode: string }[] = [];
     for (const row of rows) {
+      const role = Object.hasOwn(policy.roles, row.roleId) ? policy.roles[row.roleId] : null;
+      // The consent screen must offer only roles that cover the entire request.
+      if (
+        !role ||
+        !role.resource_ids.includes(row.resourceId) ||
+        resumed.scopes.some((scope) => !role.scopes.includes(scope))
+      )
+        continue;
       const allowed = await authorizeExtensionLogin(tx, {
         extensionId: app.id,
         actorId: subject.id,
@@ -267,31 +275,37 @@ async function consentPage(request: Request, continuation: string) {
           mode: disclosurePolicy(policy, row.roleId, "eduai_to_extension"),
         });
     }
-    return choices;
+    return policy.disclosure.core_to_extension.includes("display_name")
+      ? choices
+      : choices.map((choice) => ({ ...choice, mode: "PSEUDONYMOUS_ONLY" }));
   });
-  const items = options
-    .map(
-      (item) =>
-        `<option value="${escape(JSON.stringify([item.role, item.resource, item.mode]))}">${escape(item.role + " · " + item.resource + " · " + item.mode)}</option>`,
-    )
-    .join("");
   // A separate choice per role prevents disclosure consent from being inferred
   // from a role switch. REQUIRED needs an explicit checked choice too.
+  const forms = options
+    .map(
+      (item) => `<form method="post" action="${base}/oauth/consent">
+    <input type="hidden" name="consent" value="${escape(resumed.consent)}">
+    <input type="hidden" name="selection" value="${escape(JSON.stringify([item.role, item.resource, item.mode]))}">
+    <p>${escape(item.role + " · " + item.resource)}</p>
+    ${item.mode === "PSEUDONYMOUS_ONLY" ? "<p>Share a pseudonymous ID only.</p>" : `<label><input type="checkbox" name="share_profile" value="true" ${item.mode === "REQUIRED" ? "required" : ""}> Share my display name with this extension</label>`}
+    <button name="decision" value="allow">Allow</button></form>`,
+    )
+    .join("");
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Extension consent</title>
   <h1>Authorize extension</h1><p>${escape(resumed.extensionId)}</p><p>Requested: ${escape(resumed.scopes.join(", "))}</p>
+  <p>The extension receives a pseudonymous ID in every case.</p>${forms}
   <form method="post" action="${base}/oauth/consent"><input type="hidden" name="consent" value="${escape(resumed.consent)}">
-  <label>Role and resource <select name="selection" required>${items}</select></label>
-  <p>REQUIRED means you must agree to share your display name. For OPTIONAL you may leave the box clear. For PSEUDONYMOUS_ONLY leave it clear. The extension receives a pseudonymous ID in every case.</p>
-  <label><input type="checkbox" name="share_profile" value="true"> Share my display name with this extension</label>
-  <button name="decision" value="allow" ${items ? "" : "disabled"}>Allow</button>
   <button name="decision" value="deny" formnovalidate>Cancel</button></form></html>`;
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-store",
-      "Referrer-Policy": "no-referrer",
+      // Navigation form POSTs need a non-null Origin for the CSRF check.
+      "Referrer-Policy": "strict-origin",
       "Content-Security-Policy":
-        "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; form-action 'self' " +
+        resumed.callbackOrigin +
+        "; frame-ancestors 'none'; base-uri 'none'",
     },
   });
 }
