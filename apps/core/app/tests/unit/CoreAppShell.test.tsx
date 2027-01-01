@@ -341,6 +341,7 @@ describe("CoreAppShell — Administration menu", () => {
       "Invitations",
       "Cron Jobs",
       "Logs",
+      "Extensions",
       "API Access",
       "Settings",
     ]);

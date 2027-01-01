@@ -1,28 +1,14 @@
 /** Validate the operator's public pilot fixtures against the live registry contract. */
-import { readFileSync } from "node:fs";
+import policyFixture from "../../../../../docs/api-studio-registration.json";
+import roleFixture from "../../../../../docs/api-studio-developer-role.json";
 import { describe, expect, it } from "vitest";
 import { validatePolicy } from "../../lib/extensions-v1/registry/policy";
 import { defineRoleSchema } from "../../lib/extensions-v1/registry/roles";
 
 describe("API Studio registration fixtures", () => {
   it("accepts a pseudonymous documentation-only policy and developer ceiling", () => {
-    const policy = validatePolicy(
-      JSON.parse(
-        readFileSync(
-          new URL("../../../../../docs/api-studio-registration.json", import.meta.url),
-          "utf8",
-        ),
-      ),
-    );
-    const role = defineRoleSchema.parse({
-      ...JSON.parse(
-        readFileSync(
-          new URL("../../../../../docs/api-studio-developer-role.json", import.meta.url),
-          "utf8",
-        ),
-      ),
-      revision: 1,
-    });
+    const policy = validatePolicy(policyFixture);
+    const role = defineRoleSchema.parse({ ...roleFixture, revision: 1 });
     const { revision: _revision, ...rolePolicy } = role;
     const approved = validatePolicy({ ...policy, roles: { developer: rolePolicy } });
     expect(approved.scopes).toEqual(["openapi:read"]);
