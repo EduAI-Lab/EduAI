@@ -15,7 +15,9 @@ import {
 import { CoreAppShell } from "~/components/layout/core-app-shell";
 import { ExtensionRehearsalAdminView } from "~/components/admin/extension-rehearsal-admin-view";
 import { StudioCard } from "~/components/admin/studio-card";
+import { ExtensionGuide } from "~/components/extensions-v1/extension-guide";
 import { RegistrationEditor } from "~/components/extensions-v1/registration-editor";
+import { AssignmentsPanel } from "~/components/extensions-v1/assignments-panel";
 import { CredentialsPanel } from "~/components/extensions-v1/credentials-panel";
 import { ExtensionReports } from "~/components/extensions-v1/extension-reports";
 import { extensionWorkspace } from "~/lib/extensions-v1/workspace.server";
@@ -51,7 +53,12 @@ export default function Extensions() {
   );
   const tabs = [
     ["registration", "Registration"],
-    ...(registrar ? [["credentials", "Credentials"]] : []),
+    ...(registrar
+      ? [
+          ["credentials", "Credentials"],
+          ["assignments", "Role assignments"],
+        ]
+      : []),
     ["reports", "Activity & API docs"],
   ];
   return (
@@ -109,6 +116,7 @@ export default function Extensions() {
             )
           )}
         </div>
+        <ExtensionGuide page={record ? tab : tab === "registration" ? "list" : tab} />
         {!record && !["new", "rehearsal"].includes(tab) && (
           <>
             <div className="rounded-xl border bg-card shadow-sm">
@@ -211,7 +219,9 @@ export default function Extensions() {
               ? "Review the application policy and submit changes for approval."
               : tab === "credentials"
                 ? "Manage backend credentials for the approved revision."
-                : "Review redacted activity, quota usage and the role-specific documentation preview."}
+                : tab === "assignments"
+                  ? "Manage explicit role access for the approved revision."
+                  : "Review redacted activity, quota usage and the role-specific documentation preview."}
           </p>
         )}
         {registrar && tab === "rehearsal" && (
@@ -229,6 +239,9 @@ export default function Extensions() {
             registrar={registrar}
             onSaved={(id) => navigate(view(id))}
           />
+        )}
+        {registrar && record && tab === "assignments" && (
+          <AssignmentsPanel key={record.extension_id} record={record} />
         )}
         {registrar && record && tab === "credentials" && (
           <CredentialsPanel key={record.extension_id} record={record} />

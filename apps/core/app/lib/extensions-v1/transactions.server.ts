@@ -6,6 +6,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import prisma from "~/lib/prisma.server";
 import { grantDigest, validateGrantInTx, type GrantGuard } from "./login.server";
+import { ExtensionQuotaExceeded, reserveExtensionQuota } from "./quota.server";
 import { openReplay, replayLifetimeMs, sealReplay } from "./consumer-replay.server";
 
 type Tx = Prisma.TransactionClient;
@@ -15,12 +16,6 @@ type Outcome = { status: "SUCCEEDED" | "FAILED"; usage: number } | { status: "UN
 const operation = "completion:execute";
 const maxAttempts = 3;
 const denied = { kind: "denied" } as const;
-
-class QuotaExceeded extends Error {
-  constructor(readonly retryAfter: number) {
-    super("quota_exceeded");
-  }
-}
 
 function digest(domain: string, value: string | readonly string[]) {
   const secret = process.env.EXTENSION_IDEMPOTENCY_SECRET;
@@ -115,36 +110,6 @@ function owns(
   );
 }
 
-async function reserveQuota(
-  tx: Tx,
-  grant: NonNullable<Awaited<ReturnType<typeof validateGrantInTx>>>,
-  now: Date,
-) {
-  const start = new Date(Math.floor(now.getTime() / 60000) * 60000);
-  const retryAfter = Math.ceil((start.getTime() + 60000 - now.getTime()) / 1000);
-  // The fixed order avoids deadlocks between workers reserving overlapping buckets.
-  for (const [dimension, subject, limit] of [
-    ["extension", grant.extensionId, 60],
-    ["key", grant.keyId, 30],
-    ["actor", grant.actorId, 5],
-  ] as const) {
-    const bucket = await tx.extensionQuotaBucket.upsert({
-      where: {
-        extensionId_dimension_subject_windowStart: {
-          extensionId: grant.extensionId,
-          dimension,
-          subject,
-          windowStart: start,
-        },
-      },
-      create: { extensionId: grant.extensionId, dimension, subject, windowStart: start, count: 1 },
-      update: { count: { increment: 1 } },
-    });
-    // Throwing rolls back every increment, including the earlier buckets.
-    if (bucket.count > limit) throw new QuotaExceeded(retryAfter);
-  }
-}
-
 /** Reserve quota and immutable attribution once. Replays are authorized on every call. */
 export async function admitCompletion(
   input: Auth & {
@@ -184,7 +149,7 @@ export async function admitCompletion(
       // but must never reserve quota for work it cannot dispatch.
       if (input.allowCreate === false) return { kind: "provider_unavailable" } as const;
       const now = new Date();
-      await reserveQuota(tx, grant, now);
+      await reserveExtensionQuota(tx, grant, now, "completion");
       // Reserve inside the same transaction as attribution. Key rotation cannot
       // refresh this UTC allowance, and retries never consume a second slot.
       if (input.dailyLimit !== undefined) {
@@ -203,7 +168,7 @@ export async function admitCompletion(
           update: { count: { increment: 1 } },
         });
         if (reservation.count > input.dailyLimit)
-          throw new QuotaExceeded(
+          throw new ExtensionQuotaExceeded(
             Math.ceil((windowStart.getTime() + 86400000 - now.getTime()) / 1000),
           );
       }
@@ -224,7 +189,7 @@ export async function admitCompletion(
       return { kind: "accepted", transactionId: row.id } as const;
     });
   } catch (error) {
-    if (error instanceof QuotaExceeded)
+    if (error instanceof ExtensionQuotaExceeded)
       return { kind: "quota", retryAfter: error.retryAfter } as const;
     throw error;
   }

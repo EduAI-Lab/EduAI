@@ -20,11 +20,14 @@ export async function extensionWorkspace(request: Request) {
   const missing = () => new Response("Not found", { status: 404 });
   try {
     const actor = await registryActorFor(request, "req_" + randomUUID());
-    if (["credentials", "new", "rehearsal"].includes(tab) && !actor.registrar) throw missing();
+    if (["credentials", "assignments", "new", "rehearsal"].includes(tab) && !actor.registrar)
+      throw missing();
     if (
-      !["registration", "credentials", "reports", "new", "rehearsal"].includes(tab) ||
+      !["registration", "credentials", "assignments", "reports", "new", "rehearsal"].includes(
+        tab,
+      ) ||
       (["new", "rehearsal"].includes(tab) && id !== null) ||
-      (!id && ["credentials", "reports"].includes(tab))
+      (!id && ["credentials", "assignments", "reports"].includes(tab))
     )
       throw missing();
     const record = id ? await registryService.get(id, actor) : null;

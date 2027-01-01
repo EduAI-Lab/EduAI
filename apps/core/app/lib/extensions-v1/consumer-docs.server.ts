@@ -1,6 +1,7 @@
 /** Project a consumer contract from a fixed operation catalog. References are
  * resolved into a new document on every request, so unreachable schemas cannot leak.
  */
+import { ExtensionQuotaExceeded, reserveExtensionQuota } from "./quota.server";
 import { stringify } from "yaml";
 import prisma from "~/lib/prisma.server";
 import { createExtensionAuthorization, authorizeExtensionDecision } from "./authorization.server";
@@ -87,45 +88,7 @@ export async function handleConsumerDocs(
         await audit(tx, requestId, grant, "DENIED", "insufficient_scope");
         return response(403, requestId, "insufficient_scope");
       }
-      const now = Date.now();
-      const windowStart = new Date(Math.floor(now / 60000) * 60000);
-      await tx.extensionQuotaBucket.upsert({
-        where: {
-          extensionId_dimension_subject_windowStart: {
-            extensionId: grant.extensionId,
-            dimension: "openapi_actor",
-            subject: grant.actorId,
-            windowStart,
-          },
-        },
-        create: {
-          extensionId: grant.extensionId,
-          dimension: "openapi_actor",
-          subject: grant.actorId,
-          windowStart,
-          count: 0,
-        },
-        update: {},
-      });
-      const reserved = await tx.extensionQuotaBucket.updateMany({
-        where: {
-          extensionId: grant.extensionId,
-          dimension: "openapi_actor",
-          subject: grant.actorId,
-          windowStart,
-          count: { lt: 30 },
-        },
-        data: { count: { increment: 1 } },
-      });
-      if (!reserved.count) {
-        await audit(tx, requestId, grant, "DENIED", "quota_exceeded");
-        return response(
-          429,
-          requestId,
-          "quota_exceeded",
-          Math.ceil((windowStart.getTime() + 60000 - now) / 1000),
-        );
-      }
+      await reserveExtensionQuota(tx, grant, new Date(), "openapi");
       // A grant cannot make an unconfigured provider available. The route supplies
       // the same availability decision used by the completion handler.
       const execute =
@@ -148,7 +111,15 @@ export async function handleConsumerDocs(
         },
       });
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ExtensionQuotaExceeded) {
+      try {
+        await prisma.$transaction((tx) => audit(tx, requestId, null, "DENIED", "quota_exceeded"));
+      } catch {
+        return response(503, requestId, "temporarily_unavailable");
+      }
+      return response(429, requestId, "quota_exceeded", error.retryAfter);
+    }
     // A broken contract or unavailable decision store must never expose the full source.
     try {
       await prisma.$transaction((tx) =>

@@ -55,9 +55,9 @@ it("shows the workspace in the admin group and links to Studio without any user 
   expect(links("ADMIN")).toContain("/extensions");
   expect(links("STUDENT")).not.toContain("/extensions");
   render(<StudioCard />);
-  expect(screen.getByRole("link", { name: /Open API Studio/ })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: /Open development API Studio/ })).toHaveAttribute(
     "href",
-    "/eduai-api-studio/",
+    "https://edu-dev1.ok.ubc.ca/eduai-api-studio/",
   );
   expect(screen.getByText(/guided examples/)).toBeVisible();
 });

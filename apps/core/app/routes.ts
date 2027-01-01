@@ -13,6 +13,14 @@ export default [
   route("/api/extensions/v1/transactions/:transactionId", "routes/api/consumer.transactions.ts"),
   route("/api/extensions/v1/openapi.json", "routes/api/consumer.openapi.json.ts"),
   route("/api/extensions/v1/openapi.yaml", "routes/api/consumer.openapi.yaml.ts"),
+  route(
+    "/api/extensions/v1/registry/:extensionId/assignments",
+    "routes/api/registry.assignments.ts",
+  ),
+  route(
+    "/api/extensions/v1/registry/:extensionId/assignments/:assignmentId/revoke",
+    "routes/api/registry.assignment-revoke.ts",
+  ),
   route("/api/extensions/v1/registry/:extensionId/keys", "routes/api/registry.keys.ts"),
   route("/api/extensions/v1/registry/:extensionId/roles/:roleId", "routes/api/registry.role.ts"),
   route(

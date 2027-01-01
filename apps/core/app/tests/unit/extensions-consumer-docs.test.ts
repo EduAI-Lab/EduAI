@@ -18,7 +18,19 @@ vi.mock("~/lib/prisma.server", () => ({
     $transaction: async (fn: (tx: Prisma.TransactionClient) => Promise<Response>) =>
       fn({
         auditLog: { create: mocks.audit },
-        extensionQuotaBucket: { upsert: mocks.upsert, updateMany: mocks.reserve },
+        extensionRegistryRevision: {
+          findUnique: async () => ({
+            status: "APPROVED",
+            policy: {
+              quota: {
+                requests_per_minute: 60,
+                requests_per_key_per_minute: 30,
+                requests_per_actor_per_minute: 5,
+              },
+            },
+          }),
+        },
+        extensionQuotaBucket: { upsert: mocks.upsert },
       } as never),
   },
 }));
@@ -40,6 +52,7 @@ import {
 const grant = {
   extensionId: "ext_demo",
   keyId: "key_demo",
+  revision: 1,
   actorId: "actor_demo",
   resourceId: "course_demo",
 };
@@ -55,7 +68,7 @@ beforeEach(() => {
   mocks.decide.mockImplementation(async (_tx, _grant, action) => ({
     allowed: action.scope === "openapi:read",
   }));
-  mocks.upsert.mockResolvedValue({ count: 0 });
+  mocks.upsert.mockResolvedValue({ count: 1 });
   mocks.reserve.mockResolvedValue({ count: 1 });
 });
 
@@ -140,11 +153,11 @@ describe("consumer documentation", () => {
   });
 
   it("throttles downloads independently and fails closed on store errors", async () => {
-    mocks.reserve.mockResolvedValueOnce({ count: 0 });
+    mocks.upsert.mockResolvedValueOnce({ count: 61 });
     const limited = await handleConsumerDocs(request(), "json", "req_01");
     expect(limited.status).toBe(429);
     expect(limited.headers.get("Retry-After")).toBeTruthy();
-    expect(mocks.upsert.mock.calls[0][0].create.dimension).toBe("openapi_actor");
+    expect(mocks.upsert.mock.calls[0][0].create.dimension).toBe("openapi_extension");
     mocks.resolve.mockRejectedValueOnce(new Error("unavailable"));
     expect((await handleConsumerDocs(request(), "json", "req_02")).status).toBe(503);
   });

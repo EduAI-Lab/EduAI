@@ -2595,3 +2595,5 @@ The default configuration starts readiness checks for all extension services. Us
 | [extensions-reports.test.ts](apps/core/app/tests/unit/extensions-reports.test.ts) | Ownership, redaction and scoped OpenAPI previews. |
 | [extensions-workspace.test.tsx](apps/core/app/tests/unit/extensions-workspace.test.tsx) | Workspace permissions and Admin links. |
 | [core-loopback-proxy.test.mjs](scripts/tests/core-loopback-proxy.test.mjs) | Verifies the explicit loopback proxy boundary, HTTPS scheme and host handling. |
+| [extension-guide.test.tsx](apps/core/app/tests/unit/extension-guide.test.tsx) | Checks accessible, contextual extension instructions. |
+| [extensions-assignment-http.test.ts](apps/core/app/tests/unit/extensions-assignment-http.test.ts) | Checks registrar-only assignment management and identity boundaries. |

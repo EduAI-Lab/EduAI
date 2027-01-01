@@ -30,3 +30,5 @@ Core serves `/extensions` through the existing registry service. Keep owner acce
 ### HTTPS deployment on edu-dev1
 
 The Core server's proxy opt-in is independent of extension consumer activation. Preserve the loopback bind, canonical HTTPS login origin and sanitized forwarding headers when updating the managed vhost. Keep internal service URLs on loopback. Existing HTTPS paths for OCR, Prefect and Bubble must precede the Core fallback.
+
+- Extension management lives at `/extensions`. Registrar role assignments are explicit and invalidate existing grants when changed. Consumer documentation and completion use separate approved-policy quota buckets. API Studio is a separate repository and its Admin link opens the development deployment.

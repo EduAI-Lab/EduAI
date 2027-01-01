@@ -41,7 +41,13 @@ function matches<T extends object>(row: T, where: Partial<T>) {
   );
 }
 
-function store() {
+const defaultQuota = {
+  requests_per_minute: 60,
+  requests_per_key_per_minute: 30,
+  requests_per_actor_per_minute: 5,
+};
+
+function store(quota = defaultQuota) {
   let state = {
     transactions: [] as Transaction[],
     attempts: [] as Attempt[],
@@ -51,6 +57,9 @@ function store() {
   const assignment = { id: "assignment", version: 1 };
   function tx() {
     return {
+      extensionRegistryRevision: {
+        findUnique: async () => ({ status: "APPROVED", policy: { quota } }),
+      },
       extensionGrant: { findUnique: checks.lookup },
       auditLog: { create: async () => ({}) },
       extensionAssignment: { findFirst: async () => assignment },
@@ -186,6 +195,16 @@ describe("completion transaction ledger", () => {
     expect(results[5]).toEqual({ kind: "quota", retryAfter: expect.any(Number) });
     expect(state().buckets.map((b) => b.count)).toEqual([5, 5, 5]);
     expect(state().transactions).toHaveLength(5);
+  });
+
+  it("enforces each approved quota and rolls back all buckets on denial", async () => {
+    for (const field of Object.keys(defaultQuota) as (keyof typeof defaultQuota)[]) {
+      const { db, state } = store({ ...defaultQuota, [field]: 1 });
+      expect((await admit(db, "first")).kind).toBe("accepted");
+      expect((await admit(db, "second")).kind).toBe("quota");
+      expect(state().transactions).toHaveLength(1);
+      expect(state().buckets.map((b) => b.count)).toEqual([1, 1, 1]);
+    }
   });
 
   it("cancels queued work after withdrawal and never dispatches twice", async () => {

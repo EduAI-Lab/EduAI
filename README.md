@@ -585,7 +585,7 @@ The private API under `/api/extensions/v1` is for newly registered extensions. [
 
 ### Extension management
 
-Registrars can open Extensions in Admin. Owners can go directly to `/extensions` to see their registrations. See the [workspace walkthrough](docs/extension-consumer-api.md#extension-workspace) for permissions, credentials and API previews.
+Registrars can open Extensions in Admin. Owners can go directly to `/extensions` to see their registrations. The workspace includes contextual instructions for registration, role assignments, credentials and reports. The API Studio runs in its [separate repository](https://github.com/EduAI-Lab/eduai-api-studio). See the [workspace walkthrough](docs/extension-consumer-api.md#extension-workspace) for permissions, credentials and API previews.
 
 ### Core behind a local HTTPS proxy
 

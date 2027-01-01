@@ -35,7 +35,7 @@ export function matchesRegisteredUrl(value: string, registered: readonly string[
 }
 
 const strings = z.array(z.string().min(1).max(2048)).max(100);
-const quota = z
+export const quotaSchema = z
   .object({
     requests_per_minute: z.number().int().min(1).max(100000),
     requests_per_actor_per_minute: z.number().int().min(1).max(100000),
@@ -55,7 +55,7 @@ export const policySchema = z
     scopes: z.array(z.enum(extensionScopes)).max(100),
     resource_ids: strings,
     roles: z.record(roleIdSchema, rolePolicySchema).default({}),
-    quota,
+    quota: quotaSchema,
     disclosure: z
       .object({
         core_to_extension: strings,

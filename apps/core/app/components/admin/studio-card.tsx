@@ -22,11 +22,11 @@ export function StudioCard() {
       </div>
       <a
         className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
-        href="/eduai-api-studio/"
+        href="https://edu-dev1.ok.ubc.ca/eduai-api-studio/"
         target="_blank"
         rel="noopener noreferrer"
       >
-        Open API Studio <IconExternalLink className="size-4" aria-hidden />
+        Open development API Studio <IconExternalLink className="size-4" aria-hidden />
       </a>
     </section>
   );
