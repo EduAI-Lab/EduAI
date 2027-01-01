@@ -2,6 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequestHandler } from "@react-router/express";
+import { configureLoopbackProxy } from "./loopback-proxy.js";
 import compression from "compression";
 import express from "express";
 import morgan from "morgan";
@@ -20,6 +21,7 @@ const host = process.env.HOST;
 
 const app = express();
 app.disable("x-powered-by");
+configureLoopbackProxy(app, process.env);
 app.use(compression());
 app.use(
   path.posix.join(build.publicPath, "assets"),

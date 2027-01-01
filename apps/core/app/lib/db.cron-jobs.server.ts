@@ -208,6 +208,22 @@ export const KNOWN_CRON_JOBS: KnownCronJob[] = [
     ],
   },
   {
+    name: "extension-replay-cleanup",
+    description: "Remove expired encrypted extension results while retaining transaction records",
+    schedule: "*/5 * * * *",
+    scheduleLabel: "Every five minutes",
+    script: "Core handler",
+    execution: "CORE",
+  },
+  {
+    name: "temporary-test-user-cleanup",
+    description: "Delete expired development test identities in bounded batches",
+    schedule: "*/5 * * * *",
+    scheduleLabel: "Every five minutes",
+    script: "Core handler",
+    execution: "CORE",
+  },
+  {
     name: "student-preview-cleanup",
     description: "Revoke invalid preview sessions and erase Core learner activity",
     schedule: "*/5 * * * *",
@@ -710,6 +726,22 @@ const CORE_JOB_HANDLERS = {
       await import("~/lib/cron-purge-deleted-materials.server");
     return async (signal) => ({
       message: formatPurgeMessage(await purgeDeletedMaterials(new Date(), signal)),
+    });
+  },
+  // Expired responses must be removed even when a pilot stops receiving requests.
+  "extension-replay-cleanup": async () => {
+    const { purgeExpiredCompletionResults } =
+      await import("~/lib/extensions-v1/transactions.server");
+    return async () => {
+      const { count } = await purgeExpiredCompletionResults();
+      return { message: `Deleted ${count} expired extension result(s)` };
+    };
+  },
+  "temporary-test-user-cleanup": async () => {
+    const { reapExpiredTemporaryTestUsers } =
+      await import("~/lib/auth/temporary-test-users.server");
+    return async (signal) => ({
+      message: `Deleted ${await reapExpiredTemporaryTestUsers(new Date(), signal)} expired test user(s)`,
     });
   },
   "student-preview-cleanup": async () => {

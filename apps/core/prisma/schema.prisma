@@ -13,6 +13,12 @@ datasource db {
 }
 
 model User {
+  /// Explicit administrator grant for the development test-user API.
+  hasDeveloperAccess        Boolean                @default(false)
+  /// Ephemeral credential identity, separate from course-owned preview learners.
+  isTemporaryTestUser       Boolean                @default(false)
+  /// Absolute deadline; sessions cannot extend it.
+  temporaryTestUserExpiresAt DateTime?
   /// Synthetic learner; ordinary user/roster reports must not include this account.
   isTestStudent             Boolean                @default(false)
   /// Owning course, unique so co-instructors share one account. Null for ordinary users.
@@ -66,6 +72,7 @@ model User {
   apiAccessGrantsIssued     ApiAccessGrant[]       @relation("ApiAccessGrantor")
   apiRequestLogs            ApiRequestLog[]
 
+  @@index([isTemporaryTestUser, temporaryTestUserExpiresAt])
   @@map("user")
 }
 
@@ -1595,4 +1602,281 @@ model IdempotencyRecord {
   @@unique([key, route, actorId])
   @@index([expiresAt])
   @@map("idempotency_records")
+}
+
+/// An extension's lifecycle fence and pointers to its immutable policy revisions.
+model ExtensionRegistry {
+  id                String                      @id @default(cuid())
+  ownerId           String
+  /// Optional caller reference makes draft creation safe to retry for this owner.
+  clientReference String?
+  status            String
+  version           Int                         @default(1)
+  /// Incremented on suspension and revocation to fence previously issued credentials.
+  credentialEpoch   Int                         @default(0)
+  approvedRevision  Int?
+  candidateRevision Int?
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+  revisions         ExtensionRegistryRevision[]
+
+  @@unique([ownerId, clientReference])
+  @@index([ownerId, status])
+  @@map("extension_registry")
+}
+
+/// Policy JSON is an exact review snapshot. Decisions change only revision metadata.
+model ExtensionRegistryRevision {
+  extensionId String
+  revision    Int
+  status      String
+  policy      Json
+  decidedBy   String?
+  decidedAt   DateTime?
+  createdAt   DateTime          @default(now())
+  extension   ExtensionRegistry @relation(fields: [extensionId], references: [id], onDelete: Restrict)
+  consents ExtensionConsent[]
+  consentAudits ExtensionConsentAudit[]
+  callbacks   ExtensionRegistryCallback[]
+  keys        ExtensionKey[]
+  assignments ExtensionAssignment[]
+
+  @@id([extensionId, revision])
+  @@map("extension_registry_revision")
+}
+
+/// Exact callback values are unique within a reviewed revision.
+model ExtensionRegistryCallback {
+  extensionId String
+  revision    Int
+  url         String
+  policy      ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict)
+
+  @@id([extensionId, revision, url])
+  @@map("extension_registry_callback")
+}
+
+/// Extension credentials retain only a verifier and immutable approval-bound restrictions.
+model ExtensionKey {
+  id             String   @id
+  extensionId    String
+  revision       Int
+  credentialEpoch Int
+  verifier       String
+  displayPrefix  String
+  restrictions   Json
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+  previousKeyId  String?
+  overlapUntil   DateTime?
+  revokedAt      DateTime?
+  revokedReason  String?
+  policy         ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict)
+  previous       ExtensionKey? @relation("KeyRotation", fields: [extensionId, previousKeyId], references: [extensionId, id], onDelete: Restrict)
+  successor      ExtensionKey? @relation("KeyRotation")
+  transactions ExtensionTransaction[]
+
+  @@unique([extensionId, id])
+  @@unique([extensionId, previousKeyId])
+  @@index([extensionId, expiresAt])
+  @@map("extension_key")
+}
+
+/// Stable app-local subject. A removed Core account must remain restricted.
+model ExtensionSubject {
+  assignments ExtensionAssignment[]
+  /// Changing disclosure invalidates every previous authorization.
+  consentVersion Int @default(0)
+  id          String   @id
+  extensionId String
+  coreUserId  String?
+  issuer      String?
+  externalRef String?
+  blocked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@unique([extensionId, id])
+  consents ExtensionConsent[]
+  consentAudits ExtensionConsentAudit[]
+
+  @@unique([extensionId, issuer, externalRef])
+  @@unique([extensionId, coreUserId])
+  @@map("extension_subject")
+}
+
+/// Single-use continuation, code or assertion fence, never a raw token.
+model ExtensionProof {
+  digest     String   @id
+  extensionId String
+  kind       String
+  data       Json
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("extension_proof")
+}
+
+/// Only the digest of a bearer grant is stored. Source sessions gate subsequent use.
+model ExtensionGrant {
+  /// Bind grants to the selected assignment so withdrawal fences old grants.
+  assignmentId String?
+  assignmentVersion Int?
+  /// Changing disclosure invalidates every previous authorization.
+  consentVersion Int @default(0)
+  digest          String   @id
+  extensionId     String
+  actorId         String
+  keyId           String
+  revision        Int
+  credentialEpoch Int
+  roleId          String
+  resourceId      String
+  scopes          String[]
+  sessionId       String?
+  sourceSession   String?
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdAt       DateTime @default(now())
+  assignment ExtensionAssignment? @relation(fields: [extensionId, assignmentId], references: [extensionId, id], onDelete: Restrict, map: "extension_grant_assignment_fkey")
+
+  @@index([extensionId, actorId])
+  @@index([extensionId, sourceSession])
+  @@index([expiresAt])
+  @@map("extension_grant")
+}
+
+/// User disclosure choices are scoped to an approved policy, role and direction.
+model ExtensionConsent {
+  extensionId String
+  actorId     String
+  roleId      String
+  direction   String
+  revision    Int
+  /// Only optional field names are stored; an empty list withholds them.
+  fields      String[]
+  version     Int      @default(1)
+  withdrawnAt DateTime?
+  updatedAt   DateTime @updatedAt
+
+  subject ExtensionSubject @relation(fields: [extensionId, actorId], references: [extensionId, id], onDelete: Restrict)
+  policy ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict)
+
+  @@id([extensionId, actorId, roleId, direction, revision])
+  @@map("extension_consent")
+}
+
+/// Append-only consent decisions contain opaque references and no profile values.
+model ExtensionConsentAudit {
+  id          String   @id @default(cuid())
+  extensionId String
+  actorId     String
+  roleId      String
+  direction   String
+  revision    Int
+  version     Int
+  action      String
+  createdAt   DateTime @default(now())
+
+  subject ExtensionSubject @relation(fields: [extensionId, actorId], references: [extensionId, id], onDelete: Restrict)
+  policy ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict)
+
+  @@index([extensionId, actorId, createdAt])
+  @@map("extension_consent_audit")
+}
+
+/// A revoked assignment stays available for historical attribution.
+model ExtensionAssignment {
+  id String @id
+  extensionId String
+  actorId String
+  roleId String
+  resourceId String
+  /// Eligibility is bounded by the approved policy and grant interval.
+  revision Int
+  grantedBy String
+  type String
+  startsAt DateTime @default(now())
+  expiresAt DateTime?
+  version Int @default(1)
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  subject ExtensionSubject @relation(fields: [extensionId, actorId], references: [extensionId, id], onDelete: Restrict, map: "extension_assignment_subject_fkey")
+  policy ExtensionRegistryRevision @relation(fields: [extensionId, revision], references: [extensionId, revision], onDelete: Restrict, map: "extension_assignment_policy_fkey")
+  grants ExtensionGrant[]
+  transactions ExtensionTransaction[]
+
+  @@unique([extensionId, id], map: "extension_assignment_extensionId_id_key")
+  @@unique([extensionId, id, actorId, roleId, resourceId], map: "extension_assignment_identity_key")
+  @@index([extensionId, actorId, roleId, resourceId], map: "extension_assignment_tuple_idx")
+  @@map("extension_assignment")
+}
+
+/// Attribution survives result expiry and keeps retries bound to the original principal.
+model ExtensionTransaction {
+  id String @id
+  extensionId String
+  keyId String
+  actorId String
+  roleId String
+  resourceId String
+  operation String
+  idempotencyKey String
+  requestHash String
+  policyVersion Int
+  assignmentId String
+  assignmentVersion Int
+  status String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  assignment ExtensionAssignment @relation(fields: [extensionId, assignmentId, actorId, roleId, resourceId], references: [extensionId, id, actorId, roleId, resourceId], onDelete: Restrict, map: "extension_transaction_assignment_fkey")
+  key ExtensionKey @relation(fields: [extensionId, keyId], references: [extensionId, id], onDelete: Restrict, map: "extension_transaction_key_fkey")
+  attempts ExtensionTransactionAttempt[]
+  result ExtensionTransactionResult?
+
+  @@unique([extensionId, actorId, operation, idempotencyKey], map: "extension_transaction_idempotency_key")
+  @@index([extensionId, actorId, createdAt], map: "extension_transaction_actor_idx")
+  @@map("extension_transaction")
+}
+
+/// Short-lived encrypted replay data is separate from the durable attribution ledger.
+model ExtensionTransactionResult {
+  transactionId String @id
+  ciphertext String
+  expiresAt DateTime
+  transaction ExtensionTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  @@index([expiresAt])
+  @@map("extension_transaction_result")
+}
+
+/// Separate attempts preserve dispatch history when a transaction is reconciled.
+model ExtensionTransactionAttempt {
+  id String @id
+  transactionId String
+  attempt Int
+  status String
+  reason String?
+  /// Opaque reference permits reconciliation without storing payloads.
+  providerReference String?
+  /// Store sanitized numeric usage only, never provider payloads.
+  usage Json?
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  transaction ExtensionTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict, map: "extension_transaction_attempt_transaction_fkey")
+
+  @@unique([transactionId, attempt], map: "extension_transaction_attempt_number_key")
+  @@map("extension_transaction_attempt")
+}
+
+/// Fixed UTC windows are shared across workers and survive key rotation.
+model ExtensionQuotaBucket {
+  extensionId String
+  dimension String
+  subject String
+  windowStart DateTime
+  count Int @default(0)
+
+  @@id([extensionId, dimension, subject, windowStart])
+  @@map("extension_quota_bucket")
 }

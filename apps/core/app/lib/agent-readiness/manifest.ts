@@ -63,6 +63,144 @@ function entry(e: ApiEndpointEntry): ApiEndpointEntry {
 
 /** Every Core REST endpoint registered under `/api/*` in `app/routes.ts`. */
 export const CORE_API_ENDPOINTS: ApiEndpointEntry[] = [
+  // Extension protocol operations have separate scoped contracts and must not
+  // become general-purpose agent tools. Developer credentials are also excluded.
+  ...(
+    [
+      ["GET", "/api/extensions/v1/manifest", "routes/api/extension-manifest.ts"],
+      [
+        "GET",
+        "/api/extensions/v1/manifest/openapi.json",
+        "routes/api/extension-manifest.openapi.ts",
+      ],
+      ["GET", "/api/extensions/v1/registry/accounts", "routes/api/registry.accounts.ts"],
+      [
+        "POST",
+        "/api/extensions/v1/registry/manifest/validate",
+        "routes/api/registry.manifest-validate.ts",
+      ],
+      ["GET", "/api/extensions/v1/oauth/authorize", "routes/api/consumer.oauth.authorize.ts"],
+      ["POST", "/api/extensions/v1/oauth/consent", "routes/api/consumer.oauth.consent.ts"],
+      ["POST", "/api/extensions/v1/oauth/token", "routes/api/consumer.oauth.token.ts"],
+      ["POST", "/api/extensions/v1/oauth/revoke", "routes/api/consumer.oauth.revoke.ts"],
+      ["POST", "/api/extensions/v1/oauth/external", "routes/api/consumer.oauth.external.ts"],
+      ["GET", "/api/extensions/v1/oauth/link", "routes/api/consumer.oauth.link.ts"],
+      ["POST", "/api/extensions/v1/oauth/link", "routes/api/consumer.oauth.link.ts"],
+      ["POST", "/api/extensions/v1/roles/activate", "routes/api/consumer.roles.activate.ts"],
+      ["POST", "/api/extensions/v1/completion", "routes/api/consumer.completion.ts"],
+      [
+        "GET",
+        "/api/extensions/v1/transactions/:transactionId",
+        "routes/api/consumer.transactions.ts",
+      ],
+      ["GET", "/api/extensions/v1/openapi.json", "routes/api/consumer.openapi.json.ts"],
+      ["GET", "/api/extensions/v1/openapi.yaml", "routes/api/consumer.openapi.yaml.ts"],
+      [
+        "GET",
+        "/api/extensions/v1/registry/:extensionId/assignments",
+        "routes/api/registry.assignments.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/assignments",
+        "routes/api/registry.assignments.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/assignments/:assignmentId/revoke",
+        "routes/api/registry.assignment-revoke.ts",
+      ],
+      ["GET", "/api/extensions/v1/registry/:extensionId/keys", "routes/api/registry.keys.ts"],
+      ["POST", "/api/extensions/v1/registry/:extensionId/keys", "routes/api/registry.keys.ts"],
+      [
+        "PUT",
+        "/api/extensions/v1/registry/:extensionId/roles/:roleId",
+        "routes/api/registry.role.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/keys/:keyId/rotate",
+        "routes/api/registry.rotate.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/keys/:keyId/revoke",
+        "routes/api/registry.revokeKey.ts",
+      ],
+      ["GET", "/api/extensions/v1/registry", "routes/api/registry.ts"],
+      ["POST", "/api/extensions/v1/registry", "routes/api/registry.ts"],
+      ["POST", "/api/extensions/v1/registry/preview", "routes/api/registry.preview.ts"],
+      ["GET", "/api/extensions/v1/registry/:extensionId", "routes/api/registry.$extensionId.ts"],
+      ["PATCH", "/api/extensions/v1/registry/:extensionId", "routes/api/registry.$extensionId.ts"],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/submit",
+        "routes/api/registry.$extensionId.$action.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/approve",
+        "routes/api/registry.$extensionId.$action.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/reject",
+        "routes/api/registry.$extensionId.$action.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/suspend",
+        "routes/api/registry.$extensionId.$action.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/resume",
+        "routes/api/registry.$extensionId.$action.ts",
+      ],
+      [
+        "POST",
+        "/api/extensions/v1/registry/:extensionId/revoke",
+        "routes/api/registry.$extensionId.$action.ts",
+      ],
+    ] as const
+  ).map(([method, path, routeFile]) =>
+    entry({
+      method,
+      path,
+      routeFile,
+      readiness: "excluded",
+      reason: "Extension protocol or registry operation with separate authorization and contracts",
+    }),
+  ),
+  entry({
+    method: "GET",
+    path: "/api/developer/me",
+    routeFile: "routes/api/developer.me.ts",
+    readiness: "excluded",
+    reason: "Developer session identity for Studio only",
+  }),
+  entry({
+    method: "POST",
+    path: "/api/developer/test-users",
+    routeFile: "routes/api/developer.test-users.ts",
+    readiness: "excluded",
+    reason: "Creates temporary credentials for authorized developer testing",
+  }),
+  entry({
+    method: "GET",
+    path: "/api/admin/developer-access",
+    routeFile: "routes/api/admin.developer-access.ts",
+    readiness: "excluded",
+    reason: "Developer permission changes require a human administrator",
+  }),
+  entry({
+    method: "PATCH",
+    path: "/api/admin/developer-access",
+    routeFile: "routes/api/admin.developer-access.ts",
+    readiness: "excluded",
+    reason: "Developer permission changes require a human administrator",
+  }),
+
   // ── Auth (Better Auth proxy) ──────────────────────────────────────────────
   entry({
     method: "GET",

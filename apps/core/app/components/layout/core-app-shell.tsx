@@ -46,6 +46,7 @@ const ROUTE_TITLES = new Map<string, string>([
   ["/settings", "Settings"],
   ["/admin/users", "Users"],
   ["/admin/ai-models", "AI Models"],
+  ["/extensions", "Extensions"],
   ["/admin/bug-reports", "Bug Reports"],
   ["/admin/chat", "Admin Chatbot"],
 ]);

@@ -133,3 +133,24 @@ a successful run, a recent check time and all three servers in history.
 If the worker is active but the timestamp stops advancing, inspect its journal
 and check the schedule override, database access and inference environment.
 An open tab can take up to five minutes to poll again.
+
+## Temporary developer accounts on edu-dev1
+
+The dedicated status worker does not run the full Core job list. Use the
+`eduai-temporary-test-cleanup` service and timer here for expired student
+cleanup, without enabling unrelated jobs. On hosts running the complete Core
+scheduler, use the registered Core job alone.
+
+After deploying Core with the additive developer migration, set
+`TEMPORARY_TEST_USERS_ENABLED=1` in the development Core service drop-in.
+Keep it disabled outside development. Install the companion
+`temporary-test-cleanup.mjs` as root-owned mode 0644 in `/etc/eduai` and the
+two unit files in `/etc/systemd/system`. Run `systemctl daemon-reload`,
+start the oneshot service, verify its result, then enable the timer with
+`systemctl enable --now eduai-temporary-test-cleanup.timer`. Expiry checks on
+each session request do not depend on the cleanup schedule. Leave cleanup
+running after disabling new account creation until no test students remain.
+
+Administrators grant Developer access separately under Admin → API Access.
+Use the [standalone API Studio](https://github.com/EduAI-Lab/eduai-api-studio)
+with a real verified account. Public demo passwords work only in its sandbox.

@@ -1,5 +1,9 @@
 # EduAI
 
+## OpenAPI documentation
+
+The [OpenAPI guide](docs/openapi/README.md) links the Core, AI Tutor and Question Maker contracts and explains validation and local previews. Publish only the public bundle at `/api-docs/`.
+
 Monorepo for the EduAI platform — a suite of AI-powered educational tools built for UBC course delivery.
 
 Core keeps a course's test student locked until AI Tutor confirms cleanup for the same preview session. If one lease throws during cleanup, Core processes the remaining leases before reporting the failed run. Core excludes this learner from roster sync, staff chat lists and participant counts without removing it from course access. Interactive Student Preview remains gated pending cross-app verification. See [Student Preview provisioning](docs/ENVIRONMENT.md#student-preview-provisioning).
@@ -574,3 +578,22 @@ git commit --no-verify        # bypass it for one commit
 ```
 
 > The legacy per-app hooks in `apps/extensions/ai-tutor/.githooks/` are superseded by the root lefthook config and are not installed by anything.
+
+## New extension API pilot
+
+The private API under `/api/extensions/v1` is for newly registered extensions. [Pilot setup and request examples](docs/extension-consumer-api.md) describe HTTPS, scoped grants and filtered OpenAPI downloads. Existing Tutor, Question Maker and Chat integrations keep their current authentication and routes. Run `npm run openapi:consumer-check` to check both filtered contracts and the private route inventory without publishing them. The pilot guide also covers rate limits and rejected-request diagnostics.
+
+### Extension management
+
+Registrars can open Extensions in Admin. Owners can go directly to `/extensions` to see their registrations. The workspace includes contextual instructions for registration, role assignments, credentials and reports. The API Studio runs in its [separate repository](https://github.com/EduAI-Lab/eduai-api-studio). See the [workspace walkthrough](docs/extension-consumer-api.md#extension-workspace) for permissions, credentials and API previews.
+
+### Core behind a local HTTPS proxy
+
+For a TLS terminator on the same host, set `CORE_TRUST_LOOPBACK_PROXY=1` only with an explicit `HOST=127.0.0.1` or `HOST=::1` and an HTTPS `BETTER_AUTH_URL`. Restrict the public host and overwrite the forwarded protocol and client address at the proxy. Core ignores forwarded host overrides in this mode. Keep the flag off for direct connections.
+# Extension role eligibility
+
+Registrar-defined extension roles may require live Core permissions through `core_permissions` (`developer`, `admin`). Every configured permission must be held by the linked, active, verified non-test Core account. An explicit current assignment and resource access remain required. Roles without this setting retain their existing behavior. See [the integration plan](docs/api-studio-extension-integration-plan.md).
+
+### Guided extension registration
+
+The Extensions workspace provides a guided registration flow, searchable account selection and a one-time API Studio configuration handoff. See the [manifest guide](docs/extension-manifest.md) and [design plan](docs/guided-extension-registration-plan.md).

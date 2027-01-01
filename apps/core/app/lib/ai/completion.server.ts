@@ -171,6 +171,8 @@ export type CompletionRequest = {
   routingContext?: JsonValue;
   /** Client disconnect / Stop — forwarded to streamText so provider generation aborts. */
   signal?: AbortSignal;
+  /** Trusted extension transaction UUID. Disables SDK retries for this dispatch. */
+  extensionRequestId?: string;
 };
 
 function completionValidationError(status: 400 | 422, error: string): CompletionValidationResult {
@@ -549,9 +551,17 @@ export async function resolveFleetFallbackModel(
 }
 
 export async function runCompletion(request: CompletionRequest) {
-  // The abort signal is the one field that is not JSON; the bounds checks below
-  // only look at the payload, so validate the request without it.
-  const { signal: _signal, ...jsonRequest } = request;
+  // Keep the transport signal and server-supplied correlation ID outside
+  // payload validation. Client JSON cannot supply SDK transport options.
+  const { signal: _signal, extensionRequestId, ...jsonRequest } = request;
+  if (
+    extensionRequestId !== undefined &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      extensionRequestId,
+    )
+  ) {
+    throw new Error("invalid_extension_request_id");
+  }
   const validation = validateCompletionRequest(jsonRequest);
   if (!validation.ok) {
     return {
@@ -704,6 +714,10 @@ export async function runCompletion(request: CompletionRequest) {
   const streamFailure = createStreamFailure();
 
   let result;
+  // An extension transaction must never be dispatched twice by SDK retries.
+  const extensionOptions = extensionRequestId
+    ? { maxRetries: 0, headers: { "x-request-id": extensionRequestId } }
+    : {};
   try {
     result = await streamText({
       model: aiModel,
@@ -712,6 +726,7 @@ export async function runCompletion(request: CompletionRequest) {
       temperature,
       maxTokens,
       abortSignal: request.signal,
+      ...extensionOptions,
       onError: ({ error }) => {
         console.error("[completion] provider stream error", {
           model: validatedModelId,

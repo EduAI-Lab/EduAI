@@ -1,0 +1,18 @@
+:root{color-scheme:light;--ink:#172841;--accent:#075b70;--line:#d6e2e7}
+body{margin:0;background:#f7fafb;color:var(--ink);font-family:system-ui,sans-serif}
+.masthead{background:#102b40;color:#fff;padding:24px max(5vw,24px) 28px;border-bottom:5px solid #25a6a3}
+.brand,.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.mark{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#147e86;font-size:24px;font-weight:800}
+.brand strong,.eyebrow{display:block}.brand strong{font-size:19px}.eyebrow{font-size:12px;color:#b9d8e2}
+.intro h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.04em;margin:24px 0 3px}
+.intro p{color:#c6dce5;margin:0 0 22px}
+.controls label{font-weight:650}.controls select,.controls a,.controls input{border:1px solid #82a1b1;border-radius:8px;padding:9px 14px;font:inherit}
+.controls input{background:white;color:var(--ink);min-width:175px}
+.controls select{background:white;color:var(--ink);min-width:175px}
+.controls a{color:#fff;text-decoration:none;font-size:14px}
+.controls a:hover,.controls a:focus{background:#22536b}
+#swagger-ui{background:white;min-height:50vh}
+.swagger-ui .topbar{display:none}.swagger-ui .wrapper{max-width:1200px}
+#status{padding:0 5vw}
+.swagger-ui .auth-wrapper,.swagger-ui .authorization__btn,.swagger-ui .btn.authorize,.swagger-ui .dialog-ux{display:none!important}
+[hidden]{display:none!important}

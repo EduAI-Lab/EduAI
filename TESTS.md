@@ -1,5 +1,24 @@
 # TESTS.md
 
+## OpenAPI contract tests
+
+| Test file | Coverage |
+| --- | --- |
+| [authentication.me.test.js](apps/extensions/ai-tutor/server/tests/unit/authentication.me.test.js) | Checks the live session response against the Tutor contract. |
+| [internal.routes.test.js](apps/extensions/question-maker/app/backend/tests/unit/internal.routes.test.js) | Checks the service-key boundary and deletion receipt against the QM contract. |
+| [account-contracts.test.mjs](scripts/openapi/account-contracts.test.mjs) | Checks model authentication and retries, platform roles, and bug-report contracts. |
+| [contracts.test.mjs](scripts/openapi/contracts.test.mjs) | Verifies audience projections, credential boundaries, reference rejection, breaking changes and ambiguous bank/variant route method and parameter semantics. |
+
+## Guided extension registration tests
+
+| Test file | Coverage |
+| --- | --- |
+| [extensions-credentials-panel.test.tsx](apps/core/app/tests/unit/extensions-credentials-panel.test.tsx) | Checks one-time credential handoff and trusted Studio configuration. |
+| [extension-manifest-openapi.test.ts](apps/core/app/tests/unit/extension-manifest-openapi.test.ts) | Public OpenAPI metadata and example validation. |
+| [extensions-registration-accounts.test.ts](apps/core/app/tests/unit/extensions-registration-accounts.test.ts) | Registrar directory access and account eligibility. |
+| [extensions-registration-manifest.test.ts](apps/core/app/tests/unit/extensions-registration-manifest.test.ts) | Manifest validation and policy boundaries. |
+| [extensions-guided-registration.test.tsx](apps/core/app/tests/unit/extensions-guided-registration.test.tsx) | Guided workflow and account selection. |
+
 ## Table of Contents
 
 1. [Purpose](#purpose)
@@ -1025,6 +1044,8 @@ Uses only synthetic, fabricated participant data — never the real Qualtrics ex
 | [`api-auth-catchall.route.test.ts`](apps/core/app/tests/unit/api-auth-catchall.route.test.ts) | (#1213) `/api/auth/$`: loader and action both strip the internal invite-signup header before delegating to `auth.handler`. |
 | [`api-disciplines.route.test.ts`](apps/core/app/tests/unit/api-disciplines.route.test.ts) | (#1213) `GET /api/disciplines` delegates entirely to `listDisciplines`. |
 | [`api-health.route.test.ts`](apps/core/app/tests/unit/api-health.route.test.ts) | (#1213) `GET /api/health` liveness probe. |
+| [`openapi-contract.test.ts`](apps/core/app/tests/unit/openapi-contract.test.ts) | Verifies health, profile denial and session validation against the Core OpenAPI contract. |
+| [`course-contracts.test.mjs`](scripts/openapi/course-contracts.test.mjs) | Checks course OpenAPI authentication, actions, statuses and CSV media types. |
 | [`api-chats.route.test.ts`](apps/core/app/tests/unit/api-chats.route.test.ts) | (#1213) `GET /api/chats`: 401 gate, `limit` clamp to 100, `scope` allow-listing, and the catch-all 500 mapping. |
 | [`api-courses-catchall.route.test.ts`](apps/core/app/tests/unit/api-courses-catchall.route.test.ts) | (#1213) `/api/courses/$`: loader delegates to `getCourses`; action rejects non-POST with 405 and logs `COURSE_CREATED` only on a real 201. |
 | [`api-dashboard-stats.route.test.ts`](apps/core/app/tests/unit/api-dashboard-stats.route.test.ts) | (#1213) `GET /api/dashboard/stats`: 401 gate and the ADMIN/UNIT_ADMIN/INSTRUCTOR/STUDENT per-role stat-aggregation branches (including the zero-courses UNIT_ADMIN short-circuit). |
@@ -2564,3 +2585,32 @@ The default configuration starts readiness checks for all extension services. Us
 | Test | Coverage |
 |---|---|
 | [core-admin-unitadmin-instructor-ui.spec.ts](tests/e2e/tests/core/core-admin-unitadmin-instructor-ui.spec.ts) | Writes a policy's existing value to produce an audit event without disabling permissions used by parallel tests. Filters security logs by the test request's IP and checks its unique request ID; retries reads until the asynchronous audit write is visible. |
+
+## New extension consumer API
+
+| Test | Coverage |
+| --- | --- |
+| [extensions-consumer-http.test.ts](apps/core/app/tests/unit/extensions-consumer-http.test.ts) | Rejects disabled, insecure, over-limit and oversized calls before the service boundary. Exercises audit write bounds and limiter outages. |
+| [extensions-consumer-identity.test.ts](apps/core/app/tests/unit/extensions-consumer-identity.test.ts) | Checks login and account-linking proof boundaries and rejects malformed requests. |
+| [extensions-consumer-docs.test.ts](apps/core/app/tests/unit/extensions-consumer-docs.test.ts) | Verifies permission filtering, reference isolation and fresh download decisions. |
+| [extensions-consumer-execution.test.ts](apps/core/app/tests/unit/extensions-consumer-execution.test.ts) | Checks identity overrides, idempotency and uncertain provider outcomes. |
+| [extensions-consumer-provider.test.ts](apps/core/app/tests/unit/extensions-consumer-provider.test.ts) | Ensures campus model configuration, inference admission and slot release. |
+| [extensions-consumer-docs.integration.test.ts](apps/core/app/tests/integration/extensions-consumer-docs.integration.test.ts) | Checks real grant enforcement, execution-only denial, equivalent JSON and YAML and immediate revocation against PostgreSQL. |
+| [extensions-transactions.integration.test.ts](apps/core/app/tests/integration/extensions-transactions.integration.test.ts) | Exercises concurrent daily budgets, replay expiry and interrupted settlement in PostgreSQL. |
+| [extensions-provider-sdk.test.ts](apps/core/app/tests/unit/extensions-provider-sdk.test.ts) | Checks transaction references and retry behavior for extension requests, leaving legacy callers unchanged. |
+| [consumer-contract.test.mjs](scripts/openapi/consumer-contract.test.mjs) | Validates both permission projections, examples and compatibility against synthetic baselines. |
+| [consumer.test.mjs](scripts/openapi/consumer.test.mjs) | Checks that private consumer operations stay out of public and registry contracts. |
+| [extensions-credentials-panel.test.tsx](apps/core/app/tests/unit/extensions-credentials-panel.test.tsx) | Registrar actions and secure credential handling. |
+| [extensions-registration-editor.test.tsx](apps/core/app/tests/unit/extensions-registration-editor.test.tsx) | Role grants and registration decisions. |
+| [extensions-reports.test.ts](apps/core/app/tests/unit/extensions-reports.test.ts) | Ownership, redaction and scoped OpenAPI previews. |
+| [extensions-workspace.test.tsx](apps/core/app/tests/unit/extensions-workspace.test.tsx) | Workspace permissions and Admin links. |
+| [core-loopback-proxy.test.mjs](scripts/tests/core-loopback-proxy.test.mjs) | Verifies the explicit loopback proxy boundary, HTTPS scheme and host handling. |
+| [extension-guide.test.tsx](apps/core/app/tests/unit/extension-guide.test.tsx) | Checks accessible, contextual extension instructions. |
+| [extensions-assignment-http.test.ts](apps/core/app/tests/unit/extensions-assignment-http.test.ts) | Checks registrar-only assignment management and identity boundaries. |
+### Extension eligibility
+
+| Test | Coverage |
+| --- | --- |
+| [extensions-authorization.test.ts](apps/core/app/tests/unit/extensions-authorization.test.ts) | Live Core permission revocation, account state, assignments and resource gates. |
+| [extensions-registry-roles.test.ts](apps/core/app/tests/unit/extensions-registry-roles.test.ts) | Role permission names, required disclosures and exact callback matching. |
+| [extensions-consumer-http.test.ts](apps/core/app/tests/unit/extensions-consumer-http.test.ts) | Transport protections and form-compatible referrer policy for consent HTML. |

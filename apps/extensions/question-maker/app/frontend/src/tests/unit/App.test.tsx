@@ -70,6 +70,18 @@ afterEach(() => {
 });
 
 describe("App routing", () => {
+  it("redirects the deployed /qm/ root to its dashboard", async () => {
+    vi.stubEnv("BASE_URL", "/qm/");
+    window.history.pushState({}, "", "/qm/");
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId("dashboard-page")).toBeInTheDocument());
+      expect(window.location.pathname).toBe("/qm/dashboard");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("redirects the root path to /dashboard", async () => {
     window.history.pushState({}, "", "/");
     render(<App />);

@@ -1,0 +1,7 @@
+{
+  "scopes": ["openapi:read"],
+  "resource_ids": ["external:api-studio"],
+  "identity_policy": "PSEUDONYMOUS_ONLY",
+  "core_permissions": ["developer"],
+  "privileged": false
+}

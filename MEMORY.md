@@ -1,5 +1,7 @@
 # Working memory
 
+- OpenAPI coverage compares unique source-discovered routes with each checked-in contract. The public projection is explicitly allowlisted; local application and internal bundles must stay out of the web root. See `docs/openapi/README.md` for regeneration and validation.
+
 - The Question Maker new-question URL uses `QuestionComposerPage` and `ComposerMetadataFields`; changes to the older add-question dialog do not affect that route.
 - Course topics created from AI Tutor and Question Maker authoring controls are written through the Core-backed topic API, then selected in the current form.
 - Student Preview has two enrollment contracts: full roster sync excludes the synthetic learner; exact-user lookup includes it for authorization. Apply the real-participant predicate before pagination and aggregation, not to the learner's own access checks.
@@ -16,3 +18,22 @@
 - `useCourseMaterials`' background poll re-reads **page 1**, so it can only settle rows that live there. Uploads are newest-first and so always on page 1, but a retried material (#1749) can be PROCESSING anywhere in the list, which is why the poll also re-reads watched rows by id via `GET /api/courses/:id/materials?ids=` (#1795). Never settle a mutation by calling `fetchMaterials()`: it sets `loading` and resets `nextCursor`, discarding every page pulled with `loadMore` — update the row in place (`mergeMaterial`) instead.
 - #1841: `getCourseInstructors(courseIds, knownPrimaries?)` in `app/lib/courses/instructors.server.ts` is the one place that resolves a course's instructors, batched for a whole page. `serializeCourseForApi` takes them via `options.instructors` and **redacts their emails itself for the `student` audience** — do not redact at the call site, and do not skip the option, or a student payload leaks staff contact details. The `service` audience returns before the instructor fields are attached, so extensions are unaffected.
 - The three course-detail views (manager/TA/student) share `CourseInstructorsPanel` and `resolveDisplayInstructors` from `app/components/courses/course-instructors-panel.tsx`, which also holds the client-safe `instructorsBadgeLabel` (it cannot live in `instructors.server.ts` — that would pull Prisma into the browser bundle). `resolveDisplayInstructors` falls back to the single legacy `course.instructor` when `instructors` is absent or empty, so a cached pre-#1841 payload still renders someone.
+
+## Extension consumer API isolation
+
+Keep consumer routes behind the shared transport boundary and out of static OpenAPI. The management catalog, Core Developer permission, and an extension-local role with `openapi:read` serve distinct audiences. Changes require checking all three. Only the trusted new extension adapter supplies a transaction UUID for provider correlation and disables SDK retries. Preserve the existing behavior for all other callers. Keep anonymous admission ahead of rejection audit writes, including invalid queries. Throttle samples have a separate one-per-minute limit per operation. Keep the deployment secret stable across restarts for idempotency and encrypted replay. See [pilot setup](docs/extension-consumer-api.md).
+
+### Phase 7 extension workspace
+
+Core serves `/extensions` through the existing registry service. Keep owner access scoped on the server and credential controls registrar-only. The reports tab simulates the approved policy intersection without issuing an access token. Admin links to the separate API Studio at `/eduai-api-studio/`. Hosting Studio is a separate deployment after the pilot.
+
+### HTTPS deployment on edu-dev1
+
+The Core server's proxy opt-in is independent of extension consumer activation. Preserve the loopback bind, canonical HTTPS login origin and sanitized forwarding headers when updating the managed vhost. Keep internal service URLs on loopback. Existing HTTPS paths for OCR, Prefect and Bubble must precede the Core fallback.
+
+- Extension management lives at `/extensions`. Registrar role assignments are explicit and invalidate existing grants when changed. Consumer documentation and completion use separate approved-policy quota buckets. API Studio is a separate repository and its Admin link opens the development deployment.
+- Extension role `core_permissions` are additional live ceilings. `developer` checks Developer access and `admin` checks Core ADMIN on a verified non-test account. Keep assignment, consent and grant checks on the same eligibility path.
+
+## Guided extension registration
+
+Public manifest metadata is separate from private registrar search and validation. Search results are advisory, and grants recheck live account eligibility. Studio secrets are returned once and must never be persisted in browser storage. See [the manifest guide](docs/extension-manifest.md).

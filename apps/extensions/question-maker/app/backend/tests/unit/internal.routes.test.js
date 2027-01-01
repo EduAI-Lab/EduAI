@@ -5,6 +5,8 @@
 import express from "express";
 import request from "supertest";
 import { vi, describe, it, expect, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
 
 vi.mock("../../src/config/settings.js", () => {
   const cfg = { eduaiApiKey: "test-service-key" };
@@ -66,6 +68,17 @@ describe("DELETE /api/internal/courses/:coreCourseId", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ success: true, deleted: true });
+    // Core relies on the idempotent receipt and service-key boundary.
+    const spec = parse(
+      readFileSync(new URL("../../../../openapi/openapi.yaml", import.meta.url), "utf8"),
+    );
+    const operation = spec.paths["/api/internal/courses/{coreCourseId}"].delete;
+    expect(operation["x-audience"]).toBe("internal");
+    expect(operation.security).toEqual([{ serviceKey: [] }]);
+    expect(operation.responses["401"]).toBeDefined();
+    const receipt = operation.responses["200"].content["application/json"].schema;
+    expect(receipt.properties.success.type).toBe("boolean");
+    expect(receipt.properties.deleted).toBeDefined();
     expect(mockCourseFindOne).toHaveBeenCalledWith({ where: { coreCourseId: "core-cuid-1" } });
     expect(mockCourseDelete).toHaveBeenCalledWith({ where: { id: 7 } });
   });

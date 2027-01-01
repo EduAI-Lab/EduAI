@@ -148,7 +148,7 @@ function App() {
     <ThemeProvider>
       <ThemeSyncInitializer />
       <AuthProvider>
-        <Router>
+        <Router basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
           <QmTourProvider>
             <QmAppGate>
               <BugReportProvider>
@@ -156,6 +156,7 @@ function App() {
                   <Suspense fallback={<RouteFallback />}>
                     <Routes>
                       <Route element={<QmAppLayout />}>
+                        <Route index element={<RedirectRootRoute />} />
                         <Route path="/dashboard" element={<DashboardPage />} />
                         <Route path="/library" element={<QuestionBankPage />} />
                         <Route path="/settings" element={<SettingsPage />} />
@@ -208,7 +209,6 @@ function App() {
                       {import.meta.env.DEV && <Route path="/api-test" element={<ApiTestPage />} />}
                       <Route path="/assessments/:id" element={<Navigate to="/courses" replace />} />
                       <Route path="/study" element={<RedirectLegacyStudyRoute />} />
-                      <Route path="/" element={<RedirectRootRoute />} />
                     </Routes>
                   </Suspense>
                   <Toaster position="top-right" />

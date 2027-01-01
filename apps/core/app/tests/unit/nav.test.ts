@@ -47,13 +47,13 @@ describe("nav — chatbot placement (#835)", () => {
 });
 
 describe("getNavForUser — ADMIN role", () => {
-  it("wraps the 8 admin items into a NavGroupItem", () => {
+  it("wraps the 9 admin items into a NavGroupItem", () => {
     const result = getNavForUser({ role: "ADMIN" });
     const group = result.find((item): item is NavGroupItem => "children" in item);
     expect(group).toBeDefined();
     expect(group!.key).toBe("admin-group");
     expect(group!.title).toBe("Admin");
-    expect(group!.children).toHaveLength(8);
+    expect(group!.children).toHaveLength(9);
   });
 
   it("includes all expected admin keys in the group children", () => {
@@ -67,6 +67,7 @@ describe("getNavForUser — ADMIN role", () => {
       "admin-invites",
       "admin-cron",
       "admin-logs",
+      "admin-extensions",
       "admin-api-access",
       "admin-settings",
     ]);

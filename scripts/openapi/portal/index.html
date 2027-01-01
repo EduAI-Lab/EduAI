@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EduAI API Reference</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23075b70'/%3E%3Ctext x='11' y='29' font-size='26' font-family='sans-serif' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./assets/swagger-ui.css">
+  <link rel="stylesheet" href="./portal.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="mark" aria-hidden="true">E</span><div><strong>EduAI</strong><span class="eyebrow">Developer reference</span></div></div>
+    <div class="intro"><h1>API reference</h1><p>Explore service contracts, parameters and responses.</p></div>
+    <div class="controls">
+      <label for="service">Service</label>
+      <select id="service" aria-label="Select service"></select>
+      <a id="json" download>Download JSON</a>
+      <a id="yaml" download>Download YAML</a>
+      <label for="endpoint-filter">Filter endpoints</label>
+      <input id="endpoint-filter" type="search" placeholder="Method, path or summary">
+    </div>
+  </header>
+  <main id="swagger-ui" aria-label="API documentation"></main>
+  <p id="status" role="status"></p>
+  <script src="./assets/swagger-ui-bundle.js"></script>
+  <script src="./portal.js"></script>
+</body>
+</html>
